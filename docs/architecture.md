@@ -474,8 +474,8 @@ function applyAction(
   state: GameState,
   actorId: PlayerId,
   action: GameAction, // from src/shared/protocol.ts
-  rng: Rng,
 ): { ok: true; state: GameState } | { ok: false; error: ProtocolError };
+// No Rng: no move is random. Only startGame (roles, first leader) draws.
 
 // src/server/game/setup.ts
 function rolesFor(playerCount: PlayerCount, settings: GameSettings): Role[];

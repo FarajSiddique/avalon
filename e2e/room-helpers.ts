@@ -357,17 +357,29 @@ export async function confirmAll(
  * the game is over. Returns the last view the last voter was sent.
  */
 export async function rejectFiveTeams(table: Table): Promise<SentView | null> {
-  const pages = table.players.map((p) => p.page);
+  // Each request runs in a plain page of the player's own browser (same
+  // storage, so the same seat), not on the game page: a page drawing the
+  // scene in software is too busy on a CI runner to send them quickly.
+  const drivers = await Promise.all(
+    table.players.map(async ({ context }) => {
+      const page = await context.newPage();
+
+      await page.goto("/api/health");
+
+      return page;
+    }),
+  );
   const ids = new Map<string, Page>();
-  let view: SentView | null = null;
 
-  for (const page of pages) {
-    view = await currentView(page, table.code);
+  for (const page of drivers) {
+    const seen = await currentView(page, table.code);
 
-    if (view) {
-      ids.set(view.you.id, page);
+    if (seen) {
+      ids.set(seen.you.id, page);
     }
   }
+
+  let view = drivers[0] ? await currentView(drivers[0], table.code) : null;
 
   for (let round = 0; round < 5; round += 1) {
     const leader = view?.leaderId ? ids.get(view.leaderId) : undefined;
@@ -383,17 +395,24 @@ export async function rejectFiveTeams(table: Table): Promise<SentView | null> {
     });
 
     expect(proposed.result?.ok).toBe(true);
+    // Votes are secret until all are in, so they may arrive in any order.
+    const votes = await Promise.all(
+      drivers.map((page) =>
+        sendRequest(page, table.code, "game:action", {
+          type: "vote",
+          vote: "reject",
+        }),
+      ),
+    );
 
-    for (const page of pages) {
-      const voted = await sendRequest(page, table.code, "game:action", {
-        type: "vote",
-        vote: "reject",
-      });
-
+    for (const voted of votes) {
       expect(voted.result?.ok).toBe(true);
-      view = voted.view;
     }
+
+    view = await currentView(leader, table.code);
   }
+
+  await Promise.all(drivers.map((page) => page.close()));
 
   return view;
 }

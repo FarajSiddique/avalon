@@ -197,7 +197,9 @@ for (const viewport of VIEWPORTS) {
           code: table.code,
           players: [wren, ansel, bram, { ...cora, page: back }, dov],
         });
-        await expect(page.locator("main[data-holding]")).toBeVisible();
+        await expect(page.locator("main[data-holding]")).toBeVisible(
+          STAGE_TIMEOUT,
+        );
         await capture(page, "08-holding-panel");
       });
     });

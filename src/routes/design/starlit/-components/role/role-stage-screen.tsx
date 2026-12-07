@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
-import { noSnapshot, noSubscription } from "@/client/no-subscription";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { cssVars } from "@/client/css-vars";
 import { ProtoLink as Link } from "@/design/proto-link";
 import { designPaths, type RoleVariant } from "@/design/directions";
@@ -20,7 +13,6 @@ import {
 import { SoundLink } from "../sound-link";
 import { useGamePlayers, useGameView } from "../stage/game-players";
 import {
-  useStage,
   useStagePlay,
   useStagePlayers,
   useStageSlot,
@@ -28,6 +20,7 @@ import {
 import { StageTags } from "@/components/stage/stage-tags";
 import type { TablePlay } from "@/components/three/types";
 import { RoleFace } from "@/components/role/role-face";
+import { useArrived } from "@/components/stage/use-arrived";
 import { SkyCard } from "@/components/role/sky-card";
 
 const paths = designPaths();
@@ -35,47 +28,6 @@ const paths = designPaths();
 /** When an overlay rises in, after the screen has arrived. */
 function at(ms: number) {
   return cssVars({ "--arrive-at": `${ms}ms` });
-}
-
-/** The longest the overlays wait for the camera to settle on your seat. */
-const MAX_WAIT_MS = 2200;
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
-/**
- * Whether the overlays may show. Arriving from another screen (the lobby or
- * the table), the camera is still moving to your seat: wait until it
- * settles, or a little over a move's length if it never says so. A direct
- * load, a failed stage and reduced motion show them at once.
- */
-function useArrived(): boolean {
-  const stage = useStage();
-  const [moving] = useState(
-    () =>
-      stage.phase !== null && stage.phase !== "role" && !prefersReducedMotion(),
-  );
-  const [waited, setWaited] = useState(false);
-  // The fallback timer lives as long as a subscription: set up after the
-  // first commit, cleared on unmount (StrictMode clears and sets it again).
-  const waitForCamera = useCallback(() => {
-    const timer = window.setTimeout(() => setWaited(true), MAX_WAIT_MS);
-
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  useSyncExternalStore(
-    moving ? waitForCamera : noSubscription,
-    noSnapshot,
-    noSnapshot,
-  );
-  const settled = stage.phase === "role" || stage.status === "failed";
-
-  return !moving || settled || waited;
 }
 
 /**
@@ -105,7 +57,7 @@ export function RoleStageScreen({ variant }: { variant: RoleVariant }) {
 
   useStagePlay(play);
 
-  const arrived = useArrived();
+  const arrived = useArrived("role");
   const [seen, setSeen] = useState(false);
   const onHold = useCallback(() => setSeen(true), []);
 

@@ -167,9 +167,7 @@ export function SkyCard({
       {...hold.holdProps}
       aria-pressed={revealed}
       className="sl-skycard"
-      aria-label={
-        revealed ? undefined : "Your role. Press and hold to part the clouds."
-      }
+      aria-label={revealed ? undefined : "Your role. Press and hold to see it."}
     >
       <svg
         viewBox="0 0 400 560"

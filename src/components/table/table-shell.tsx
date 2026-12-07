@@ -424,8 +424,10 @@ export function TableShell({
             {heading.title}
           </h1>
         </div>
-        <div className="mt-1 flex items-end gap-3 lg:mt-2 lg:flex-col lg:items-start lg:gap-4">
-          <p className="sl-over-scene text-ink line-clamp-2 min-w-0 flex-1 text-base leading-snug lg:line-clamp-none lg:text-lg lg:leading-relaxed">
+        {/* Under the line on every width: on a phone, beside it, the
+            button would sit under the sound switch. */}
+        <div className="mt-1 flex flex-col items-start gap-2 lg:mt-2 lg:gap-4">
+          <p className="sl-over-scene text-ink line-clamp-2 min-w-0 pr-28 text-base leading-snug lg:line-clamp-none lg:pr-0 lg:text-lg lg:leading-relaxed">
             {heading.line}
           </p>
           <div className="flex-none">

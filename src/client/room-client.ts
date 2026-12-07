@@ -6,6 +6,7 @@
 import type { StoreApi } from "zustand/vanilla";
 import type { Avatar } from "@/shared/avatar";
 import type {
+  GameAction,
   ProtocolError,
   RoomClosedReason,
   RoomEvent,
@@ -146,6 +147,10 @@ export class RoomClient {
   readonly start = (): void => {
     void this.send("lobby:start", null);
   };
+
+  /** A move in the game. The room checks it against the full game state. */
+  readonly act = (action: GameAction): Promise<boolean> =>
+    this.send("game:action", action);
 
   /**
    * Give up this seat. The room closes this browser's sockets with reason

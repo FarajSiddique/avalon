@@ -26,14 +26,14 @@ export function questsSummary(
   return parts.join(" · ");
 }
 
-/** "Last: rejected 4 to 3", or "No team votes yet". */
+/** "Last: rejected 4 to 3", or "No votes yet". */
 export function historySummary(
   proposals: ReadonlyArray<ProposalRecord>,
 ): string {
   const last = proposals.at(-1);
 
   if (!last) {
-    return "No team votes yet";
+    return "No votes yet";
   }
 
   const text = tallyOf(last).text;

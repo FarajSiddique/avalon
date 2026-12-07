@@ -3,8 +3,8 @@
  * object calls it, then saves and publishes the result. Every action is
  * checked against the full state; a refused action changes nothing.
  *
- * Built here: role reveal, team building, the vote, the quest, the
- * assassination and every ending. The Lady of the Lake is Phase 5.
+ * Built here: role reveal, team building, the vote, the quest, the Lady of
+ * the Lake, the assassination and every ending.
  */
 
 import {
@@ -47,6 +47,10 @@ export function startGame(
   }
 
   const roles = shuffle(rolesFor(count, input.settings), rng);
+  const leaderIndex = rng.int(count);
+  // The player to the first leader's right. The lead passes clockwise, to
+  // the next seat in `playerIds`, so the right is the seat before.
+  const firstHolder = input.playerIds[(leaderIndex + count - 1) % count] ?? "";
 
   return {
     playerIds: [...input.playerIds],
@@ -58,11 +62,15 @@ export function startGame(
       ladyOfTheLake: input.settings.ladyOfTheLake,
     },
     questIndex: 0,
-    leaderIndex: rng.int(count),
+    leaderIndex,
     rejections: 0,
     quests: [],
     proposals: [],
     phase: { name: "role_reveal", confirmedIds: [] },
+    lady: input.settings.ladyOfTheLake
+      ? { holderId: firstHolder, pastHolderIds: [] }
+      : null,
+    ladyResults: {},
   };
 }
 
@@ -90,6 +98,22 @@ export function teamSize(state: GameState): number {
 
 export function leaderId(state: GameState): PlayerId {
   return state.playerIds[state.leaderIndex] ?? "";
+}
+
+/**
+ * Whom the Lady's holder may examine, in seat order: anyone but themselves
+ * and the earlier holders. Empty when the rule is off.
+ */
+export function ladyEligible(state: GameState): Array<PlayerId> {
+  const { lady } = state;
+
+  if (!lady) {
+    return [];
+  }
+
+  return state.playerIds.filter(
+    (id) => id !== lady.holderId && !lady.pastHolderIds.includes(id),
+  );
 }
 
 /** The seat holding the Assassin. Every game has one. */
@@ -278,7 +302,51 @@ export function applyAction(
     }
 
     case "lady_examine": {
-      return refuse("NOT_ALLOWED", "The Lady of the Lake is not built yet.");
+      const { lady } = state;
+
+      if (phase.name !== "lady" || !lady) {
+        return refuse(
+          "NOT_ALLOWED",
+          "The Lady of the Lake is not in play now.",
+        );
+      }
+
+      if (actorId !== lady.holderId) {
+        return refuse("NOT_ALLOWED", "Only the Lady's holder examines.");
+      }
+
+      if (!ladyEligible(state).includes(action.targetId)) {
+        return refuse("INVALID_PAYLOAD", "You cannot examine that player.");
+      }
+
+      const role = state.roles[action.targetId];
+
+      if (!role) {
+        throw new Error(`no role for ${action.targetId}`);
+      }
+
+      const result = {
+        playerId: action.targetId,
+        alignment: ROLES[role].alignment,
+      };
+
+      return moveTo(
+        {
+          ...state,
+          lady: {
+            holderId: action.targetId,
+            pastHolderIds: [...lady.pastHolderIds, lady.holderId],
+          },
+          ladyResults: {
+            ...state.ladyResults,
+            [lady.holderId]: [
+              ...(state.ladyResults[lady.holderId] ?? []),
+              result,
+            ],
+          },
+        },
+        { name: "team_building", draftIds: [] },
+      );
     }
 
     case "assassinate": {
@@ -376,8 +444,16 @@ function finishQuest(
     return moveTo(next, { name: "assassination" });
   }
 
+  // The game goes on. After the 2nd, 3rd and 4th quest the Lady examines
+  // first, so she is used at most three times (never after a quest that
+  // ended the game, which returned above).
+  const ladyNow = next.lady !== null && LADY_AFTER_QUESTS.has(quests.length);
+
   return moveTo(
     { ...next, questIndex: state.questIndex + 1 },
-    { name: "team_building", draftIds: [] },
+    ladyNow ? { name: "lady" } : { name: "team_building", draftIds: [] },
   );
 }
+
+/** The Lady of the Lake examines after these many quests are done. */
+const LADY_AFTER_QUESTS: ReadonlySet<number> = new Set([2, 3, 4]);

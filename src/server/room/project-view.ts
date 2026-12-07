@@ -24,7 +24,12 @@ import type {
   RoomView,
   SeatView,
 } from "@/shared/views";
-import { assassinationCandidates, leaderId, teamSize } from "../game/engine";
+import {
+  assassinationCandidates,
+  ladyEligible,
+  leaderId,
+  teamSize,
+} from "../game/engine";
 import { knowledgeFor } from "../game/knowledge";
 import type { GameState } from "../game/state";
 import { startBlockers, type RoomState } from "./state";
@@ -115,6 +120,15 @@ function phaseView(game: GameState, viewerId: PlayerId): PhaseView {
         playedIds: phase.teamIds.filter((id) => phase.cards[id]),
         onTeam: phase.teamIds.includes(viewerId),
         yourCard: phase.cards[viewerId] ?? null,
+      };
+    }
+
+    case "lady": {
+      // Who holds the Lady and who has held her are public.
+      return {
+        name: "lady",
+        holderId: game.lady?.holderId ?? "",
+        eligibleIds: ladyEligible(game),
       };
     }
 

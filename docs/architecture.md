@@ -433,7 +433,7 @@ interface GameState {
   quests: FinishedQuest[]; // { team, failCount, outcome }
   proposals: ProposalRecord[]; // finished votes, with every vote
   phase: Phase;
-  lady: { holderId: PlayerId; pastHolderIds: PlayerId[] } | null;
+  lady: { holderId: PlayerId; pastHolderIds: PlayerId[] } | null; // null: rule off
   ladyResults: Record<PlayerId, { playerId: PlayerId; alignment: Alignment }[]>;
 }
 
@@ -509,7 +509,13 @@ and `.claude/rules/roles.md`):
   Fail cards.
 - **After a quest.** Three failures: Evil wins. Three successes: the
   `assassination` phase. Otherwise the Lady of the Lake phase if it applies
-  (after quests 2, 3 and 4), then the next `team_building`.
+  (after quests 2, 3 and 4), then the next `team_building`. A quest that ends
+  the game skips her, so she is used at most three times.
+- **Lady of the Lake.** The first holder is the player to the first leader's
+  right (the seat before the leader in `playerIds`). Only the holder may
+  `lady_examine`, and not themselves or a past holder. The holder learns the
+  target's alignment (never the role) in `ladyResults`, and the token passes
+  to the target. A game saved before the Lady was built loads with her off.
 - **Assassination.** Only the Assassin may `assassinate`. The candidates are
   every player except the Assassin and the allies the Assassin already knows
   (so Oberon is not excluded, which would give him away). Naming Merlin:
@@ -826,8 +832,7 @@ Defined in `src/shared/protocol.ts`, validated by `src/shared/schemas.ts`.
 
 `GameAction` is one of: `confirm_role`, `draft_team { playerIds }`,
 `propose_team { playerIds }`, `vote { vote }`, `play_card { card }`,
-`lady_examine { targetId }`, `assassinate { targetId }`. The room refuses
-`lady_examine` until Phase 5.
+`lady_examine { targetId }`, `assassinate { targetId }`.
 
 The room sends one kind of state message: a complete `RoomView`. There are no
 partial updates and no per-event messages. A view is a few kilobytes at most,

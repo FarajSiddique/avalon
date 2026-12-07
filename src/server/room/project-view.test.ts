@@ -219,6 +219,8 @@ function inGame(
     rejections: 0,
     quests: [],
     proposals: [],
+    lady: null,
+    ladyResults: {},
     ...setup(ids),
   };
 

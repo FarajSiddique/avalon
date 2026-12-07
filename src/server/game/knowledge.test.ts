@@ -21,6 +21,8 @@ function seated(roles: Array<Role>): GameState {
     quests: [],
     proposals: [],
     phase: { name: "role_reveal", confirmedIds: [] },
+    lady: null,
+    ladyResults: {},
   };
 }
 

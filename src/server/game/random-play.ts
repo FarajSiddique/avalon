@@ -11,14 +11,22 @@ import type { GameSettings, PlayerId } from "@/shared/views";
 import {
   assassinId,
   assassinationCandidates,
+  ladyEligible,
   leaderId,
   teamSize,
 } from "./engine";
 import { shuffle, type Rng } from "./rng";
 import type { GameState } from "./state";
 
-/** Optional roles that fit this many seats, chosen at random. */
-export function randomSettings(count: number, rng: Rng): GameSettings {
+/**
+ * Optional roles that fit this many seats, chosen at random, with the Lady
+ * of the Lake on or off as asked.
+ */
+export function randomSettings(
+  count: number,
+  rng: Rng,
+  ladyOfTheLake = false,
+): GameSettings {
   if (!isPlayerCount(count)) {
     throw new Error("bad count");
   }
@@ -36,7 +44,7 @@ export function randomSettings(count: number, rng: Rng): GameSettings {
     }
   }
 
-  return { optionalRoles, ladyOfTheLake: false };
+  return { optionalRoles, ladyOfTheLake };
 }
 
 export function pick<T>(items: ReadonlyArray<T>, rng: Rng): T {
@@ -110,6 +118,13 @@ export function legalMove(s: GameState, rng: Rng): Move {
       };
     }
 
+    case "lady": {
+      return {
+        actor: s.lady?.holderId ?? "",
+        action: { type: "lady_examine", targetId: pick(ladyEligible(s), rng) },
+      };
+    }
+
     case "assassination": {
       return {
         actor: assassinId(s),
@@ -138,6 +153,7 @@ export function anyMove(s: GameState, rng: Rng): Move {
       { type: "vote", vote: pick(["approve", "reject"], rng) },
       { type: "play_card", card: pick(["success", "fail"], rng) },
       { type: "assassinate", targetId: pick(s.playerIds, rng) },
+      { type: "lady_examine", targetId: pick(s.playerIds, rng) },
     ],
     rng,
   );

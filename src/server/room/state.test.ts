@@ -700,6 +700,46 @@ describe("saved rooms (upgradeRoom)", () => {
 
     expect(upgraded).toEqual({ ...state, game: null });
   });
+
+  it("loads a game saved before the Lady of the Lake with the Lady off", () => {
+    const t = readyTable();
+    const lobbyWithLady = setSettings(t.state, t.id("Wren"), {
+      optionalRoles: [],
+      ladyOfTheLake: true,
+    });
+    const started = startAs(t, "Wren", lobbyWithLady);
+
+    if (!started.game) {
+      throw new Error("no game");
+    }
+
+    // What an older deploy stored: the setting on, no Lady fields.
+    const { lady: _l, ladyResults: _r, ...oldGame } = started.game;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
+    const old = { ...started, game: oldGame } as RoomState;
+    const upgraded = upgradeRoom(old);
+
+    expect(upgraded.game).toEqual({
+      ...oldGame,
+      settings: { ...oldGame.settings, ladyOfTheLake: false },
+      lady: null,
+      ladyResults: {},
+    });
+    // The lobby's own setting is left alone for the next game.
+    expect(upgraded.settings.ladyOfTheLake).toBe(true);
+    // And the game goes on: a move is accepted.
+    expect(
+      applyRoomAction(upgraded, t.id("Bram"), { type: "confirm_role" }).game
+        ?.phase.name,
+    ).toBe("role_reveal");
+  });
+
+  it("leaves a game with the Lady fields as it is", () => {
+    const t = readyTable();
+    const started = startAs(t, "Wren");
+
+    expect(upgradeRoom(started)).toBe(started);
+  });
 });
 
 const avatarOf = (state: RoomState, id: string) =>

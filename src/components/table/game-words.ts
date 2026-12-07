@@ -7,7 +7,7 @@ import { joinNames } from "@/components/lobby/names";
  */
 
 /** A player as the table names them: "you" for the viewer. */
-function nameFor(view: GameView, id: PlayerId): string {
+export function nameFor(view: GameView, id: PlayerId): string {
   if (id === view.you.id) {
     return "you";
   }

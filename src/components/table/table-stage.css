@@ -92,6 +92,64 @@
     outline-offset: 2px;
   }
 
+  /* The real Team list: a 44px row per player, with a check box and a
+     "Chosen" chip, so a pick never shows by colour alone. */
+  .sl-team-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0 0.625rem;
+    border: 1px solid var(--line);
+    border-radius: var(--corner-md);
+    background: var(--well);
+    color: var(--ink);
+    font-weight: var(--label-weight);
+    text-align: left;
+  }
+
+  button.sl-team-row {
+    border-color: var(--line-strong);
+    cursor: pointer;
+  }
+
+  .sl-team-row[aria-pressed="true"],
+  .sl-team-row[data-chosen="true"] {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  button.sl-team-row:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .sl-team-row__check {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.375rem;
+    height: 1.375rem;
+    border: 1.5px solid var(--line-strong);
+    border-radius: var(--corner-sm);
+    color: var(--on-accent);
+  }
+
+  [aria-pressed="true"] > .sl-team-row__check,
+  [data-chosen="true"] > .sl-team-row__check {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+
+  .sl-team-row__chip {
+    flex: none;
+    color: var(--accent-strong);
+    font-size: 0.8125rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+  }
+
   /* The quest cards as they turn on the table, said in text. */
   .sl-card-chip {
     display: inline-flex;

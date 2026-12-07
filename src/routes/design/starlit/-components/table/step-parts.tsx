@@ -13,13 +13,10 @@ import type { PlayerId, QuestCard } from "@/shared/views";
 import {
   IconArrowRight,
   IconCrackedMoon,
-  IconLock,
   IconStar,
   IconSun,
 } from "@/components/ui/icons";
 import { SoundLink } from "../sound-link";
-import { cssVars } from "@/client/css-vars";
-import { ms } from "./result-timeline";
 
 const paths = designPaths();
 
@@ -125,27 +122,6 @@ export function Count({ children }: { children: ReactNode }) {
       aria-live="polite"
       className="text-center text-base font-bold"
     >
-      {children}
-    </p>
-  );
-}
-
-/** "Your vote is locked" and "Your card is played": the lock closes as it rises. */
-export function LockedNote({
-  children,
-  at = 0,
-}: {
-  children: ReactNode;
-  at?: number;
-}) {
-  return (
-    <p
-      role="status"
-      aria-live="polite"
-      className="bg-well border-line sl-rise sl-lock sl-seq flex items-center justify-center gap-2 rounded-md border px-4 py-3 text-[1.0625rem] font-bold"
-      style={cssVars({ "--at": ms(at) })}
-    >
-      <IconLock size={20} className="text-accent" />
       {children}
     </p>
   );

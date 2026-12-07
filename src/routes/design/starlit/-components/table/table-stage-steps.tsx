@@ -17,23 +17,27 @@ import {
   IconStar,
   IconSun,
 } from "@/components/ui/icons";
-import { useReducedMotion } from "../use-reduced-motion";
+import { useReducedMotion } from "@/client/use-reduced-motion";
 import { seededRandom } from "@/components/art/seeded";
 import { joinNames, numberWord } from "@/components/lobby/names";
 import type { SeatMark } from "@/components/stage/stage-tags";
 import type { TablePlay, TablePlayer } from "@/components/three/types";
-import { REVEAL_TIMELINE, RESULT_TIMELINE, ms } from "./result-timeline";
+import {
+  REVEAL_TIMELINE,
+  RESULT_TIMELINE,
+  ms,
+} from "@/components/table/timelines";
 import {
   CARD,
   ContinueLink,
   Count,
-  LockedNote,
   PlayedCards,
   pickWithSound,
   useOpeningCues,
   useTimeline,
 } from "./step-parts";
 import { cssVars } from "@/client/css-vars";
+import { LockedNote } from "@/components/table/locked-note";
 import { TableShell } from "@/components/table/table-shell";
 import { protoHeading } from "./table-summaries";
 import { tallyOf } from "@/components/table/vote-history";

@@ -442,6 +442,18 @@ export async function confirmAll(
  * the game is over. Returns the last view the last voter was sent.
  */
 export async function rejectFiveTeams(table: Table): Promise<SentView | null> {
+  return voteTeams(table, ["reject", "reject", "reject", "reject", "reject"]);
+}
+
+/**
+ * One team per vote, each proposed by its leader (the first seats, as many
+ * as the quest needs) and voted on by everyone, over the socket. Returns
+ * the last view the last leader was sent.
+ */
+export async function voteTeams(
+  table: Table,
+  rounds: ReadonlyArray<"approve" | "reject">,
+): Promise<SentView | null> {
   // Each request runs in a plain page of the player's own browser (same
   // storage, so the same seat), not on the game page: a page drawing the
   // scene in software is too busy on a CI runner to send them quickly.
@@ -466,7 +478,7 @@ export async function rejectFiveTeams(table: Table): Promise<SentView | null> {
 
   let view = drivers[0] ? await currentView(drivers[0], table.code) : null;
 
-  for (let round = 0; round < 5; round += 1) {
+  for (const vote of rounds) {
     const leader = view?.leaderId ? ids.get(view.leaderId) : undefined;
     const size = view?.phase?.teamSize ?? 2;
 
@@ -485,7 +497,7 @@ export async function rejectFiveTeams(table: Table): Promise<SentView | null> {
       drivers.map((page) =>
         sendRequest(page, table.code, "game:action", {
           type: "vote",
-          vote: "reject",
+          vote,
         }),
       ),
     );

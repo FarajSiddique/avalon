@@ -60,6 +60,11 @@ export interface TablePlay {
   cards: ReadonlyArray<QuestCard> | null;
   /** How many of `cards` are face up, from the first. */
   cardsShown: number;
+  /**
+   * The player skipped the sequence on this phone: a crown that changes
+   * hands lands at once rather than flying.
+   */
+  skipped?: boolean;
 }
 
 interface Frame {

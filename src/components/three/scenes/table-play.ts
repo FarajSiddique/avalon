@@ -175,6 +175,7 @@ export class TablePlayView {
     );
 
     this.crown = crownMesh(bin, p);
+    this.crown.name = "crown";
     this.crown.visible = false;
     this.group.add(this.crown);
 
@@ -208,6 +209,13 @@ export class TablePlayView {
 
   set(play: TablePlay | null): void {
     this.play = play;
+
+    // Skipped: the crown is already with this leader, so it never flies.
+    if (play?.skipped) {
+      this.crownFor = play.leaderId;
+      this.crownFlight = 1;
+    }
+
     const cards = play?.cards ?? null;
     const key = cards ? cards.join(",") : "";
 

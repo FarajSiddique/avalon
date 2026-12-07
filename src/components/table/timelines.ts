@@ -19,10 +19,21 @@ export const RESULT_TIMELINE = {
   end: 2950,
 } as const;
 
-/** Votes revealed: a beat of suspense, then every vote turns at once. */
+/**
+ * Votes revealed: a beat of suspense, then every vote turns at once, then
+ * the tally. A rejected team then spins the next pip into a star and the
+ * crown flies to the next leader. Under two and a half seconds; a tap
+ * skips it.
+ */
 export const REVEAL_TIMELINE = {
   turn: 700,
   tally: 1000,
+  /** Rejected: the next rejected pip spins into a star. */
+  pip: 1350,
+  /** Rejected: the crown flies to the next leader. */
+  crown: 1650,
+  /** Everything has settled. */
+  end: 2300,
 } as const;
 
 export function ms(value: number): string {

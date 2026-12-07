@@ -1,0 +1,38 @@
+# Tells Merlin (OpenBot) when a PR is merged, so it starts the next queued task.
+name: Notify Merlin on merge
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send signed webhook
+        env:
+          URL: ${{ secrets.MERLIN_WEBHOOK_URL }}
+          SECRET: ${{ secrets.MERLIN_WEBHOOK_SECRET }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          body=$(jq -cn '{type:"pr_merged", occurredAt:(now|todate),
+            data:{number:(env.NUMBER|tonumber), title:env.TITLE, branch:env.BRANCH,
+                  author:env.AUTHOR, mergeCommit:env.SHA, url:env.PR_URL}}')
+          ts=$(date +%s)
+          id="pr-${NUMBER}-${SHA}"
+          sig=$(printf '%s' "${ts}.${id}.${body}" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $2}')
+          curl -fsS --retry 3 --retry-all-errors -X POST "$URL" \
+            -H "content-type: application/json" \
+            -H "x-openbot-timestamp: ${ts}" \
+            -H "x-openbot-delivery-id: ${id}" \
+            -H "x-openbot-signature: sha256=${sig}" \
+            --data-binary "$body"

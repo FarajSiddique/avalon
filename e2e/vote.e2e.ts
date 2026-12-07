@@ -275,6 +275,30 @@ test("the leader picks, the table watches, the votes stay hidden, then all turn 
   await expect(named).toContainText(`${seats[2]?.name ?? ""}Reject`);
 });
 
+/**
+ * Stop this page's installed clock a moment ahead of its own time: no
+ * timer fires until the test runs it on. `pauseAt` refuses a time the page
+ * has already passed, and a busy runner can take longer than any fixed
+ * margin between reading the time and pausing, so it tries again from a
+ * fresh reading. A short margin: a long jump would fire the heartbeat as
+ * if the socket had gone quiet.
+ */
+async function holdClock(page: Page): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    const now = await page.evaluate(() => Date.now());
+
+    try {
+      await page.clock.pauseAt(now + 3000);
+
+      return;
+    } catch (error) {
+      if (attempt >= 9 || !String(error).includes("to the past")) {
+        throw error;
+      }
+    }
+  }
+}
+
 /** Every page drives a socket request of its own seat, in turn. */
 async function voteOver(
   table: Table,
@@ -316,16 +340,7 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
     STAGE_TIMEOUT,
   );
 
-  // Two phones in full motion for the reveal. The watcher's clock stops
-  // just before it, so its sequence waits wherever it is until resumed.
-  await skipper.page.emulateMedia({ reducedMotion: "no-preference" });
-  await watcher.page.emulateMedia({ reducedMotion: "no-preference" });
-  await watcher.page.clock.install();
-  await watcher.page.reload();
-  await expect(watcher.page.locator("main[data-step='team_vote']")).toBeVisible(
-    STAGE_TIMEOUT,
-  );
-
+  // Every frame the skipper's phone sends, from its reload on.
   const sentFrames: Array<string> = [];
 
   skipper.page.on("websocket", (socket) => {
@@ -336,15 +351,27 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
     });
   });
 
+  // Two phones in full motion for the reveal, each on a clock the test
+  // holds: both stop before the last vote, so neither sequence can run on
+  // (or end) on its own while a busy runner is slow to act.
+  // Each reloads held still (building the scene in software is slow
+  // enough), then turns full motion on.
+  for (const phone of [skipper, watcher]) {
+    await phone.page.clock.install();
+    await phone.page.reload();
+    await expect(phone.page.locator("main[data-step='team_vote']")).toBeVisible(
+      STAGE_TIMEOUT,
+    );
+    await phone.page.emulateMedia({ reducedMotion: "no-preference" });
+  }
+
   await voteOver(
     table,
     [skipper, watcher, reloader, ...rest].slice(0, 4),
     "reject",
   );
-  // The page's own clock, not this runner's: they can differ.
-  const pageNow = await watcher.page.evaluate(() => Date.now());
-
-  await watcher.page.clock.pauseAt(pageNow + 2000);
+  await holdClock(skipper.page);
+  await holdClock(watcher.page);
   const lastSeat = seats[4];
 
   if (!lastSeat) {
@@ -371,6 +398,7 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
   // Skip on one phone: the card jumps to its end there, and nothing is sent.
   const before = sentFrames.length;
 
+  await expect(skipCard).toHaveAttribute("data-motion", "running");
   await skipper.page.getByRole("button", { name: "Skip" }).click();
   await expect(skipCard).toHaveAttribute("data-motion", "still");
   await expect(skipCard.locator("[data-tally]")).toContainText(
@@ -382,6 +410,7 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
   expect(sentFrames.slice(before).filter((f) => f !== "ping")).toEqual([]);
   // Held still again: a scene animating in software starves the others.
   await skipper.page.emulateMedia({ reducedMotion: "reduce" });
+  await skipper.page.clock.resume();
 
   // The other phone is still mid-sequence, then plays on to the end.
   await expect(watchCard).toHaveAttribute("data-motion", "running");

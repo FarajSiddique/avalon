@@ -1,31 +1,32 @@
-import {
-  expect,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 import {
   createRoom,
   joinRoom,
   newPlayer,
+  holdSeat,
   sendRequest,
-  watchViews,
   type SentView,
 } from "./room-helpers";
 
 /**
  * Five players at a started game, driven over raw sockets. Each seat is a
- * browser context that joined through the page, which keeps receiving its
- * views. Every move is a request sent from a second, plain page of the same
- * browser (same storage, so the same seat): a page drawing the scene in
- * software is too busy on a CI runner to send them quickly.
+ * browser context that joined through the page. Then a second, plain page of
+ * the same browser (same storage, so the same seat) holds the seat on its
+ * own socket, and the page that joined is closed. Every view the seat is
+ * sent, and every move, goes through the plain page.
+ *
+ * Nothing here tests the scene. A page drawing it in software freezes for
+ * seconds on a CI runner each time the screen changes, and its socket's
+ * frames reach the test only when it wakes up: five such pages fell more
+ * than 15 seconds behind the room.
  */
 
 export interface Seat {
+  /** The seat's plain page: the key for `ask`, `act` and `move`. */
   page: Page;
   id: string;
   role: string;
-  /** Every view this seat's page was sent, in order. */
+  /** Every view this seat was sent on its held socket, in order. */
   views: Array<SentView>;
 }
 
@@ -33,42 +34,28 @@ export async function startFiveSeatGame(
   browser: Browser,
   settings?: { optionalRoles: Array<string>; ladyOfTheLake: boolean },
 ) {
-  // Each scene holds one frame. A CI runner draws them in software, and
-  // five animating scenes starve every other page on it of frames.
+  // The scene each page builds while joining holds one frame.
   const motion = { reducedMotion: "reduce" } as const;
-  const host = await newPlayer(browser, motion);
-  const sent = new Map<Page, Array<SentView>>([
-    [host.page, watchViews(host.page)],
-  ]);
-  const code = await createRoom(host.page, "Wren");
-  const pages = [host.page];
-  const contexts = new Map<Page, BrowserContext>([[host.page, host.context]]);
+  const joined = await newPlayer(browser, motion);
+  const code = await createRoom(joined.page, "Wren");
+  const host = await holdSeat(joined.context, code);
+
+  await joined.page.close();
+  const held = [host];
 
   for (const name of ["Ansel", "Bram", "Cora", "Dov"]) {
     const guest = await newPlayer(browser, motion);
 
-    sent.set(guest.page, watchViews(guest.page));
     await joinRoom(guest.page, code, name);
-    pages.push(guest.page);
-    contexts.set(guest.page, guest.context);
+    held.push(await holdSeat(guest.context, code));
+    await guest.page.close();
   }
 
-  // A plain page per seat that sends that seat's requests.
-  const drivers = new Map<Page, Page>();
-
-  for (const page of pages) {
-    const driver = await contexts.get(page)?.newPage();
-
-    if (!driver) {
-      throw new Error("no context");
-    }
-
-    await driver.goto("/api/health");
-    drivers.set(page, driver);
-  }
+  const pages = held.map((h) => h.page);
+  const sent = new Map(held.map((h) => [h.page, h.views]));
 
   const ask = (page: Page, event: string, payload: unknown) =>
-    sendRequest(drivers.get(page) ?? page, code, event, payload);
+    sendRequest(page, code, event, payload);
   // A refused move brings no view back.
   const act = (page: Page, action: unknown) => ask(page, "game:action", action);
 

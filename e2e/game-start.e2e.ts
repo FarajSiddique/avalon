@@ -3,6 +3,7 @@ import { ROLES } from "../src/shared/roles";
 import {
   closePlayers,
   confirmAll,
+  holdSeat,
   onStage,
   rejectFiveTeams,
   STAGE_TIMEOUT,
@@ -81,6 +82,16 @@ test("the role card, confirming, the table shell and the holding panel", async (
     throw new Error("Five players expected");
   }
 
+  // Only Wren's and Dov's phones are tested. Ansel, Bram and Cora stay
+  // connected on plain pages: three more scenes drawn in software starve
+  // Wren's page of the frames a click waits for.
+  const others = [];
+
+  for (const player of [ansel, bram, cora]) {
+    others.push(await holdSeat(player.context, table.code));
+    await player.page.close();
+  }
+
   const page = wren.page;
   const card = page.getByRole("button", {
     name: "Your role. Press and hold to see it.",
@@ -119,7 +130,10 @@ test("the role card, confirming, the table shell and the holding panel", async (
   expect(await hiddenTitle(page)).toBe("Room · Avalon");
 
   // Three more confirm; Dov's phone sleeps before he does.
-  await confirmAll(table, [ansel.page, bram.page, cora.page]);
+  await confirmAll(
+    table,
+    others.map((other) => other.page),
+  );
   await dov.page.close();
   await expect(status).toHaveText("You’re ready. Waiting for Dov (away).");
   await expect(page.locator(".sl-pip[data-on='true']")).toHaveCount(4);
@@ -160,13 +174,20 @@ test("the role card, confirming, the table shell and the holding panel", async (
   await expect(page.locator("[data-role-peek-card]")).toHaveCount(0);
   await expectNoRoleName(page);
 
-  // Five rejected teams end the game: every phone shows the same panel.
-  await rejectFiveTeams({
+  // Five rejected teams end the game: every seat is told, and both phones
+  // show the same panel.
+  const over = await rejectFiveTeams({
     code: table.code,
     players: [wren, ansel, bram, cora, { ...dov, page: back }],
   });
 
-  for (const each of [page, ansel.page, bram.page, cora.page, back]) {
+  expect(over?.phase?.name).toBe("game_over");
+
+  for (const other of others) {
+    await expect.poll(() => other.views.at(-1)?.phase?.name).toBe("game_over");
+  }
+
+  for (const each of [page, back]) {
     await expect(each.locator("main[data-holding]")).toHaveText(
       "The game goes onThis part of the game isn’t ready yet. The next update finishes it.",
       // A page drawing the scene in software can be slow to show it.

@@ -3,8 +3,8 @@
  * object calls it, then saves and publishes the result. Every action is
  * checked against the full state; a refused action changes nothing.
  *
- * Built here: role reveal, team building, the vote, the quest, and every
- * ending except the assassination (Phase 4) and the Lady of the Lake (Phase 5).
+ * Built here: role reveal, team building, the vote, the quest, the
+ * assassination and every ending. The Lady of the Lake is Phase 5.
  */
 
 import {
@@ -18,6 +18,7 @@ import {
 import type { ErrorCode, GameAction, ProtocolError } from "@/shared/protocol";
 import { ROLES } from "@/shared/roles";
 import type { GameSettings, PlayerId, Vote } from "@/shared/views";
+import { knowledgeFor } from "./knowledge";
 import { shuffle, type Rng } from "./rng";
 import { rolesFor } from "./setup";
 import type { GameState, Phase } from "./state";
@@ -89,6 +90,26 @@ export function teamSize(state: GameState): number {
 
 export function leaderId(state: GameState): PlayerId {
   return state.playerIds[state.leaderIndex] ?? "";
+}
+
+/** The seat holding the Assassin. Every game has one. */
+export function assassinId(state: GameState): PlayerId {
+  return state.playerIds.find((id) => state.roles[id] === "assassin") ?? "";
+}
+
+/**
+ * Whom the Assassin may name, in seat order: everyone but the Assassin and
+ * the allies the Assassin knows. Oberon is unknown to them, so he stays in:
+ * leaving him out would reveal him.
+ */
+export function assassinationCandidates(state: GameState): Array<PlayerId> {
+  const assassin = assassinId(state);
+  const known = knowledgeFor(state, assassin);
+  const allies = known.kind === "evil" ? known.allyIds : [];
+
+  return state.playerIds.filter(
+    (id) => id !== assassin && !allies.includes(id),
+  );
 }
 
 /**
@@ -261,7 +282,26 @@ export function applyAction(
     }
 
     case "assassinate": {
-      return refuse("NOT_ALLOWED", "The assassination is not built yet.");
+      if (phase.name !== "assassination") {
+        return refuse("NOT_ALLOWED", "There is no assassination now.");
+      }
+
+      if (state.roles[actorId] !== "assassin") {
+        return refuse("NOT_ALLOWED", "Only the Assassin names Merlin.");
+      }
+
+      if (!assassinationCandidates(state).includes(action.targetId)) {
+        return refuse("INVALID_PAYLOAD", "You cannot name that player.");
+      }
+
+      const hit = state.roles[action.targetId] === "merlin";
+
+      return moveTo(state, {
+        name: "game_over",
+        winner: hit ? "evil" : "good",
+        reason: hit ? "merlin_assassinated" : "merlin_survived",
+        assassinTargetId: action.targetId,
+      });
     }
   }
 }

@@ -97,7 +97,18 @@ const sentViewSchema = z.object({
   startBlockers: z
     .array(z.object({ kind: z.string(), allowed: z.number().optional() }))
     .optional(),
-  phase: z.object({ name: z.string() }).optional(),
+  leaderId: z.string().optional(),
+  phase: z
+    .object({
+      name: z.string(),
+      teamSize: z.number().optional(),
+      candidateIds: z.array(z.string()).optional(),
+      winner: z.string().optional(),
+      reason: z.string().optional(),
+      roles: z.record(z.string(), z.string()).optional(),
+      assassinTargetId: z.string().nullable().optional(),
+    })
+    .optional(),
 });
 
 export type SentView = z.infer<typeof sentViewSchema>;

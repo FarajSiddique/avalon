@@ -512,7 +512,9 @@ and `.claude/rules/roles.md`):
   (after quests 2, 3 and 4), then the next `team_building`.
 - **Assassination.** Only the Assassin may `assassinate`. The candidates are
   every player except the Assassin and the allies the Assassin already knows
-  (so Oberon is not excluded, which would give him away).
+  (so Oberon is not excluded, which would give him away). Naming Merlin:
+  Evil wins (`merlin_assassinated`). Anyone else: Good wins
+  (`merlin_survived`). `assassinTargetId` keeps the name either way.
 - **Game over.** All roles become public.
 
 There are no reveal phases and no server timers. A vote result or a quest
@@ -825,7 +827,7 @@ Defined in `src/shared/protocol.ts`, validated by `src/shared/schemas.ts`.
 `GameAction` is one of: `confirm_role`, `draft_team { playerIds }`,
 `propose_team { playerIds }`, `vote { vote }`, `play_card { card }`,
 `lady_examine { targetId }`, `assassinate { targetId }`. The room refuses
-`lady_examine` until Phase 5 and `assassinate` until Phase 4.
+`lady_examine` until Phase 5.
 
 The room sends one kind of state message: a complete `RoomView`. There are no
 partial updates and no per-event messages. A view is a few kilobytes at most,

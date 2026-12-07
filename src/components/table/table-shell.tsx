@@ -235,6 +235,7 @@ export function TableShell({
   quests,
   proposals,
   bumped,
+  spun,
   settled,
   panel,
   actions,
@@ -257,6 +258,8 @@ export function TableShell({
   /** What the closed Vote history says (held back during a reveal). */
   proposals?: ReadonlyArray<ProposalRecord>;
   bumped?: "good" | "evil";
+  /** The newest rejected pip has just lit: it spins into its star. */
+  spun?: boolean;
   settled?: number;
   panel: ReactNode;
   actions: ReactNode;
@@ -471,7 +474,7 @@ export function TableShell({
             onToggle={toggle("quests")}
           >
             <div className="flex flex-col gap-4">
-              <Scoreboard view={view} bumped={bumped} />
+              <Scoreboard view={quests ?? view} bumped={bumped} spun={spun} />
               <div className="border-line border-t border-dashed" />
               <QuestTrack view={view} settled={settled} />
             </div>

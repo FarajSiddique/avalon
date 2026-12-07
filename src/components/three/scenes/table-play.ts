@@ -63,6 +63,9 @@ const CARD_STAGGER = 0.16;
 const CARD_FLIP = 0.7;
 /** Seconds for a glow to come or go. */
 const GLOW_FADE = 0.35;
+/** Seconds for the crown to fly to the next leader, and how high it goes. */
+const CROWN_FLIGHT = 0.6;
+const CROWN_ARC = 0.9;
 /** Height of the lines of light between the team. */
 const LINE_Y = 1.95;
 /** A pick's hit cylinder: from the feet to just over the head. */
@@ -104,6 +107,10 @@ export class TablePlayView {
   private crown: Group;
   private crownLevel = 0;
   private crownAt = new Vector3();
+  /** The crown's flight to a new leader: where from, and 0 to 1 along it. */
+  private crownFrom = new Vector3();
+  private crownFlight = 1;
+  private crownFor: string | null = null;
   private line: Line2;
   private lineGeo: LineGeometry | null = null;
   private lineMat: LineMaterial;
@@ -352,20 +359,44 @@ export class TablePlayView {
     // A small crown floats over the leader's head.
     const head = standing.find((s) => s.id === leader);
 
+    // When the lead passes, a crown already in sight flies over the table
+    // to the new leader's head in an arc, rather than jumping there.
+    if (head && head.id !== this.crownFor) {
+      if (this.crownFor !== null && this.crownLevel > 0.5 && !snap) {
+        this.crownFrom.copy(this.crownAt);
+        this.crownFlight = 0;
+      }
+
+      this.crownFor = head.id;
+    }
+
     this.crownLevel = toward(this.crownLevel, head ? 1 : 0, step);
+    this.crownFlight = snap
+      ? 1
+      : toward(this.crownFlight, 1, dt / CROWN_FLIGHT);
+    const flying = this.crownFlight < 1;
 
     if (head) {
-      this.crownAt.copy(head.at);
+      if (flying) {
+        this.crownAt.lerpVectors(
+          this.crownFrom,
+          head.at,
+          easeInOut(this.crownFlight),
+        );
+      } else {
+        this.crownAt.copy(head.at);
+      }
     }
 
     this.crown.visible = this.crownLevel > 0.01;
 
     if (this.crown.visible) {
       const lift = head ? head.arrive : 1;
+      const arc = flying ? Math.sin(this.crownFlight * Math.PI) * CROWN_ARC : 0;
 
       this.crown.position.set(
         this.crownAt.x,
-        (HEAD - 0.6) * lift + Math.sin(time * 1.4) * 0.06,
+        (HEAD - 0.6) * lift + arc + Math.sin(time * 1.4) * 0.06,
         this.crownAt.z,
       );
       this.crown.rotation.y = time * 0.5;

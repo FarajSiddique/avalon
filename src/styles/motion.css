@@ -343,9 +343,22 @@
     --toward: calc(-50% - 0.375rem);
     animation: sl-fly 820ms var(--ease-out) both;
   }
+
+  /* A rejected team: the next pip spins in and becomes its star. */
+  .sl-pip[data-spin="true"] {
+    animation: sl-pip-spin 600ms var(--ease-spring) both;
+  }
 }
 
 /* ------------------------------------------------------------- keyframes */
+
+@keyframes sl-pip-spin {
+  from {
+    opacity: 0.4;
+    rotate: -225deg;
+    scale: 0.5;
+  }
+}
 
 @keyframes sl-pop {
   from {

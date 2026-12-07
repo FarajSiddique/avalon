@@ -24,7 +24,7 @@ export function GameScreen({
     case "team_building":
     case "team_vote":
     case "quest":
-      return <TableScreen view={view} phase={phase} />;
+      return <TableScreen view={view} phase={phase} client={client} />;
     case "lady":
     case "assassination":
     case "game_over":

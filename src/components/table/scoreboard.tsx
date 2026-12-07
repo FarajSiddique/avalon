@@ -21,13 +21,18 @@ function Score({ value, bumped }: { value: number; bumped: boolean }) {
   );
 }
 
-/** Quests won by each side, and how many teams in a row have been rejected. */
+/**
+ * Quests won by each side, and how many teams in a row have been rejected.
+ * `spun`: the newest lit pip has just been added, and spins into its star.
+ */
 export function Scoreboard({
   view,
   bumped,
+  spun = false,
 }: {
-  view: GameView;
+  view: Pick<GameView, "score" | "rejections">;
   bumped?: "good" | "evil";
+  spun?: boolean;
 }) {
   const pips = Array.from({ length: MAX_REJECTIONS }, (_, index) => index);
 
@@ -66,8 +71,9 @@ export function Scoreboard({
           {pips.map((pip) => (
             <span
               key={pip}
-              className="sl-pip"
+              className="sl-pip sl-seq"
               data-on={pip < view.rejections}
+              data-spin={spun && pip === view.rejections - 1}
             />
           ))}
         </span>

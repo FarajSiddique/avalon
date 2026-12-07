@@ -57,8 +57,7 @@ export function Scoreboard({
       </div>
       <div className="lg:border-line flex items-center gap-2.5 lg:justify-between lg:border-t lg:border-dashed lg:pt-3">
         <p className="text-base font-bold">
-          <span className="lg:hidden">Rejected</span>
-          <span className="hidden lg:inline">Rejected teams</span>{" "}
+          Rejected{" "}
           <span className="whitespace-nowrap">
             {view.rejections} of {MAX_REJECTIONS}
           </span>

@@ -334,13 +334,4 @@ export const roleViews: Record<RoleVariant, GameView> = {
 
 /* ---------------------------------------------------------------- helpers */
 
-export function playerName(view: LobbyView | GameView, id: PlayerId): string {
-  return view.players.find((p) => p.id === id)?.name ?? "Unknown";
-}
-
-export function playerNames(
-  view: LobbyView | GameView,
-  playerIds: ReadonlyArray<PlayerId>,
-): Array<string> {
-  return playerIds.map((id) => playerName(view, id));
-}
+export { playerName, playerNames } from "@/components/lobby/names";

@@ -8,13 +8,14 @@ import { LobbyScreen } from "@/components/lobby/lobby-screen";
 import { IconArrowRight, IconRing, IconStar } from "@/components/ui/icons";
 import { NAME_MAX_LENGTH, normalizeName } from "@/shared/constants";
 import { ConnectionStatus } from "./connection-status";
+import { GameScreen } from "./game-screen";
 import { HostNotice } from "./host-notice";
 import { closedMessage } from "@/shared/copy";
 import type { RoomCode } from "@/shared/views";
 
 /**
  * The room at /room/CODE: the join form, the closed states, and once seated
- * the lobby on the Star Table. It renders in the browser only.
+ * the lobby or the game on the Star Table. It renders in the browser only.
  */
 export function RoomScreen({ code }: { code: RoomCode }) {
   // Checked before the socket opens: a browser that cannot draw the table
@@ -32,14 +33,14 @@ export function RoomScreen({ code }: { code: RoomCode }) {
 function RoomSession({ code }: { code: RoomCode }) {
   const room = useRoom(code);
   const stageFailed = useStageStatus() === "failed";
-  const inLobby = room.status === "seated" && room.view?.stage === "lobby";
+  const seated = room.status === "seated" && room.view !== null;
   // The table stands behind the join form and the closed states too, so a
   // flight from the landing always lands (and its pending flight clears).
-  // Seated, the lobby claims the stage itself.
+  // Seated, the lobby or the game claims the stage itself.
   const behind = useRef<HTMLDivElement>(null);
 
   useStageSlot(
-    inLobby || stageFailed ? null : { mode: "lobby", reveal: "whole", fade: 0 },
+    seated || stageFailed ? null : { mode: "lobby", reveal: "whole", fade: 0 },
     behind,
   );
   const nameId = useId();
@@ -59,7 +60,16 @@ function RoomSession({ code }: { code: RoomCode }) {
     <HostNotice notice={room.notice} onDone={room.client.dismissNotice} />
   );
 
-  if (inLobby && room.view?.stage === "lobby") {
+  if (seated && room.view?.stage === "game") {
+    return (
+      <>
+        <GameScreen view={room.view} client={room.client} />
+        {notice}
+      </>
+    );
+  }
+
+  if (seated && room.view?.stage === "lobby") {
     return (
       <>
         <LobbyScreen
@@ -169,17 +179,6 @@ function RoomSession({ code }: { code: RoomCode }) {
             {room.error?.message}
           </p>
         </form>
-      )}
-
-      {room.status === "seated" && room.view?.stage === "game" && (
-        <>
-          <section className="sl-panel sl-rise sl-seq p-5">
-            <p className="text-lg">The game is under way.</p>
-          </section>
-          {/* Outside the section: its rise animation is a transform, which
-              would hold the fixed toast to the section while it runs. */}
-          {notice}
-        </>
       )}
 
       {/* On a panel: at the bottom of the page the hills and clouds behind

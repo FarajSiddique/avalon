@@ -20,7 +20,7 @@ import {
 import { useReducedMotion } from "../use-reduced-motion";
 import { seededRandom } from "@/components/art/seeded";
 import { joinNames, numberWord } from "@/components/lobby/names";
-import type { SeatMark } from "../stage/stage-tags";
+import type { SeatMark } from "@/components/stage/stage-tags";
 import type { TablePlay, TablePlayer } from "@/components/three/types";
 import { REVEAL_TIMELINE, RESULT_TIMELINE, ms } from "./result-timeline";
 import {
@@ -34,8 +34,9 @@ import {
   useTimeline,
 } from "./step-parts";
 import { cssVars } from "@/client/css-vars";
-import { TableShell } from "./table-stage-shell";
-import { tallyOf } from "./vote-history";
+import { TableShell } from "@/components/table/table-shell";
+import { protoHeading } from "./table-summaries";
+import { tallyOf } from "@/components/table/vote-history";
 
 type Phase<Name extends GameView["phase"]["name"]> = Extract<
   GameView["phase"],
@@ -113,6 +114,7 @@ function ProposeStep({
   return (
     <TableShell
       step="propose"
+      heading={protoHeading("propose", view)}
       view={view}
       players={players}
       play={shown}
@@ -267,6 +269,7 @@ function VoteStep({
   return (
     <TableShell
       step="vote"
+      heading={protoHeading("vote", view)}
       view={view}
       players={players}
       play={shown}
@@ -371,6 +374,7 @@ function RevealStep({ view, players }: StepProps) {
   return (
     <TableShell
       step="reveal"
+      heading={protoHeading("reveal", view)}
       view={view}
       players={players}
       play={shown}
@@ -487,6 +491,7 @@ function QuestStep({
   return (
     <TableShell
       step="quest"
+      heading={protoHeading("quest", view)}
       view={view}
       players={players}
       play={shown}
@@ -660,6 +665,7 @@ function ResultStep({ view, players }: StepProps) {
   return (
     <TableShell
       step="result"
+      heading={protoHeading("result", view)}
       view={view}
       players={players}
       play={scene}

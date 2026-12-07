@@ -230,3 +230,192 @@ export function watchViews(page: Page): Array<SentView> {
 
   return views;
 }
+
+/** The view the room sends this page's seat now, over a second socket. */
+export async function currentView(
+  page: Page,
+  code: string,
+): Promise<SentView | null> {
+  const frames = await page.evaluate(
+    async ({ code, tokenKey }) => {
+      const token = window.localStorage.getItem(tokenKey);
+      const url = new URL(`/api/socket/${code}`, window.location.href);
+
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      const socket = new WebSocket(url);
+      const seen: Array<string> = [];
+
+      socket.addEventListener("message", (message) => {
+        if (typeof message.data === "string" && message.data !== "pong") {
+          seen.push(message.data);
+        }
+      });
+      await new Promise((resolve) => {
+        socket.addEventListener("open", resolve);
+      });
+      socket.send(
+        JSON.stringify({ id: 1, event: "room:resume", payload: { token } }),
+      );
+      await new Promise((resolve) => {
+        window.setTimeout(resolve, 500);
+      });
+      socket.close();
+
+      return seen;
+    },
+    { code, tokenKey: seatKey(code) },
+  );
+  const state = frames
+    .map((frame) => frameSchema.parse(JSON.parse(frame)))
+    .findLast((f) => f.type === "state");
+
+  return state?.type === "state" ? state.view : null;
+}
+
+/** A game's players: the host first, then the guests, in seat order. */
+export interface Table {
+  code: string;
+  players: Array<{ context: BrowserContext; page: Page; name: string }>;
+}
+
+/**
+ * Open a room with these players (the first hosts), ready everyone up and
+ * start, then wait until every phone shows its role card.
+ */
+export async function startGame(
+  browser: Browser,
+  names: ReadonlyArray<string>,
+  options?: BrowserContextOptions,
+  /** The guests' options, if not the host's. */
+  guestOptions: BrowserContextOptions | undefined = options,
+  /** Runs on the host's page once everyone is ready, just before Start. */
+  beforeStart?: (host: Page) => Promise<void>,
+): Promise<Table> {
+  const [hostName, ...guestNames] = names;
+
+  if (!hostName) {
+    throw new Error("A game needs a host");
+  }
+
+  const host = await newPlayer(browser, options);
+  const code = await createRoom(host.page, hostName);
+  const players = [{ ...host, name: hostName }];
+
+  for (const name of guestNames) {
+    const guest = await newPlayer(browser, guestOptions);
+
+    // Not joinRoom: on a phone the player list starts closed.
+    await guest.page.goto(`/room/${code}`);
+    await onStage(guest.page, "lobby");
+    await field(guest.page, "Your name").fill(name);
+    const ready = guest.page.getByRole("button", { name: "I'm ready" });
+
+    // A join sent while a busy runner drops the socket fails as offline
+    // and is not resent, so press Join again until the lobby shows. With
+    // full motion the camera flies in first.
+    await expect(async () => {
+      const join = guest.page.getByRole("button", { name: "Join room" });
+
+      if (await join.isVisible()) {
+        await join.click();
+      }
+
+      await expect(ready).toBeVisible({ timeout: 20_000 });
+    }).toPass(STAGE_TIMEOUT);
+    await ready.click();
+    players.push({ ...guest, name });
+  }
+
+  const start = host.page.getByRole("button", { name: "Start", exact: true });
+
+  await expect(start).toBeEnabled();
+  await beforeStart?.(host.page);
+  await start.click();
+
+  for (const { page } of players) {
+    await expect(page.getByRole("heading", { name: "Your role" })).toBeVisible(
+      STAGE_TIMEOUT,
+    );
+  }
+
+  return { code, players };
+}
+
+/** Every player confirms their role over the socket. */
+export async function confirmAll(
+  table: Table,
+  pages: ReadonlyArray<Page> = table.players.map((p) => p.page),
+): Promise<void> {
+  for (const page of pages) {
+    const sent = await sendRequest(page, table.code, "game:action", {
+      type: "confirm_role",
+    });
+
+    expect(sent.result?.ok).toBe(true);
+  }
+}
+
+/**
+ * Five teams proposed and rejected in a row, over the socket: Evil wins and
+ * the game is over. Returns the last view the last voter was sent.
+ */
+export async function rejectFiveTeams(table: Table): Promise<SentView | null> {
+  // Each request runs in a plain page of the player's own browser (same
+  // storage, so the same seat), not on the game page: a page drawing the
+  // scene in software is too busy on a CI runner to send them quickly.
+  const drivers = await Promise.all(
+    table.players.map(async ({ context }) => {
+      const page = await context.newPage();
+
+      await page.goto("/api/health");
+
+      return page;
+    }),
+  );
+  const ids = new Map<string, Page>();
+
+  for (const page of drivers) {
+    const seen = await currentView(page, table.code);
+
+    if (seen) {
+      ids.set(seen.you.id, page);
+    }
+  }
+
+  let view = drivers[0] ? await currentView(drivers[0], table.code) : null;
+
+  for (let round = 0; round < 5; round += 1) {
+    const leader = view?.leaderId ? ids.get(view.leaderId) : undefined;
+    const size = view?.phase?.teamSize ?? 2;
+
+    if (!leader || !view) {
+      throw new Error("No leader to propose");
+    }
+
+    const proposed = await sendRequest(leader, table.code, "game:action", {
+      type: "propose_team",
+      playerIds: view.players.slice(0, size).map((p) => p.id),
+    });
+
+    expect(proposed.result?.ok).toBe(true);
+    // Votes are secret until all are in, so they may arrive in any order.
+    const votes = await Promise.all(
+      drivers.map((page) =>
+        sendRequest(page, table.code, "game:action", {
+          type: "vote",
+          vote: "reject",
+        }),
+      ),
+    );
+
+    for (const voted of votes) {
+      expect(voted.result?.ok).toBe(true);
+    }
+
+    view = await currentView(leader, table.code);
+  }
+
+  await Promise.all(drivers.map((page) => page.close()));
+
+  return view;
+}

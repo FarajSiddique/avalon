@@ -240,7 +240,9 @@ test("five players ready up, the host starts, and each phone gets only its own g
   await startButton(host.page).click();
 
   for (const page of pages) {
-    await expect(page.getByText("The game is under way.")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Your role" }),
+    ).toBeVisible();
   }
 
   // Every player confirms their role over the socket.

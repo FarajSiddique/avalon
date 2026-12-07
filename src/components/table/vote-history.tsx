@@ -1,7 +1,11 @@
-import { playerName, playerNames } from "@/design/mock";
 import type { GameView, ProposalRecord } from "@/shared/views";
 import { IconApprove, IconReject } from "@/components/ui/icons";
-import { initialOf, joinNames } from "@/components/lobby/names";
+import {
+  initialOf,
+  joinNames,
+  playerName,
+  playerNames,
+} from "@/components/lobby/names";
 
 export interface Tally {
   approvals: number;
@@ -54,7 +58,7 @@ export function VoteHistory({ view }: { view: GameView }) {
   return (
     <section aria-label="Vote history">
       {records.length === 0 ? (
-        <p className="text-ink-muted text-base">No team votes yet.</p>
+        <p className="text-ink-muted text-base">No votes yet.</p>
       ) : (
         <ol className="mt-1" reversed>
           {[...records].reverse().map(({ record, attempt }) => (

@@ -217,13 +217,24 @@ export async function sendRequest(
 
 /**
  * Every view this page is sent, on any of its sockets to the room, in order.
- * Call it before the page opens the room.
+ * Call it before the page opens the room. With `firstOnly`, only the views
+ * sent on the first socket it opens.
  */
-export function watchViews(page: Page): Array<SentView> {
+export function watchViews(
+  page: Page,
+  { firstOnly = false } = {},
+): Array<SentView> {
   const views: Array<SentView> = [];
+  let watched = 0;
 
   page.on("websocket", (socket) => {
     if (!socket.url().includes("/api/socket/")) {
+      return;
+    }
+
+    watched += 1;
+
+    if (firstOnly && watched > 1) {
       return;
     }
 
@@ -241,6 +252,51 @@ export function watchViews(page: Page): Array<SentView> {
   });
 
   return views;
+}
+
+/**
+ * Hold this browser's seat on a plain page (no scene) with a socket that
+ * stays open, so the seat stays connected after its game page is closed.
+ * Returns the plain page, which `sendRequest` can drive, and every view sent
+ * on the held socket.
+ */
+export async function holdSeat(context: BrowserContext, code: string) {
+  const page = await context.newPage();
+
+  await page.goto("/api/health");
+  const views = watchViews(page, { firstOnly: true });
+
+  await page.evaluate(
+    async ({ code, tokenKey }) => {
+      const url = new URL(`/api/socket/${code}`, window.location.href);
+
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      const socket = new WebSocket(url);
+
+      await new Promise((resolve) => {
+        socket.addEventListener("open", resolve);
+      });
+      const resumed = new Promise((resolve) => {
+        socket.addEventListener("message", (message) => {
+          if (String(message.data).includes('"type":"ack"')) {
+            resolve(null);
+          }
+        });
+      });
+
+      socket.send(
+        JSON.stringify({
+          id: 1,
+          event: "room:resume",
+          payload: { token: window.localStorage.getItem(tokenKey) },
+        }),
+      );
+      await resumed;
+    },
+    { code, tokenKey: seatKey(code) },
+  );
+
+  return { page, views };
 }
 
 /** The view the room sends this page's seat now, over a second socket. */

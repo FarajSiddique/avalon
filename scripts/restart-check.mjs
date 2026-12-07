@@ -95,8 +95,12 @@ const onStage = (page) =>
   page.locator("[data-stage-host][data-stage]").waitFor({ timeout: 60_000 });
 
 try {
-  const host = await (await browser.newContext()).newPage();
-  const guest = await (await browser.newContext()).newPage();
+  // Each scene holds one frame. A CI runner draws them in software, and a
+  // scene animating there takes the CPU the other page needs to build its
+  // own: the guest's stage once took more than 60 seconds.
+  const motion = { reducedMotion: "reduce" };
+  const host = await (await browser.newContext(motion)).newPage();
+  const guest = await (await browser.newContext(motion)).newPage();
 
   await host.goto(base);
   await onStage(host);

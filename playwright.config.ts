@@ -13,7 +13,8 @@ const slow = remoteURL ? 2 : 1;
 /**
  * Two projects:
  * - e2e: real behaviour through the real Worker and room object (run in CI).
- * - screenshots: regenerates docs/design/screenshots (run by hand).
+ * - screenshots: regenerates docs/design/screenshots, with a video of each
+ *   run (by hand, and in CI as a pull request's evidence).
  *
  * Both run against the production build, served by `vite preview` in
  * Cloudflare's local runtime (run `pnpm build` first), or against a deployed
@@ -56,7 +57,9 @@ export default defineConfig({
     {
       name: "screenshots",
       testMatch: /.*\.shots\.ts/,
-      use: { reducedMotion: "reduce" },
+      // Videos go to test-results/, which CI uploads with the screenshots
+      // as a pull request's visual evidence.
+      use: { reducedMotion: "reduce", video: "on" },
     },
   ],
   webServer: remoteURL

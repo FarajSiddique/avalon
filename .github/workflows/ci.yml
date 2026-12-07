@@ -10,7 +10,10 @@ concurrency:
   # Pull requests cancel stale runs. Pushes to main never cancel each other.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# No job writes through the GitHub token (deploy uses Cloudflare's).
+# Read-only by default (deploy uses Cloudflare's token). Two jobs add one
+# permission each, and neither runs the pull request's code:
+# evidence-publish (contents: write, the ci-evidence branch) and
+# evidence-comment (pull-requests: write, its comment).
 permissions:
   contents: read
 
@@ -66,6 +69,184 @@ jobs:
           name: playwright-results-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
+
+  # A pull request's visual evidence: the screenshot run (390px and 1440px of
+  # every screen, see e2e/*.shots.ts), a video of each test and a short GIF
+  # made from it, under flat names (set--screen--width.ext). Uploaded as one
+  # artifact. Read-only like every other job that runs the pull request's
+  # code.
+  evidence:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      url: ${{ steps.upload.outputs.artifact-url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pnpm screenshots
+      - name: Collect the screenshots, videos and GIFs under flat names
+        run: |
+          mkdir -p evidence
+          for f in docs/design/screenshots/*/*.jpg; do
+            set=$(basename "$(dirname "$f")")
+            name=$(basename "$f" .jpg)
+            cp "$f" "evidence/${set}--${name%-*}--${name##*-}.jpg"
+          done
+          for v in test-results/*/video.webm; do
+            dir=$(basename "$(dirname "$v")")
+            if [[ $dir =~ ^[a-z]+\.shots\.ts-([a-z]+)-(390|1440)-(.+)-screenshots$ ]]; then
+              out="evidence/${BASH_REMATCH[1]}--${BASH_REMATCH[3]}--${BASH_REMATCH[2]}"
+              cp "$v" "$out.webm"
+              # The first seconds, small enough to show inline.
+              ffmpeg -loglevel error -t 6 -i "$v" \
+                -vf "fps=6,scale='min(480,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse" \
+                -loop 0 "$out.gif"
+            fi
+          done
+          ls -l evidence
+      - id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: evidence-pr-${{ github.event.pull_request.number }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
+
+  # Publishes the evidence on the `ci-evidence` branch (no shared history with
+  # main), under pr-<N>/<short sha>/, so the comment can show it inline. The
+  # only job with contents: write. It checks out nothing and runs no code from
+  # the pull request: it takes only files with the flat names above from the
+  # artifact and writes them with git plumbing. Each push replaces the branch
+  # with one parentless commit that keeps this pull request's latest run only,
+  # so old binaries do not pile up. Pull requests from forks are skipped.
+  evidence-publish:
+    needs: evidence
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      body: ${{ steps.publish.outputs.body }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: evidence-pr-${{ github.event.pull_request.number }}
+          path: ${{ runner.temp }}/incoming
+      - id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          ZIP: ${{ needs.evidence.outputs.url }}
+          IN: ${{ runner.temp }}/incoming
+        run: |
+          set -euo pipefail
+          sha7=${SHA:0:7}
+          dir="pr-$PR/$sha7"
+          raw="https://raw.githubusercontent.com/$GH_REPO/ci-evidence/$dir"
+          files=$(ls -1 "$IN" | grep -E '^[a-z0-9]+--[a-z0-9-]+--(390|1440)\.(jpg|gif|webm)$' | sort || true)
+          [ -n "$files" ] || { echo "No evidence files"; exit 1; }
+
+          mkdir "$RUNNER_TEMP/pub" && cd "$RUNNER_TEMP/pub"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
+          for attempt in 1 2 3 4 5; do
+            rm -f .git/index
+            old=""
+            if git fetch -q --depth=1 origin ci-evidence 2> /dev/null; then
+              old=$(git rev-parse FETCH_HEAD)
+              git read-tree FETCH_HEAD
+            fi
+            git rm -r -q --cached --ignore-unmatch "pr-$PR" > /dev/null
+            for f in $files; do
+              [ "$(stat -c %s "$IN/$f")" -le 10000000 ] || continue
+              git update-index --add --cacheinfo 100644 "$(git hash-object -w "$IN/$f")" "$dir/$f"
+            done
+            commit=$(git commit-tree "$(git write-tree)" -m "Evidence for #$PR at $sha7")
+            if git push -q --force-with-lease="refs/heads/ci-evidence:$old" origin "$commit:refs/heads/ci-evidence"; then
+              break
+            fi
+            [ "$attempt" -lt 5 ] || exit 1
+            sleep $((attempt * 3))
+          done
+
+          has() { grep -qx "$1" <<< "$files"; }
+          shot() { # $1 file stem, $2 width, $3 caption
+            if has "$1--$2.jpg"; then
+              echo "<img src=\"$raw/$1--$2.jpg\" width=\"$4\" alt=\"$3, ${2}px\">"
+            fi
+          }
+          clip() {
+            if has "$1--$2.gif"; then
+              echo "<a href=\"$raw/$1--$2.webm\"><img src=\"$raw/$1--$2.gif\" width=\"$4\" alt=\"$3, ${2}px, video\"></a>"
+            fi
+          }
+          {
+            echo "<!-- avalon-evidence -->"
+            echo "### Evidence for $sha7"
+            echo
+            echo "Every screen from \`pnpm screenshots\` at 390px and 1440px. Each GIF is the start of that run: click it for the full video. Fallback: [all files as a zip]($ZIP) (GitHub sign-in needed)."
+            for key in $(sed -E 's/--(390|1440)\.[a-z]+$//' <<< "$files" | sort -u); do
+              caption="${key%%--*} · ${key#*--}"
+              echo
+              echo "#### $caption"
+              echo
+              if [[ $key == *role* ]]; then
+                # A held role (Merlin, Assassin, ...) is shown alone, stacked,
+                # never in a row beside another screen.
+                for w in 390 1440; do
+                  shot "$key" "$w" "$caption" 360
+                  clip "$key" "$w" "$caption" 360
+                done
+              else
+                echo "<table><tr><th>390px</th><th>1440px</th></tr>"
+                echo "<tr><td>$(shot "$key" 390 "$caption" 195)</td><td>$(shot "$key" 1440 "$caption" 480)</td></tr>"
+                echo "<tr><td>$(clip "$key" 390 "$caption" 195)</td><td>$(clip "$key" 1440 "$caption" 480)</td></tr>"
+                echo "</table>"
+              fi
+            done
+          } > body.md
+          delimiter="EOF_$(openssl rand -hex 8)"
+          { echo "body<<$delimiter"; cat body.md; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+
+  # Posts the evidence in one comment on the pull request, edited on every
+  # push. The only job that can write pull request comments, and only that:
+  # it checks out nothing. Skipped with evidence-publish for forks.
+  evidence-comment:
+    needs: evidence-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Post or update the evidence comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BODY: ${{ needs.evidence-publish.outputs.body }}
+        run: |
+          marker='<!-- avalon-evidence -->'
+          id=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$BODY" > /dev/null
+          else
+            gh api "repos/$GH_REPO/issues/$PR/comments" -f body="$BODY" > /dev/null
+          fi
 
   deploy:
     needs: [check, e2e]

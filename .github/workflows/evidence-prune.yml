@@ -1,0 +1,57 @@
+name: Evidence prune
+
+# When a pull request closes (merged or not), its screenshots and videos
+# leave the `ci-evidence` branch (see evidence-publish in ci.yml). Its comment
+# then shows broken images; the zip in the run stays until it expires.
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  prune:
+    # Forks never published anything, and their token cannot write.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Removes this pull request's folder from the ci-evidence branch. Checks out
+    # nothing and runs no code from the pull request.
+    permissions:
+      contents: write
+    steps:
+      - name: Remove pr-<N>/ from the ci-evidence branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/pub" && cd "$RUNNER_TEMP/pub"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
+          for attempt in 1 2 3 4 5; do
+            rm -f .git/index
+            if ! git fetch -q --depth=1 origin ci-evidence 2> /dev/null; then
+              echo "No ci-evidence branch"
+              exit 0
+            fi
+            old=$(git rev-parse FETCH_HEAD)
+            git read-tree FETCH_HEAD
+
+            if [ -z "$(git ls-files "pr-$PR")" ]; then
+              echo "Nothing to prune for #$PR"
+              exit 0
+            fi
+
+            git rm -r -q --cached "pr-$PR"
+            commit=$(git commit-tree "$(git write-tree)" -m "Prune evidence for #$PR")
+            if git push -q --force-with-lease="refs/heads/ci-evidence:$old" origin "$commit:refs/heads/ci-evidence"; then
+              exit 0
+            fi
+            [ "$attempt" -lt 5 ] || exit 1
+            sleep $((attempt * 3))
+          done

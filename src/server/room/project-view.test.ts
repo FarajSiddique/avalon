@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { avatarFor, type Avatar } from "@/shared/avatar";
+import { MAX_PLAYERS, MIN_PLAYERS } from "@/shared/constants";
+import { ROLES, type Role } from "@/shared/roles";
+import type { GameView, PlayerId } from "@/shared/views";
+import { applyAction, startGame } from "../game/engine";
+import { legalMove, randomSettings } from "../game/random-play";
+import { seededRng } from "../game/rng";
+import type { GameState, Phase } from "../game/state";
 import { projectView } from "./project-view";
 import {
   createRoom,
@@ -8,6 +15,7 @@ import {
   setReady,
   setSettings,
   type RoomDeps,
+  type RoomState,
 } from "./state";
 
 let n = 0;
@@ -174,4 +182,499 @@ describe("projectView (lobby)", () => {
     // A lone Morgana and the Lady at 5 seats are hints, never blockers.
     expect(blockers()).toEqual([]);
   });
+});
+
+interface Table {
+  state: RoomState;
+  ids: Array<PlayerId>;
+}
+
+/** A lobby with `count` seats, Seat0 the host. */
+function room(count: number): Table {
+  let state = createRoom("BCDF", "Seat0", undefined, deps).state;
+
+  for (let i = 1; i < count; i += 1) {
+    state = joinRoom(state, `Seat${i}`, undefined, deps).state;
+  }
+
+  return { state, ids: state.players.map((p) => p.id) };
+}
+
+/**
+ * Seats holding `roles`, Seat0 leading quest 1, with the phase and any other
+ * fields `setup` builds from the seat ids.
+ */
+function inGame(
+  roles: Array<Role>,
+  setup: (ids: Array<PlayerId>) => { phase: Phase } & Partial<GameState>,
+): Table {
+  const { state, ids } = room(roles.length);
+  const game: GameState = {
+    playerIds: ids,
+    roles: Object.fromEntries(ids.map((id, i) => [id, roles[i] ?? "servant"])),
+    settings: { optionalRoles: [], ladyOfTheLake: false },
+    questIndex: 0,
+    leaderIndex: 0,
+    rejections: 0,
+    quests: [],
+    proposals: [],
+    ...setup(ids),
+  };
+
+  return { state: { ...state, game }, ids };
+}
+
+function gameViewOf(state: RoomState, viewer: PlayerId): GameView {
+  const view = projectView(
+    state,
+    viewer,
+    new Set(state.players.map((p) => p.id)),
+  );
+
+  if (view.stage !== "game") {
+    throw new Error("expected a game view");
+  }
+
+  return view;
+}
+
+const BASIC: Array<Role> = [
+  "merlin",
+  "servant",
+  "servant",
+  "assassin",
+  "minion",
+];
+
+/** The item at index i; throws when there is none. */
+function at<T>(ids: Array<T>, i: number): T {
+  const id = ids[i];
+
+  if (id === undefined) {
+    throw new Error(`no seat ${i}`);
+  }
+
+  return id;
+}
+
+describe("projectView (game)", () => {
+  it("gives each viewer their own role and knowledge, and public seats", () => {
+    const { state, ids } = inGame(BASIC, (seats) => ({
+      phase: { name: "role_reveal", confirmedIds: [at(seats, 0)] },
+    }));
+    const merlin = gameViewOf(state, at(ids, 0));
+    const servant = gameViewOf(state, at(ids, 1));
+
+    expect(merlin.you).toEqual({
+      id: at(ids, 0),
+      isHost: true,
+      role: "merlin",
+      alignment: "good",
+      knowledge: { kind: "merlin", evilIds: [at(ids, 3), at(ids, 4)] },
+      ladyResults: [],
+    });
+    expect(servant.you).toMatchObject({
+      role: "servant",
+      knowledge: { kind: "none" },
+    });
+    expect(servant.players.map((p) => [p.id, p.ready])).toEqual(
+      ids.map((id) => [id, true]),
+    );
+    expect(servant).toMatchObject({
+      stage: "game",
+      code: "BCDF",
+      questIndex: 0,
+      leaderId: at(ids, 0),
+      rejections: 0,
+      score: { good: 0, evil: 0 },
+      proposals: [],
+      ladyHolderId: null,
+    });
+    expect(servant.quests.map((q) => [q.teamSize, q.status])).toEqual([
+      [2, "current"],
+      [3, "upcoming"],
+      [2, "upcoming"],
+      [3, "upcoming"],
+      [3, "upcoming"],
+    ]);
+  });
+
+  it("tells each viewer whether they have confirmed their role", () => {
+    const { state, ids } = room(5);
+    const game = startGame(
+      { playerIds: ids, settings: state.settings },
+      seededRng(1),
+    );
+    const step = applyAction(game, at(ids, 2), { type: "confirm_role" });
+
+    if (!step.ok) {
+      throw new Error("refused");
+    }
+
+    const withGame = { ...state, game: step.state };
+
+    expect(gameViewOf(withGame, at(ids, 2)).phase).toEqual({
+      name: "role_reveal",
+      confirmedIds: [at(ids, 2)],
+      youConfirmed: true,
+    });
+    expect(gameViewOf(withGame, at(ids, 0)).phase).toMatchObject({
+      youConfirmed: false,
+    });
+  });
+
+  it("shows who has voted and only the viewer's own vote", () => {
+    const { state, ids } = inGame(BASIC, () => ({
+      phase: { name: "role_reveal", confirmedIds: [] },
+    }));
+    const game = state.game;
+
+    if (!game) {
+      throw new Error("no game");
+    }
+
+    const voting = {
+      ...state,
+      game: {
+        ...game,
+        phase: {
+          name: "team_vote",
+          teamIds: [at(ids, 0), at(ids, 3)],
+          votes: { [at(ids, 4)]: "approve", [at(ids, 1)]: "reject" },
+        },
+      },
+    } satisfies RoomState;
+
+    expect(gameViewOf(voting, at(ids, 1)).phase).toEqual({
+      name: "team_vote",
+      teamIds: [at(ids, 0), at(ids, 3)],
+      votedIds: [at(ids, 1), at(ids, 4)],
+      yourVote: "reject",
+    });
+    expect(gameViewOf(voting, at(ids, 2)).phase).toMatchObject({
+      yourVote: null,
+    });
+  });
+
+  it("shows who has played and only the viewer's own card", () => {
+    const { state, ids } = inGame(BASIC, () => ({
+      phase: { name: "role_reveal", confirmedIds: [] },
+    }));
+    const game = state.game;
+
+    if (!game) {
+      throw new Error("no game");
+    }
+
+    const questing = {
+      ...state,
+      game: {
+        ...game,
+        phase: {
+          name: "quest",
+          teamIds: [at(ids, 0), at(ids, 3)],
+          cards: { [at(ids, 3)]: "fail" },
+        },
+      },
+    } satisfies RoomState;
+
+    expect(gameViewOf(questing, at(ids, 3)).phase).toEqual({
+      name: "quest",
+      teamIds: [at(ids, 0), at(ids, 3)],
+      playedIds: [at(ids, 3)],
+      onTeam: true,
+      yourCard: "fail",
+    });
+    expect(gameViewOf(questing, at(ids, 0)).phase).toMatchObject({
+      onTeam: true,
+      yourCard: null,
+    });
+    expect(gameViewOf(questing, at(ids, 1)).phase).toMatchObject({
+      onTeam: false,
+      yourCard: null,
+    });
+  });
+
+  it("shows finished quests with their team and Fail count, and the score", () => {
+    const { state, ids } = inGame(BASIC, (seats) => ({
+      phase: { name: "team_building", draftIds: [] },
+      questIndex: 2,
+      quests: [
+        { team: seats.slice(0, 2), failCount: 0, outcome: "success" },
+        { team: seats.slice(2, 5), failCount: 1, outcome: "fail" },
+      ],
+    }));
+    const view = gameViewOf(state, at(ids, 1));
+
+    expect(view.quests.slice(0, 3)).toEqual([
+      {
+        teamSize: 2,
+        failsRequired: 1,
+        status: "success",
+        team: ids.slice(0, 2),
+        failCount: 0,
+      },
+      {
+        teamSize: 3,
+        failsRequired: 1,
+        status: "fail",
+        team: ids.slice(2, 5),
+        failCount: 1,
+      },
+      { teamSize: 2, failsRequired: 1, status: "current" },
+    ]);
+    expect(view.score).toEqual({ good: 1, evil: 1 });
+    expect(view.phase).toEqual({
+      name: "team_building",
+      teamSize: 2,
+      draftIds: [],
+    });
+  });
+
+  it.each<[string, Array<Role>, Array<number>]>([
+    // The Assassin knows the Minion, so the Minion is no candidate.
+    ["a Minion", BASIC, [0, 1, 2]],
+    // The Assassin does not know Oberon, so Oberon stays a candidate.
+    [
+      "Oberon",
+      ["merlin", "servant", "oberon", "assassin", "servant"],
+      [0, 1, 2, 4],
+    ],
+  ])(
+    "offers the Assassin every seat but known allies, with %s",
+    (_, roles, candidates) => {
+      const { state, ids } = inGame(roles, () => ({
+        phase: { name: "assassination" },
+      }));
+
+      expect(gameViewOf(state, at(ids, 1)).phase).toEqual({
+        name: "assassination",
+        assassinId: at(ids, 3),
+        candidateIds: candidates.map((i) => at(ids, i)),
+      });
+    },
+  );
+
+  it("reveals every role at game over, and only then", () => {
+    const { state, ids } = inGame(BASIC, () => ({
+      phase: {
+        name: "game_over",
+        winner: "evil",
+        reason: "five_rejections",
+        assassinTargetId: null,
+      },
+    }));
+
+    expect(gameViewOf(state, at(ids, 1)).phase).toEqual({
+      name: "game_over",
+      winner: "evil",
+      reason: "five_rejections",
+      roles: Object.fromEntries(ids.map((id, i) => [id, BASIC[i]])),
+      assassinTargetId: null,
+    });
+  });
+
+  it("refuses to build a view for someone with no seat in the game", () => {
+    const { state } = inGame(BASIC, () => ({
+      phase: { name: "role_reveal", confirmedIds: [] },
+    }));
+
+    expect(() => projectView(state, "stranger", new Set())).toThrow();
+  });
+});
+
+const ROLE_NAMES = new Set<string>(Object.keys(ROLES));
+const VOTES = new Set(["approve", "reject"]);
+const CARDS = new Set(["success", "fail"]);
+
+/** Every string in a value, with its dotted path. */
+function strings(value: unknown, path = ""): Array<[string, string]> {
+  if (typeof value === "string") {
+    return [[path, value]];
+  }
+
+  if (value && typeof value === "object") {
+    return Object.entries(value).flatMap(([key, child]) =>
+      strings(child, path ? `${path}.${key}` : key),
+    );
+  }
+
+  return [];
+}
+
+/**
+ * Everything in a view, as sent on the wire, that its viewer must not know: another
+ * player's role before game over, a vote before the vote is finished, a
+ * quest card that is not their own. Empty when the view is clean.
+ */
+function leaks(
+  json: string,
+  game: GameState,
+  viewerId: PlayerId,
+): Array<string> {
+  const found: Array<string> = [];
+  const own = game.roles[viewerId];
+  const over = game.phase.name === "game_over";
+  const all = strings(JSON.parse(json));
+
+  for (const [path, value] of all) {
+    // Which roles are in the game is public; who holds them is not.
+    const publicRoleField =
+      /^settings\.optionalRoles\.\d$/.test(path) ||
+      ((path === "you.role" || path === "you.knowledge.kind") && value === own);
+
+    if (ROLE_NAMES.has(value) && !over && !publicRoleField) {
+      found.push(`role "${value}" at ${path}`);
+    }
+
+    if (
+      VOTES.has(value) &&
+      !path.startsWith("proposals.") &&
+      path !== "phase.yourVote"
+    ) {
+      found.push(`vote "${value}" at ${path}`);
+    }
+
+    if (
+      CARDS.has(value) &&
+      !/^quests\.\d\.status$/.test(path) &&
+      path !== "phase.yourCard"
+    ) {
+      found.push(`card "${value}" at ${path}`);
+    }
+  }
+
+  const field = (path: string) => all.find(([p]) => p === path)?.[1] ?? null;
+  const { phase } = game;
+
+  if (
+    phase.name === "team_vote" &&
+    field("phase.yourVote") !== (phase.votes[viewerId] ?? null)
+  ) {
+    found.push("phase.yourVote is not the viewer's own vote");
+  }
+
+  if (
+    phase.name === "quest" &&
+    field("phase.yourCard") !== (phase.cards[viewerId] ?? null)
+  ) {
+    found.push("phase.yourCard is not the viewer's own card");
+  }
+
+  return found;
+}
+
+describe("leak test", () => {
+  it("catches a planted leak of each kind", () => {
+    const { state, ids } = inGame(BASIC, (seats) => ({
+      phase: {
+        name: "team_vote",
+        teamIds: seats.slice(0, 2),
+        votes: { [at(seats, 0)]: "approve" },
+      },
+    }));
+    const game = state.game;
+
+    if (!game) {
+      throw new Error("no game");
+    }
+
+    const viewer = at(ids, 1);
+    const view = gameViewOf(state, viewer);
+
+    expect(leaks(JSON.stringify(view), game, viewer)).toEqual([]);
+    // Another player's role, a vote in progress, a quest card.
+    expect(
+      leaks(
+        JSON.stringify({
+          ...view,
+          players: [{ ...view.players[0], role: "merlin" }],
+        }),
+        game,
+        viewer,
+      ),
+    ).toHaveLength(1);
+    expect(
+      leaks(
+        JSON.stringify({
+          ...view,
+          phase: { ...view.phase, votes: { [at(ids, 0)]: "approve" } },
+        }),
+        game,
+        viewer,
+      ),
+    ).toHaveLength(1);
+    expect(
+      leaks(
+        JSON.stringify({
+          ...view,
+          phase: { ...view.phase, yourVote: "approve" },
+        }),
+        game,
+        viewer,
+      ),
+    ).toHaveLength(1);
+    expect(
+      leaks(
+        JSON.stringify({ ...view, extra: { [at(ids, 3)]: "fail" } }),
+        game,
+        viewer,
+      ),
+    ).toHaveLength(1);
+  });
+
+  const GAMES = 50;
+  // Tens of thousands of views per player count: CI runners are slower.
+  const TIMEOUT_MS = 30_000;
+
+  for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
+    it(
+      `${GAMES} seeded ${count}-player games leak nothing to any viewer at any step`,
+      () => {
+        const { state, ids } = room(count);
+        const connected = new Set(ids);
+        let views = 0;
+        let overs = 0;
+
+        for (let seed = 0; seed < GAMES; seed += 1) {
+          const rng = seededRng(count * 1000 + seed);
+          let game = startGame(
+            { playerIds: ids, settings: randomSettings(count, rng) },
+            rng,
+          );
+
+          for (;;) {
+            for (const viewer of ids) {
+              const view = projectView({ ...state, game }, viewer, connected);
+
+              views += 1;
+              expect(leaks(JSON.stringify(view), game, viewer)).toEqual([]);
+            }
+
+            if (
+              game.phase.name === "game_over" ||
+              game.phase.name === "assassination"
+            ) {
+              overs += game.phase.name === "game_over" ? 1 : 0;
+              break;
+            }
+
+            const { actor, action } = legalMove(game, rng);
+            const next = applyAction(game, actor, action);
+
+            if (!next.ok) {
+              throw new Error(next.error.message);
+            }
+
+            game = next.state;
+          }
+        }
+
+        expect(views).toBeGreaterThan(GAMES * count * 10);
+        // Game over was reached, so its views were checked too.
+        expect(overs).toBeGreaterThan(0);
+      },
+      TIMEOUT_MS,
+    );
+  }
 });

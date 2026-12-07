@@ -1,8 +1,9 @@
 # Avalon
 
 Web-based real-time multiplayer version of The Resistance: Avalon (5 to 10 players).
-Hidden loyalty, Good vs Evil across five quests. Players sit in the same room, each
-on their own phone, so the app is mobile first. Medieval, night-time look.
+Hidden loyalty, Good vs Evil across five quests. Players are mostly remote, on a
+voice or video call, each on their own device (often a phone), so the app is mobile
+first. Medieval, night-time look.
 
 The full design is in `docs/architecture.md`. Read it before changing structure.
 

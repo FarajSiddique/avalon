@@ -36,7 +36,7 @@ A browser version of The Resistance: Avalon that lets a group play a full game w
 - Optional roles and the Lady of the Lake are part of the game (see `.claude/rules/roles.md`).
 - Mobile-first, checked at 390px and 1440px.
 - Words for game concepts follow `GLOSSARY.md`.
-- Open decision: the repository's docs (CLAUDE.md, docs/architecture.md) still describe players in the same room with an optional shared table screen. The owner now names remote play as the main situation; how far in-room play and the shared screen stay supported is undecided.
+- Remote play is the main case: players are on a voice or video call, each on their own device. In-room play still works, with every player on their own phone. The shared table screen comes after launch. (Owner, 6 December 2026.)
 
 ## Brand Commitments
 

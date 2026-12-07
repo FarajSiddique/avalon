@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { noSnapshot, noSubscription } from "@/client/no-subscription";
+import { useWide } from "@/client/use-wide";
 import { play } from "@/client/sound";
 import { lookSummary } from "@/client/avatar";
 import { designPaths } from "@/design/directions";
@@ -37,23 +38,6 @@ const ARRIVAL_MS = 1300;
 const AFTER_FLIGHT_MS = 1700;
 
 type Section = "players" | "look" | "settings";
-
-const WIDE = "(min-width: 1024px)";
-
-/** A wide screen, read after hydration (the server renders the phone's). */
-function useWide(): boolean {
-  return useSyncExternalStore(
-    (change) => {
-      const query = window.matchMedia(WIDE);
-
-      query.addEventListener("change", change);
-
-      return () => query.removeEventListener("change", change);
-    },
-    () => window.matchMedia(WIDE).matches,
-    () => false,
-  );
-}
 
 /**
  * While `filling`, the next friend arrives after a pause. Each arrival

@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
 
-const WIDE = "(min-width: 1024px)";
+export const WIDE_QUERY = "(min-width: 1024px)";
 
 function subscribe(change: () => void): () => void {
-  const query = window.matchMedia(WIDE);
+  const query = window.matchMedia(WIDE_QUERY);
 
   query.addEventListener("change", change);
 
@@ -14,7 +14,7 @@ function subscribe(change: () => void): () => void {
 export function useWide(): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => window.matchMedia(WIDE).matches,
+    () => window.matchMedia(WIDE_QUERY).matches,
     () => false,
   );
 }

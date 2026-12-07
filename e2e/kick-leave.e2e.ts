@@ -11,7 +11,7 @@ import {
 } from "./room-helpers";
 
 /**
- * Kick, leave and rejoin in the lobby (issue 17), through the real Worker and
+ * Kick, leave and rejoin in the lobby (issues 17 and 78), through the real Worker and
  * room object. Each player is a separate browser context, like a phone.
  */
 
@@ -45,7 +45,16 @@ async function expectHome(page: Page) {
   );
 }
 
-test("the host kicks a connected player, who can join again under the same name", async ({
+/** The removed notice, with one way out and no way back in. */
+async function expectRemoved(page: Page) {
+  const notice = page.getByRole("main").getByRole("alert");
+
+  await expect(notice).toContainText("The host removed you from this room.");
+  await expect(notice.getByRole("link")).toHaveText(["Back to home"]);
+  await expect(notice.getByRole("button")).toHaveCount(0);
+}
+
+test("the host kicks a connected player, whose browser stays out of that room", async ({
   browser,
 }) => {
   const host = await newPlayer(browser);
@@ -70,9 +79,7 @@ test("the host kicks a connected player, who can join again under the same name"
 
   await kick(host.page, "Ansel");
   await expect(players(host.page)).toHaveCount(1);
-  await expect(guest.page.getByRole("main").getByRole("alert")).toContainText(
-    "The host removed you",
-  );
+  await expectRemoved(guest.page);
   expect(
     await guest.page.evaluate(
       (key) => window.localStorage.getItem(key),
@@ -80,13 +87,29 @@ test("the host kicks a connected player, who can join again under the same name"
     ),
   ).toBeNull();
 
-  // No ban: the same name is free again, and the new seat goes at the end.
-  await guest.page.getByRole("button", { name: "Join again" }).click();
-  await field(guest.page, "Your name").fill("Ansel");
-  await guest.page.getByRole("button", { name: "Join room" }).click();
-  await onStage(guest.page, "lobby");
+  // The same link in the same browser shows the notice, not the join form.
+  await guest.page.goto(`/room/${code}`);
+  await expectRemoved(guest.page);
+  await expect(field(guest.page, "Your name")).toHaveCount(0);
+
+  // Other rooms are unaffected.
+  const other = await createRoom(guest.page, "Ansel");
+
+  expect(other).not.toBe(code);
+
+  // The room keeps no ban: another browser can take the same name, and the
+  // new seat goes at the end.
+  const fresh = await newPlayer(browser);
+
+  await joinRoom(fresh.page, code, "Ansel");
   await expect(players(host.page)).toHaveCount(2);
-  await expect(players(guest.page).nth(1)).toContainText("Ansel (you)");
+  await expect(players(fresh.page).nth(1)).toContainText("Ansel (you)");
+
+  // Back to home leaves the notice.
+  await guest.page.goto(`/room/${code}`);
+  await expectRemoved(guest.page);
+  await guest.page.getByRole("link", { name: "Back to home" }).click();
+  await expectHome(guest.page);
 });
 
 test("a seat kicked while away finds the join form when it wakes", async ({

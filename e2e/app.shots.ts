@@ -164,5 +164,46 @@ for (const viewport of VIEWPORTS) {
       await capture(page, "05-room-guest-away", viewport.width);
       expect(errors, "console errors").toEqual([]);
     });
+
+    test("09-room-removed", async ({ page, browser }) => {
+      test.setTimeout(180_000);
+      const players = page.getByTestId("player");
+
+      await page.goto("/");
+      await page.getByLabel("Your name").fill("Wren");
+      await page.getByRole("button", { name: "Create a room" }).click();
+      const code = page.getByTestId("room-code");
+
+      await expect(code).toHaveText(/^[A-Z]{4}$/);
+      const guest = await guestPage(browser);
+
+      await guest.goto(`/room/${await code.innerText()}`);
+      await guest.getByLabel("Your name").fill("Ansel");
+      await guest.getByRole("button", { name: "Join room" }).click();
+      await expect(players).toHaveCount(2, STAGE_TIMEOUT);
+
+      // On a phone the player list starts closed.
+      const list = page.getByRole("button", { name: /^Around the fire/ });
+
+      if ((await list.getAttribute("aria-expanded")) === "false") {
+        await list.click();
+      }
+
+      await page.getByRole("button", { name: "Remove Ansel" }).click();
+      await page
+        .getByRole("group", { name: "Remove Ansel?" })
+        .getByRole("button", { name: "Remove" })
+        .click();
+      await expect(guest.getByRole("main").getByRole("alert")).toContainText(
+        "The host removed you",
+      );
+      // Reopened in the same browser: the notice, not the join form.
+      await guest.reload();
+      await expect(
+        guest.getByRole("link", { name: "Back to home" }),
+      ).toBeVisible(STAGE_TIMEOUT);
+      await capture(guest, "09-room-removed", viewport.width);
+      await guest.context().close();
+    });
   });
 }

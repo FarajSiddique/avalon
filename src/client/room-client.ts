@@ -15,7 +15,13 @@ import type { GameSettings, RoomCode, RoomView } from "@/shared/views";
 import { RoomConnection } from "./connection";
 import { hostChangeNotice } from "@/shared/copy";
 import { createDevStore } from "./dev-store";
-import { clearToken, loadToken, saveToken } from "./session";
+import {
+  clearToken,
+  loadToken,
+  rememberKicked,
+  saveToken,
+  wasKicked,
+} from "./session";
 import { play } from "./sound";
 import { loadSavedAvatar } from "./use-avatar";
 
@@ -65,15 +71,27 @@ export class RoomClient {
   private readonly store: StoreApi<RoomSnapshot>;
   private readonly connection: RoomConnection;
   private subscribers = 0;
+  private readonly removed: boolean;
 
   constructor(private readonly code: RoomCode) {
-    this.store = createDevStore<RoomSnapshot>(`room:${code}`, () => initial);
+    // Removed from this room before: show that notice, and open no socket.
+    this.removed = wasKicked(code);
+    this.store = createDevStore<RoomSnapshot>(`room:${code}`, () =>
+      this.removed
+        ? { ...initial, status: "closed", closedReason: "kicked" }
+        : initial,
+    );
     this.connection = new RoomConnection(code, {
       onOpen: this.onOpen,
       onDrop: () => this.set({ online: false }),
       onState: this.onState,
       onClosed: (reason) => {
         clearToken(this.code);
+
+        if (reason === "kicked") {
+          rememberKicked(this.code);
+        }
+
         this.set({
           status: "closed",
           view: null,
@@ -88,7 +106,10 @@ export class RoomClient {
     const unsubscribe = this.store.subscribe(listener);
 
     this.subscribers += 1;
-    this.connection.start();
+
+    if (!this.removed) {
+      this.connection.start();
+    }
 
     return () => {
       unsubscribe();
@@ -163,15 +184,6 @@ export class RoomClient {
   /** The notice has been shown for its time. */
   readonly dismissNotice = (): void => {
     this.set({ notice: null });
-  };
-
-  /** After being removed: open a fresh socket and show the name form. */
-  readonly rejoin = (): void => {
-    // Stop first, so the old socket is gone before the fresh state. Pending
-    // requests settle as OFFLINE, which kick and leave ignore.
-    this.connection.stop();
-    this.store.setState(initial);
-    this.connection.start();
   };
 
   /**

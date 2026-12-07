@@ -87,7 +87,7 @@ export function settingsBlockerMessages(view: LobbyView): Array<string> {
 export function closedMessage(reason: RoomClosedReason | null): string {
   switch (reason) {
     case "kicked":
-      return "The host removed you from this room. You can join again.";
+      return "The host removed you from this room.";
     case "left":
       return "You left the room.";
     case "expired":

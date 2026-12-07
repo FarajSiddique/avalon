@@ -76,11 +76,16 @@ async function roleOf(page: Page): Promise<string> {
   return line.replace(/^\s*You are /, "").trim();
 }
 
-for (const viewport of VIEWPORTS) {
-  for (const reduced of [false, true]) {
-    const suffix = reduced ? "-reduced" : "";
+// One five-player game at a time. Two or four at once (10 or 20 pages
+// drawing the scene in software) starve the runner: scenes never start and
+// captures time out.
+test.describe.configure({ mode: "serial" });
 
-    test.describe(`game ${viewport.width}`, () => {
+for (const viewport of VIEWPORTS) {
+  test.describe(`game ${viewport.width}`, () => {
+    for (const reduced of [false, true]) {
+      const suffix = reduced ? "-reduced" : "";
+
       test(`3a${suffix}`, async ({ browser }) => {
         test.setTimeout(360_000);
 
@@ -202,6 +207,6 @@ for (const viewport of VIEWPORTS) {
         );
         await capture(page, "08-holding-panel");
       });
-    });
-  }
+    }
+  });
 }

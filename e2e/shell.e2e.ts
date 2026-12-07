@@ -172,8 +172,9 @@ test("the room page is rendered in the browser only", async ({
 
 // getAnimations() sees CSS animations only, not the scene's render loop, so
 // the scene is checked by what the engine writes on its host (`data-stage`,
-// which reads "flying" during a camera move): it must settle on the hero
-// without ever flying.
+// which reads "flying" during a camera move): it must settle on its framing
+// (the hero on the landing, the lobby behind a room screen) without ever
+// flying.
 test.describe("with reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
@@ -199,30 +200,34 @@ test.describe("with reduced motion", () => {
       await page.goto(path);
       await expect(page.locator('[data-art="night-sky"]')).toBeAttached();
 
-      if (path === "/") {
-        const stage = page.locator("[data-stage-host]");
-
-        await expect(stage).toHaveAttribute("data-stage", "hero", {
-          timeout: 60_000,
-        });
-        await page.waitForTimeout(400);
-        await expect(stage).toHaveAttribute("data-stage", "hero");
-        await expect(page.locator("html")).toHaveAttribute(
-          "data-phases",
-          /hero/,
-        );
-        await expect(page.locator("html")).not.toHaveAttribute(
-          "data-phases",
-          /flying/,
-        );
-      } else {
+      if (path === "/room/BCDF") {
         // The room answers "not found" a moment after load.
         await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
       }
 
-      // Under reduced motion every animation lasts 0.01 ms, but a page
-      // that has just started software WebGL can hold its first frames for
-      // a moment. An animation that is still running after that never ends.
+      // Wait for the scene to settle before looking at animations. Building
+      // it in software WebGL freezes the page's main thread for seconds on a
+      // CI runner, and no animation can start or finish while it is frozen.
+      // The room's "not found" alert comes before the scene is built.
+      const settled = path === "/" ? "hero" : "lobby";
+      const stage = page.locator("[data-stage-host]");
+
+      await expect(stage).toHaveAttribute("data-stage", settled, {
+        timeout: 60_000,
+      });
+      await page.waitForTimeout(400);
+      await expect(stage).toHaveAttribute("data-stage", settled);
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-phases",
+        new RegExp(settled),
+      );
+      await expect(page.locator("html")).not.toHaveAttribute(
+        "data-phases",
+        /flying/,
+      );
+
+      // Under reduced motion every animation lasts 0.01 ms. One that is
+      // still running once the scene has settled never ends.
       await expect
         .poll(
           () =>

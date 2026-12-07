@@ -149,10 +149,10 @@ export function LobbyScreen({
     });
 
   const lead = isHost
-    ? "Share the code. The game can start once everyone here is ready."
+    ? "Share the link. The game can start once everyone here is ready."
     : `You are at ${hostName}'s table. Get ready, and ${hostName} starts the game.`;
   const short = isHost
-    ? "Friends type this code to join you."
+    ? "Send friends the link to join you."
     : `Get ready, and ${hostName} starts the game.`;
   const arrive = (extra: number) =>
     cssVars({ "--arrive-at": `${arriveAt + extra}ms` });

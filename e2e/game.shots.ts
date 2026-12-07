@@ -98,6 +98,12 @@ for (const viewport of VIEWPORTS) {
 
           expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
           await page.evaluate(() => document.fonts.ready);
+
+          // Full motion only while capturing: the scene animates only then.
+          if (!reduced) {
+            await page.emulateMedia({ reducedMotion: "no-preference" });
+          }
+
           // Reduced motion: 400ms after open. Full motion: let it settle.
           await page.waitForTimeout(reduced ? 400 : 1200);
           mkdirSync(OUT, { recursive: true });
@@ -109,20 +115,20 @@ for (const viewport of VIEWPORTS) {
             // Five phones draw the scene in software: a busy runner is slow.
             timeout: 60_000,
           });
+          await page.emulateMedia({ reducedMotion: "reduce" });
         }
 
         const size = {
           viewport,
           deviceScaleFactor: viewport.width < 600 ? 2 : 1,
         };
-        // Only Wren's screen is filmed in motion. Four more phones drawing
-        // the scene in software at full motion freeze the runner.
-        const table = await startGame(
-          browser,
-          NAMES,
-          { ...size, reducedMotion: reduced ? "reduce" : "no-preference" },
-          { ...size, reducedMotion: "reduce" },
-        );
+        // Every phone holds its scene still between captures. A runner has
+        // no GPU: a scene animating in software takes the CPU the other
+        // pages need to draw a frame at all, and the run times out.
+        const table = await startGame(browser, NAMES, {
+          ...size,
+          reducedMotion: "reduce",
+        });
         const [wren, ansel, bram, cora, dov] = table.players;
 
         if (!wren || !ansel || !bram || !cora || !dov) {

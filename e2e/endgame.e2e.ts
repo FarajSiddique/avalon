@@ -28,7 +28,10 @@ test("the Assassin names Merlin, every role is revealed, and the host takes the 
   browser,
 }) => {
   test.setTimeout(300_000);
-  const host = await newPlayer(browser);
+  // Each scene holds one frame. A CI runner draws them in software, and
+  // five animating scenes starve every other page on it of frames.
+  const motion = { reducedMotion: "reduce" } as const;
+  const host = await newPlayer(browser, motion);
   const sent = new Map<Page, Array<SentView>>([
     [host.page, watchViews(host.page)],
   ]);
@@ -36,7 +39,7 @@ test("the Assassin names Merlin, every role is revealed, and the host takes the 
   const pages = [host.page];
 
   for (const name of ["Ansel", "Bram", "Cora", "Dov"]) {
-    const guest = await newPlayer(browser);
+    const guest = await newPlayer(browser, motion);
 
     sent.set(guest.page, watchViews(guest.page));
     await joinRoom(guest.page, code, name);

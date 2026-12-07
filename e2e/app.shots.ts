@@ -73,6 +73,8 @@ for (const viewport of VIEWPORTS) {
       viewport,
       deviceScaleFactor: viewport.width < 600 ? 2 : 1,
       hasTouch: false,
+      // The badge says Copied only once the clipboard took the link.
+      permissions: ["clipboard-read", "clipboard-write"],
     };
 
     test.use(options);

@@ -8,7 +8,7 @@ import {
 } from "@/shared/constants";
 import type { ErrorCode, GameAction } from "@/shared/protocol";
 import { ROLES } from "@/shared/roles";
-import type { GameSettings, PlayerId } from "@/shared/views";
+import type { GameSettings, PlayerId, WinReason } from "@/shared/views";
 import { applyAction, leaderId, startGame, type ActionResult } from "./engine";
 import { anyMove, legalMove, randomSettings } from "./random-play";
 import { seededRng } from "./rng";
@@ -460,8 +460,128 @@ describe("applyAction transitions", () => {
   );
 });
 
+/** Three successful quests and one failed: the assassination is next. */
+const goodWon = {
+  questIndex: 3,
+  quests: [
+    { team: ["p1", "p2"], failCount: 0, outcome: "success" },
+    { team: ["p1", "p2", "p4"], failCount: 1, outcome: "fail" },
+    { team: ["p1", "p2"], failCount: 0, outcome: "success" },
+    { team: ["p1", "p2", "p3"], failCount: 0, outcome: "success" },
+  ],
+} satisfies Partial<GameState>;
+
+describe("the four endings", () => {
+  const cases: Array<{
+    name: string;
+    from: GameState;
+    actor: PlayerId;
+    action: GameAction;
+    ending: Phase;
+  }> = [
+    {
+      name: "five rejections in a row: Evil",
+      from: game(
+        {
+          name: "team_vote",
+          teamIds: ["p1", "p2"],
+          votes: { p1: "reject", p2: "reject", p3: "reject", p4: "reject" },
+        },
+        { rejections: 4 },
+      ),
+      actor: "p5",
+      action: { type: "vote", vote: "reject" },
+      ending: {
+        name: "game_over",
+        winner: "evil",
+        reason: "five_rejections",
+        assassinTargetId: null,
+      },
+    },
+    {
+      name: "three failed quests: Evil",
+      from: game(
+        { name: "quest", teamIds: ["p4", "p5"], cards: { p5: "fail" } },
+        {
+          questIndex: 2,
+          quests: [
+            { team: ["p4", "p5"], failCount: 1, outcome: "fail" },
+            { team: ["p4", "p5", "p1"], failCount: 2, outcome: "fail" },
+          ],
+        },
+      ),
+      actor: "p4",
+      action: { type: "play_card", card: "fail" },
+      ending: {
+        name: "game_over",
+        winner: "evil",
+        reason: "three_quests_failed",
+        assassinTargetId: null,
+      },
+    },
+    {
+      name: "the Assassin names Merlin: Evil",
+      from: game({ name: "assassination" }, goodWon),
+      actor: "p4",
+      action: { type: "assassinate", targetId: "p1" },
+      ending: {
+        name: "game_over",
+        winner: "evil",
+        reason: "merlin_assassinated",
+        assassinTargetId: "p1",
+      },
+    },
+    {
+      name: "the Assassin names a Servant: Good",
+      from: game({ name: "assassination" }, goodWon),
+      actor: "p4",
+      action: { type: "assassinate", targetId: "p3" },
+      ending: {
+        name: "game_over",
+        winner: "good",
+        reason: "merlin_survived",
+        assassinTargetId: "p3",
+      },
+    },
+    {
+      name: "the Assassin names Oberon, a valid candidate: Good",
+      from: game(
+        { name: "assassination" },
+        {
+          ...goodWon,
+          roles: {
+            p1: "merlin",
+            p2: "servant",
+            p3: "servant",
+            p4: "assassin",
+            p5: "oberon",
+          },
+        },
+      ),
+      actor: "p4",
+      action: { type: "assassinate", targetId: "p5" },
+      ending: {
+        name: "game_over",
+        winner: "good",
+        reason: "merlin_survived",
+        assassinTargetId: "p5",
+      },
+    },
+  ];
+
+  it.each(cases)("$name", ({ from, actor, action, ending }) => {
+    const state = expectOk(applyAction(from, actor, action));
+
+    expect(state.phase).toEqual(ending);
+    // Nothing else is lost on the way: the roles stay for the reveal.
+    expect(state.roles).toEqual(from.roles);
+    expect(state.playerIds).toEqual(from.playerIds);
+  });
+});
+
 describe("applyAction refusals", () => {
   const building = game({ name: "team_building", draftIds: [] });
+  const assassinating = game({ name: "assassination" });
   const voting = game({
     name: "team_vote",
     teamIds: ["p1", "p4"],
@@ -633,8 +753,55 @@ describe("applyAction refusals", () => {
       code: "NOT_ALLOWED",
     },
     {
-      name: "assassinate (Phase 4)",
-      from: game({ name: "assassination" }),
+      name: "assassinate by Merlin",
+      from: assassinating,
+      actor: "p1",
+      action: { type: "assassinate", targetId: "p2" },
+      code: "NOT_ALLOWED",
+    },
+    {
+      name: "assassinate by a Minion",
+      from: assassinating,
+      actor: "p5",
+      action: { type: "assassinate", targetId: "p1" },
+      code: "NOT_ALLOWED",
+    },
+    {
+      name: "assassinate before the assassination",
+      from: building,
+      actor: "p4",
+      action: { type: "assassinate", targetId: "p1" },
+      code: "NOT_ALLOWED",
+    },
+    {
+      name: "assassinate naming the Assassin",
+      from: assassinating,
+      actor: "p4",
+      action: { type: "assassinate", targetId: "p4" },
+      code: "INVALID_PAYLOAD",
+    },
+    {
+      name: "assassinate naming an ally the Assassin knows",
+      from: assassinating,
+      actor: "p4",
+      action: { type: "assassinate", targetId: "p5" },
+      code: "INVALID_PAYLOAD",
+    },
+    {
+      name: "assassinate naming someone not in the game",
+      from: assassinating,
+      actor: "p4",
+      action: { type: "assassinate", targetId: "nobody" },
+      code: "INVALID_PAYLOAD",
+    },
+    {
+      name: "a second assassinate",
+      from: game({
+        name: "game_over",
+        winner: "good",
+        reason: "merlin_survived",
+        assassinTargetId: "p2",
+      }),
       actor: "p4",
       action: { type: "assassinate", targetId: "p1" },
       code: "NOT_ALLOWED",
@@ -682,10 +849,17 @@ describe("a short game end to end", () => {
 
 describe("seeded random games", () => {
   const GAMES = 1000;
+  // Endings over every player count, filled in by the tests above the last.
+  const seen: Record<string, number> = {};
 
   for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
-    it(`${GAMES} games with ${count} players all finish`, () => {
-      const endings = { game_over: 0, assassination: 0 };
+    it(`${GAMES} games with ${count} players all end in game over`, () => {
+      const reasons: Record<WinReason, number> = {
+        five_rejections: 0,
+        three_quests_failed: 0,
+        merlin_assassinated: 0,
+        merlin_survived: 0,
+      };
 
       for (let seed = 0; seed < GAMES; seed += 1) {
         const rng = seededRng(count * 100_000 + seed);
@@ -698,10 +872,7 @@ describe("seeded random games", () => {
         );
         let steps = 0;
 
-        while (
-          s.phase.name !== "game_over" &&
-          s.phase.name !== "assassination"
-        ) {
+        while (s.phase.name !== "game_over") {
           steps += 1;
 
           if (steps > 2000) {
@@ -721,15 +892,32 @@ describe("seeded random games", () => {
           s = deepFreeze(expectOk(applyAction(s, actor, action)));
         }
 
-        endings[s.phase.name] += 1;
+        reasons[s.phase.reason] += 1;
         // oxlint-disable-next-line unicorn/prefer-structured-clone -- proves the state survives JSON
         expect(JSON.parse(JSON.stringify(s))).toEqual(s);
         expect(s.quests.length).toBeLessThanOrEqual(5);
       }
 
-      expect(endings.game_over + endings.assassination).toBe(GAMES);
-      expect(endings.game_over).toBeGreaterThan(0);
-      expect(endings.assassination).toBeGreaterThan(0);
+      // Every game ended, and both assassination endings came up. Five
+      // rejections in a row is rare with many random voters, so the four
+      // endings are checked across every player count below.
+      expect(Object.values(reasons).reduce((a, b) => a + b)).toBe(GAMES);
+      expect(reasons.merlin_assassinated).toBeGreaterThan(0);
+      expect(reasons.merlin_survived).toBeGreaterThan(0);
+
+      for (const [reason, n] of Object.entries(reasons)) {
+        seen[reason] = (seen[reason] ?? 0) + n;
+      }
     });
   }
+
+  it("reaches each of the four endings", () => {
+    expect(Object.keys(seen).toSorted()).toEqual([
+      "five_rejections",
+      "merlin_assassinated",
+      "merlin_survived",
+      "three_quests_failed",
+    ]);
+    expect(Object.values(seen).every((n) => n > 0)).toBe(true);
+  });
 });

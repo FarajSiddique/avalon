@@ -24,7 +24,7 @@ import type {
   RoomView,
   SeatView,
 } from "@/shared/views";
-import { leaderId, teamSize } from "../game/engine";
+import { assassinationCandidates, leaderId, teamSize } from "../game/engine";
 import { knowledgeFor } from "../game/knowledge";
 import type { GameState } from "../game/state";
 import { startBlockers, type RoomState } from "./state";
@@ -125,16 +125,10 @@ function phaseView(game: GameState, viewerId: PlayerId): PhaseView {
         return { name: "assassination" };
       }
 
-      const known = knowledgeFor(game, viewerId);
-      const allies = known.kind === "evil" ? known.allyIds : [];
-
-      // Not the Assassin or the allies they know. Oberon stays a candidate.
       return {
         name: "assassination",
         assassinId: viewerId,
-        candidateIds: game.playerIds.filter(
-          (id) => id !== viewerId && !allies.includes(id),
-        ),
+        candidateIds: assassinationCandidates(game),
       };
     }
 

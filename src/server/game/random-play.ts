@@ -8,7 +8,12 @@ import type { GameAction } from "@/shared/protocol";
 import { OPTIONAL_ROLES, ROLES, type OptionalRole } from "@/shared/roles";
 import { evilRoleCount } from "@/shared/settings";
 import type { GameSettings, PlayerId } from "@/shared/views";
-import { leaderId, teamSize } from "./engine";
+import {
+  assassinId,
+  assassinationCandidates,
+  leaderId,
+  teamSize,
+} from "./engine";
 import { shuffle, type Rng } from "./rng";
 import type { GameState } from "./state";
 
@@ -101,6 +106,16 @@ export function legalMove(s: GameState, rng: Rng): Move {
         action: {
           type: "play_card",
           card: evil && rng.int(2) === 0 ? "fail" : "success",
+        },
+      };
+    }
+
+    case "assassination": {
+      return {
+        actor: assassinId(s),
+        action: {
+          type: "assassinate",
+          targetId: pick(assassinationCandidates(s), rng),
         },
       };
     }

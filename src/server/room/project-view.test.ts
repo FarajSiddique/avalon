@@ -640,7 +640,7 @@ describe("leak test", () => {
         const { state, ids } = room(count);
         const connected = new Set(ids);
         let views = 0;
-        let overs = 0;
+        let assassinated = 0;
 
         for (let seed = 0; seed < GAMES; seed += 1) {
           const rng = seededRng(count * 1000 + seed);
@@ -655,13 +655,20 @@ describe("leak test", () => {
 
               views += 1;
               expect(leaks(JSON.stringify(view), game, viewer)).toEqual([]);
+
+              // Every role, to every viewer, at game over and only then.
+              const shown =
+                view.stage === "game" && view.phase.name === "game_over"
+                  ? view.phase.roles
+                  : null;
+
+              expect(shown).toEqual(
+                game.phase.name === "game_over" ? game.roles : null,
+              );
             }
 
-            if (
-              game.phase.name === "game_over" ||
-              game.phase.name === "assassination"
-            ) {
-              overs += game.phase.name === "game_over" ? 1 : 0;
+            if (game.phase.name === "game_over") {
+              assassinated += game.phase.assassinTargetId === null ? 0 : 1;
               break;
             }
 
@@ -677,8 +684,9 @@ describe("leak test", () => {
         }
 
         expect(views).toBeGreaterThan(GAMES * count * 10);
-        // Game over was reached, so its views were checked too.
-        expect(overs).toBeGreaterThan(0);
+        // Every game reached game over; some through the assassination, so
+        // its views and the reveal after it were checked too.
+        expect(assassinated).toBeGreaterThan(0);
       },
       TIMEOUT_MS,
     );

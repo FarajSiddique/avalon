@@ -17,6 +17,13 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
 
+  "vars": {
+    // Empty: real games use the crypto Rng. A test run sets a whole number
+    // (in .dev.vars, or with CLOUDFLARE_INCLUDE_PROCESS_ENV=true) to get the
+    // same roles and first leader every time. Never set it for a deploy.
+    "AVALON_SEED": "",
+  },
+
   // Pull request previews (wrangler preview) do not inherit top-level
   // bindings. Each preview gets its own, empty room namespace.
   "previews": {

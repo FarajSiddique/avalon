@@ -4,6 +4,7 @@ import { MAX_PLAYERS, MIN_PLAYERS } from "@/shared/constants";
 import { ROLES, type Role } from "@/shared/roles";
 import type { GameView, PlayerId } from "@/shared/views";
 import { applyAction, startGame } from "../game/engine";
+import { knowledgeFor } from "../game/knowledge";
 import { legalMove, randomSettings } from "../game/random-play";
 import { seededRng } from "../game/rng";
 import type { GameState, Phase } from "../game/state";
@@ -447,11 +448,16 @@ describe("projectView (game)", () => {
         phase: { name: "assassination" },
       }));
 
-      expect(gameViewOf(state, at(ids, 1)).phase).toEqual({
+      expect(gameViewOf(state, at(ids, 3)).phase).toEqual({
         name: "assassination",
         assassinId: at(ids, 3),
         candidateIds: candidates.map((i) => at(ids, i)),
       });
+
+      // Everyone else is told nothing about seats.
+      for (const id of ids.filter((_, i) => i !== 3)) {
+        expect(gameViewOf(state, id).phase).toEqual({ name: "assassination" });
+      }
     },
   );
 
@@ -676,5 +682,88 @@ describe("leak test", () => {
       },
       TIMEOUT_MS,
     );
+  }
+});
+
+/** The same game with the roles of seats `a` and `b` swapped. */
+function swapRoles(game: GameState, a: PlayerId, b: PlayerId): GameState {
+  const roleA = game.roles[a];
+  const roleB = game.roles[b];
+
+  if (!roleA || !roleB) {
+    throw new Error("no such seat");
+  }
+
+  return { ...game, roles: { ...game.roles, [a]: roleB, [b]: roleA } };
+}
+
+describe("a view depends only on what its viewer knows", () => {
+  const GAMES = 15;
+
+  /**
+   * Swap two other players' roles. If the viewer's own role and knowledge
+   * stay the same, the viewer cannot tell the two games apart, so their view
+   * must be the same bytes. Checked once in each phase of seeded games, for
+   * every viewer and every such swap, until game over reveals all.
+   */
+  for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
+    it(`${count} players: swapping roles the viewer cannot tell apart changes nothing`, () => {
+      const { state, ids } = room(count);
+      const connected = new Set(ids);
+      const bytes = (game: GameState, viewer: PlayerId) =>
+        JSON.stringify(projectView({ ...state, game }, viewer, connected));
+      let compared = 0;
+      let assassinations = 0;
+
+      for (let seed = 0; seed < GAMES; seed += 1) {
+        const rng = seededRng(count * 7919 + seed);
+        let game = startGame(
+          { playerIds: ids, settings: randomSettings(count, rng) },
+          rng,
+        );
+        const seen = new Set<string>();
+
+        while (game.phase.name !== "game_over") {
+          if (!seen.has(game.phase.name)) {
+            seen.add(game.phase.name);
+            assassinations += game.phase.name === "assassination" ? 1 : 0;
+
+            for (const viewer of ids) {
+              const known = JSON.stringify(knowledgeFor(game, viewer));
+              const view = bytes(game, viewer);
+              const others = ids.filter((id) => id !== viewer);
+
+              for (const [i, a] of others.entries()) {
+                for (const b of others.slice(i + 1)) {
+                  const swapped = swapRoles(game, a, b);
+
+                  if (JSON.stringify(knowledgeFor(swapped, viewer)) === known) {
+                    compared += 1;
+                    expect(bytes(swapped, viewer)).toBe(view);
+                  }
+                }
+              }
+            }
+          }
+
+          if (game.phase.name === "assassination") {
+            break;
+          }
+
+          const { actor, action } = legalMove(game, rng);
+          const next = applyAction(game, actor, action);
+
+          if (!next.ok) {
+            throw new Error(next.error.message);
+          }
+
+          game = next.state;
+        }
+      }
+
+      expect(compared).toBeGreaterThan(0);
+      // The assassination was reached, so its views were compared too.
+      expect(assassinations).toBeGreaterThan(0);
+    }, 30_000);
   }
 });

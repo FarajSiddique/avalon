@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cryptoRng, seededRng, shuffle } from "./rng";
+import { cryptoRng, rngFromSeed, seededRng, shuffle } from "./rng";
 
 function draw(seed: number) {
   const rng = seededRng(seed);
@@ -42,5 +42,24 @@ describe("shuffle", () => {
     const items = ["a", "b", "c", "d", "e", "f"];
 
     expect(shuffle(items, seededRng(9))).toEqual(shuffle(items, seededRng(9)));
+  });
+});
+
+describe("rngFromSeed (AVALON_SEED)", () => {
+  it.each([undefined, "", "  "])("uses crypto for %j", (seed) => {
+    expect(rngFromSeed(seed)).toBe(cryptoRng);
+  });
+
+  it("uses the seeded Rng for a whole number", () => {
+    const fromSeed = rngFromSeed("42");
+    const seeded = seededRng(42);
+
+    expect(Array.from({ length: 10 }, () => fromSeed.int(100))).toEqual(
+      Array.from({ length: 10 }, () => seeded.int(100)),
+    );
+  });
+
+  it.each(["abc", "1.5"])("throws on %j", (seed) => {
+    expect(() => rngFromSeed(seed)).toThrow("AVALON_SEED");
   });
 });

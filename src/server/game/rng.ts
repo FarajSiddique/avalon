@@ -34,6 +34,25 @@ export function seededRng(seed: number): Rng {
   };
 }
 
+/**
+ * The room's `Rng` from the `AVALON_SEED` variable: the crypto version when
+ * it is empty or missing (production), a seeded one for a test run. A value
+ * that is not a whole number is a mistake in the test set-up, so it throws.
+ */
+export function rngFromSeed(seed: string | undefined): Rng {
+  if (seed === undefined || seed.trim() === "") {
+    return cryptoRng;
+  }
+
+  const n = Number(seed);
+
+  if (!Number.isSafeInteger(n)) {
+    throw new Error(`AVALON_SEED must be a whole number, not "${seed}"`);
+  }
+
+  return seededRng(n);
+}
+
 /** A shuffled copy. The input is left alone. */
 export function shuffle<T>(items: ReadonlyArray<T>, rng: Rng): Array<T> {
   const pool = [...items];

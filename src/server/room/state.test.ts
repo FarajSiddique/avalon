@@ -6,6 +6,7 @@ import {
   ROOM_MAX_AGE_MS,
 } from "@/shared/constants";
 import { DEFAULT_AVATAR, avatarFor, type Avatar } from "@/shared/avatar";
+import { seededRng } from "../game/rng";
 import { randomRoomCode } from "./code";
 import {
   RoomError,
@@ -20,6 +21,8 @@ import {
   setAvatar,
   setReady,
   setSettings,
+  applyRoomAction,
+  startRoomGame,
   upgradeRoom,
   withPresence,
   type RoomDeps,
@@ -685,6 +688,15 @@ describe("saved rooms (upgradeRoom)", () => {
   it("creates rooms with no clock running", () => {
     expect(lobby(["A"]).state.hostAwaySince).toBeNull();
   });
+
+  it("loads a room saved before the game existed as a lobby", () => {
+    const { state } = lobby(["A", "B"]);
+    const { game: _, ...old } = state;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
+    const upgraded = upgradeRoom(old as RoomState);
+
+    expect(upgraded).toEqual({ ...state, game: null });
+  });
 });
 
 const avatarOf = (state: RoomState, id: string) =>
@@ -825,5 +837,131 @@ describe("looks (issue 21)", () => {
     const upgraded = upgradeRoom(old as RoomState);
 
     expect(upgraded).toEqual({ ...state, hostAwaySince: null });
+  });
+});
+
+/** Five seats, every guest ready, all connected. */
+function readyTable() {
+  const names = ["Wren", "Ansel", "Bram", "Cora", "Dov"];
+  const { state: seated, id } = lobby(names);
+  let state = seated;
+
+  for (const name of names.slice(1)) {
+    state = setReady(state, id(name), true);
+  }
+
+  return { state, id, everyone: new Set(state.players.map((p) => p.id)) };
+}
+
+type Table = ReturnType<typeof readyTable>;
+
+function startAs(
+  t: Table,
+  name: string,
+  state = t.state,
+  connected = t.everyone,
+) {
+  return startRoomGame(state, t.id(name), connected, seededRng(1));
+}
+
+describe("starting the game (lobby:start)", () => {
+  it("deals every seat, in seat order, into role reveal", () => {
+    const t = readyTable();
+    const started = startAs(t, "Wren");
+    const seats = t.state.players.map((p) => p.id);
+
+    expect(started.game?.playerIds).toEqual(seats);
+    expect(Object.keys(started.game?.roles ?? {}).toSorted()).toEqual(
+      seats.toSorted(),
+    );
+    expect(started.game?.phase).toEqual({
+      name: "role_reveal",
+      confirmedIds: [],
+    });
+    expect(started.players).toEqual(t.state.players);
+  });
+
+  it("deals the same roles for the same seed", () => {
+    const t = readyTable();
+
+    expect(startAs(t, "Wren").game).toEqual(startAs(t, "Wren").game);
+  });
+
+  it.each<[string, (t: Table) => RoomState, string]>([
+    ["a guest presses Start", (t) => startAs(t, "Ansel"), "NOT_HOST"],
+    [
+      "a guest is not ready",
+      (t) => startAs(t, "Wren", setReady(t.state, t.id("Bram"), false)),
+      "GAME_NOT_STARTABLE",
+    ],
+    [
+      "a seat is away",
+      (t) => startAs(t, "Wren", t.state, new Set([t.id("Wren")])),
+      "GAME_NOT_STARTABLE",
+    ],
+    [
+      "the game has already started",
+      (t) => startAs(t, "Wren", startAs(t, "Wren")),
+      "NOT_ALLOWED",
+    ],
+  ])("is refused when %s", (_, start, code) => {
+    const t = readyTable();
+
+    expect(errorCode(() => start(t))).toBe(code);
+  });
+
+  it("is refused below five seats", () => {
+    const { state, id } = lobby(["Wren", "Ansel"]);
+    const ready = setReady(state, id("Ansel"), true);
+    const both = new Set([id("Wren"), id("Ansel")]);
+
+    expect(
+      errorCode(() => startRoomGame(ready, id("Wren"), both, seededRng(1))),
+    ).toBe("GAME_NOT_STARTABLE");
+  });
+
+  it("keeps lobby changes out once the game is on", () => {
+    const t = readyTable();
+
+    expect(
+      errorCode(() => setReady(startAs(t, "Wren"), t.id("Ansel"), false)),
+    ).toBe("ROOM_IN_PROGRESS");
+  });
+});
+
+describe("moves in the game (game:action)", () => {
+  it("applies a move and keeps it in the room", () => {
+    const t = readyTable();
+    const moved = applyRoomAction(startAs(t, "Wren"), t.id("Bram"), {
+      type: "confirm_role",
+    });
+
+    expect(moved.game?.phase).toEqual({
+      name: "role_reveal",
+      confirmedIds: [t.id("Bram")],
+    });
+  });
+
+  it("passes on the engine's refusal code", () => {
+    const t = readyTable();
+
+    expect(
+      errorCode(() =>
+        applyRoomAction(startAs(t, "Wren"), t.id("Bram"), {
+          type: "vote",
+          vote: "approve",
+        }),
+      ),
+    ).toBe("NOT_ALLOWED");
+  });
+
+  it("is refused in the lobby", () => {
+    const t = readyTable();
+
+    expect(
+      errorCode(() =>
+        applyRoomAction(t.state, t.id("Bram"), { type: "confirm_role" }),
+      ),
+    ).toBe("NOT_ALLOWED");
   });
 });

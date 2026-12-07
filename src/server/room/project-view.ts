@@ -9,7 +9,6 @@
  */
 
 import {
-  MIN_PLAYERS,
   QUEST_COUNT,
   QUEST_TEAM_SIZES,
   failsRequired,
@@ -24,13 +23,11 @@ import type {
   QuestView,
   RoomView,
   SeatView,
-  StartBlocker,
 } from "@/shared/views";
 import { leaderId, teamSize } from "../game/engine";
 import { knowledgeFor } from "../game/knowledge";
-import { settingsBlockers } from "../game/setup";
 import type { GameState } from "../game/state";
-import type { RoomState } from "./state";
+import { startBlockers, type RoomState } from "./state";
 
 function seatViews(
   state: RoomState,
@@ -45,40 +42,6 @@ function seatViews(
     // A copy: the stored object never goes out as is.
     avatar: { ...p.avatar },
   }));
-}
-
-function startBlockers(
-  state: RoomState,
-  connected: ReadonlySet<PlayerId>,
-): Array<StartBlocker> {
-  const blockers: Array<StartBlocker> = [];
-
-  if (state.players.length < MIN_PLAYERS) {
-    blockers.push({
-      kind: "too_few_players",
-      needed: MIN_PLAYERS - state.players.length,
-    });
-  }
-
-  const away = state.players.filter((p) => !connected.has(p.id));
-
-  if (away.length > 0) {
-    blockers.push({ kind: "disconnected", playerIds: away.map((p) => p.id) });
-  }
-
-  // The host has no ready: pressing Start is the host's ready.
-  const notReady = state.players.filter(
-    (p) => p.id !== state.hostId && !p.ready,
-  );
-
-  if (notReady.length > 0) {
-    blockers.push({ kind: "not_ready", playerIds: notReady.map((p) => p.id) });
-  }
-
-  // Checked against the seats now, not when the settings were saved.
-  blockers.push(...settingsBlockers(state.players.length, state.settings));
-
-  return blockers;
 }
 
 /** The five quests: finished ones with their team and Fail count only. */
@@ -156,17 +119,21 @@ function phaseView(game: GameState, viewerId: PlayerId): PhaseView {
     }
 
     case "assassination": {
-      const assassinId =
-        game.playerIds.find((id) => game.roles[id] === "assassin") ?? "";
-      const known = knowledgeFor(game, assassinId);
+      // Who the Assassin is, and whom they may name, is the Assassin's alone:
+      // both follow from roles nobody else may know.
+      if (game.roles[viewerId] !== "assassin") {
+        return { name: "assassination" };
+      }
+
+      const known = knowledgeFor(game, viewerId);
       const allies = known.kind === "evil" ? known.allyIds : [];
 
       // Not the Assassin or the allies they know. Oberon stays a candidate.
       return {
         name: "assassination",
-        assassinId,
+        assassinId: viewerId,
         candidateIds: game.playerIds.filter(
-          (id) => id !== assassinId && !allies.includes(id),
+          (id) => id !== viewerId && !allies.includes(id),
         ),
       };
     }

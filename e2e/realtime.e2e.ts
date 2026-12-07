@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
-import { seatKey } from "../src/client/session";
 import {
   closePlayers,
   field,
@@ -8,6 +7,7 @@ import {
   onStage,
   openLanding,
   players,
+  sendRequest,
 } from "./room-helpers";
 
 test.afterEach(closePlayers);
@@ -170,85 +170,6 @@ test("a malformed room code shows the not-found page", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByTestId("room-code")).toHaveCount(0);
 });
-
-interface SentView {
-  players: Array<{ name: string; ready: boolean }>;
-  settings?: { optionalRoles: Array<string>; ladyOfTheLake: boolean };
-  startBlockers?: Array<{ kind: string; allowed?: number }>;
-}
-
-/**
- * Open a second socket from this page, take the page's seat with its stored
- * token, then send one request. Returns its answer and the view in the state
- * that followed. This drives the protocol directly, to test the room's
- * answers (refusals included) apart from the lobby's controls.
- */
-async function sendRequest(
-  page: Page,
-  code: string,
-  event: string,
-  payload: unknown,
-) {
-  return page.evaluate(
-    async ({ code, event, payload, tokenKey }) => {
-      const token = window.localStorage.getItem(tokenKey);
-      const url = new URL(`/api/socket/${code}`, window.location.href);
-
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      const socket = new WebSocket(url);
-      const frames: Array<{
-        type: string;
-        id?: number;
-        result?: { ok: boolean; data?: unknown; error?: { code: string } };
-        view?: SentView;
-      }> = [];
-
-      await new Promise((resolve) => {
-        socket.addEventListener("open", resolve);
-      });
-      socket.addEventListener("message", (message) => {
-        if (typeof message.data === "string" && message.data !== "pong") {
-          frames.push(JSON.parse(message.data));
-        }
-      });
-      const answer = (id: number) =>
-        new Promise<(typeof frames)[number]>((resolve) => {
-          const check = () => {
-            const ack = frames.find((f) => f.type === "ack" && f.id === id);
-
-            if (ack) {
-              resolve(ack);
-            } else {
-              window.setTimeout(check, 20);
-            }
-          };
-
-          check();
-        });
-
-      socket.send(
-        JSON.stringify({ id: 1, event: "room:resume", payload: { token } }),
-      );
-      await answer(1);
-      const before = frames.length;
-
-      socket.send(JSON.stringify({ id: 2, event, payload }));
-      const ack = await answer(2);
-
-      await new Promise((resolve) => {
-        window.setTimeout(resolve, 200);
-      });
-      const state = frames
-        .slice(before)
-        .findLast((f) => f.type === "state" && f.view);
-
-      socket.close();
-
-      return { result: ack.result, view: state?.view ?? null };
-    },
-    { code, event, payload, tokenKey: seatKey(code) },
-  );
-}
 
 async function sendReady(page: Page, code: string, ready: boolean) {
   const { result, view } = await sendRequest(page, code, "lobby:ready", {

@@ -185,5 +185,20 @@ export default defineConfig({
       files: ["scripts/**", "e2e/**", "*.config.ts", "*.config.mts"],
       rules: { "no-console": "off" },
     },
+    {
+      files: ["e2e/**/*.e2e.ts"],
+      rules: {
+        "no-restricted-properties": [
+          "error",
+          ...noEffectProperties,
+          {
+            object: "browser",
+            property: "newContext",
+            message:
+              "Open a player with newPlayer from e2e/room-helpers.ts and close them with closePlayers in afterEach. A context closed only at the bottom of a test stays open when an assertion fails.",
+          },
+        ],
+      },
+    },
   ],
 });

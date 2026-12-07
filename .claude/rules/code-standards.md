@@ -31,7 +31,10 @@ Rules marked (oxlint) fail `pnpm lint`. The rest are checked in review.
   which is that folder's public surface. (Route files named `index.tsx` are
   routes, not barrels.)
 - **Tests.** Unit tests sit beside the source as `<name>.test.ts`. Browser tests
-  are `e2e/*.e2e.ts`. Screenshot runs are `e2e/*.shots.ts`.
+  are `e2e/*.e2e.ts`. Screenshot runs are `e2e/*.shots.ts`. In a browser test,
+  open a player with `newPlayer` (`e2e/room-helpers.ts`) and close them with
+  `closePlayers` in `afterEach` (oxlint: `browser.newContext` is an error in
+  `e2e/*.e2e.ts`).
 - **Dependency direction.** Routes use components; components use client and
   shared; server uses shared; functions use server and shared. oxlint enforces
   the forbidden directions (`no-restricted-imports` in `oxlint.config.ts`).

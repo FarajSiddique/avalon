@@ -1,7 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
 import { seatKey } from "../src/client/session";
-import { field, onStage, openLanding, players } from "./room-helpers";
+import {
+  closePlayers,
+  field,
+  newPlayer,
+  onStage,
+  openLanding,
+  players,
+} from "./room-helpers";
+
+test.afterEach(closePlayers);
 
 /**
  * The real-time proof for this checkpoint: two separate browsers (separate
@@ -50,10 +59,8 @@ async function expectConnected(page: Page) {
 test("two players see each other join, drop and return", async ({
   browser,
 }) => {
-  const hostContext = await browser.newContext();
-  const guestContext = await browser.newContext();
-  const host = await hostContext.newPage();
-  const guest = await guestContext.newPage();
+  const { page: host } = await newPlayer(browser);
+  const { page: guest, context: guestContext } = await newPlayer(browser);
 
   // Host creates a room from the landing page.
   await openLanding(host);
@@ -90,8 +97,7 @@ test("two players see each other join, drop and return", async ({
   await expectConnected(guest);
 
   // A name that is already taken is refused with a message.
-  const strangerContext = await browser.newContext();
-  const stranger = await strangerContext.newPage();
+  const { page: stranger } = await newPlayer(browser);
 
   await stranger.goto(`/room/${code}`);
   await onStage(stranger, "lobby");
@@ -100,7 +106,6 @@ test("two players see each other join, drop and return", async ({
   await expect(
     stranger.getByRole("main").getByRole("alert").filter({ hasText: /./ }),
   ).toContainText("has that name");
-  await strangerContext.close();
 
   // Guest's phone drops: the host sees them as away, and the seat is kept.
   await guest.close();
@@ -120,16 +125,11 @@ test("two players see each other join, drop and return", async ({
   await host.reload();
   await expect(players(host).nth(0)).toContainText("Wren (you)");
   await expect(players(host)).toHaveCount(2);
-
-  await hostContext.close();
-  await guestContext.close();
 });
 
 test("each browser is only ever sent its own view", async ({ browser }) => {
-  const hostContext = await browser.newContext();
-  const guestContext = await browser.newContext();
-  const host = await hostContext.newPage();
-  const guest = await guestContext.newPage();
+  const { page: host } = await newPlayer(browser);
+  const { page: guest } = await newPlayer(browser);
   const hostSaw = watch(host);
   const guestSaw = watch(guest);
 
@@ -153,9 +153,6 @@ test("each browser is only ever sent its own view", async ({ browser }) => {
   expect(new Set(hostSaw).size).toBe(1);
   expect(new Set(guestSaw).size).toBe(1);
   expect(hostSaw[0]).not.toBe(guestSaw[0]);
-
-  await hostContext.close();
-  await guestContext.close();
 });
 
 test("an unknown room code says so", async ({ page }) => {
@@ -265,10 +262,8 @@ async function sendReady(page: Page, code: string, ready: boolean) {
 }
 
 test("a guest readies up, and the host cannot", async ({ browser }) => {
-  const hostContext = await browser.newContext();
-  const guestContext = await browser.newContext();
-  const host = await hostContext.newPage();
-  const guest = await guestContext.newPage();
+  const { page: host } = await newPlayer(browser);
+  const { page: guest } = await newPlayer(browser);
 
   await openLanding(host);
   await field(host, "Your name").fill("Wren");
@@ -306,18 +301,15 @@ test("a guest readies up, and the host cannot", async ({ browser }) => {
     ["Wren", false],
     ["Ansel", false],
   ]);
-
-  await hostContext.close();
-  await guestContext.close();
 });
 
 test("the host saves any role mix, and too many Evil roles block Start", async ({
   browser,
 }) => {
-  const contexts = await Promise.all(
-    Array.from({ length: 5 }, () => browser.newContext()),
+  const playersInRoom = await Promise.all(
+    Array.from({ length: 5 }, () => newPlayer(browser)),
   );
-  const pages = await Promise.all(contexts.map((c) => c.newPage()));
+  const pages = playersInRoom.map((player) => player.page);
   const [host, ...guests] = pages;
 
   if (!host) {
@@ -381,6 +373,4 @@ test("the host saves any role mix, and too many Evil roles block Start", async (
   expect(fits.view, "a state frame after the change").not.toBeNull();
   expect(fits.view?.startBlockers).toEqual([]);
   expect(fits.view?.players.slice(1).every((p) => p.ready)).toBe(true);
-
-  await Promise.all(contexts.map((c) => c.close()));
 });

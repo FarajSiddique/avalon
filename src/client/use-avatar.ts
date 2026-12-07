@@ -1,17 +1,17 @@
 import { useSyncExternalStore } from "react";
 import { createDevStore } from "@/client/dev-store";
+import { SAVED_LOOK_KEY } from "@/client/storage-keys";
 import { DEFAULT_AVATAR, sanitizeAvatar, type Avatar } from "@/shared/avatar";
 
 /**
  * Your look, saved in this browser (there are no accounts). The prototype
  * and the real lobby share the key, so a look picked in one carries over.
  */
-const KEY = "avalon:starlit-avatar:v1";
 
 /** The look saved in this browser, or null when none has been. */
 export function loadSavedAvatar(): Avatar | null {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(SAVED_LOOK_KEY);
 
     return raw ? sanitizeAvatar(JSON.parse(raw)) : null;
   } catch {
@@ -36,7 +36,7 @@ function subscribe(listener: () => void): () => void {
   const unsubscribe = store.subscribe(listener);
 
   const onStorage = (event: StorageEvent) => {
-    if (event.key === KEY) {
+    if (event.key === SAVED_LOOK_KEY) {
       store.setState(load(), true);
     }
   };
@@ -59,7 +59,7 @@ export function saveAvatar(next: Avatar): void {
   const value = sanitizeAvatar(next);
 
   try {
-    localStorage.setItem(KEY, JSON.stringify(value));
+    localStorage.setItem(SAVED_LOOK_KEY, JSON.stringify(value));
   } catch {
     // Storage blocked: the change lasts until the page closes.
   }

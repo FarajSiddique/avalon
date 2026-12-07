@@ -1,0 +1,72 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  SAVED_LOOK_KEY,
+  SEAT_KEY_PREFIX,
+  SOUND_STORAGE_KEY,
+} from "./storage-keys";
+
+const root = path.resolve(import.meta.dirname, "../..");
+
+const skip = new Set([
+  "node_modules",
+  "dist",
+  ".git",
+  ".wrangler",
+  ".tanstack",
+  "playwright-report",
+  "test-results",
+]);
+
+function sourceFiles(dir: string, found: Array<string> = []): Array<string> {
+  for (const name of readdirSync(dir)) {
+    if (skip.has(name)) {
+      continue;
+    }
+
+    const full = path.join(dir, name);
+
+    if (statSync(full).isDirectory()) {
+      sourceFiles(full, found);
+    } else if (/\.(ts|tsx|mjs)$/.test(name)) {
+      found.push(full);
+    }
+  }
+
+  return found;
+}
+
+function copiesOf(needle: string, owner: string): Array<string> {
+  const ownerPath = path.join(root, owner);
+
+  return sourceFiles(root)
+    .filter(
+      (file) =>
+        file !== ownerPath && readFileSync(file, "utf8").includes(needle),
+    )
+    .map((file) => path.relative(root, file));
+}
+
+describe("a storage key is written in one module", () => {
+  it("seat tokens go through seatKey", () => {
+    expect(
+      copiesOf(SEAT_KEY_PREFIX, "src/client/storage-keys.ts"),
+      `Use seatKey from @/client/session. The prefix ${SEAT_KEY_PREFIX} is written only in src/client/storage-keys.ts.`,
+    ).toEqual([]);
+  });
+
+  it("a saved look goes through SAVED_LOOK_KEY", () => {
+    expect(
+      copiesOf(SAVED_LOOK_KEY, "src/client/storage-keys.ts"),
+      `Import SAVED_LOOK_KEY from @/client/storage-keys instead of writing ${SAVED_LOOK_KEY} by hand.`,
+    ).toEqual([]);
+  });
+
+  it("the sound switch goes through SOUND_STORAGE_KEY", () => {
+    expect(
+      copiesOf(SOUND_STORAGE_KEY, "src/client/storage-keys.ts"),
+      `Import SOUND_STORAGE_KEY from @/client/storage-keys instead of writing ${SOUND_STORAGE_KEY} by hand.`,
+    ).toEqual([]);
+  });
+});

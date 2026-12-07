@@ -4,10 +4,11 @@
  * (private mode), so every access is guarded.
  */
 
+import { SEAT_KEY_PREFIX } from "./storage-keys";
 import type { RoomCode } from "@/shared/views";
 
 /** The localStorage key for one room's seat token. */
-export const seatKey = (code: RoomCode): string => `avalon:seat:${code}`;
+export const seatKey = (code: RoomCode): string => `${SEAT_KEY_PREFIX}${code}`;
 
 export function loadToken(code: RoomCode): string | null {
   try {

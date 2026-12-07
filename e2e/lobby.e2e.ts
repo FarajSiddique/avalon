@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { SAVED_LOOK_KEY } from "../src/client/storage-keys";
 import { CLOAKS } from "../src/shared/avatar";
 import { listNames } from "../src/shared/copy";
 import {
@@ -138,8 +139,9 @@ test("a look is kept on reload and carried to the next room", async ({
   // Saved in this browser once the room has accepted it.
   await expect
     .poll(() =>
-      guest.page.evaluate(() =>
-        window.localStorage.getItem("avalon:starlit-avatar:v1"),
+      guest.page.evaluate(
+        (key) => window.localStorage.getItem(key),
+        SAVED_LOOK_KEY,
       ),
     )
     .toContain(`"cloak":"${chosen}"`);

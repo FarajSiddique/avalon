@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
+import { seatKey } from "../src/client/session";
 import {
   closePlayers,
   field,
@@ -189,8 +190,8 @@ async function sendRequest(
   payload: unknown,
 ) {
   return page.evaluate(
-    async ({ code, event, payload }) => {
-      const token = window.localStorage.getItem(`avalon:seat:${code}`);
+    async ({ code, event, payload, tokenKey }) => {
+      const token = window.localStorage.getItem(tokenKey);
       const url = new URL(`/api/socket/${code}`, window.location.href);
 
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -245,7 +246,7 @@ async function sendRequest(
 
       return { result: ack.result, view: state?.view ?? null };
     },
-    { code, event, payload },
+    { code, event, payload, tokenKey: seatKey(code) },
   );
 }
 

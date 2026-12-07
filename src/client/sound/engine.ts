@@ -1,3 +1,4 @@
+import { SOUND_STORAGE_KEY } from "@/client/storage-keys";
 import { startAmbience, type AmbienceHandle } from "./ambience";
 import { CUES, renderCue, type CueName, type CueOptions } from "./cues";
 import { createMasterChain } from "./master";
@@ -11,7 +12,6 @@ import { createMasterChain } from "./master";
  * it does nothing and never throws.
  */
 
-const STORAGE_KEY = "avalon:sound";
 /** At most this many cues sound at once; the oldest is faded out. */
 const MAX_VOICES = 8;
 /** The same cue asked for twice within this many seconds plays once. */
@@ -50,7 +50,7 @@ function inBrowser(): boolean {
 
 function readStored(): boolean {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === "on";
+    return window.localStorage.getItem(SOUND_STORAGE_KEY) === "on";
   } catch {
     return false;
   }
@@ -58,7 +58,7 @@ function readStored(): boolean {
 
 function writeStored(on: boolean): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, on ? "on" : "off");
+    window.localStorage.setItem(SOUND_STORAGE_KEY, on ? "on" : "off");
   } catch {
     // Private mode or blocked storage: the choice lasts for this page only.
   }

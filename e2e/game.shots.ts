@@ -101,6 +101,8 @@ for (const viewport of VIEWPORTS) {
             type: "jpeg",
             quality: 82,
             fullPage: true,
+            // Five phones draw the scene in software: a busy runner is slow.
+            timeout: 60_000,
           });
         }
 

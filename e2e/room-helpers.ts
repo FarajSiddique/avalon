@@ -87,7 +87,17 @@ const sentViewSchema = z.object({
   players: z.array(
     z.object({ id: z.string(), name: z.string(), ready: z.boolean() }),
   ),
-  you: z.object({ id: z.string(), role: z.string().optional() }),
+  you: z.object({
+    id: z.string(),
+    role: z.string().optional(),
+    ladyResults: z
+      .array(z.object({ playerId: z.string(), alignment: z.string() }))
+      .optional(),
+  }),
+  ladyHolderId: z.string().nullable().optional(),
+  ladyLog: z
+    .array(z.object({ holderId: z.string(), targetId: z.string() }))
+    .optional(),
   settings: z
     .object({
       optionalRoles: z.array(z.string()),
@@ -103,6 +113,8 @@ const sentViewSchema = z.object({
       name: z.string(),
       teamSize: z.number().optional(),
       candidateIds: z.array(z.string()).optional(),
+      holderId: z.string().optional(),
+      eligibleIds: z.array(z.string()).optional(),
       winner: z.string().optional(),
       reason: z.string().optional(),
       roles: z.record(z.string(), z.string()).optional(),

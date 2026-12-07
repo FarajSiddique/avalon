@@ -794,7 +794,7 @@ to a client. What it does per viewer:
 | Votes in progress        | Who has voted (`votedIds`) and the viewer's own vote. Other votes appear only in the finished `ProposalRecord`.                                                                                        |
 | Quest cards in progress  | Who has played (`playedIds`) and the viewer's own card.                                                                                                                                                |
 | Quest result             | The number of Fail cards. Never who played what; the server has already discarded that.                                                                                                                |
-| Lady of the Lake results | Only the results the viewer saw themselves.                                                                                                                                                            |
+| Lady of the Lake results | Only the results the viewer saw themselves (`you.ladyResults`). Who holds her (`ladyHolderId`) and who examined whom (`ladyLog`) are public, never the answers.                                        |
 
 The view types in `src/shared/views.ts` have no field that could carry another
 player's role before the end, so a leak would have to be added on purpose and

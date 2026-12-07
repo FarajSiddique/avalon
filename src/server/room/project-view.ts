@@ -193,8 +193,8 @@ function gameView(
       role,
       alignment: ROLES[role].alignment,
       knowledge: knowledgeFor(game, viewerId),
-      // The Lady of the Lake comes in Phase 5.
-      ladyResults: [],
+      // Only what this viewer learned as the Lady's holder.
+      ladyResults: (game.ladyResults[viewerId] ?? []).map((r) => ({ ...r })),
     },
     quests: questViews(game),
     questIndex: game.questIndex,
@@ -210,8 +210,28 @@ function gameView(
       team: [...p.team],
       votes: { ...p.votes },
     })),
-    ladyHolderId: null,
+    ladyHolderId: game.lady?.holderId ?? null,
+    ladyLog: ladyLog(game),
   };
+}
+
+/**
+ * Who examined whom, oldest first. Each holder examined the one after them,
+ * so the holders in order are the log. Never the answers.
+ */
+function ladyLog(
+  game: GameState,
+): Array<{ holderId: PlayerId; targetId: PlayerId }> {
+  if (!game.lady) {
+    return [];
+  }
+
+  const holders = [...game.lady.pastHolderIds, game.lady.holderId];
+
+  return holders.slice(1).map((targetId, i) => ({
+    holderId: holders[i] ?? "",
+    targetId,
+  }));
 }
 
 /**

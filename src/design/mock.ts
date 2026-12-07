@@ -229,6 +229,7 @@ const quest3Base: Omit<GameView, "phase"> = {
   score: { good: 1, evil: 1 },
   proposals: pastProposals,
   ladyHolderId: null,
+  ladyLog: [],
 };
 
 /** The table at each step of the click-through. */

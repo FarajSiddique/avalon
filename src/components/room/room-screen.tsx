@@ -95,9 +95,11 @@ function RoomSession({ code }: { code: RoomCode }) {
         <h1 className="sl-code mt-2" data-testid="room-code">
           {code}
         </h1>
-        <p className="text-ink-muted mt-3 text-base leading-snug">
-          Others join at this page&apos;s address or with the room code.
-        </p>
+        {room.status !== "closed" && (
+          <p className="text-ink-muted mt-3 text-base leading-snug">
+            Others join at this page&apos;s address or with the room code.
+          </p>
+        )}
       </header>
 
       {room.status === "connecting" && (
@@ -116,26 +118,13 @@ function RoomSession({ code }: { code: RoomCode }) {
           role="alert"
         >
           <p className="text-lg">{closedMessage(room.closedReason)}</p>
-          {room.closedReason === "kicked" && (
-            <button
-              type="button"
-              className="sl-btn sl-btn--primary w-full"
-              onClick={room.rejoin}
-            >
-              Join again
-              <IconArrowRight size={18} />
-            </button>
-          )}
-          <Link
-            to="/"
-            className={`sl-btn w-full ${
-              room.closedReason === "kicked"
-                ? "sl-btn--ghost"
-                : "sl-btn--primary"
-            }`}
-          >
+          {/* No way back in from here: the host removed this browser on
+              purpose (issue 78). */}
+          <Link to="/" className="sl-btn sl-btn--primary w-full">
             <IconStar size={18} />
-            Start a new room
+            {room.closedReason === "kicked"
+              ? "Back to home"
+              : "Start a new room"}
           </Link>
         </div>
       )}
@@ -183,7 +172,10 @@ function RoomSession({ code }: { code: RoomCode }) {
 
       {/* On a panel: at the bottom of the page the hills and clouds behind
           it are too light for muted text. */}
-      <ConnectionStatus online={room.online} className="mt-auto self-start" />
+      {/* A closed room has no socket to reconnect. */}
+      {room.status !== "closed" && (
+        <ConnectionStatus online={room.online} className="mt-auto self-start" />
+      )}
     </main>
   );
 }

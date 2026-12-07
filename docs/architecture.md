@@ -625,11 +625,18 @@ Kick, leave and rejoin (decided in issue 17):
   `NOT_IN_ROOM`.
 - A kicked seat is removed at once. Every open socket of that seat gets
   `closed` with reason `kicked`, and that browser deletes its stored token.
-- There is no ban. The room remembers nothing about a removed seat, so its
-  name is free at once and the player can join again as a new seat: new
-  token, not ready, at the end of seat order. Without accounts any ban is
-  easy to dodge (a private tab, a new name), rooms are short-lived, and the
-  host can simply kick again.
+- The room keeps no ban. It remembers nothing about a removed seat, so
+  its name is free at once and another browser can join as a new seat:
+  new token, not ready, at the end of seat order.
+- The kicked browser stays out (issue 78). Its screen says "The host
+  removed you from this room." with one button, "Back to home". The
+  browser adds the room code to one localStorage list (`avalon:kicked-rooms`,
+  at most 20 codes, oldest dropped), and opening that room's link again
+  shows the same notice instead of the join form, without opening a socket.
+  This only respects the host's call in that browser: a private tab or
+  another device can still join (owner decision, 7 December 2026). Without
+  accounts any ban is easy to dodge, rooms are short-lived, and the host
+  can simply kick again.
 - A seat kicked while away finds out when its phone wakes: `room:resume`
   fails with `SESSION_INVALID` and the join form shows the generic "That
   seat no longer exists" message. There is no special "you were removed"

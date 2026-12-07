@@ -165,7 +165,9 @@ test("the room page is rendered in the browser only", async ({
   expect(html.length).toBeLessThan(30_000);
   await page.goto("/room/BCDF");
   await expect(page.locator('[data-art="night-sky"]')).toBeAttached();
-  await expect(page.getByTestId("connection")).toBeAttached();
+  // BCDF has no room, so the closed notice shows (without the connection
+  // pill: a closed room has no socket).
+  await expect(page.getByTestId("room-code")).toHaveText("BCDF");
   // The table stands behind the room's own screens too.
   await expect(page.locator("[data-stage-host]")).toBeAttached();
 });

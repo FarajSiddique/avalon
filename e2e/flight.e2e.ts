@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { STAGE_TIMEOUT, field, onStage, openLanding } from "./room-helpers";
+import {
+  STAGE_TIMEOUT,
+  closePlayers,
+  field,
+  newPlayer,
+  onStage,
+  openLanding,
+} from "./room-helpers";
+
+test.afterEach(closePlayers);
 
 /**
  * The camera flies from the landing into the room: one stage the whole
@@ -68,31 +77,27 @@ test.describe("with full motion", () => {
     browser,
     page,
   }) => {
-    // A room to join, made in another browser.
-    const other = await browser.newContext({ reducedMotion: "reduce" });
+    // A room to join, made by another player. Reduced motion: only this
+    // page's flight is under test.
+    const { page: host } = await newPlayer(browser, {
+      reducedMotion: "reduce",
+    });
 
-    // Closed even when an assertion fails, so it does not outlive the test.
-    try {
-      const host = await other.newPage();
+    await openLanding(host);
+    await field(host, "Your name").fill("Wren");
+    await host.getByRole("button", { name: "Create a room" }).click();
+    await onStage(host, "lobby");
+    const code = await host.getByTestId("room-code").innerText();
 
-      await openLanding(host);
-      await field(host, "Your name").fill("Wren");
-      await host.getByRole("button", { name: "Create a room" }).click();
-      await onStage(host, "lobby");
-      const code = await host.getByTestId("room-code").innerText();
-
-      await watchStage(page);
-      await openLanding(page);
-      await markHost(page);
-      await field(page, "Have a room code?").fill(code);
-      await page.getByRole("button", { name: "Join", exact: true }).click();
-      await expect(field(page, "Your name")).toBeVisible(STAGE_TIMEOUT);
-      await onStage(page, "lobby");
-      expect(await phases(page)).toMatch(/hero.* flying.* lobby$/);
-      await expectSameStage(page);
-    } finally {
-      await other.close();
-    }
+    await watchStage(page);
+    await openLanding(page);
+    await markHost(page);
+    await field(page, "Have a room code?").fill(code);
+    await page.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(field(page, "Your name")).toBeVisible(STAGE_TIMEOUT);
+    await onStage(page, "lobby");
+    expect(await phases(page)).toMatch(/hero.* flying.* lobby$/);
+    await expectSameStage(page);
   });
 });
 

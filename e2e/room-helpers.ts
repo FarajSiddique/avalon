@@ -2,6 +2,7 @@ import {
   expect,
   type Browser,
   type BrowserContext,
+  type BrowserContextOptions,
   type Page,
 } from "@playwright/test";
 
@@ -39,8 +40,11 @@ export async function openLanding(page: Page): Promise<void> {
 const opened: Array<BrowserContext> = [];
 
 /** A new player: a separate browser context (storage), like a phone. */
-export async function newPlayer(browser: Browser) {
-  const context = await browser.newContext();
+export async function newPlayer(
+  browser: Browser,
+  options?: BrowserContextOptions,
+) {
+  const context = await browser.newContext(options);
 
   opened.push(context);
   const page = await context.newPage();

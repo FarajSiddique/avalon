@@ -169,12 +169,19 @@ for (const viewport of VIEWPORTS) {
       test.setTimeout(180_000);
       const players = page.getByTestId("player");
 
+      // The form waits for the landing's stage: a busy runner builds it
+      // slowly, and the room is made only once the page is ready.
       await page.goto("/");
+      await expect(page.locator("[data-stage-host]")).toHaveAttribute(
+        "data-stage",
+        "hero",
+        STAGE_TIMEOUT,
+      );
       await page.getByLabel("Your name").fill("Wren");
       await page.getByRole("button", { name: "Create a room" }).click();
       const code = page.getByTestId("room-code");
 
-      await expect(code).toHaveText(/^[A-Z]{4}$/);
+      await expect(code).toHaveText(/^[A-Z]{4}$/, STAGE_TIMEOUT);
       const guest = await guestPage(browser);
 
       await guest.goto(`/room/${await code.innerText()}`);

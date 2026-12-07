@@ -50,6 +50,7 @@ import {
   setAvatar,
   setReady,
   setSettings,
+  resetRoom,
   startRoomGame,
   upgradeRoom,
   withPresence,
@@ -362,6 +363,8 @@ export class RoomObject extends DurableObject<Env> {
           return await this.run(gameActionSchema, payload, (action) =>
             this.act(socket, action),
           );
+        case "room:reset":
+          return await this.run(emptySchema, payload, () => this.reset(socket));
         default:
           return fail("NOT_ALLOWED", "That is not available yet.");
       }
@@ -483,6 +486,15 @@ export class RoomObject extends DurableObject<Env> {
     const state = applyRoomAction(await this.requireRoom(), playerId, action);
 
     await this.commit(state);
+
+    return null;
+  }
+
+  /** Host only, at game over: every seat goes back to the lobby. */
+  private async reset(socket: WebSocket): Promise<null> {
+    const playerId = this.requireSeated(socket);
+
+    await this.commit(resetRoom(await this.requireRoom(), playerId));
 
     return null;
   }

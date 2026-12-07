@@ -4,7 +4,9 @@
  *
  *   pnpm build && pnpm test:restart
  *
- * Two browsers join a room. The server is stopped and started again (so its
+ * Two browsers join a room. Three more players join over sockets, the five
+ * play a game to game over, the host goes back to the lobby (`room:reset`)
+ * and the three leave. The server is stopped and started again (so its
  * memory is gone). Without a reload, both pages must reconnect and still be
  * in their seats. This is the property a Durable Object room has to keep:
  * nothing about a room may live only in memory.
@@ -18,6 +20,7 @@
 import { spawn } from "node:child_process";
 import { chromium } from "@playwright/test";
 import { HOST_AWAY_MS } from "../src/shared/constants.ts";
+import { playToReset } from "./lib/play-to-reset.mjs";
 
 const port = Number.parseInt(process.env.PORT ?? "3110", 10);
 const base = `http://localhost:${port}`;
@@ -108,6 +111,28 @@ try {
   await guest.getByRole("button", { name: "Join room" }).click();
   await host.getByTestId("player").nth(1).waitFor();
   console.log(`Room ${code}: two players seated.`);
+
+  // A room that has been through a game and back to the lobby.
+  await playToReset(base, code, [host, guest]);
+
+  // Both pages draw the lobby again with exactly the two seats. The game
+  // screen has no player rows, so "no third row" alone would pass too early.
+  for (const page of [host, guest]) {
+    try {
+      await page.waitForFunction(
+        () => document.querySelectorAll('[data-testid="player"]').length === 2,
+        null,
+        { timeout: 20_000 },
+      );
+    } catch {
+      check(
+        false,
+        `the lobby shows ${(await names(page)).length} seats, not 2`,
+      );
+    }
+  }
+
+  console.log("Five played a game to game over; the host reset; three left.");
 
   // The guest readies up and picks a look; both must outlive the restart.
   const tag = host.locator("[data-tag]", { hasText: "Ansel" });

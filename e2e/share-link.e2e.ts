@@ -103,3 +103,42 @@ test("a phone copies the link when the share sheet fails", async ({
   expect(shared).toEqual([link]);
   expect(await clipboard(host.page)).toBe(link);
 });
+
+test("a refused copy says so, shows the link, and the next tap copies", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser, PHONE);
+
+  await fakeShareSheet(host.page, "refuse");
+  const code = await createRoom(host.page, "Wren");
+  const link = `${new URL(host.page.url()).origin}/room/${code}`;
+  // Refuse clipboard writes, as Safari does once a failed share spent the tap.
+  const cdp = await host.context.newCDPSession(host.page);
+  const { targetInfo } = await cdp.send("Target.getTargetInfo");
+  const setClipboard = (setting: "denied" | "granted") =>
+    cdp.send("Browser.setPermission", {
+      browserContextId: targetInfo.browserContextId,
+      origin: new URL(link).origin,
+      permission: { name: "clipboard-write" },
+      setting,
+    });
+
+  await setClipboard("denied");
+  await host.page.getByRole("button", { name: "Share room link" }).click();
+  const status = host.page
+    .getByRole("status")
+    .filter({ hasText: "Couldn’t copy" });
+
+  await expect(status).toBeVisible();
+  await expect(status).toContainText(link);
+  await expect(host.page.getByRole("button", { name: "Copied" })).toHaveCount(
+    0,
+  );
+
+  // The next tap copies straight away, without the share sheet.
+  await setClipboard("granted");
+  await host.page.getByRole("button", { name: "Copy room link" }).click();
+  await expect(host.page.getByRole("button", { name: "Copied" })).toBeVisible();
+  await expect(status).toHaveCount(0);
+  expect(await clipboard(host.page)).toBe(link);
+});

@@ -40,6 +40,9 @@ function roomLink(code: string): string {
 export function RoomCode({ code }: { code: string }) {
   const sheet = useShareSheet();
   const [sent, setSent] = useState<"copied" | "shared" | null>(null);
+  // The link, after the browser refused to copy it: shown for copying by
+  // hand, and the next tap copies (a failed share may have spent the tap).
+  const [refused, setRefused] = useState<string | null>(null);
   // Each copy replays the little wave through the letters.
   const [copies, setCopies] = useState(0);
   // "Copied" lasts 2.4s from the copy that showed it (copying again while it
@@ -59,6 +62,7 @@ export function RoomCode({ code }: { code: string }) {
 
   const done = (how: "copied" | "shared") => {
     setSent(how);
+    setRefused(null);
     setCopies((count) => count + 1);
     play("copy");
   };
@@ -66,7 +70,7 @@ export function RoomCode({ code }: { code: string }) {
   const send = async () => {
     const url = roomLink(code);
 
-    if (sheet) {
+    if (sheet && !refused) {
       try {
         await navigator.share({ title: `Avalon room ${code}`, url });
         done("shared");
@@ -84,11 +88,18 @@ export function RoomCode({ code }: { code: string }) {
     try {
       await navigator.clipboard.writeText(url);
     } catch {
-      // Clipboard access can be refused; the code is on screen either way.
+      // Only a write that worked says "Copied". Safari refuses a write that
+      // no longer counts as the tap's (after a failed share).
+      setSent(null);
+      setRefused(url);
+
+      return;
     }
 
     done("copied");
   };
+
+  const shares = sheet && !refused;
 
   const spoken = code.split("").join(" ");
   const label =
@@ -96,14 +107,14 @@ export function RoomCode({ code }: { code: string }) {
       ? "Copied"
       : sent === "shared"
         ? "Shared"
-        : sheet
+        : shares
           ? "Share room link"
           : "Copy room link";
 
   return (
     <section
       aria-label="Room code"
-      className="sl-panel flex flex-none items-center gap-3 py-1.5 pr-1.5 pl-4"
+      className="sl-panel flex flex-none flex-wrap items-center gap-x-3 py-1.5 pr-1.5 pl-4"
     >
       <div className="flex flex-col">
         <p className="sl-eyebrow whitespace-nowrap">Room code</p>
@@ -134,15 +145,30 @@ export function RoomCode({ code }: { code: string }) {
       >
         {sent ? (
           <IconCheck size={18} className="sl-pop sl-seq" />
-        ) : sheet ? (
+        ) : shares ? (
           <IconShare size={18} />
         ) : (
           <IconCopy size={18} />
         )}
       </button>
-      <span className="sr-only" role="status" aria-live="polite">
-        {sent ? `${label} the link to room ${spoken}` : ""}
-      </span>
+      <p
+        role="status"
+        aria-live="polite"
+        className={
+          refused ? "text-ink-muted w-0 min-w-full pb-1.5 text-sm" : "sr-only"
+        }
+      >
+        {refused ? (
+          <>
+            Couldn&rsquo;t copy. Copy this link:{" "}
+            <span className="text-ink break-all select-all">{refused}</span>
+          </>
+        ) : sent ? (
+          `${label} the link to room ${spoken}`
+        ) : (
+          ""
+        )}
+      </p>
     </section>
   );
 }

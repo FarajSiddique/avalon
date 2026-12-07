@@ -13,6 +13,10 @@ import {
 
 test.afterEach(closePlayers);
 
+// One five-player game at a time: two at once on a CI runner, beside the
+// other files' games, starve the pages (see e2e/game.shots.ts).
+test.describe.configure({ mode: "serial" });
+
 const NAMES = ["Wren", "Ansel", "Bram", "Cora", "Dov"];
 
 interface Seat {
@@ -290,7 +294,7 @@ async function voteOver(
 test("in full motion, Skip ends one phone's reveal, and a reload lands on its end", async ({
   browser,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000);
   const table = await startGame(browser, NAMES, { reducedMotion: "reduce" });
 
   await confirmAll(table);
@@ -373,6 +377,8 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
     0,
   );
   expect(sentFrames.slice(before).filter((f) => f !== "ping")).toEqual([]);
+  // Held still again: a scene animating in software starves the others.
+  await skipper.page.emulateMedia({ reducedMotion: "reduce" });
 
   // The other phone is still mid-sequence, then plays on to the end.
   await expect(watchCard).toHaveAttribute("data-motion", "running");
@@ -382,6 +388,7 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
   await expect(watchCard.locator("[data-tally]")).toContainText(
     "Rejected 0 to 5.The crown passes to",
   );
+  await watcher.page.emulateMedia({ reducedMotion: "reduce" });
   await watcher.page.clock.resume();
 
   // A reload mid-reveal: no card, the end state (the latest vote, the pip).
@@ -397,7 +404,144 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
       .locator("button.sl-disclosure__summary"),
   ).toContainText("Last: rejected 0 to 5");
   await expect(reloader.page.locator("main")).toContainText("Rejected 1 of 5");
+});
 
-  await skipper.page.emulateMedia({ reducedMotion: "reduce" });
-  await watcher.page.emulateMedia({ reducedMotion: "reduce" });
+/**
+ * Lets a test cut this window's room sockets and keep new ones from
+ * opening, then let them open again, as a phone losing its signal does.
+ * Each window has its own switch, so a request sent from another page of
+ * the same browser still gets through.
+ */
+function socketSwitch(): void {
+  const Real = window.WebSocket;
+  const sockets: Array<WebSocket> = [];
+  const state = { blocked: false, open: 0 };
+
+  const count = (by: number) => {
+    state.open += by;
+    document.documentElement.dataset.sockets = String(state.open);
+  };
+
+  window.addEventListener("test:cut-sockets", () => {
+    state.blocked = true;
+    sockets.forEach((socket) => socket.close());
+  });
+  window.addEventListener("test:restore-sockets", () => {
+    state.blocked = false;
+    window.dispatchEvent(new Event("online"));
+  });
+  window.WebSocket = class extends Real {
+    constructor(url: string | URL, protocols?: string | Array<string>) {
+      // Port 9 (discard): the socket fails, and the client retries.
+      super(state.blocked ? "ws://127.0.0.1:9/" : url, protocols);
+      sockets.push(this);
+      // How many are open, for the test to wait on: <html data-sockets>.
+      this.addEventListener("open", () => count(1));
+      this.addEventListener("close", (event) => {
+        if (event.target === this && this.url.includes("/api/socket/")) {
+          count(-1);
+        }
+      });
+    }
+  };
+}
+
+async function cut(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("test:cut-sockets")),
+  );
+}
+
+async function restore(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("test:restore-sockets")),
+  );
+}
+
+test("an offline pick falls back to the room's draft, and a reconnect replays no vote", async ({
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const table = await startGame(browser, NAMES, { reducedMotion: "reduce" });
+
+  await confirmAll(table);
+  const seats = await seatsAtTable(table);
+  const leader = await leaderOf(table, seats);
+  const sleeper = seats.find((s) => s !== leader);
+
+  if (!sleeper) {
+    throw new Error("Nobody else");
+  }
+
+  for (const seat of [leader, sleeper]) {
+    const player = table.players.find((p) => p.page === seat.page);
+
+    await player?.context.addInitScript(socketSwitch);
+    await seat.page.reload();
+    await expect(
+      seat.page.locator("main[data-step='team_building']"),
+    ).toBeVisible(STAGE_TIMEOUT);
+  }
+
+  // Offline, a pick shows and then falls back: the room never got it.
+  const lead = leader.page;
+  const team = lead.getByRole("list", { name: "Team" });
+  const row = team.getByRole("button", { name: new RegExp(`^${leader.name}`) });
+
+  await cut(lead);
+  await expect(lead.locator("html")).toHaveAttribute("data-sockets", "0");
+  await row.click();
+  await expect(row).toHaveAttribute("aria-pressed", "false");
+  await expect(lead.locator("[data-waiting]")).toHaveText("0 of 2 chosen");
+  await restore(lead);
+  await expect(lead.locator("html")).toHaveAttribute(
+    "data-sockets",
+    "1",
+    STAGE_TIMEOUT,
+  );
+  await expect(row).toHaveAttribute("aria-pressed", "false");
+
+  // Back online, picks and Propose work.
+  await row.click();
+  await team
+    .getByRole("button", { name: new RegExp(`^${sleeper.name}`) })
+    .click();
+  await lead.getByRole("button", { name: "Propose this team" }).click();
+  await expect(sleeper.page.locator("main[data-step='team_vote']")).toBeVisible(
+    STAGE_TIMEOUT,
+  );
+
+  // One phone votes, loses its signal, and the rest reject the team.
+  await sleeper.page
+    .getByRole("button", { name: "Reject", exact: true })
+    .click();
+  await expect(
+    sleeper.page
+      .getByRole("region", { name: "The round" })
+      .locator("[data-locked]"),
+  ).toBeVisible();
+  await cut(sleeper.page);
+  await expect(sleeper.page.locator("html")).toHaveAttribute(
+    "data-sockets",
+    "0",
+  );
+  await voteOver(
+    table,
+    seats.filter((s) => s !== sleeper),
+    "reject",
+  );
+  await expect(lead.locator("[data-vote-reveal]")).toBeVisible(STAGE_TIMEOUT);
+
+  // Its first view after reconnecting is the end state: no reveal card.
+  await restore(sleeper.page);
+  await expect(
+    sleeper.page.locator("main[data-step='team_building']"),
+  ).toBeVisible(STAGE_TIMEOUT);
+  await expect(sleeper.page.locator("[data-vote-reveal]")).toHaveCount(0);
+  await expect(
+    sleeper.page
+      .locator('[data-section="history"]')
+      .locator("button.sl-disclosure__summary"),
+  ).toContainText("Last: rejected 0 to 5");
+  await expect(sleeper.page.locator("main")).toContainText("Rejected 1 of 5");
 });

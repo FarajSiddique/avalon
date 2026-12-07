@@ -15,7 +15,8 @@ export interface LeaderDraft {
  * The leader's picks. On the leader's phone a tap shows at once and sends
  * the whole draft (`draft_team`), so picks never wait on the room; every
  * other phone shows the room's `draftIds`, live. A new round (a new quest
- * or a new vote) starts again from the room's draft, as does a reload.
+ * or a new vote) starts again from the room's draft, as does a reload. A
+ * pick the room never got (offline, refused) falls back to its draft.
  *
  * Each pick is a note higher than the last, and completing the team
  * resolves into a chord.
@@ -57,8 +58,16 @@ export function useLeaderDraft(
       return;
     }
 
-    setLocal({ round, ids: next });
-    void client.act({ type: "draft_team", playerIds: [...next] });
+    const mine = { round, ids: next };
+
+    setLocal(mine);
+    // Not sent (offline) or refused: show the room's draft again, unless
+    // a newer pick has replaced this one meanwhile.
+    void client.act({ type: "draft_team", playerIds: [...next] }).then((ok) => {
+      if (!ok) {
+        setLocal((current) => (current === mine ? null : current));
+      }
+    });
   };
 
   return {

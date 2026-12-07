@@ -142,7 +142,7 @@ export class RoomClient {
   readonly setAvatar = (avatar: Avatar): Promise<boolean> =>
     this.send("lobby:avatar", { avatar });
 
-  /** Host only. Refused until the game exists (Phase 2), like any refusal. */
+  /** Host only. Refused while a start blocker stands, like any refusal. */
   readonly start = (): void => {
     void this.send("lobby:start", null);
   };

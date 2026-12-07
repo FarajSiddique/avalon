@@ -114,12 +114,17 @@ export type PhaseView =
     }
   /** Optional rule. The holder of the Lady of the Lake examines one player. */
   | { name: "lady"; holderId: PlayerId; eligibleIds: Array<PlayerId> }
-  /** Good won three quests. The Assassin names Merlin. */
+  /**
+   * Good won three quests. The Assassin names Merlin. Only the Assassin's own
+   * view says who they are and whom they may name; everyone else sees no
+   * seat at all, since either would give roles away.
+   */
   | {
       name: "assassination";
       assassinId: PlayerId;
       candidateIds: Array<PlayerId>;
     }
+  | { name: "assassination" }
   | {
       name: "game_over";
       winner: Alignment;

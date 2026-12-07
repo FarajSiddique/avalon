@@ -818,13 +818,14 @@ Defined in `src/shared/protocol.ts`, validated by `src/shared/schemas.ts`.
 | `lobby:settings` | `{ optionalRoles, ladyOfTheLake }` | host             | Implemented                   |
 | `lobby:kick`     | `{ playerId }`                     | host             | Implemented                   |
 | `lobby:avatar`   | `{ avatar }`                       | seated, lobby    | Implemented                   |
-| `lobby:start`    | none                               | host             | Next run                      |
-| `game:action`    | `GameAction` (see below)           | depends          | Next run                      |
+| `lobby:start`    | none                               | host             | Implemented                   |
+| `game:action`    | `GameAction` (see below)           | depends          | Implemented (see below)       |
 | `room:reset`     | none                               | host, game over  | Phase 4                       |
 
 `GameAction` is one of: `confirm_role`, `draft_team { playerIds }`,
 `propose_team { playerIds }`, `vote { vote }`, `play_card { card }`,
-`lady_examine { targetId }`, `assassinate { targetId }`.
+`lady_examine { targetId }`, `assassinate { targetId }`. The room refuses
+`lady_examine` until Phase 5 and `assassinate` until Phase 4.
 
 The room sends one kind of state message: a complete `RoomView`. There are no
 partial updates and no per-event messages. A view is a few kilobytes at most,
@@ -1212,7 +1213,10 @@ What is left is the live CPU check, which runs after the merge (below).
 - `projectView` produces `GameView` exactly as described under
   [How role-filtered state reaches each client](#how-role-filtered-state-reaches-each-client).
 - An `AVALON_SEED` variable (`vars` in `wrangler.jsonc`, set only for tests)
-  selects the seeded `Rng` for e2e runs.
+  selects the seeded `Rng` for e2e runs. It is empty in `wrangler.jsonc`, so
+  deploys deal at random. A local run sets it on the server command
+  (`CLOUDFLARE_INCLUDE_PROCESS_ENV=true AVALON_SEED=7` before `vite preview`
+  or `pnpm test:e2e`), or in `.dev.vars` before `pnpm build`.
 - Tests: the engine and projection rows of the testing table, including the
   leak test. This phase has no UI.
 

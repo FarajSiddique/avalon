@@ -22,10 +22,12 @@ import {
   type ServerMessage,
 } from "@/shared/protocol";
 import type { Avatar } from "@/shared/avatar";
+import type { GameAction } from "@/shared/protocol";
 import {
   avatarInputSchema,
   clientMessageSchema,
   emptySchema,
+  gameActionSchema,
   joinRoomSchema,
   kickSchema,
   readySchema,
@@ -33,10 +35,12 @@ import {
   settingsSchema,
 } from "@/shared/schemas";
 import type { GameSettings, PlayerId, RoomCode } from "@/shared/views";
+import { rngFromSeed } from "../game/rng";
 import { fullBudget, readBudget, spend, type Budget } from "./budget";
 import { projectView } from "./project-view";
 import {
   RoomError,
+  applyRoomAction,
   createRoom,
   findSeat,
   joinRoom,
@@ -46,6 +50,7 @@ import {
   setAvatar,
   setReady,
   setSettings,
+  startRoomGame,
   upgradeRoom,
   withPresence,
   type RoomDeps,
@@ -351,6 +356,12 @@ export class RoomObject extends DurableObject<Env> {
           return await this.run(settingsSchema, payload, (input) =>
             this.settings(socket, input),
           );
+        case "lobby:start":
+          return await this.run(emptySchema, payload, () => this.start(socket));
+        case "game:action":
+          return await this.run(gameActionSchema, payload, (action) =>
+            this.act(socket, action),
+          );
         default:
           return fail("NOT_ALLOWED", "That is not available yet.");
       }
@@ -446,6 +457,32 @@ export class RoomObject extends DurableObject<Env> {
     if (state !== loaded) {
       await this.commit(state);
     }
+
+    return null;
+  }
+
+  /** Host only. Deals the roles; every seat is sent its own game view. */
+  private async start(socket: WebSocket): Promise<null> {
+    const playerId = this.requireSeated(socket);
+    const state = startRoomGame(
+      await this.requireRoom(),
+      playerId,
+      this.connectedIds(),
+      // Seeded only in test runs; empty in production (wrangler.jsonc).
+      rngFromSeed(this.env.AVALON_SEED),
+    );
+
+    await this.commit(state);
+
+    return null;
+  }
+
+  /** One move in the game, checked by the engine against the full state. */
+  private async act(socket: WebSocket, action: GameAction): Promise<null> {
+    const playerId = this.requireSeated(socket);
+    const state = applyRoomAction(await this.requireRoom(), playerId, action);
+
+    await this.commit(state);
 
     return null;
   }

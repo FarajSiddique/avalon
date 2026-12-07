@@ -12,10 +12,19 @@ import {
   EMPTY_ROOM_TTL_MS,
   HOST_AWAY_MS,
   MAX_PLAYERS,
+  MIN_PLAYERS,
   ROOM_MAX_AGE_MS,
 } from "@/shared/constants";
-import type { ErrorCode } from "@/shared/protocol";
-import type { GameSettings, PlayerId, RoomCode } from "@/shared/views";
+import type { ErrorCode, GameAction } from "@/shared/protocol";
+import type {
+  GameSettings,
+  PlayerId,
+  RoomCode,
+  StartBlocker,
+} from "@/shared/views";
+import { applyAction, startGame } from "../game/engine";
+import type { Rng } from "../game/rng";
+import { settingsBlockers } from "../game/setup";
 import type { GameState } from "../game/state";
 
 export interface PlayerRecord {
@@ -318,6 +327,11 @@ export function upgradeRoom(stored: RoomState): RoomState {
     room = { ...room, hostAwaySince: null };
   }
 
+  // Rooms saved before the game existed are in the lobby.
+  if (saved.game === undefined) {
+    room = { ...room, game: null };
+  }
+
   const seats: Array<Partial<PlayerRecord>> = stored.players;
 
   if (seats.some((p) => p.avatar === undefined)) {
@@ -527,4 +541,91 @@ export function leaveRoom(
     ...handed,
     players: handed.players.filter((p) => p.id !== playerId),
   };
+}
+
+/**
+ * Why the host cannot start yet. Empty when they can. Checked on every
+ * lobby view and again by `startRoomGame`.
+ *
+ * @param connected ids of the players with at least one open socket.
+ */
+export function startBlockers(
+  state: RoomState,
+  connected: ReadonlySet<PlayerId>,
+): Array<StartBlocker> {
+  const blockers: Array<StartBlocker> = [];
+
+  if (state.players.length < MIN_PLAYERS) {
+    blockers.push({
+      kind: "too_few_players",
+      needed: MIN_PLAYERS - state.players.length,
+    });
+  }
+
+  const away = state.players.filter((p) => !connected.has(p.id));
+
+  if (away.length > 0) {
+    blockers.push({ kind: "disconnected", playerIds: away.map((p) => p.id) });
+  }
+
+  // The host has no ready: pressing Start is the host's ready.
+  const notReady = state.players.filter(
+    (p) => p.id !== state.hostId && !p.ready,
+  );
+
+  if (notReady.length > 0) {
+    blockers.push({ kind: "not_ready", playerIds: notReady.map((p) => p.id) });
+  }
+
+  // Checked against the seats now, not when the settings were saved.
+  blockers.push(...settingsBlockers(state.players.length, state.settings));
+
+  return blockers;
+}
+
+/**
+ * The host starts the game: the seats in order become the players, with the
+ * saved settings. Refused while any start blocker stands.
+ */
+export function startRoomGame(
+  state: RoomState,
+  byId: PlayerId,
+  connected: ReadonlySet<PlayerId>,
+  rng: Rng,
+): RoomState {
+  requireLobby(state);
+
+  if (byId !== state.hostId) {
+    throw new RoomError("NOT_HOST", "Only the host can start the game.");
+  }
+
+  if (startBlockers(state, connected).length > 0) {
+    throw new RoomError("GAME_NOT_STARTABLE", "The game cannot start yet.");
+  }
+
+  const game = startGame(
+    { playerIds: state.players.map((p) => p.id), settings: state.settings },
+    rng,
+  );
+
+  return { ...state, game };
+}
+
+/** One player's move in the game. A refusal keeps its engine error code. */
+export function applyRoomAction(
+  state: RoomState,
+  actorId: PlayerId,
+  action: GameAction,
+): RoomState {
+  if (!state.game) {
+    throw new RoomError("NOT_ALLOWED", "No game is being played.");
+  }
+
+  const result = applyAction(state.game, actorId, action);
+
+  if (!result.ok) {
+    throw new RoomError(result.error.code, result.error.message);
+  }
+
+  return { ...state, game: result.state };
 }

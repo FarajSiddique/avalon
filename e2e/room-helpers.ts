@@ -258,15 +258,21 @@ export function watchViews(
  * Hold this browser's seat on a plain page (no scene) with a socket that
  * stays open, so the seat stays connected after its game page is closed.
  * Returns the plain page, which `sendRequest` can drive, and every view sent
- * on the held socket.
+ * on the held socket. Throws unless the room took the seat back.
  */
 export async function holdSeat(context: BrowserContext, code: string) {
   const page = await context.newPage();
 
   await page.goto("/api/health");
+  // The join screen can show the seat before the join's answer stores its
+  // token: wait for the token, not for the screen.
+  await page.waitForFunction(
+    (key) => window.localStorage.getItem(key) !== null,
+    seatKey(code),
+    { timeout: 20_000 },
+  );
   const views = watchViews(page, { firstOnly: true });
-
-  await page.evaluate(
+  const answer = await page.evaluate(
     async ({ code, tokenKey }) => {
       const url = new URL(`/api/socket/${code}`, window.location.href);
 
@@ -276,10 +282,12 @@ export async function holdSeat(context: BrowserContext, code: string) {
       await new Promise((resolve) => {
         socket.addEventListener("open", resolve);
       });
-      const resumed = new Promise((resolve) => {
+      const acked = new Promise<string>((resolve) => {
         socket.addEventListener("message", (message) => {
-          if (String(message.data).includes('"type":"ack"')) {
-            resolve(null);
+          const data = String(message.data);
+
+          if (data.includes('"type":"ack"')) {
+            resolve(data);
           }
         });
       });
@@ -291,10 +299,16 @@ export async function holdSeat(context: BrowserContext, code: string) {
           payload: { token: window.localStorage.getItem(tokenKey) },
         }),
       );
-      await resumed;
+
+      return acked;
     },
     { code, tokenKey: seatKey(code) },
   );
+  const ack = frameSchema.parse(JSON.parse(answer));
+
+  if (ack.type !== "ack" || !ack.result.ok) {
+    throw new Error(`The room refused to resume this seat: ${answer}`);
+  }
 
   return { page, views };
 }

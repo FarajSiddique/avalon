@@ -130,6 +130,14 @@ describe("startGame", () => {
     );
   });
 
+  it("throws on a seat listed twice, which would drop a role", () => {
+    const playerIds = ["a", "b", "c", "d", "a"];
+
+    expect(() =>
+      startGame({ playerIds, settings: NO_OPTIONS }, seededRng(1)),
+    ).toThrow("twice");
+  });
+
   it.each([4, 11])("throws for %i players", (count) => {
     const playerIds = Array.from({ length: count }, (_, i) => `p${i}`);
 

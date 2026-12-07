@@ -27,8 +27,8 @@ export type ActionResult =
 
 /**
  * A new game in `role_reveal`: roles shuffled onto the seats and a random
- * first leader. Throws on a bad player count or a settings blocker; the room
- * checks both before it starts.
+ * first leader. Throws on a bad player count, a repeated seat or a settings
+ * blocker; the room checks its seats before it starts.
  */
 export function startGame(
   input: { playerIds: Array<PlayerId>; settings: GameSettings },
@@ -38,6 +38,11 @@ export function startGame(
 
   if (!isPlayerCount(count)) {
     throw new Error(`A game needs 5 to 10 players, not ${count}`);
+  }
+
+  // A repeated seat would share one entry in `roles` and drop a role.
+  if (new Set(input.playerIds).size !== count) {
+    throw new Error("A seat appears twice in the game");
   }
 
   const roles = shuffle(rolesFor(count, input.settings), rng);

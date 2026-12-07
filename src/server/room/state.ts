@@ -16,6 +16,7 @@ import {
 } from "@/shared/constants";
 import type { ErrorCode } from "@/shared/protocol";
 import type { GameSettings, PlayerId, RoomCode } from "@/shared/views";
+import type { GameState } from "../game/state";
 
 export interface PlayerRecord {
   id: PlayerId;
@@ -42,8 +43,8 @@ export interface RoomState {
    * connected. Kept in storage so a pending hand-over survives a restart.
    */
   hostAwaySince: number | null;
-  /** The game engine state. Added in the next run; null means "in the lobby". */
-  game: null;
+  /** The game, or null in the lobby. Never sent: `projectView` filters it. */
+  game: GameState | null;
 }
 
 export class RoomError extends Error {

@@ -66,6 +66,60 @@ async function pressOn(page: Page, target: Locator): Promise<void> {
   await page.mouse.down();
 }
 
+/** Diagnostics only: main-thread time per page over a few seconds. */
+async function cpu(pages: Array<Page>, label: string) {
+  const sessions = await Promise.all(
+    pages.map(async (p) => {
+      const cdp = await p.context().newCDPSession(p);
+
+      await cdp.send("Performance.enable");
+
+      return cdp;
+    }),
+  );
+  const read = async () =>
+    Promise.all(
+      sessions.map(async (cdp) => {
+        const { metrics } = await cdp.send("Performance.getMetrics");
+
+        return Object.fromEntries(metrics.map((m) => [m.name, m.value]));
+      }),
+    );
+  const before = await read();
+  const frames = await Promise.all(
+    pages.map((p) =>
+      p.evaluate(
+        () =>
+          new Promise<number>((done) => {
+            let n = 0;
+            const start = performance.now();
+
+            const tick = (t: number) => {
+              n += 1;
+
+              if (t - start < 4000) {
+                requestAnimationFrame(tick);
+              } else {
+                done(n / 4);
+              }
+            };
+
+            requestAnimationFrame(tick);
+          }),
+      ),
+    ),
+  );
+  const after = await read();
+  const rows = after.map((a, i) => {
+    const b = before[i] ?? {};
+    const d = (k: string) => Math.round(((a[k] ?? 0) - (b[k] ?? 0)) * 1000);
+
+    return `p${i} fps=${frames[i]} task=${d("TaskDuration")}ms script=${d("ScriptDuration")}ms layout=${d("LayoutDuration")}ms style=${d("RecalcStyleDuration")}ms nodes=${a["Nodes"]} layouts=${(a["LayoutCount"] ?? 0) - (b["LayoutCount"] ?? 0)} styles=${(a["RecalcStyleCount"] ?? 0) - (b["RecalcStyleCount"] ?? 0)}`;
+  });
+
+  console.log(`DIAG ${label}\n  ${rows.join("\n  ")}`);
+}
+
 test("the role card, confirming, the table shell and the holding panel", async ({
   browser,
 }) => {
@@ -81,6 +135,11 @@ test("the role card, confirming, the table shell and the holding panel", async (
   }
 
   const page = wren.page;
+
+  await cpu(
+    table.players.map((p) => p.page),
+    "role (5 pages)",
+  );
   const card = page.getByRole("button", {
     name: "Your role. Press and hold to see it.",
   });
@@ -140,6 +199,7 @@ test("the role card, confirming, the table shell and the holding panel", async (
     /^(You lead|(Wren|Ansel|Bram|Cora|Dov) leads)\. Next: \S+, then \S+\.$/,
   );
   await expect(shell.getByText("Rejected 0 of 5")).toBeVisible();
+  await cpu([page, ansel.page, bram.page, cora.page, back], "table (5 pages)");
   // The leader's own phone prompts them; everyone else waits on the leader.
   await expect(shell.locator("[data-waiting]")).toHaveText(
     /^(Waiting for \S+\.|Your turn: choose two players\.)$/,
@@ -164,6 +224,11 @@ test("the role card, confirming, the table shell and the holding panel", async (
     code: table.code,
     players: [wren, ansel, bram, cora, { ...dov, page: back }],
   });
+
+  await cpu(
+    [page, ansel.page, bram.page, cora.page, back],
+    "after 5 rejections",
+  );
 
   for (const each of [page, ansel.page, bram.page, cora.page, back]) {
     await expect(each.locator("main[data-holding]")).toHaveText(

@@ -115,16 +115,18 @@ export function TableScreen({
   const players = useTablePlayers(view);
 
   useStagePlayers(players);
-  const team = teamOf(phase);
+  // Keyed on the team's ids, not the array: each message is a new array,
+  // and a new play makes the scene draw again (see useTablePlayers).
+  const teamKey = teamOf(phase).join(",");
   const play = useMemo<TablePlay>(
     () => ({
       shot: "table",
       leaderId: view.leaderId,
-      teamIds: team,
+      teamIds: teamKey ? teamKey.split(",") : [],
       cards: null,
       cardsShown: 0,
     }),
-    [view.leaderId, team],
+    [view.leaderId, teamKey],
   );
   const marks = marksFor(view, phase);
   const words = stepWords(view, phase);

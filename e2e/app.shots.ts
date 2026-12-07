@@ -178,6 +178,12 @@ for (const viewport of VIEWPORTS) {
       const guest = await guestPage(browser);
 
       await guest.goto(`/room/${await code.innerText()}`);
+      // The join form waits for the table to stand behind it.
+      await expect(guest.locator("[data-stage-host]")).toHaveAttribute(
+        "data-stage",
+        "lobby",
+        STAGE_TIMEOUT,
+      );
       await guest.getByLabel("Your name").fill("Ansel");
       await guest.getByRole("button", { name: "Join room" }).click();
       await expect(players).toHaveCount(2, STAGE_TIMEOUT);

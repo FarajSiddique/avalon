@@ -606,7 +606,7 @@ test("lobby sections open and close, and say their state when closed", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/design/starlit/lobby");
+  await openOnStage(page, "/design/starlit/lobby", "lobby");
   const players = page.locator('[data-section="players"]');
   const summary = players.locator("button[aria-expanded]");
 

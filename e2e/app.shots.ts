@@ -73,6 +73,8 @@ for (const viewport of VIEWPORTS) {
       viewport,
       deviceScaleFactor: viewport.width < 600 ? 2 : 1,
       hasTouch: false,
+      // The badge says Copied only once the clipboard took the link.
+      permissions: ["clipboard-read", "clipboard-write"],
     };
 
     test.use(options);
@@ -127,6 +129,11 @@ for (const viewport of VIEWPORTS) {
         "true",
       );
       await capture(page, "03-room-one-player", viewport.width);
+
+      // The badge sends the room's link: the tick shows for 2.4s.
+      await page.getByRole("button", { name: "Copy room link" }).click();
+      await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+      await capture(page, "03-room-link-copied", viewport.width);
 
       const guest = await guestPage(browser);
 

@@ -142,6 +142,16 @@ export function IconCopy(props: IconProps) {
   );
 }
 
+/** Share: an arrow rising out of a tray. */
+export function IconShare(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 14.5V4M8 7.6L12 3.6l4 4" />
+      <path d="M8.5 10.5H7A2.5 2.5 0 0 0 4.5 13v5A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5v-5A2.5 2.5 0 0 0 17 10.5h-1.5" />
+    </Icon>
+  );
+}
+
 /** Away: a crescent moon. */
 export function IconMoon(props: IconProps) {
   return (

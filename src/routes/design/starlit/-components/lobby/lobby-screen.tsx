@@ -128,12 +128,12 @@ export function LobbyScreen({ via, name, code }: LobbySearch) {
     via === "join"
       ? `You are at ${hostName}'s table. Get ready, and ${hostName} starts the game.`
       : via === "create"
-        ? "Your room is open. Share the code and friends appear at the table."
-        : "Share the code. The game can start once everyone here is ready.";
+        ? "Your room is open. Share the link and friends appear at the table."
+        : "Share the link. The game can start once everyone here is ready.";
   const short =
     via === "join"
       ? `Get ready, and ${hostName} starts the game.`
-      : "Friends type this code to join you.";
+      : "Send friends the link to join you.";
   const arrive = (extra: number) =>
     cssVars({ "--arrive-at": `${arriveAt + extra}ms` });
 

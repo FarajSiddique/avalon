@@ -463,6 +463,56 @@ describe("projectView (game)", () => {
     },
   );
 
+  it("shows the Lady's holder, who examined whom, and each holder only their own answer", () => {
+    // Seat 4 held her first and examined seat 0 (Merlin), who examined
+    // seat 3 (the Assassin) and holds her now.
+    const { state, ids } = inGame(BASIC, (seats) => ({
+      phase: { name: "lady" },
+      settings: { optionalRoles: [], ladyOfTheLake: true },
+      lady: {
+        holderId: at(seats, 3),
+        pastHolderIds: [at(seats, 4), at(seats, 0)],
+      },
+      ladyResults: {
+        [at(seats, 4)]: [{ playerId: at(seats, 0), alignment: "good" }],
+        [at(seats, 0)]: [{ playerId: at(seats, 3), alignment: "evil" }],
+      },
+    }));
+
+    for (const [i, id] of ids.entries()) {
+      const view = gameViewOf(state, id);
+
+      expect(view.ladyHolderId).toBe(at(ids, 3));
+      expect(view.ladyLog).toEqual([
+        { holderId: at(ids, 4), targetId: at(ids, 0) },
+        { holderId: at(ids, 0), targetId: at(ids, 3) },
+      ]);
+      expect(view.phase).toEqual({
+        name: "lady",
+        holderId: at(ids, 3),
+        eligibleIds: [at(ids, 1), at(ids, 2)],
+      });
+      expect(view.you.ladyResults).toEqual(
+        i === 4
+          ? [{ playerId: at(ids, 0), alignment: "good" }]
+          : i === 0
+            ? [{ playerId: at(ids, 3), alignment: "evil" }]
+            : [],
+      );
+    }
+  });
+
+  it("has no Lady at all with the rule off", () => {
+    const { state, ids } = inGame(BASIC, () => ({
+      phase: { name: "team_building", draftIds: [] },
+    }));
+    const view = gameViewOf(state, at(ids, 0));
+
+    expect(view.ladyHolderId).toBeNull();
+    expect(view.ladyLog).toEqual([]);
+    expect(view.you.ladyResults).toEqual([]);
+  });
+
   it("reveals every role at game over, and only then", () => {
     const { state, ids } = inGame(BASIC, () => ({
       phase: {
@@ -494,6 +544,7 @@ describe("projectView (game)", () => {
 const ROLE_NAMES = new Set<string>(Object.keys(ROLES));
 const VOTES = new Set(["approve", "reject"]);
 const CARDS = new Set(["success", "fail"]);
+const ALIGNMENTS = new Set(["good", "evil"]);
 
 /** Every string in a value, with its dotted path. */
 function strings(value: unknown, path = ""): Array<[string, string]> {
@@ -523,9 +574,23 @@ function leaks(
   const found: Array<string> = [];
   const own = game.roles[viewerId];
   const over = game.phase.name === "game_over";
-  const all = strings(JSON.parse(json));
+  const parsed: unknown = JSON.parse(json);
+  const all = strings(parsed);
 
   for (const [path, value] of all) {
+    // An alignment only where the viewer may know it: their own, the
+    // winner at the end, and the Lady results they learned (checked below).
+    if (
+      ALIGNMENTS.has(value) &&
+      !(path === "you.alignment" && own && value === ROLES[own].alignment) &&
+      // A knowledge kind, not an alignment: "evil" is the viewer's own.
+      path !== "you.knowledge.kind" &&
+      !(path === "phase.winner" && over) &&
+      !/^you\.ladyResults\.\d+\.alignment$/.test(path)
+    ) {
+      found.push(`alignment "${value}" at ${path}`);
+    }
+
     // Which roles are in the game is public; who holds them is not.
     const publicRoleField =
       /^settings\.optionalRoles\.\d$/.test(path) ||
@@ -550,6 +615,19 @@ function leaks(
     ) {
       found.push(`card "${value}" at ${path}`);
     }
+  }
+
+  // Lady results: exactly what this viewer learned as holder, no one else's.
+  const sentResults = all.filter(([path]) =>
+    path.startsWith("you.ladyResults."),
+  );
+  const ownResults = strings(
+    game.ladyResults[viewerId] ?? [],
+    "you.ladyResults",
+  );
+
+  if (JSON.stringify(sentResults) !== JSON.stringify(ownResults)) {
+    found.push("you.ladyResults is not the viewer's own Lady results");
   }
 
   const field = (path: string) => all.find(([p]) => p === path)?.[1] ?? null;
@@ -629,6 +707,29 @@ describe("leak test", () => {
         viewer,
       ),
     ).toHaveLength(1);
+    // Someone else's Lady result, in the viewer's results or anywhere else.
+    const result = { playerId: at(ids, 3), alignment: "evil" };
+
+    expect(
+      leaks(
+        JSON.stringify({
+          ...view,
+          you: { ...view.you, ladyResults: [result] },
+        }),
+        game,
+        viewer,
+      ),
+    ).toHaveLength(1);
+    expect(
+      leaks(
+        JSON.stringify({
+          ...view,
+          ladyLog: [{ ...result, holderId: at(ids, 0) }],
+        }),
+        game,
+        viewer,
+      ),
+    ).toHaveLength(1);
   });
 
   const GAMES = 50;
@@ -643,11 +744,16 @@ describe("leak test", () => {
         const connected = new Set(ids);
         let views = 0;
         let assassinated = 0;
+        let ladyResultsSent = 0;
 
         for (let seed = 0; seed < GAMES; seed += 1) {
           const rng = seededRng(count * 1000 + seed);
+          // The Lady of the Lake on in every other game.
           let game = startGame(
-            { playerIds: ids, settings: randomSettings(count, rng) },
+            {
+              playerIds: ids,
+              settings: randomSettings(count, rng, seed % 2 === 1),
+            },
             rng,
           );
 
@@ -656,6 +762,8 @@ describe("leak test", () => {
               const view = projectView({ ...state, game }, viewer, connected);
 
               views += 1;
+              ladyResultsSent +=
+                view.stage === "game" ? view.you.ladyResults.length : 0;
               expect(leaks(JSON.stringify(view), game, viewer)).toEqual([]);
 
               // Every role, to every viewer, at game over and only then.
@@ -689,11 +797,31 @@ describe("leak test", () => {
         // Every game reached game over; some through the assassination, so
         // its views and the reveal after it were checked too.
         expect(assassinated).toBeGreaterThan(0);
+        // Holders were sent their results, so those views were checked too.
+        expect(ladyResultsSent).toBeGreaterThan(0);
       },
       TIMEOUT_MS,
     );
   }
 });
+
+/** The same game with every Lady result but `viewer`'s own answered the other way. */
+function flipOthersResults(game: GameState, viewer: PlayerId): GameState {
+  return {
+    ...game,
+    ladyResults: Object.fromEntries(
+      Object.entries(game.ladyResults).map(([holder, results]) => [
+        holder,
+        holder === viewer
+          ? results
+          : results.map((r) => ({
+              ...r,
+              alignment: r.alignment === "good" ? "evil" : "good",
+            })),
+      ]),
+    ),
+  };
+}
 
 /** The same game with the roles of seats `a` and `b` swapped. */
 function swapRoles(game: GameState, a: PlayerId, b: PlayerId): GameState {
@@ -724,24 +852,44 @@ describe("a view depends only on what its viewer knows", () => {
         JSON.stringify(projectView({ ...state, game }, viewer, connected));
       let compared = 0;
       let assassinations = 0;
+      let flipped = 0;
 
       for (let seed = 0; seed < GAMES; seed += 1) {
         const rng = seededRng(count * 7919 + seed);
+        // The Lady of the Lake on in every other game.
         let game = startGame(
-          { playerIds: ids, settings: randomSettings(count, rng) },
+          {
+            playerIds: ids,
+            settings: randomSettings(count, rng, seed % 2 === 1),
+          },
           rng,
         );
         const seen = new Set<string>();
 
         while (game.phase.name !== "game_over") {
-          if (!seen.has(game.phase.name)) {
-            seen.add(game.phase.name);
+          // Once per phase, and again after each Lady examination.
+          const step = `${game.phase.name}:${game.lady?.pastHolderIds.length ?? 0}`;
+
+          if (!seen.has(step)) {
+            seen.add(step);
             assassinations += game.phase.name === "assassination" ? 1 : 0;
 
             for (const viewer of ids) {
               const known = JSON.stringify(knowledgeFor(game, viewer));
               const view = bytes(game, viewer);
               const others = ids.filter((id) => id !== viewer);
+              const othersResults = Object.keys(game.ladyResults).some(
+                (holder) => holder !== viewer,
+              );
+
+              // Other holders' answers are hidden: flipping them changes
+              // nothing this viewer is sent.
+              if (othersResults) {
+                flipped += 1;
+                expect(bytes(flipOthersResults(game, viewer), viewer)).toBe(
+                  view,
+                );
+              }
 
               for (const [i, a] of others.entries()) {
                 for (const b of others.slice(i + 1)) {
@@ -774,6 +922,8 @@ describe("a view depends only on what its viewer knows", () => {
       expect(compared).toBeGreaterThan(0);
       // The assassination was reached, so its views were compared too.
       expect(assassinations).toBeGreaterThan(0);
+      // And views after Lady examinations, with other holders' answers flipped.
+      expect(flipped).toBeGreaterThan(0);
     }, 30_000);
   }
 });

@@ -50,6 +50,7 @@ function game(host: string, viewer: string): GameView {
     phase: { name: "role_reveal", confirmedIds: [], youConfirmed: false },
     proposals: [],
     ladyHolderId: null,
+    ladyLog: [],
   };
 }
 

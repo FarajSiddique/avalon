@@ -146,7 +146,7 @@ export interface GameView {
     role: Role;
     alignment: Alignment;
     knowledge: Knowledge;
-    /** Lady of the Lake results this player has seen. */
+    /** Lady of the Lake results this player learned as holder, oldest first. */
     ladyResults: Array<{ playerId: PlayerId; alignment: Alignment }>;
   };
   /** Always 5 entries. */
@@ -162,6 +162,11 @@ export interface GameView {
   proposals: Array<ProposalRecord>;
   /** Who holds the Lady of the Lake, if the rule is on. */
   ladyHolderId: PlayerId | null;
+  /**
+   * Who examined whom with the Lady, oldest first. Public, and never the
+   * answer: only the holder learns that, in `you.ladyResults`.
+   */
+  ladyLog: Array<{ holderId: PlayerId; targetId: PlayerId }>;
 }
 
 export type RoomView = LobbyView | GameView;

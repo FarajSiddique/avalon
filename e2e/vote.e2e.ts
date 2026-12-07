@@ -341,7 +341,10 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
     [skipper, watcher, reloader, ...rest].slice(0, 4),
     "reject",
   );
-  await watcher.page.clock.pauseAt(Date.now() + 1000);
+  // The page's own clock, not this runner's: they can differ.
+  const pageNow = await watcher.page.evaluate(() => Date.now());
+
+  await watcher.page.clock.pauseAt(pageNow + 2000);
   const lastSeat = seats[4];
 
   if (!lastSeat) {

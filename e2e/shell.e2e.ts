@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { SOUND_STORAGE_KEY } from "../src/client/storage-keys";
 import { withoutWebGL } from "./no-webgl";
 
 // Software WebGL, as in game.e2e.ts, so the scene runs headless. Playwright
@@ -124,7 +125,10 @@ test.describe("with the scene", () => {
     await sound.click(STAGE);
     await expect(sound).toHaveAttribute("aria-pressed", "true", STAGE);
     expect(
-      await page.evaluate(() => localStorage.getItem("avalon:sound")),
+      await page.evaluate(
+        (key) => localStorage.getItem(key),
+        SOUND_STORAGE_KEY,
+      ),
     ).toBe("on");
   });
 

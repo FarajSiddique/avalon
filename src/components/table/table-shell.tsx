@@ -253,7 +253,7 @@ export function TableShell({
   /** You lead: tags, figures and the Team list toggle picks. */
   pickable?: boolean;
   onPick?: (id: string) => void;
-  /** What the closed Quests section says (held back during a reveal). */
+  /** What the Quests section says (held back during a reveal). */
   quests?: Pick<GameView, "score" | "questIndex" | "quests" | "rejections">;
   /** What the closed Vote history says (held back during a reveal). */
   proposals?: ReadonlyArray<ProposalRecord>;
@@ -423,7 +423,7 @@ export function TableShell({
       >
         <div className="sl-over-scene min-w-0">
           <p className="sl-eyebrow pr-28 lg:pr-0">{heading.eyebrow}</p>
-          <h1 className="font-display mt-0.5 text-[1.625rem] leading-tight font-medium lg:text-5xl">
+          <h1 className="font-display mt-0.5 pr-28 text-[1.625rem] leading-tight font-medium lg:pr-0 lg:text-5xl">
             {heading.title}
           </h1>
         </div>
@@ -476,7 +476,10 @@ export function TableShell({
             <div className="flex flex-col gap-4">
               <Scoreboard view={quests ?? view} bumped={bumped} spun={spun} />
               <div className="border-line border-t border-dashed" />
-              <QuestTrack view={view} settled={settled} />
+              <QuestTrack
+                view={quests ? { ...view, quests: [...quests.quests] } : view}
+                settled={settled}
+              />
             </div>
           </Disclosure>
           <Disclosure

@@ -9,13 +9,8 @@ import { noSnapshot, noSubscription } from "@/client/no-subscription";
 import { play, type CueHandle, type CueName } from "@/client/sound";
 import { designPaths, type TableStep } from "@/design/directions";
 import type { TeamDraft } from "@/design/use-team-draft";
-import type { PlayerId, QuestCard } from "@/shared/views";
-import {
-  IconArrowRight,
-  IconCrackedMoon,
-  IconStar,
-  IconSun,
-} from "@/components/ui/icons";
+import type { PlayerId } from "@/shared/views";
+import { IconArrowRight } from "@/components/ui/icons";
 import { SoundLink } from "../sound-link";
 
 const paths = designPaths();
@@ -127,17 +122,6 @@ export function Count({ children }: { children: ReactNode }) {
   );
 }
 
-interface CardFace {
-  label: string;
-  icon: typeof IconSun;
-  className: string;
-}
-
-export const CARD = {
-  success: { label: "Success", icon: IconSun, className: "sl-card--success" },
-  fail: { label: "Fail", icon: IconCrackedMoon, className: "sl-card--fail" },
-} as const satisfies Record<QuestCard, CardFace>;
-
 /**
  * Toggle a pick with its sound: each pick is one note higher, and the last
  * one resolves into a chord.
@@ -161,22 +145,4 @@ export function pickWithSound(
 
     draft.toggle(id);
   };
-}
-
-/**
- * The moment after playing: both cards turn face down together, slide into
- * one, and that one card goes up to the fire. Both cards do the same thing,
- * so the motion does not say which was played. Decorative only.
- */
-export function PlayedCards() {
-  return (
-    <span className="sl-cardfly" aria-hidden="true">
-      <span className="sl-cardfly__card sl-cardfly__card--left sl-seq">
-        <IconStar size={30} />
-      </span>
-      <span className="sl-cardfly__card sl-cardfly__card--right sl-seq">
-        <IconStar size={30} />
-      </span>
-    </span>
-  );
 }

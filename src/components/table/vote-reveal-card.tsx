@@ -3,7 +3,7 @@ import type { GameView, Vote } from "@/shared/views";
 import { IconApprove, IconReject } from "@/components/ui/icons";
 import { joinNames, numberWord, playerNames } from "@/components/lobby/names";
 import { nameFor } from "./game-words";
-import type { VoteReveal } from "./use-vote-reveal";
+import type { VoteReveal } from "./use-table-reveal";
 import { tallyOf } from "./vote-history";
 
 /**

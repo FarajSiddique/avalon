@@ -288,6 +288,8 @@ export async function startGame(
   options?: BrowserContextOptions,
   /** The guests' options, if not the host's. */
   guestOptions: BrowserContextOptions | undefined = options,
+  /** Runs on the host's page once everyone is ready, just before Start. */
+  beforeStart?: (host: Page) => Promise<void>,
 ): Promise<Table> {
   const [hostName, ...guestNames] = names;
 
@@ -327,6 +329,7 @@ export async function startGame(
   const start = host.page.getByRole("button", { name: "Start", exact: true });
 
   await expect(start).toBeEnabled();
+  await beforeStart?.(host.page);
   await start.click();
 
   for (const { page } of players) {

@@ -125,14 +125,17 @@ for (const viewport of VIEWPORTS) {
         // Scenes hold still between captures. A runner has no GPU: a scene
         // animating in software takes the CPU the other pages need to draw
         // a frame at all, and the run times out. In the full-motion run,
-        // Wren's phone mounts in full motion, so the role screen's wait for
-        // the camera flight after Start is tested; it holds still once the
-        // card has arrived.
+        // Wren's phone turns full motion on just before Start, so the role
+        // screen's wait for the camera flight is tested; it holds still
+        // again after the first capture.
         const table = await startGame(
           browser,
           NAMES,
-          { ...size, reducedMotion: reduced ? "reduce" : "no-preference" },
           { ...size, reducedMotion: "reduce" },
+          undefined,
+          reduced
+            ? undefined
+            : (host) => host.emulateMedia({ reducedMotion: "no-preference" }),
         );
         const [wren, ansel, bram, cora, dov] = table.players;
 

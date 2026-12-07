@@ -561,7 +561,7 @@ interface PlayerRecord {
 
 ## Player identity and reconnection
 
-There are no accounts. A player is a seat in one room.
+There are no accounts. A player is a seat in a room.
 
 1. **Create.** The landing page calls the `createRoom` server function with a
    name. It returns the room code and the host's seat token. This is the one
@@ -603,7 +603,7 @@ Ready (decided in issue 16):
 - On host hand-over the old host becomes an ordinary seat that is not ready.
   The new host's stored ready no longer matters.
 - Only the host's phone plays the `all-ready` sound when `startBlockers`
-  becomes empty (the players share one room, and Start is the host's).
+  becomes empty (Start is the host's to press).
 
 Kick, leave and rejoin (decided in issue 17):
 
@@ -812,7 +812,7 @@ Defined in `src/shared/protocol.ts`, validated by `src/shared/schemas.ts`.
 | `createRoom`     | `{ name, avatar? }`                | anyone           | Implemented (server function) |
 | `room:join`      | `{ name, avatar? }`                | anyone           | Implemented                   |
 | `room:resume`    | `{ token }`                        | seat holder      | Implemented                   |
-| `room:watch`     | none                               | anyone, no seat  | Next run                      |
+| `room:watch`     | none                               | anyone, no seat  | After launch (Phase 6)        |
 | `room:leave`     | none                               | seated, lobby    | Implemented                   |
 | `lobby:ready`    | `{ ready }`                        | seated, not host | Implemented                   |
 | `lobby:settings` | `{ optionalRoles, ladyOfTheLake }` | host             | Implemented                   |
@@ -1233,6 +1233,19 @@ What is left is the live CPU check, which runs after the merge (below).
 - Tests: e2e for a full five-player game with a fixed seed up to three quest
   results, at a phone viewport.
 
+#### Remote play (Guinevere, 6 December 2026)
+
+1. The step panel names who we're still waiting on, for example "Waiting for
+   Kay and Mira", and shows "away" if a player's phone slept.
+2. The leader and turn order are written out in words, for example "Kay
+   leads. Next: Mira, then Bram". The Team list is the main way to pick a
+   team.
+3. Reveals stay up until the next step. Skip affects only the phone that taps
+   it. A phone that arrives late or reconnects lands on the end state.
+4. When the tab is hidden and it's the player's turn, the tab title changes,
+   for example to "Your vote · Avalon". The existing cue and buzz also play if
+   sound is on.
+
 ### Phase 4: the end of the game
 
 - Engine: `assassination`, `assassinate`, `game_over` with all four win
@@ -1262,10 +1275,11 @@ What is left is the live CPU check, which runs after the merge (below).
   that no other viewer's view contains the result, and one e2e game with the
   rule on.
 
-### Phase 6: the shared table screen (required)
+### Phase 6: the shared table screen (after launch, optional)
 
 A laptop or TV that shows the table to the whole room. It has no seat and
-sees nothing secret.
+sees nothing secret. It comes after launch because remote players each see
+the table on their own device.
 
 - Protocol: the `room:watch` request. The socket's attachment becomes
   `{ playerId: null, watching: true }`. At most four watchers per room.
@@ -1305,22 +1319,23 @@ sees nothing secret.
 ### Phase 8: deploy the finished game (needs approval)
 
 - `pnpm run deploy`, then run the browser tests against the live site, measure
-  CPU time as under [Deployment](#deployment), and play one whole game on two
-  phones.
+  CPU time as under [Deployment](#deployment), and play one whole remote game
+  with five phones on a call.
 
 ## Owner decisions
 
 Answered on 15 and 16 November 2026:
 
-| Question                                                                 | Answer                                            |
-| ------------------------------------------------------------------------ | ------------------------------------------------- |
-| Host                                                                     | Cloudflare (Workers and Durable Objects).         |
-| Framework                                                                | TanStack Start, with one Durable Object per room. |
-| Room codes of 4 letters instead of 6 characters                          | Confirmed.                                        |
-| The room survives the host leaving; host role passes on after 60 seconds | Confirmed.                                        |
-| Shared table screen and Lady of the Lake                                 | Both required in the next run (Phases 5 and 6).   |
-| Design direction                                                         | Starlit Vale, with its motion and sound. Final.   |
-| First deploy to Cloudflare                                               | Approved and done. Later deploys: ask first.      |
+| Question                                                                 | Answer                                             |
+| ------------------------------------------------------------------------ | -------------------------------------------------- |
+| Host                                                                     | Cloudflare (Workers and Durable Objects).          |
+| Framework                                                                | TanStack Start, with one Durable Object per room.  |
+| Room codes of 4 letters instead of 6 characters                          | Confirmed.                                         |
+| The room survives the host leaving; host role passes on after 60 seconds | Confirmed.                                         |
+| Lady of the Lake                                                         | Required in the next run (Phase 5).                |
+| Shared table screen                                                      | After launch, optional (Phase 6). 6 December 2026. |
+| Design direction                                                         | Starlit Vale, with its motion and sound. Final.    |
+| First deploy to Cloudflare                                               | Approved and done. Later deploys: ask first.       |
 
 Also answered on 16 November 2026:
 

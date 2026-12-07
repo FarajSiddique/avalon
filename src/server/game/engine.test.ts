@@ -9,9 +9,16 @@ import {
 import type { ErrorCode, GameAction } from "@/shared/protocol";
 import { ROLES } from "@/shared/roles";
 import type { GameSettings, PlayerId, WinReason } from "@/shared/views";
-import { applyAction, leaderId, startGame, type ActionResult } from "./engine";
+import {
+  applyAction,
+  ladyEligible as ladyEligibleOf,
+  leaderId,
+  startGame,
+  type ActionResult,
+} from "./engine";
 import { anyMove, legalMove, randomSettings } from "./random-play";
 import { seededRng } from "./rng";
+import type { Rng } from "./rng";
 import type { GameState, Phase } from "./state";
 
 const NO_OPTIONS: GameSettings = { optionalRoles: [], ladyOfTheLake: false };
@@ -50,6 +57,8 @@ function game(phase: Phase, over: Partial<GameState> = {}): GameState {
     quests: [],
     proposals: [],
     phase,
+    lady: null,
+    ladyResults: {},
     ...over,
   });
 }
@@ -806,13 +815,6 @@ describe("applyAction refusals", () => {
       action: { type: "assassinate", targetId: "p1" },
       code: "NOT_ALLOWED",
     },
-    {
-      name: "lady_examine (Phase 5)",
-      from: building,
-      actor: "p1",
-      action: { type: "lady_examine", targetId: "p2" },
-      code: "NOT_ALLOWED",
-    },
   ];
 
   it.each(cases)("$name", ({ from, actor, action, code }) => {
@@ -847,6 +849,50 @@ describe("a short game end to end", () => {
   });
 });
 
+/**
+ * One seeded game played to game over: a random move by anyone (often
+ * refused, which must change nothing), else a legal one. Also counts the
+ * Lady of the Lake phases it went through.
+ */
+function playSeeded(count: number, seed: number, lady: boolean) {
+  const rng = seededRng(count * 100_000 + seed);
+  const playerIds = Array.from({ length: count }, (_, i) => `s${seed}-p${i}`);
+  let s = deepFreeze(
+    startGame({ playerIds, settings: randomSettings(count, rng, lady) }, rng),
+  );
+  let steps = 0;
+  let ladyPhases = 0;
+
+  while (s.phase.name !== "game_over") {
+    steps += 1;
+
+    if (steps > 2000) {
+      throw new Error(`seed ${seed} did not finish`);
+    }
+
+    const tried = anyMove(s, rng);
+    const attempt = applyAction(s, tried.actor, tried.action);
+
+    if (attempt.ok) {
+      s = deepFreeze(attempt.state);
+    } else {
+      const { actor, action } = legalMove(s, rng);
+
+      s = deepFreeze(expectOk(applyAction(s, actor, action)));
+    }
+
+    ladyPhases += s.phase.name === "lady" ? 1 : 0;
+  }
+
+  const ending = s.phase;
+
+  if (ending.name !== "game_over") {
+    throw new Error("unreachable: the loop runs to game over");
+  }
+
+  return { s, ladyPhases, ending };
+}
+
 describe("seeded random games", () => {
   const GAMES = 1000;
   // Endings over every player count, filled in by the tests above the last.
@@ -862,37 +908,20 @@ describe("seeded random games", () => {
       };
 
       for (let seed = 0; seed < GAMES; seed += 1) {
-        const rng = seededRng(count * 100_000 + seed);
-        const playerIds = Array.from(
-          { length: count },
-          (_, i) => `s${seed}-p${i}`,
-        );
-        let s = deepFreeze(
-          startGame({ playerIds, settings: randomSettings(count, rng) }, rng),
-        );
-        let steps = 0;
+        // The Lady of the Lake on in every other game.
+        const lady = seed % 2 === 1;
+        const { s, ladyPhases, ending } = playSeeded(count, seed, lady);
 
-        while (s.phase.name !== "game_over") {
-          steps += 1;
+        // The Lady: never without the rule, at most three uses, and every use
+        // after the 2nd, 3rd or 4th quest that did not end the game.
+        const uses = s.lady?.pastHolderIds.length ?? 0;
 
-          if (steps > 2000) {
-            throw new Error(`seed ${seed} did not finish`);
-          }
+        expect(s.lady === null).toBe(!lady);
+        expect(uses).toBe(ladyPhases);
+        expect(uses).toBeLessThanOrEqual(3);
+        expect(uses).toBeLessThanOrEqual(Math.max(0, s.quests.length - 1));
 
-          const tried = anyMove(s, rng);
-          const attempt = applyAction(s, tried.actor, tried.action);
-
-          if (attempt.ok) {
-            s = deepFreeze(attempt.state);
-            continue;
-          }
-
-          const { actor, action } = legalMove(s, rng);
-
-          s = deepFreeze(expectOk(applyAction(s, actor, action)));
-        }
-
-        reasons[s.phase.reason] += 1;
+        reasons[ending.reason] += 1;
         // oxlint-disable-next-line unicorn/prefer-structured-clone -- proves the state survives JSON
         expect(JSON.parse(JSON.stringify(s))).toEqual(s);
         expect(s.quests.length).toBeLessThanOrEqual(5);
@@ -911,6 +940,25 @@ describe("seeded random games", () => {
     });
   }
 
+  it("with the rule on, uses the Lady one to three times, and each count occurs", () => {
+    // Its own games, so it passes when run alone. Zero uses with the rule
+    // on needs five rejections before the second quest, which is rare; a
+    // game with the rule off never uses her (checked above).
+    const uses: Array<number> = [];
+
+    for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
+      for (let seed = 0; seed < 100; seed += 1) {
+        const { s } = playSeeded(count, 50_000 + seed, true);
+        const n = s.lady?.pastHolderIds.length ?? 0;
+
+        uses[n] = (uses[n] ?? 0) + 1;
+      }
+    }
+
+    expect(uses.length).toBeLessThanOrEqual(4);
+    expect([uses[1], uses[2], uses[3]].every((n) => (n ?? 0) > 0)).toBe(true);
+  });
+
   it("reaches each of the four endings", () => {
     expect(Object.keys(seen).toSorted()).toEqual([
       "five_rejections",
@@ -919,5 +967,293 @@ describe("seeded random games", () => {
       "three_quests_failed",
     ]);
     expect(Object.values(seen).every((n) => n > 0)).toBe(true);
+  });
+});
+
+/**
+ * An `Rng` that gives 0 for the role shuffle (one draw per seat), then
+ * `leaderIndex` for the first leader.
+ */
+function leaderAt(count: number, leaderIndex: number): Rng {
+  let draws = 0;
+
+  return {
+    int: () => {
+      draws += 1;
+
+      return draws > count ? leaderIndex : 0;
+    },
+  };
+}
+
+const seats = (count: number) =>
+  Array.from({ length: count }, (_, i) => `p${i + 1}`);
+
+describe("the Lady of the Lake", () => {
+  it.each([
+    [5, 0, "p5"],
+    [5, 2, "p2"],
+    [7, 6, "p6"],
+    [10, 4, "p4"],
+  ])(
+    "%i players, first leader at seat index %i: %s holds her first",
+    (count, leader, holder) => {
+      const s = startGame(
+        {
+          playerIds: seats(count),
+          settings: { optionalRoles: [], ladyOfTheLake: true },
+        },
+        leaderAt(count, leader),
+      );
+
+      expect(s.leaderIndex).toBe(leader);
+      expect(s.lady).toEqual({ holderId: holder, pastHolderIds: [] });
+      expect(s.ladyResults).toEqual({});
+    },
+  );
+
+  it("is not in a game with the rule off", () => {
+    const s = startGame(
+      { playerIds: seats(5), settings: NO_OPTIONS },
+      leaderAt(5, 0),
+    );
+
+    expect(s.lady).toBeNull();
+  });
+
+  /** p1 Merlin leads; p5 (the Minion, to p1's right) holds the Lady. */
+  const withLady = (phase: Phase, over: Partial<GameState> = {}) =>
+    game(phase, {
+      settings: { optionalRoles: [], ladyOfTheLake: true },
+      lady: { holderId: "p5", pastHolderIds: [] },
+      ...over,
+    });
+
+  const success = { failCount: 0, outcome: "success" } as const;
+  const fail = { failCount: 1, outcome: "fail" } as const;
+
+  /** The last card of a quest, after `done` earlier quests. */
+  function lastCard(
+    done: Array<typeof success | typeof fail>,
+    card: "success" | "fail",
+    lady = true,
+  ) {
+    const from = (lady ? withLady : game)(
+      { name: "quest", teamIds: ["p4", "p2"], cards: { p2: "success" } },
+      {
+        questIndex: done.length,
+        quests: done.map((q) => ({ team: ["p1", "p2"], ...q })),
+      },
+    );
+
+    return expectOk(applyAction(from, "p4", { type: "play_card", card }));
+  }
+
+  it.each<
+    [string, Array<typeof success | typeof fail>, "success" | "fail", string]
+  >([
+    ["after the 1st quest: no", [], "success", "team_building"],
+    ["after the 2nd quest", [success], "fail", "lady"],
+    ["after the 3rd quest", [success, fail], "success", "lady"],
+    ["after the 4th quest", [success, fail, fail], "success", "lady"],
+    [
+      "after a 3rd failure, which ends the game: no",
+      [fail, success, fail],
+      "fail",
+      "game_over",
+    ],
+    [
+      "after a 3rd success, which goes to the assassination: no",
+      [success, fail, success],
+      "success",
+      "assassination",
+    ],
+  ])("timing: %s", (_, done, card, phase) => {
+    expect(lastCard(done, card).phase.name).toBe(phase);
+  });
+
+  it("timing: never with the rule off", () => {
+    expect(lastCard([success], "fail", false).phase.name).toBe("team_building");
+  });
+
+  it("goes to the next quest: the index moves on before she examines", () => {
+    expect(lastCard([success], "fail").questIndex).toBe(2);
+  });
+
+  it.each([
+    ["a Servant: Good", "p2", "good"],
+    ["Merlin: Good", "p1", "good"],
+    ["the Assassin: Evil", "p4", "evil"],
+  ] as const)(
+    "examining %s gives the holder the alignment and passes her on",
+    (_, target, alignment) => {
+      const s = expectOk(
+        applyAction(withLady({ name: "lady" }), "p5", {
+          type: "lady_examine",
+          targetId: target,
+        }),
+      );
+
+      expect(s.ladyResults).toEqual({ p5: [{ playerId: target, alignment }] });
+      expect(s.lady).toEqual({ holderId: target, pastHolderIds: ["p5"] });
+      expect(s.phase).toEqual({ name: "team_building", draftIds: [] });
+      // Nothing about roles is written down.
+      expect(JSON.stringify(s.ladyResults)).not.toMatch(
+        /merlin|assassin|servant/,
+      );
+    },
+  );
+
+  it("shows Oberon as Evil", () => {
+    const s = expectOk(
+      applyAction(
+        withLady(
+          { name: "lady" },
+          {
+            roles: {
+              p1: "merlin",
+              p2: "servant",
+              p3: "oberon",
+              p4: "assassin",
+              p5: "servant",
+            },
+          },
+        ),
+        "p5",
+        { type: "lady_examine", targetId: "p3" },
+      ),
+    );
+
+    expect(s.ladyResults.p5).toEqual([{ playerId: "p3", alignment: "evil" }]);
+  });
+
+  it("is used three times at most: after quests 2, 3 and 4, by a new holder each time", () => {
+    let s = withLady(
+      { name: "quest", teamIds: ["p4", "p2"], cards: { p2: "success" } },
+      { quests: [] },
+    );
+    const holders: Array<string> = [];
+
+    // Five quests that alternate so the game runs to the fifth.
+    for (const [i, card] of (
+      ["success", "fail", "success", "fail", "success"] as const
+    ).entries()) {
+      s = expectOk(applyAction(s, "p4", { type: "play_card", card }));
+
+      if (s.phase.name === "lady") {
+        const holder = s.lady?.holderId ?? "";
+        const [target] = ladyEligibleOf(s);
+
+        holders.push(holder);
+        s = expectOk(
+          applyAction(s, holder, {
+            type: "lady_examine",
+            targetId: target ?? "",
+          }),
+        );
+      }
+
+      if (i < 4) {
+        s = {
+          ...s,
+          phase: {
+            name: "quest",
+            teamIds: ["p4", "p2"],
+            cards: { p2: "success" },
+          },
+        };
+      }
+    }
+
+    expect(s.phase.name).toBe("assassination");
+    expect(holders).toHaveLength(3);
+    expect(new Set(holders).size).toBe(3);
+    expect(s.lady?.pastHolderIds).toEqual(holders);
+    expect(Object.values(s.ladyResults).flat()).toHaveLength(3);
+  });
+
+  const second = withLady(
+    { name: "team_building", draftIds: [] },
+    { lady: { holderId: "p2", pastHolderIds: ["p5"] } },
+  );
+
+  it.each<[string, GameState, PlayerId, PlayerId, ErrorCode]>([
+    [
+      "a player who does not hold her",
+      withLady({ name: "lady" }),
+      "p1",
+      "p2",
+      "NOT_ALLOWED",
+    ],
+    [
+      "the wrong phase",
+      withLady({ name: "team_building", draftIds: [] }),
+      "p5",
+      "p2",
+      "NOT_ALLOWED",
+    ],
+    [
+      "the holder examining themselves",
+      withLady({ name: "lady" }),
+      "p5",
+      "p5",
+      "INVALID_PAYLOAD",
+    ],
+    [
+      "a past holder",
+      withLady(
+        { name: "lady" },
+        { lady: { holderId: "p2", pastHolderIds: ["p5"] } },
+      ),
+      "p2",
+      "p5",
+      "INVALID_PAYLOAD",
+    ],
+    [
+      "someone not in the game",
+      withLady({ name: "lady" }),
+      "p5",
+      "nobody",
+      "INVALID_PAYLOAD",
+    ],
+    [
+      "a second examine, after the first passed her on",
+      second,
+      "p5",
+      "p3",
+      "NOT_ALLOWED",
+    ],
+    [
+      "the new holder, before the next Lady phase",
+      second,
+      "p2",
+      "p3",
+      "NOT_ALLOWED",
+    ],
+    [
+      "the rule off",
+      game({ name: "team_building", draftIds: [] }),
+      "p1",
+      "p2",
+      "NOT_ALLOWED",
+    ],
+  ])("refuses %s", (_, from, actor, target, code) => {
+    const result = applyAction(deepFreeze(from), actor, {
+      type: "lady_examine",
+      targetId: target,
+    });
+
+    expect(result).toMatchObject({ ok: false, error: { code } });
+  });
+
+  it("offers everyone but the holder and past holders, in seat order", () => {
+    expect(
+      ladyEligibleOf(
+        withLady(
+          { name: "lady" },
+          { lady: { holderId: "p2", pastHolderIds: ["p5", "p4"] } },
+        ),
+      ),
+    ).toEqual(["p1", "p3"]);
   });
 });

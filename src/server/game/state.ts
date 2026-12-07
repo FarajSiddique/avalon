@@ -2,7 +2,6 @@
  * The game's state. Plain JSON, so the room object stores it as it is and
  * `projectView` reads it. Never sent to a client.
  *
- * The Lady of the Lake (Phase 5) adds its own fields and phase later.
  */
 
 import type { Alignment, Role } from "@/shared/roles";
@@ -35,6 +34,8 @@ export type Phase =
       teamIds: Array<PlayerId>;
       cards: Partial<Record<PlayerId, QuestCard>>;
     }
+  /** The Lady of the Lake's holder examines one player. */
+  | { name: "lady" }
   | { name: "assassination" }
   | {
       name: "game_over";
@@ -58,4 +59,18 @@ export interface GameState {
   /** Finished votes, oldest first, with every vote. */
   proposals: Array<ProposalRecord>;
   phase: Phase;
+  /**
+   * The Lady of the Lake, or null when the rule is off. `pastHolderIds` are
+   * the earlier holders, oldest first, not the current one. Each holder
+   * examined the next, so the holders in order are also the log of who
+   * examined whom.
+   */
+  lady: { holderId: PlayerId; pastHolderIds: Array<PlayerId> } | null;
+  /** What each holder learned, by holder: alignments only, never roles. */
+  ladyResults: Record<PlayerId, Array<LadyResult>>;
+}
+
+export interface LadyResult {
+  playerId: PlayerId;
+  alignment: Alignment;
 }

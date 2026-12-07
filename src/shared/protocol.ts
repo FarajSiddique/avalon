@@ -112,8 +112,7 @@ export interface RoomRequests {
   /** Host only, lobby only. Refused while any start blocker stands. */
   "lobby:start": { input: null; output: null };
   /**
-   * Every in-game move goes through this one request. `lady_examine` is
-   * refused until its phase is built.
+   * Every in-game move goes through this one request.
    */
   "game:action": { input: GameAction; output: null };
   /** Next run. Host only. End the game and return everyone to the lobby. */

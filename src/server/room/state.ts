@@ -332,6 +332,22 @@ export function upgradeRoom(stored: RoomState): RoomState {
     room = { ...room, game: null };
   }
 
+  // Games saved before the Lady of the Lake was built carry on without her.
+  const game: (Partial<GameState> & { settings?: GameSettings }) | null =
+    room.game;
+
+  if (room.game && game && game.lady === undefined) {
+    room = {
+      ...room,
+      game: {
+        ...room.game,
+        settings: { ...room.game.settings, ladyOfTheLake: false },
+        lady: null,
+        ladyResults: {},
+      },
+    };
+  }
+
   const seats: Array<Partial<PlayerRecord>> = stored.players;
 
   if (seats.some((p) => p.avatar === undefined)) {

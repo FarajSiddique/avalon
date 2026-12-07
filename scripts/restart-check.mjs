@@ -114,11 +114,24 @@ try {
 
   // A room that has been through a game and back to the lobby.
   await playToReset(base, code, [host, guest]);
-  await host
-    .getByTestId("player")
-    .nth(2)
-    .waitFor({ state: "detached", timeout: 20_000 });
-  check((await names(host)).length === 2, "the extra players are still seated");
+
+  // Both pages draw the lobby again with exactly the two seats. The game
+  // screen has no player rows, so "no third row" alone would pass too early.
+  for (const page of [host, guest]) {
+    try {
+      await page.waitForFunction(
+        () => document.querySelectorAll('[data-testid="player"]').length === 2,
+        null,
+        { timeout: 20_000 },
+      );
+    } catch {
+      check(
+        false,
+        `the lobby shows ${(await names(page)).length} seats, not 2`,
+      );
+    }
+  }
+
   console.log("Five played a game to game over; the host reset; three left.");
 
   // The guest readies up and picks a look; both must outlive the restart.

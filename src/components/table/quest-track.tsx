@@ -1,7 +1,6 @@
-import { playerNames } from "@/design/mock";
 import type { GameView, QuestView } from "@/shared/views";
 import { IconCheck, IconCross } from "@/components/ui/icons";
-import { joinNames } from "@/components/lobby/names";
+import { joinNames, playerNames } from "@/components/lobby/names";
 
 const STATUS_LABEL: Record<QuestView["status"], string> = {
   upcoming: "To come",

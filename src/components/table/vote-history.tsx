@@ -1,7 +1,11 @@
-import { playerName, playerNames } from "@/design/mock";
 import type { GameView, ProposalRecord } from "@/shared/views";
 import { IconApprove, IconReject } from "@/components/ui/icons";
-import { initialOf, joinNames } from "@/components/lobby/names";
+import {
+  initialOf,
+  joinNames,
+  playerName,
+  playerNames,
+} from "@/components/lobby/names";
 
 export interface Tally {
   approvals: number;

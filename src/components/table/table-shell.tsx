@@ -10,24 +10,23 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
-import { TABLE_STEP_LABELS, type TableStep } from "@/design/directions";
 import type { GameView, ProposalRecord } from "@/shared/views";
 import { IconChevronDown } from "@/components/ui/icons";
 import { Disclosure } from "@/components/lobby/disclosure";
-import { RolePeek } from "../role/role-peek";
+import { RolePeek } from "@/components/role/role-peek";
 import {
   usePickAt,
   useStage,
   useStagePlay,
   useStageSlot,
 } from "@/components/stage/stage-context";
-import { StageTags, type SeatMark } from "../stage/stage-tags";
+import { StageTags, type SeatMark } from "@/components/stage/stage-tags";
 import type { TablePlay, TablePlayer } from "@/components/three/types";
 import { QuestTrack } from "./quest-track";
 import { cssVars } from "@/client/css-vars";
 import { useWide } from "@/client/use-wide";
 import { Scoreboard } from "./scoreboard";
-import { headingFor, historySummary, questsSummary } from "./table-summaries";
+import { historySummary, questsSummary } from "./summaries";
 import { useSheet, type SheetHandle } from "./use-sheet";
 import { VoteHistory } from "./vote-history";
 import "./table-stage.css";
@@ -208,6 +207,15 @@ function SheetPeekBar({
 
 type Section = "quests" | "history";
 
+/** The words over the table, top left: which quest, the step, one line. */
+export interface ShellHeading {
+  /** "Quest 1 · Choose a team". */
+  eyebrow: string;
+  title: string;
+  /** Under the title: the turn line, "Kay leads. Next: Mira, then Bram." */
+  line: ReactNode;
+}
+
 /**
  * One step of the round over the 3D Star Table. The scene acts it out (the
  * shot, the glowing team, the cards); the tags over heads carry each
@@ -217,6 +225,7 @@ type Section = "quests" | "history";
  */
 export function TableShell({
   step,
+  heading,
   view,
   players,
   play,
@@ -232,7 +241,9 @@ export function TableShell({
   peek,
   rootProps,
 }: {
-  step: TableStep;
+  /** The step, for tests (`data-step`). */
+  step: string;
+  heading: ShellHeading;
   view: GameView;
   players: ReadonlyArray<TablePlayer>;
   /** Memoised by the step. */
@@ -257,7 +268,6 @@ export function TableShell({
     "data-skip"?: boolean;
   };
 }) {
-  const heading = headingFor(step, view);
   const stage = useStage();
   const focus = useRef<HTMLDivElement>(null);
 
@@ -409,9 +419,7 @@ export function TableShell({
         style={cssVars({ "--arrive-at": "0ms" })}
       >
         <div className="sl-over-scene min-w-0">
-          <p className="sl-eyebrow pr-28 lg:pr-0">
-            Quest {heading.quest} · {TABLE_STEP_LABELS[step]}
-          </p>
+          <p className="sl-eyebrow pr-28 lg:pr-0">{heading.eyebrow}</p>
           <h1 className="font-display mt-0.5 text-[1.625rem] leading-tight font-medium lg:text-5xl">
             {heading.title}
           </h1>

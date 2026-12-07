@@ -9,7 +9,7 @@ import {
   IconStar,
 } from "@/components/ui/icons";
 import type { TablePlayer } from "@/components/three/types";
-import "../table/table-stage.css";
+import "@/components/table/table-stage.css";
 import { useTagLayer } from "@/components/stage/stage-context";
 
 type SeatStatus =

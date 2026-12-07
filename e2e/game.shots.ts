@@ -122,13 +122,18 @@ for (const viewport of VIEWPORTS) {
           viewport,
           deviceScaleFactor: viewport.width < 600 ? 2 : 1,
         };
-        // Every phone holds its scene still between captures. A runner has
-        // no GPU: a scene animating in software takes the CPU the other
-        // pages need to draw a frame at all, and the run times out.
-        const table = await startGame(browser, NAMES, {
-          ...size,
-          reducedMotion: "reduce",
-        });
+        // Scenes hold still between captures. A runner has no GPU: a scene
+        // animating in software takes the CPU the other pages need to draw
+        // a frame at all, and the run times out. In the full-motion run,
+        // Wren's phone mounts in full motion, so the role screen's wait for
+        // the camera flight after Start is tested; it holds still once the
+        // card has arrived.
+        const table = await startGame(
+          browser,
+          NAMES,
+          { ...size, reducedMotion: reduced ? "reduce" : "no-preference" },
+          { ...size, reducedMotion: "reduce" },
+        );
         const [wren, ansel, bram, cora, dov] = table.players;
 
         if (!wren || !ansel || !bram || !cora || !dov) {
@@ -142,6 +147,7 @@ for (const viewport of VIEWPORTS) {
           "arrived",
           STAGE_TIMEOUT,
         );
+        // capture() leaves the page holding still from here on.
         await capture(page, "01-role-closed");
 
         // Who holds Merlin and the Assassin (a deal is random). Each held

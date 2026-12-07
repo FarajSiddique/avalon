@@ -72,7 +72,8 @@ test("the role card, confirming, the table shell and the holding panel", async (
   test.setTimeout(300_000);
   // Reduced motion holds each scene on one frame. Five animated scenes drawn
   // in software, beside another five-player test on the same CI runner,
-  // starve the pages for minutes. Motion is covered by e2e/game.shots.ts.
+  // starve the pages for minutes. The full-motion "3a" run in
+  // e2e/game.shots.ts covers the camera flight before the role card.
   const table = await startGame(browser, NAMES, { reducedMotion: "reduce" });
   const [wren, ansel, bram, cora, dov] = table.players;
 

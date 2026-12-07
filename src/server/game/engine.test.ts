@@ -895,8 +895,6 @@ function playSeeded(count: number, seed: number, lady: boolean) {
 
 describe("seeded random games", () => {
   const GAMES = 1000;
-  // Endings over every player count, filled in by the tests above the last.
-  const seen: Record<string, number> = {};
 
   for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
     it(`${GAMES} games with ${count} players all end in game over`, () => {
@@ -929,14 +927,10 @@ describe("seeded random games", () => {
 
       // Every game ended, and both assassination endings came up. Five
       // rejections in a row is rare with many random voters, so the four
-      // endings are checked across every player count below.
+      // endings are checked across every player count in their own test.
       expect(Object.values(reasons).reduce((a, b) => a + b)).toBe(GAMES);
       expect(reasons.merlin_assassinated).toBeGreaterThan(0);
       expect(reasons.merlin_survived).toBeGreaterThan(0);
-
-      for (const [reason, n] of Object.entries(reasons)) {
-        seen[reason] = (seen[reason] ?? 0) + n;
-      }
     });
   }
 
@@ -960,6 +954,17 @@ describe("seeded random games", () => {
   });
 
   it("reaches each of the four endings", () => {
+    // Its own games, so it passes when run alone.
+    const seen: Partial<Record<WinReason, number>> = {};
+
+    for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
+      for (let seed = 0; seed < 300; seed += 1) {
+        const { ending } = playSeeded(count, 70_000 + seed, seed % 2 === 1);
+
+        seen[ending.reason] = (seen[ending.reason] ?? 0) + 1;
+      }
+    }
+
     expect(Object.keys(seen).toSorted()).toEqual([
       "five_rejections",
       "merlin_assassinated",

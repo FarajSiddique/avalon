@@ -10,7 +10,8 @@ concurrency:
   # Pull requests cancel stale runs. Pushes to main never cancel each other.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# No job writes through the GitHub token (deploy uses Cloudflare's).
+# Read-only by default (deploy uses Cloudflare's token). Only
+# evidence-comment adds a permission: pull request comments.
 permissions:
   contents: read
 
@@ -66,6 +67,67 @@ jobs:
           name: playwright-results-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
+
+  # A pull request's visual evidence: the screenshot run (390px and 1440px of
+  # every screen, see e2e/*.shots.ts) with a video of each, as one artifact.
+  # Read-only like every other job here.
+  evidence:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      url: ${{ steps.upload.outputs.artifact-url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm screenshots
+      - id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: evidence-pr-${{ github.event.pull_request.number }}
+          path: |
+            docs/design/screenshots/
+            test-results/**/*.webm
+          if-no-files-found: error
+          retention-days: 14
+
+  # Links the evidence from one comment on the pull request, updated on every
+  # push. The only job that can write, and only pull request comments: it
+  # checks out nothing, so no code from the pull request runs with that
+  # token. Pull requests from forks are skipped (their token is read-only).
+  evidence-comment:
+    needs: evidence
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Post or update the evidence comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          URL: ${{ needs.evidence.outputs.url }}
+        run: |
+          marker='<!-- avalon-evidence -->'
+          body="$marker
+          **Evidence** for ${SHA:0:7}: [screenshots and videos]($URL), every screen at 390px and 1440px (a zip from this run)."
+          id=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$GH_REPO/issues/$PR/comments" -f body="$body" > /dev/null
+          fi
 
   deploy:
     needs: [check, e2e]

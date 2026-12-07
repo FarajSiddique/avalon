@@ -45,6 +45,15 @@ Rules marked (oxlint) fail `pnpm lint`. The rest are checked in review.
   carries a reason after `--`.
 - **Commits and pull requests.** Conventional commit subjects. Every pull
   request uses `.github/pull_request_template.md` and fills in Evidence.
+- **Evidence by change.** A UI change (`src/components`, `src/routes`,
+  `src/styles`) shows Playwright screenshots at 390px and 1440px of every
+  changed screen and state, and a video when motion, a flow or a reveal is
+  the change. An HTTP change (server functions, `/api` routes, the socket
+  upgrade in `src/server.ts`) shows `pnpm test:api` output and adds or
+  updates a `.bru` request per endpoint (`bru run` skips WebSockets). A
+  socket or room change (`src/server/room`, `src/shared/protocol.ts`) shows
+  an e2e or raw-socket test sending the event. A row that does not apply
+  says "n/a" and why. CI posts the screenshots and videos in a comment.
 - **Before you push.** `pnpm check` runs every gate CI runs. The pre-commit
   hook (`.githooks/pre-commit`, turned on by `pnpm install`) checks format and
   lint on staged files.

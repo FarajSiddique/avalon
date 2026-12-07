@@ -5,6 +5,8 @@ import {
   type BrowserContextOptions,
   type Page,
 } from "@playwright/test";
+import { z } from "zod";
+import { seatKey } from "../src/client/session";
 
 /** Shared steps for the room's browser tests. */
 
@@ -77,4 +79,143 @@ export async function joinRoom(page: Page, code: string, name: string) {
 /** Close every context `newPlayer` made. Call it from `afterEach`. */
 export async function closePlayers(): Promise<void> {
   await Promise.all(opened.splice(0).map((context) => context.close()));
+}
+
+/** The parts of a sent `RoomView` the browser tests read. */
+const sentViewSchema = z.object({
+  stage: z.enum(["lobby", "game"]),
+  players: z.array(
+    z.object({ id: z.string(), name: z.string(), ready: z.boolean() }),
+  ),
+  you: z.object({ id: z.string(), role: z.string().optional() }),
+  settings: z
+    .object({
+      optionalRoles: z.array(z.string()),
+      ladyOfTheLake: z.boolean(),
+    })
+    .optional(),
+  startBlockers: z
+    .array(z.object({ kind: z.string(), allowed: z.number().optional() }))
+    .optional(),
+  phase: z.object({ name: z.string() }).optional(),
+});
+
+export type SentView = z.infer<typeof sentViewSchema>;
+
+const frameSchema = z.union([
+  z.object({
+    type: z.literal("ack"),
+    id: z.number(),
+    result: z.object({
+      ok: z.boolean(),
+      data: z.unknown().optional(),
+      error: z.object({ code: z.string() }).optional(),
+    }),
+  }),
+  z.object({ type: z.literal("state"), view: sentViewSchema }),
+  z.object({ type: z.literal("closed") }),
+]);
+
+/**
+ * Open a second socket from this page, take the page's seat with its stored
+ * token, then send one request. Returns its answer and the view in the state
+ * that followed. This drives the protocol directly, to test the room's
+ * answers (refusals included) apart from the page's controls.
+ */
+export async function sendRequest(
+  page: Page,
+  code: string,
+  event: string,
+  payload: unknown,
+) {
+  const raw = await page.evaluate(
+    async ({ code, event, payload, tokenKey }) => {
+      const token = window.localStorage.getItem(tokenKey);
+      const url = new URL(`/api/socket/${code}`, window.location.href);
+
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      const socket = new WebSocket(url);
+      const frames: Array<string> = [];
+
+      await new Promise((resolve) => {
+        socket.addEventListener("open", resolve);
+      });
+      socket.addEventListener("message", (message) => {
+        if (typeof message.data === "string" && message.data !== "pong") {
+          frames.push(message.data);
+        }
+      });
+      // An ack is the only frame with this exact `"id":N` pair.
+      const answered = (id: number) =>
+        new Promise<number>((resolve) => {
+          const check = () => {
+            const at = frames.findIndex(
+              (f) => f.includes('"type":"ack"') && f.includes(`"id":${id},`),
+            );
+
+            if (at === -1) {
+              window.setTimeout(check, 20);
+            } else {
+              resolve(at);
+            }
+          };
+
+          check();
+        });
+
+      socket.send(
+        JSON.stringify({ id: 1, event: "room:resume", payload: { token } }),
+      );
+      const resumed = await answered(1);
+
+      socket.send(JSON.stringify({ id: 2, event, payload }));
+      const ack = await answered(2);
+
+      await new Promise((resolve) => {
+        window.setTimeout(resolve, 200);
+      });
+      socket.close();
+
+      return { frames: frames.slice(resumed + 1), ack };
+    },
+    { code, event, payload, tokenKey: seatKey(code) },
+  );
+  const frames = raw.frames.map((frame) =>
+    frameSchema.parse(JSON.parse(frame)),
+  );
+  const ack = frames.find((f) => f.type === "ack" && f.id === 2);
+  const state = frames.findLast((f) => f.type === "state");
+
+  return {
+    result: ack?.type === "ack" ? ack.result : null,
+    view: state?.type === "state" ? state.view : null,
+  };
+}
+
+/**
+ * Every view this page is sent, on any of its sockets to the room, in order.
+ * Call it before the page opens the room.
+ */
+export function watchViews(page: Page): Array<SentView> {
+  const views: Array<SentView> = [];
+
+  page.on("websocket", (socket) => {
+    if (!socket.url().includes("/api/socket/")) {
+      return;
+    }
+
+    socket.on("framereceived", (frame) => {
+      if (typeof frame.payload !== "string" || frame.payload === "pong") {
+        return;
+      }
+
+      const message = frameSchema.parse(JSON.parse(frame.payload));
+
+      if (message.type === "state") {
+        views.push(message.view);
+      }
+    });
+  });
+
+  return views;
 }

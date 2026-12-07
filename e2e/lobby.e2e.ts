@@ -8,6 +8,9 @@ import {
   createRoom,
   joinRoom,
   newPlayer,
+  sendRequest,
+  watchViews,
+  type SentView,
 } from "./room-helpers";
 
 /**
@@ -171,11 +174,14 @@ const startButton = (page: Page) =>
 const blockers = (page: Page) =>
   page.getByRole("status", { name: "Before the game starts" });
 
-test("five players ready up, and Start waits for the last", async ({
+test("five players ready up, the host starts, and each phone gets only its own game", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const host = await newPlayer(browser);
+  const sent = new Map<Page, Array<SentView>>([
+    [host.page, watchViews(host.page)],
+  ]);
   const code = await createRoom(host.page, "Wren");
   const names = ["Ansel", "Bram", "Cora", "Dov"];
   const guests = [];
@@ -183,6 +189,7 @@ test("five players ready up, and Start waits for the last", async ({
   for (const name of names) {
     const guest = await newPlayer(browser);
 
+    sent.set(guest.page, watchViews(guest.page));
     await joinRoom(guest.page, code, name);
     guests.push(guest);
   }
@@ -212,12 +219,6 @@ test("five players ready up, and Start waits for the last", async ({
   await expect(blockers(host.page)).toHaveText("Everyone is here and ready.");
   await expect(startButton(host.page)).toBeEnabled();
 
-  // Until the game exists (Phase 2) the room refuses Start, and says so.
-  await startButton(host.page).click();
-  await expect(
-    host.page.getByRole("alert").filter({ hasText: /./ }),
-  ).toHaveText("That is not available yet.");
-
   // One guest changes their mind: Start waits again.
   const bram = guests[1];
 
@@ -225,9 +226,55 @@ test("five players ready up, and Start waits for the last", async ({
     throw new Error("No second guest");
   }
 
-  await bram.page.getByRole("button", { name: "I'm ready" }).click();
+  const bramReady = bram.page.getByRole("button", { name: "I'm ready" });
+
+  await bramReady.click();
   await expect(startButton(host.page)).toBeDisabled();
   await expect(blockers(host.page)).toHaveText("Waiting for Bram to ready up.");
+  await bramReady.click();
+  await expect(startButton(host.page)).toBeEnabled();
+
+  // The host starts. Every phone moves to the game.
+  const pages = [host.page, ...guests.map((g) => g.page)];
+
+  await startButton(host.page).click();
+
+  for (const page of pages) {
+    await expect(page.getByText("The game is under way.")).toBeVisible();
+  }
+
+  // Every player confirms their role over the socket.
+  for (const page of pages) {
+    const confirmed = await sendRequest(page, code, "game:action", {
+      type: "confirm_role",
+    });
+
+    expect(confirmed.result).toEqual({ ok: true, data: null });
+  }
+
+  // Each phone was only ever sent its own seat's views, and its last one is
+  // its own game view, past the role reveal.
+  const roles: Array<string> = [];
+
+  for (const page of pages) {
+    const views = sent.get(page) ?? [];
+    const own = views[0]?.you.id;
+
+    expect(own).toBeTruthy();
+    await expect.poll(() => views.at(-1)?.phase?.name).toBe("team_building");
+    expect(views.every((view) => view.you.id === own)).toBe(true);
+    expect(views.at(-1)?.stage).toBe("game");
+    roles.push(views.at(-1)?.you.role ?? "");
+  }
+
+  // The five roles of a five-player game, one each, Merlin and Assassin in.
+  expect(roles.toSorted()).toEqual([
+    "assassin",
+    "merlin",
+    "minion",
+    "servant",
+    "servant",
+  ]);
 });
 
 test("when the host leaves, the table is told who hosts now", async ({

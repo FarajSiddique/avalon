@@ -19,8 +19,8 @@
 | Restart check | `pnpm test:restart` |        |
 
 Required evidence. Every row is filled in; a row that does not apply says
-"n/a" and why. CI attaches this pull request's screenshots and videos in a
-comment ("Evidence"); link the ones that show your change.
+"n/a" and why. CI shows this pull request's screenshots and short clips
+inline in a comment ("Evidence"); link the ones that show your change.
 
 | Change                                                                        | Evidence                                                                                                                                                                            | Result |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |

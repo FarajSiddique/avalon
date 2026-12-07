@@ -53,7 +53,7 @@ Rules marked (oxlint) fail `pnpm lint`. The rest are checked in review.
   updates a `.bru` request per endpoint (`bru run` skips WebSockets). A
   socket or room change (`src/server/room`, `src/shared/protocol.ts`) shows
   an e2e or raw-socket test sending the event. A row that does not apply
-  says "n/a" and why. CI posts the screenshots and videos in a comment.
+  says "n/a" and why. CI shows the screenshots and clips inline in a comment.
 - **Before you push.** `pnpm check` runs every gate CI runs. The pre-commit
   hook (`.githooks/pre-commit`, turned on by `pnpm install`) checks format and
   lint on staged files.

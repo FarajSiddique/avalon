@@ -128,7 +128,12 @@ export function TableScreen({
   );
   const marks = marksFor(view, phase);
   const words = stepWords(view, phase);
-  const waiting = waitingLine(view, waitingIds(view));
+  // The leader is waited on while choosing: on their own phone that is a
+  // prompt, not "Waiting for you."
+  const waiting =
+    phase.name === "team_building" && view.leaderId === view.you.id
+      ? `Your turn: choose ${numberWord(phase.teamSize)} players.`
+      : waitingLine(view, waitingIds(view));
   const away = view.players.filter((p) => !p.connected).length;
 
   useCountCues(away, "away", "back");

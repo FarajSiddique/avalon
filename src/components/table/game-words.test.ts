@@ -84,6 +84,17 @@ describe("the waiting line", () => {
     expect(waitingIds(vote)).toEqual(
       vote.players.map((p) => p.id).filter((id) => !votedIds.includes(id)),
     );
+    expect(
+      waitingIds(
+        at({
+          name: "quest",
+          teamIds: [ids.kay, ids.mira, ids.bram],
+          playedIds: [ids.mira],
+          onTeam: false,
+          yourCard: null,
+        }),
+      ),
+    ).toEqual([ids.kay, ids.bram]);
     expect(waitingIds(at({ name: "assassination" }))).toEqual([]);
   });
 });
@@ -135,6 +146,30 @@ describe("the hidden tab's title", () => {
           playedIds: [ids.wren],
           onTeam: true,
           yourCard: "success",
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("goes quiet once your vote is in, or when the quest is not yours", () => {
+    expect(
+      turnTitle(
+        at({
+          name: "team_vote",
+          teamIds: [],
+          votedIds: [ids.wren],
+          yourVote: "approve",
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      turnTitle(
+        at({
+          name: "quest",
+          teamIds: [ids.kay, ids.mira],
+          playedIds: [],
+          onTeam: false,
+          yourCard: null,
         }),
       ),
     ).toBeNull();

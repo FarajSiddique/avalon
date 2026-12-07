@@ -16,13 +16,24 @@ test.afterEach(closePlayers);
 const NAMES = ["Wren", "Ansel", "Bram", "Cora", "Dov"];
 const ROLE_NAMES = Object.values(ROLES).map((role) => role.name);
 
-/** No role's name anywhere in the page's visible text. */
+/**
+ * No role's name in the page: not in its visible text, not in the text of
+ * the app (hidden nodes included), and no card face left mounted.
+ */
 async function expectNoRoleName(page: Page): Promise<void> {
-  const text = await page.evaluate(() => document.body.innerText);
+  const texts = await page.evaluate(() => [
+    document.body.innerText,
+    document.querySelector("[data-app-shell]")?.textContent ?? "",
+  ]);
 
-  for (const name of ROLE_NAMES) {
-    expect(text, `"${name}" in the page`).not.toContain(name);
+  for (const text of texts) {
+    for (const name of ROLE_NAMES) {
+      expect(text, `"${name}" in the page`).not.toContain(name);
+    }
   }
+
+  await expect(page.locator(".sl-skycard__face")).toHaveCount(0);
+  await expect(page.locator("[data-role-peek-card]")).toHaveCount(0);
 }
 
 /** The tab's title while the page is hidden, then shown again. */
@@ -126,7 +137,10 @@ test("the role card, confirming, the table shell and the holding panel", async (
     /^(You lead|(Wren|Ansel|Bram|Cora|Dov) leads)\. Next: \S+, then \S+\.$/,
   );
   await expect(shell.getByText("Rejected 0 of 5")).toBeVisible();
-  await expect(shell.locator("[data-waiting]")).toHaveText(/^Waiting for /);
+  // The leader's own phone prompts them; everyone else waits on the leader.
+  await expect(shell.locator("[data-waiting]")).toHaveText(
+    /^(Waiting for \S+\.|Your turn: choose two players\.)$/,
+  );
   await expect(
     shell.getByRole("button", { name: /^Vote history/ }),
   ).toContainText("No votes yet");
@@ -151,6 +165,8 @@ test("the role card, confirming, the table shell and the holding panel", async (
   for (const each of [page, ansel.page, bram.page, cora.page, back]) {
     await expect(each.locator("main[data-holding]")).toHaveText(
       "The game goes onThis part of the game isn’t ready yet. The next update finishes it.",
+      // A page drawing the scene in software can be slow to show it.
+      STAGE_TIMEOUT,
     );
     await expectNoRoleName(each);
   }

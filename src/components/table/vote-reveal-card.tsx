@@ -1,13 +1,22 @@
 import { MAX_REJECTIONS } from "@/shared/constants";
 import type { GameView, Vote } from "@/shared/views";
 import { IconApprove, IconReject } from "@/components/ui/icons";
-import { joinNames, playerNames } from "@/components/lobby/names";
+import { joinNames, numberWord, playerNames } from "@/components/lobby/names";
 import { nameFor } from "./game-words";
 import type { VoteReveal } from "./use-vote-reveal";
 import { tallyOf } from "./vote-history";
 
-/** Rejected: "The crown passes to Mira. Rejected 2 of 5." */
+/**
+ * Rejected: "The crown passes to Mira. Rejected 2 of 5." The fifth
+ * rejection ends the game instead, and the crown passes to nobody.
+ */
 function rejectedLine(view: GameView): string {
+  if (view.phase.name === "game_over") {
+    const count = numberWord(MAX_REJECTIONS);
+
+    return `${count.charAt(0).toUpperCase()}${count.slice(1)} teams rejected in a row.`;
+  }
+
   return `The crown passes to ${nameFor(view, view.leaderId)}. Rejected ${view.rejections} of ${MAX_REJECTIONS}.`;
 }
 

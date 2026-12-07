@@ -76,6 +76,8 @@ interface Reveal {
 interface Held {
   /** The view's `proposals.length` and `rejections` last time. */
   seen: Pick<GameView, "rejections" | "proposals">;
+  /** The socket that sent it. */
+  link: number;
   reveal: Reveal | null;
 }
 
@@ -93,6 +95,8 @@ export interface VoteReveal {
   crowned: boolean;
   /** The sequence is still playing on this phone. */
   moving: boolean;
+  /** The player skipped it here: what is left shows at once. */
+  skipped: boolean;
   /** End the motion on this phone only. The card stays. */
   skip: () => void;
   /** Close the card ("Continue"). */
@@ -102,26 +106,35 @@ export interface VoteReveal {
 /**
  * The reveal layer for team votes. The room goes straight on to the next
  * step, so when `proposals` grows the latest vote is shown over that step
- * until the player presses Continue. A phone that loads after the vote has
- * nothing to compare with and shows no reveal: the first view only sets
- * what has been seen. Skip and Continue stay on this phone.
+ * until the player presses Continue, even when the vote ends the game.
+ *
+ * A phone that loads after the vote has nothing to compare with and shows
+ * no reveal: the first view only sets what has been seen. So does the
+ * first view on a new socket (`link`, a reconnect), which may come after
+ * votes the phone slept through. A card already open stays. Skip and
+ * Continue stay on this phone.
  */
-export function useVoteReveal(view: GameView): VoteReveal | null {
+export function useVoteReveal(view: GameView, link: number): VoteReveal | null {
   const still = useReducedMotion();
   const [held, setHeld] = useState<Held>(() => ({
     seen: view,
+    link,
     reveal: null,
   }));
   let current = held;
 
-  // Lengths, not arrays: every message is a new array. Votes are only
-  // ever added, and `rejections` changes only with a vote.
-  if (held.seen.proposals.length !== view.proposals.length) {
+  if (held.link !== link) {
+    current = { ...held, seen: view, link };
+    setHeld(current);
+  } else if (held.seen.proposals.length !== view.proposals.length) {
+    // Lengths, not arrays: every message is a new array. Votes are only
+    // ever added, and `rejections` changes only with a vote.
     const grew = view.proposals.length > held.seen.proposals.length;
     const record = view.proposals.at(-1);
 
     current = {
       seen: view,
+      link,
       reveal:
         grew && record
           ? {
@@ -157,6 +170,7 @@ export function useVoteReveal(view: GameView): VoteReveal | null {
     pipped: at(REVEAL_TIMELINE.pip),
     crowned: at(REVEAL_TIMELINE.crown),
     moving: !done && reached < REVEAL_TIMELINE.end,
+    skipped: reveal.skipped,
     skip: () =>
       setHeld((h) =>
         h.reveal ? { ...h, reveal: { ...h.reveal, skipped: true } } : h,

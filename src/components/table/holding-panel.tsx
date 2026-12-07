@@ -7,7 +7,10 @@ import {
   useTagLayer,
 } from "@/components/stage/stage-context";
 import type { TablePlay } from "@/components/three/types";
+import { IconArrowRight } from "@/components/ui/icons";
 import { useTablePlayers } from "./use-table-players";
+import type { VoteReveal } from "./use-vote-reveal";
+import { VoteRevealCard } from "./vote-reveal-card";
 
 const QUIET_TABLE: TablePlay = {
   shot: "table",
@@ -23,8 +26,17 @@ const QUIET_TABLE: TablePlay = {
  * with no seat, role or name, so it gives nothing away while it stands in.
  * The figures stay at the table. Its tag layer is empty, so the stage draws
  * no name over any head.
+ *
+ * A vote that ends the game (the fifth rejection) shows its reveal card
+ * here first, until Continue.
  */
-export function HoldingPanel({ view }: { view: GameView }) {
+export function HoldingPanel({
+  view,
+  reveal = null,
+}: {
+  view: GameView;
+  reveal?: VoteReveal | null;
+}) {
   const focus = useRef<HTMLDivElement>(null);
 
   const noTags = useRef<HTMLDivElement>(null);
@@ -38,6 +50,8 @@ export function HoldingPanel({ view }: { view: GameView }) {
     <main
       className="relative z-10 flex h-[calc(100dvh-2.75rem)] flex-col justify-end p-4 lg:items-end lg:justify-center lg:p-6"
       data-holding=""
+      data-skip={reveal && !reveal.moving ? "true" : undefined}
+      onPointerDown={reveal?.moving ? reveal.skip : undefined}
     >
       <div ref={noTags} className="sl-stage-tags" aria-hidden="true" />
       <div
@@ -49,11 +63,38 @@ export function HoldingPanel({ view }: { view: GameView }) {
         aria-label="The game"
         className="sl-panel sl-rise sl-seq relative w-full p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] lg:w-[26rem]"
       >
-        <p className="sl-eyebrow">The game goes on</p>
-        <p role="status" className="mt-2 text-lg leading-snug">
-          This part of the game isn&rsquo;t ready yet. The next update finishes
-          it.
-        </p>
+        {reveal ? (
+          <>
+            <VoteRevealCard view={view} reveal={reveal} />
+            <div className="mt-4 flex flex-col gap-2.5">
+              {reveal.moving ? (
+                <button
+                  type="button"
+                  className="sl-btn sl-btn--ghost w-full"
+                  onClick={reveal.skip}
+                >
+                  Skip
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="sl-btn sl-btn--primary w-full"
+                onClick={reveal.close}
+              >
+                Continue
+                <IconArrowRight size={18} />
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="sl-eyebrow">The game goes on</p>
+            <p role="status" className="mt-2 text-lg leading-snug">
+              This part of the game isn&rsquo;t ready yet. The next update
+              finishes it.
+            </p>
+          </>
+        )}
       </section>
     </main>
   );

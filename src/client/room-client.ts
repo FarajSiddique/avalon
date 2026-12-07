@@ -50,6 +50,12 @@ export interface RoomSnapshot {
    * words. Kept until dismissed or replaced by the next notice.
    */
   notice: { text: string; id: number } | null;
+  /**
+   * Which socket sent `view`: a new number for each one opened. The first
+   * view on a new socket (a reconnect) is a fresh start, not news: a phone
+   * that slept through a vote must not replay it.
+   */
+  link: number;
 }
 
 const initial: RoomSnapshot = {
@@ -59,6 +65,7 @@ const initial: RoomSnapshot = {
   online: false,
   closedReason: null,
   notice: null,
+  link: 0,
 };
 
 /**
@@ -73,6 +80,8 @@ export class RoomClient {
   private readonly connection: RoomConnection;
   private subscribers = 0;
   private readonly removed: boolean;
+  /** Sockets opened so far: the next view's `link`. */
+  private opened = 0;
 
   constructor(private readonly code: RoomCode) {
     // Removed from this room before: show that notice, and open no socket.
@@ -219,6 +228,7 @@ export class RoomClient {
       view,
       error: null,
       notice: text ? { text, id: (notice?.id ?? 0) + 1 } : notice,
+      link: this.opened,
     });
 
     // Everyone is ready: the host's phone says so (only the host's, since
@@ -247,6 +257,7 @@ export class RoomClient {
 
   /** Runs on the first connect and on every reconnect: take the seat back. */
   private readonly onOpen = (): void => {
+    this.opened += 1;
     this.set({ online: true });
     const token = loadToken(this.code);
 

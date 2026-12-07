@@ -174,8 +174,8 @@ test("the role card, confirming, the table shell and the holding panel", async (
   await expect(page.locator("[data-role-peek-card]")).toHaveCount(0);
   await expectNoRoleName(page);
 
-  // Five rejected teams end the game: every seat is told, and both phones
-  // show the same panel.
+  // Five rejected teams end the game: every seat is told. On both phones
+  // the vote that ended it shows first, then the same panel.
   const over = await rejectFiveTeams({
     code: table.code,
     players: [wren, ansel, bram, cora, { ...dov, page: back }],
@@ -188,7 +188,18 @@ test("the role card, confirming, the table shell and the holding panel", async (
   }
 
   for (const each of [page, back]) {
-    await expect(each.locator("main[data-holding]")).toHaveText(
+    const holding = each.locator("main[data-holding]");
+
+    await expect(holding.locator("[data-vote-reveal]")).toHaveAttribute(
+      "data-vote-reveal",
+      "rejected",
+      STAGE_TIMEOUT,
+    );
+    await expect(holding.locator("[data-tally]")).toHaveText(
+      "Rejected 0 to 5.Five teams rejected in a row.",
+    );
+    await holding.getByRole("button", { name: "Continue" }).click();
+    await expect(holding).toHaveText(
       "The game goes onThis part of the game isn’t ready yet. The next update finishes it.",
       // A page drawing the scene in software can be slow to show it.
       STAGE_TIMEOUT,

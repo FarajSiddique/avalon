@@ -21,7 +21,7 @@ import { TableShell } from "./table-shell";
 import { TeamList } from "./team-list";
 import { useLeaderDraft, type LeaderDraft } from "./use-leader-draft";
 import { useTablePlayers } from "./use-table-players";
-import { useVoteReveal, type VoteReveal } from "./use-vote-reveal";
+import type { VoteReveal } from "./use-vote-reveal";
 import { VoteRevealCard } from "./vote-reveal-card";
 import { tallyOf } from "./vote-history";
 
@@ -240,15 +240,17 @@ export function TableScreen({
   view,
   phase,
   client,
+  reveal,
 }: {
   view: GameView;
   phase: TablePhase;
   client: RoomClient;
+  /** The vote reveal open on this phone, if any (see useVoteReveal). */
+  reveal: VoteReveal | null;
 }) {
   const players = useTablePlayers(view);
 
   useStagePlayers(players);
-  const reveal = useVoteReveal(view);
   const draft = useLeaderDraft(view, client);
   const round = `${view.questIndex}:${view.proposals.length}`;
   const youLead = view.leaderId === view.you.id;
@@ -260,6 +262,7 @@ export function TableScreen({
   // Keyed on the team's ids, not the array: each message is a new array,
   // and a new play makes the scene draw again (see useTablePlayers).
   const teamKey = (held ? held.team : team).join(",");
+  const skipped = reveal?.skipped ?? false;
   const scene = useMemo<TablePlay>(
     () => ({
       shot: "table",
@@ -267,8 +270,9 @@ export function TableScreen({
       teamIds: teamKey ? teamKey.split(",") : [],
       cards: null,
       cardsShown: 0,
+      skipped,
     }),
-    [leaderId, teamKey],
+    [leaderId, teamKey, skipped],
   );
   const marks = marksFor(view, phase, team, reveal);
   const words = stepWords(view, phase, draft);

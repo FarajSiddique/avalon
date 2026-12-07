@@ -220,6 +220,12 @@ for (const viewport of VIEWPORTS) {
         await expect(page.locator("main[data-holding]")).toBeVisible(
           STAGE_TIMEOUT,
         );
+        // The vote that ended the game shows first, until Continue.
+        await page
+          .locator("main[data-holding]")
+          .getByRole("button", { name: "Continue" })
+          .click();
+        await expect(page.locator("[data-vote-reveal]")).toHaveCount(0);
         await capture(page, "08-holding-panel");
       });
     }

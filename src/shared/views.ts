@@ -55,7 +55,7 @@ export type Knowledge =
   | { kind: "none" }
   /** Merlin: the Evil players he can see (never Mordred). */
   | { kind: "merlin"; evilIds: Array<PlayerId> }
-  /** Percival: Merlin and Morgana, shuffled, not told apart. */
+  /** Percival: Merlin and Morgana in seat order, not told apart. */
   | { kind: "percival"; merlinCandidateIds: Array<PlayerId> }
   /** Assassin, Minion, Mordred, Morgana: fellow Evil players (never Oberon). */
   | { kind: "evil"; allyIds: Array<PlayerId> };

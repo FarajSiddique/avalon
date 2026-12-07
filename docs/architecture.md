@@ -822,7 +822,7 @@ Defined in `src/shared/protocol.ts`, validated by `src/shared/schemas.ts`.
 | `lobby:avatar`   | `{ avatar }`                       | seated, lobby    | Implemented                   |
 | `lobby:start`    | none                               | host             | Implemented                   |
 | `game:action`    | `GameAction` (see below)           | depends          | Implemented (see below)       |
-| `room:reset`     | none                               | host, game over  | Phase 4                       |
+| `room:reset`     | none                               | host, game over  | Implemented                   |
 
 `GameAction` is one of: `confirm_role`, `draft_team { playerIds }`,
 `propose_team { playerIds }`, `vote { vote }`, `play_card { card }`,

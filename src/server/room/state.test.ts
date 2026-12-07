@@ -6,6 +6,7 @@ import {
   ROOM_MAX_AGE_MS,
 } from "@/shared/constants";
 import { DEFAULT_AVATAR, avatarFor, type Avatar } from "@/shared/avatar";
+import { legalMove } from "../game/random-play";
 import { seededRng } from "../game/rng";
 import { randomRoomCode } from "./code";
 import {
@@ -22,6 +23,8 @@ import {
   setReady,
   setSettings,
   applyRoomAction,
+  resetRoom,
+  startBlockers,
   startRoomGame,
   upgradeRoom,
   withPresence,
@@ -963,5 +966,111 @@ describe("moves in the game (game:action)", () => {
         applyRoomAction(t.state, t.id("Bram"), { type: "confirm_role" }),
       ),
     ).toBe("NOT_ALLOWED");
+  });
+});
+
+/** Play the table's game on to game over with legal random moves. */
+function playToEnd(state: RoomState, seed = 3): RoomState {
+  const rng = seededRng(seed);
+  let room = state;
+
+  while (room.game && room.game.phase.name !== "game_over") {
+    const { actor, action } = legalMove(room.game, rng);
+
+    room = applyRoomAction(room, actor, action);
+  }
+
+  return room;
+}
+
+/** A ready table with a look and settings changed, played to game over. */
+function finished() {
+  const t = readyTable();
+  let state = setSettings(t.state, t.id("Wren"), {
+    optionalRoles: ["percival", "morgana"],
+    ladyOfTheLake: false,
+  });
+
+  state = setAvatar(state, t.id("Bram"), avatarFor("someone-else"));
+  const lobbyBefore = state;
+  const over = playToEnd(startAs(t, "Wren", state));
+
+  return { t, lobbyBefore, over };
+}
+
+describe("back to lobby (room:reset)", () => {
+  it("keeps every seat, the host and the settings, and clears the readies and the game", () => {
+    const { t, lobbyBefore, over } = finished();
+
+    expect(over.game?.phase.name).toBe("game_over");
+    const reset = resetRoom(over, t.id("Wren"));
+
+    // Ids, seat secrets, names, looks and order: everything but ready.
+    expect(reset.players).toEqual(
+      lobbyBefore.players.map((p) => ({ ...p, ready: false })),
+    );
+    expect(reset.hostId).toBe(lobbyBefore.hostId);
+    expect(reset.settings).toEqual(lobbyBefore.settings);
+    expect(reset.code).toBe(lobbyBefore.code);
+    expect(reset.game).toBeNull();
+  });
+
+  it("keeps away seats: nobody is removed, and Start waits on them", () => {
+    const { t, over } = finished();
+    const reset = resetRoom(over, t.id("Wren"));
+    const withoutDov = new Set(
+      [...t.everyone].filter((id) => id !== t.id("Dov")),
+    );
+
+    expect(reset.players).toHaveLength(5);
+    expect(startBlockers(reset, withoutDov)).toContainEqual({
+      kind: "disconnected",
+      playerIds: [t.id("Dov")],
+    });
+  });
+
+  it("lets the seats ready up and the host deal a fresh game", () => {
+    const { t, over } = finished();
+    let state = resetRoom(over, t.id("Wren"));
+
+    for (const name of ["Ansel", "Bram", "Cora", "Dov"]) {
+      state = setReady(state, t.id(name), true);
+    }
+
+    const again = startAs(t, "Wren", state);
+
+    expect(again.game?.phase).toEqual({
+      name: "role_reveal",
+      confirmedIds: [],
+    });
+    expect(again.game?.quests).toEqual([]);
+    expect(again.game?.settings).toEqual(over.settings);
+  });
+
+  it.each<[string, (t: Table, over: RoomState) => RoomState]>([
+    ["in the lobby", (t) => t.state],
+    ["during a game", (t) => startAs(t, "Wren")],
+    [
+      "at the assassination",
+      (t, over) =>
+        over.game
+          ? {
+              ...over,
+              game: { ...over.game, phase: { name: "assassination" } },
+            }
+          : over,
+    ],
+  ])("is refused %s (NOT_ALLOWED), even for the host", (_, at) => {
+    const { t, over } = finished();
+
+    expect(errorCode(() => resetRoom(at(t, over), t.id("Wren")))).toBe(
+      "NOT_ALLOWED",
+    );
+  });
+
+  it("is refused for a guest at game over (NOT_HOST)", () => {
+    const { t, over } = finished();
+
+    expect(errorCode(() => resetRoom(over, t.id("Ansel")))).toBe("NOT_HOST");
   });
 });

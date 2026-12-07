@@ -629,3 +629,24 @@ export function applyRoomAction(
 
   return { ...state, game: result.state };
 }
+
+/**
+ * Back to lobby: the host, at game over only. Every seat stays as it is
+ * (ids, seat secrets, names, looks, order, away or not), and so do the host
+ * and the settings. Every ready and the game are cleared.
+ */
+export function resetRoom(state: RoomState, byId: PlayerId): RoomState {
+  if (state.game?.phase.name !== "game_over") {
+    throw new RoomError("NOT_ALLOWED", "Back to lobby is only at game over.");
+  }
+
+  if (byId !== state.hostId) {
+    throw new RoomError("NOT_HOST", "Only the host can go back to the lobby.");
+  }
+
+  return {
+    ...state,
+    players: state.players.map((p) => ({ ...p, ready: false })),
+    game: null,
+  };
+}

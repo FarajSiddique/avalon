@@ -3,7 +3,6 @@ import {
   useId,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -26,28 +25,12 @@ import { StageTags, type SeatMark } from "../stage/stage-tags";
 import type { TablePlay, TablePlayer } from "@/components/three/types";
 import { QuestTrack } from "./quest-track";
 import { cssVars } from "@/client/css-vars";
+import { useWide } from "@/client/use-wide";
 import { Scoreboard } from "./scoreboard";
 import { headingFor, historySummary, questsSummary } from "./table-summaries";
 import { useSheet, type SheetHandle } from "./use-sheet";
 import { VoteHistory } from "./vote-history";
 import "./table-stage.css";
-
-const WIDE = "(min-width: 1024px)";
-
-/** A wide screen, read after hydration (the server renders the phone's). */
-function useWide(): boolean {
-  return useSyncExternalStore(
-    (change) => {
-      const query = window.matchMedia(WIDE);
-
-      query.addEventListener("change", change);
-
-      return () => query.removeEventListener("change", change);
-    },
-    () => window.matchMedia(WIDE).matches,
-    () => false,
-  );
-}
 
 /** A press that moved further than this is a drag, not a tap. */
 const TAP_SLOP_PX = 8;

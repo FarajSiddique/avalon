@@ -128,6 +128,11 @@ for (const viewport of VIEWPORTS) {
       );
       await capture(page, "03-room-one-player", viewport.width);
 
+      // The badge sends the room's link: the tick shows for 2.4s.
+      await page.getByRole("button", { name: "Copy room link" }).click();
+      await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+      await capture(page, "03-room-link-copied", viewport.width);
+
       const guest = await guestPage(browser);
 
       await guest.goto(`/room/${await code.innerText()}`);

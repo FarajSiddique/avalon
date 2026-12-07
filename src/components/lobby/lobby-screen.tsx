@@ -190,11 +190,12 @@ export function LobbyScreen({
         />
       </header>
 
-      {/* The table's place: the stage frames it here. */}
+      {/* The table's place: the stage frames it here. It only marks the
+          space, so clicks go through (to the room code on a wide screen). */}
       <div
         ref={focus}
         data-stage-slot="lobby"
-        className="absolute inset-x-0 top-[4.5rem] bottom-[24rem] lg:top-28 lg:right-[28rem] lg:bottom-0"
+        className="pointer-events-none absolute inset-x-0 top-[4.5rem] bottom-[24rem] lg:top-28 lg:right-[28rem] lg:bottom-0"
       />
 
       <section

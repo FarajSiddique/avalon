@@ -2,44 +2,103 @@ import { useCallback, useState, useSyncExternalStore } from "react";
 import { noSnapshot, noSubscription } from "@/client/no-subscription";
 import { play } from "@/client/sound";
 import { cssVars } from "@/client/css-vars";
-import { IconCheck, IconCopy } from "@/components/ui/icons";
+import { IconCheck, IconCopy, IconShare } from "@/components/ui/icons";
+
+/** A touch screen: where the share sheet is the natural way to send a link. */
+const PHONE_QUERY = "(pointer: coarse)";
+
+function subscribePhone(change: () => void): () => void {
+  const query = window.matchMedia(PHONE_QUERY);
+
+  query.addEventListener("change", change);
+
+  return () => query.removeEventListener("change", change);
+}
 
 /**
- * The room code with a copy button: a small badge for the lobby's header,
- * over the 3D table.
+ * Whether the button opens the native share sheet: a phone whose browser can
+ * share. Read after hydration (the server renders Copy).
+ */
+function useShareSheet(): boolean {
+  return useSyncExternalStore(
+    subscribePhone,
+    () => "share" in navigator && window.matchMedia(PHONE_QUERY).matches,
+    () => false,
+  );
+}
+
+/** The full link to the room: one tap from a chat message to the join form. */
+function roomLink(code: string): string {
+  return new URL(`/room/${code}`, window.location.origin).href;
+}
+
+/**
+ * The room code with a button that sends the room's link: a small badge for
+ * the lobby's header, over the 3D table. Phones open the share sheet; other
+ * screens, and a phone whose share fails, copy the link.
  */
 export function RoomCode({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false);
+  const sheet = useShareSheet();
+  const [sent, setSent] = useState<"copied" | "shared" | null>(null);
   // Each copy replays the little wave through the letters.
   const [copies, setCopies] = useState(0);
   // "Copied" lasts 2.4s from the copy that showed it (copying again while it
-  // shows does not extend it). The timer lives as long as `copied` is true,
+  // shows does not extend it). The timer lives as long as `sent` is set,
   // set up after that commit and cleared on unmount.
   const clearLater = useCallback(() => {
-    const timer = window.setTimeout(() => setCopied(false), 2400);
+    const timer = window.setTimeout(() => setSent(null), 2400);
 
     return () => window.clearTimeout(timer);
   }, []);
 
   useSyncExternalStore(
-    copied ? clearLater : noSubscription,
+    sent ? clearLater : noSubscription,
     noSnapshot,
     noSnapshot,
   );
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code);
-    } catch {
-      // Clipboard access can be refused; the code is on screen either way.
-    }
-
-    setCopied(true);
+  const done = (how: "copied" | "shared") => {
+    setSent(how);
     setCopies((count) => count + 1);
     play("copy");
   };
 
+  const send = async () => {
+    const url = roomLink(code);
+
+    if (sheet) {
+      try {
+        await navigator.share({ title: `Avalon room ${code}`, url });
+        done("shared");
+
+        return;
+      } catch (error) {
+        // Closing the sheet is a choice, not a failure. Anything else falls
+        // back to copying.
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // Clipboard access can be refused; the code is on screen either way.
+    }
+
+    done("copied");
+  };
+
   const spoken = code.split("").join(" ");
+  const label =
+    sent === "copied"
+      ? "Copied"
+      : sent === "shared"
+        ? "Shared"
+        : sheet
+          ? "Share room link"
+          : "Copy room link";
 
   return (
     <section
@@ -69,18 +128,20 @@ export function RoomCode({ code }: { code: string }) {
       </div>
       <button
         type="button"
-        onClick={() => void copy()}
+        onClick={() => void send()}
         className="sl-btn sl-btn--ghost min-w-11 px-3"
-        aria-label={copied ? "Copied" : "Copy code"}
+        aria-label={label}
       >
-        {copied ? (
+        {sent ? (
           <IconCheck size={18} className="sl-pop sl-seq" />
+        ) : sheet ? (
+          <IconShare size={18} />
         ) : (
           <IconCopy size={18} />
         )}
       </button>
       <span className="sr-only" role="status" aria-live="polite">
-        {copied ? `Copied room code ${spoken}` : ""}
+        {sent ? `${label} the link to room ${spoken}` : ""}
       </span>
     </section>
   );

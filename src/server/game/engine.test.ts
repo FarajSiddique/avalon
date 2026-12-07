@@ -849,12 +849,54 @@ describe("a short game end to end", () => {
   });
 });
 
+/**
+ * One seeded game played to game over: a random move by anyone (often
+ * refused, which must change nothing), else a legal one. Also counts the
+ * Lady of the Lake phases it went through.
+ */
+function playSeeded(count: number, seed: number, lady: boolean) {
+  const rng = seededRng(count * 100_000 + seed);
+  const playerIds = Array.from({ length: count }, (_, i) => `s${seed}-p${i}`);
+  let s = deepFreeze(
+    startGame({ playerIds, settings: randomSettings(count, rng, lady) }, rng),
+  );
+  let steps = 0;
+  let ladyPhases = 0;
+
+  while (s.phase.name !== "game_over") {
+    steps += 1;
+
+    if (steps > 2000) {
+      throw new Error(`seed ${seed} did not finish`);
+    }
+
+    const tried = anyMove(s, rng);
+    const attempt = applyAction(s, tried.actor, tried.action);
+
+    if (attempt.ok) {
+      s = deepFreeze(attempt.state);
+    } else {
+      const { actor, action } = legalMove(s, rng);
+
+      s = deepFreeze(expectOk(applyAction(s, actor, action)));
+    }
+
+    ladyPhases += s.phase.name === "lady" ? 1 : 0;
+  }
+
+  const ending = s.phase;
+
+  if (ending.name !== "game_over") {
+    throw new Error("unreachable: the loop runs to game over");
+  }
+
+  return { s, ladyPhases, ending };
+}
+
 describe("seeded random games", () => {
   const GAMES = 1000;
   // Endings over every player count, filled in by the tests above the last.
   const seen: Record<string, number> = {};
-  // How many games used the Lady 0, 1, 2 or 3 times, over every count.
-  const ladyUses: Array<number> = [];
 
   for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
     it(`${GAMES} games with ${count} players all end in game over`, () => {
@@ -866,42 +908,9 @@ describe("seeded random games", () => {
       };
 
       for (let seed = 0; seed < GAMES; seed += 1) {
-        const rng = seededRng(count * 100_000 + seed);
-        const playerIds = Array.from(
-          { length: count },
-          (_, i) => `s${seed}-p${i}`,
-        );
         // The Lady of the Lake on in every other game.
         const lady = seed % 2 === 1;
-        let s = deepFreeze(
-          startGame(
-            { playerIds, settings: randomSettings(count, rng, lady) },
-            rng,
-          ),
-        );
-        let steps = 0;
-        let ladyPhases = 0;
-
-        while (s.phase.name !== "game_over") {
-          steps += 1;
-
-          if (steps > 2000) {
-            throw new Error(`seed ${seed} did not finish`);
-          }
-
-          const tried = anyMove(s, rng);
-          const attempt = applyAction(s, tried.actor, tried.action);
-
-          if (attempt.ok) {
-            s = deepFreeze(attempt.state);
-          } else {
-            const { actor, action } = legalMove(s, rng);
-
-            s = deepFreeze(expectOk(applyAction(s, actor, action)));
-          }
-
-          ladyPhases += s.phase.name === "lady" ? 1 : 0;
-        }
+        const { s, ladyPhases, ending } = playSeeded(count, seed, lady);
 
         // The Lady: never without the rule, at most three uses, and every use
         // after the 2nd, 3rd or 4th quest that did not end the game.
@@ -911,9 +920,8 @@ describe("seeded random games", () => {
         expect(uses).toBe(ladyPhases);
         expect(uses).toBeLessThanOrEqual(3);
         expect(uses).toBeLessThanOrEqual(Math.max(0, s.quests.length - 1));
-        ladyUses[uses] = (ladyUses[uses] ?? 0) + 1;
 
-        reasons[s.phase.reason] += 1;
+        reasons[ending.reason] += 1;
         // oxlint-disable-next-line unicorn/prefer-structured-clone -- proves the state survives JSON
         expect(JSON.parse(JSON.stringify(s))).toEqual(s);
         expect(s.quests.length).toBeLessThanOrEqual(5);
@@ -932,9 +940,23 @@ describe("seeded random games", () => {
     });
   }
 
-  it("uses the Lady of the Lake 0 to 3 times, and all three in some games", () => {
-    expect(ladyUses).toHaveLength(4);
-    expect(ladyUses.every((n) => n > 0)).toBe(true);
+  it("with the rule on, uses the Lady one to three times, and each count occurs", () => {
+    // Its own games, so it passes when run alone. Zero uses with the rule
+    // on needs five rejections before the second quest, which is rare; a
+    // game with the rule off never uses her (checked above).
+    const uses: Array<number> = [];
+
+    for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
+      for (let seed = 0; seed < 100; seed += 1) {
+        const { s } = playSeeded(count, 50_000 + seed, true);
+        const n = s.lady?.pastHolderIds.length ?? 0;
+
+        uses[n] = (uses[n] ?? 0) + 1;
+      }
+    }
+
+    expect(uses.length).toBeLessThanOrEqual(4);
+    expect([uses[1], uses[2], uses[3]].every((n) => (n ?? 0) > 0)).toBe(true);
   });
 
   it("reaches each of the four endings", () => {

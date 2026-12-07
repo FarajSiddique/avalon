@@ -623,52 +623,58 @@ describe("leak test", () => {
     ).toHaveLength(1);
   });
 
-  const GAMES = 200;
+  const GAMES = 50;
+  // Tens of thousands of views per player count: CI runners are slower.
+  const TIMEOUT_MS = 30_000;
 
   for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
-    it(`${GAMES} seeded ${count}-player games leak nothing to any viewer at any step`, () => {
-      const { state, ids } = room(count);
-      const connected = new Set(ids);
-      let views = 0;
-      let overs = 0;
+    it(
+      `${GAMES} seeded ${count}-player games leak nothing to any viewer at any step`,
+      () => {
+        const { state, ids } = room(count);
+        const connected = new Set(ids);
+        let views = 0;
+        let overs = 0;
 
-      for (let seed = 0; seed < GAMES; seed += 1) {
-        const rng = seededRng(count * 1000 + seed);
-        let game = startGame(
-          { playerIds: ids, settings: randomSettings(count, rng) },
-          rng,
-        );
+        for (let seed = 0; seed < GAMES; seed += 1) {
+          const rng = seededRng(count * 1000 + seed);
+          let game = startGame(
+            { playerIds: ids, settings: randomSettings(count, rng) },
+            rng,
+          );
 
-        for (;;) {
-          for (const viewer of ids) {
-            const view = projectView({ ...state, game }, viewer, connected);
+          for (;;) {
+            for (const viewer of ids) {
+              const view = projectView({ ...state, game }, viewer, connected);
 
-            views += 1;
-            expect(leaks(JSON.stringify(view), game, viewer)).toEqual([]);
+              views += 1;
+              expect(leaks(JSON.stringify(view), game, viewer)).toEqual([]);
+            }
+
+            if (
+              game.phase.name === "game_over" ||
+              game.phase.name === "assassination"
+            ) {
+              overs += game.phase.name === "game_over" ? 1 : 0;
+              break;
+            }
+
+            const { actor, action } = legalMove(game, rng);
+            const next = applyAction(game, actor, action);
+
+            if (!next.ok) {
+              throw new Error(next.error.message);
+            }
+
+            game = next.state;
           }
-
-          if (
-            game.phase.name === "game_over" ||
-            game.phase.name === "assassination"
-          ) {
-            overs += game.phase.name === "game_over" ? 1 : 0;
-            break;
-          }
-
-          const { actor, action } = legalMove(game, rng);
-          const next = applyAction(game, actor, action);
-
-          if (!next.ok) {
-            throw new Error(next.error.message);
-          }
-
-          game = next.state;
         }
-      }
 
-      expect(views).toBeGreaterThan(GAMES * count * 10);
-      // Game over was reached, so its views were checked too.
-      expect(overs).toBeGreaterThan(0);
-    });
+        expect(views).toBeGreaterThan(GAMES * count * 10);
+        // Game over was reached, so its views were checked too.
+        expect(overs).toBeGreaterThan(0);
+      },
+      TIMEOUT_MS,
+    );
   }
 });

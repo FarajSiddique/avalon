@@ -1,4 +1,9 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "@playwright/test";
 import {
   createRoom,
   joinRoom,
@@ -9,9 +14,11 @@ import {
 } from "./room-helpers";
 
 /**
- * Five players at a started game, driven over raw sockets, for tests of the
- * game while its screens are not built. Each seat is a browser context that
- * joined through the page; every move is a request on a second socket.
+ * Five players at a started game, driven over raw sockets. Each seat is a
+ * browser context that joined through the page, which keeps receiving its
+ * views. Every move is a request sent from a second, plain page of the same
+ * browser (same storage, so the same seat): a page drawing the scene in
+ * software is too busy on a CI runner to send them quickly.
  */
 
 export interface Seat {
@@ -35,6 +42,7 @@ export async function startFiveSeatGame(
   ]);
   const code = await createRoom(host.page, "Wren");
   const pages = [host.page];
+  const contexts = new Map<Page, BrowserContext>([[host.page, host.context]]);
 
   for (const name of ["Ansel", "Bram", "Cora", "Dov"]) {
     const guest = await newPlayer(browser, motion);
@@ -42,10 +50,25 @@ export async function startFiveSeatGame(
     sent.set(guest.page, watchViews(guest.page));
     await joinRoom(guest.page, code, name);
     pages.push(guest.page);
+    contexts.set(guest.page, guest.context);
+  }
+
+  // A plain page per seat that sends that seat's requests.
+  const drivers = new Map<Page, Page>();
+
+  for (const page of pages) {
+    const driver = await contexts.get(page)?.newPage();
+
+    if (!driver) {
+      throw new Error("no context");
+    }
+
+    await driver.goto("/api/health");
+    drivers.set(page, driver);
   }
 
   const ask = (page: Page, event: string, payload: unknown) =>
-    sendRequest(page, code, event, payload);
+    sendRequest(drivers.get(page) ?? page, code, event, payload);
   // A refused move brings no view back.
   const act = (page: Page, action: unknown) => ask(page, "game:action", action);
 

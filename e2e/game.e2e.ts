@@ -329,14 +329,14 @@ test("the round's panels open and close and say their state when closed", async 
   const errors = watchErrors(page);
   const quests = page.locator('[data-section="quests"]');
   const history = page.locator('[data-section="history"]');
-  const questsButton = quests.locator("button[aria-expanded]");
-  const historyButton = history.locator("button[aria-expanded]");
+  const questsButton = quests.locator("button.sl-disclosure__summary");
+  const historyButton = history.locator("button.sl-disclosure__summary");
 
   // Wide: Quests starts open, Vote history closed with a one-line summary.
   await openOnStage(page, "/design/starlit/table/vote", "table");
   await expect(questsButton).toHaveAttribute("aria-expanded", "true");
   await expect(historyButton).toHaveAttribute("aria-expanded", "false");
-  await expect(historyButton).toContainText("Last: rejected 4 to 3");
+  await expect(historyButton).toContainText("Last: rejected 3 to 4");
   await expect(history.locator("[role=region]")).toHaveAttribute("inert", "");
   await historyButton.click();
   await expect(historyButton).toHaveAttribute("aria-expanded", "true");

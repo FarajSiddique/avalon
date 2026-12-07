@@ -155,9 +155,9 @@ test("the role card, confirming, the table shell and the holding panel", async (
     /^(You lead|(Wren|Ansel|Bram|Cora|Dov) leads)\. Next: \S+, then \S+\.$/,
   );
   await expect(shell.getByText("Rejected 0 of 5")).toBeVisible();
-  // The leader's own phone prompts them; everyone else waits on the leader.
+  // The leader's own phone counts their picks; everyone else waits on them.
   await expect(shell.locator("[data-waiting]")).toHaveText(
-    /^(Waiting for \S+\.|Your turn: choose two players\.)$/,
+    /^(Waiting for \S+\.|0 of 2 chosen)$/,
   );
   await expect(
     shell.getByRole("button", { name: /^Vote history/ }),

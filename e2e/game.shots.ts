@@ -6,9 +6,11 @@ import {
   confirmAll,
   holdSeat,
   onStage,
+  openGamePage,
   rejectFiveTeams,
   STAGE_TIMEOUT,
-  startGame,
+  startHeldGame,
+  type HeldPlayer,
 } from "./room-helpers";
 
 test.use(SOFTWARE_WEBGL);
@@ -28,26 +30,10 @@ async function pressOn(page: Page, target: Locator): Promise<void> {
   await page.mouse.down();
 }
 
-async function roleOf(page: Page): Promise<string> {
-  const card = page.locator("main button.sl-skycard");
-
-  await pressOn(page, card);
-  const said = page.getByText(/^You are /);
-
-  await expect(said).toBeVisible();
-  const line = ((await said.locator("..").textContent()) ?? "").replaceAll(
-    /\s+/g,
-    " ",
-  );
-
-  await page.mouse.up();
-  await expect(card).toHaveAttribute("aria-pressed", "false");
-
-  return line.replace(/^\s*You are /, "").trim();
-}
+const roleOf = (player: HeldPlayer) => player.views.at(-1)?.you.role;
 
 for (const viewport of VIEWPORTS) {
-  test.describe(`game ${viewport.width}`, () => {
+  test.describe(`game ${viewport.width}`, { tag: "@3a-role" }, () => {
     test("3a", async ({ browser }) => {
       test.setTimeout(360_000);
 
@@ -62,21 +48,17 @@ for (const viewport of VIEWPORTS) {
       const size = {
         viewport,
         deviceScaleFactor: viewport.width < 600 ? 2 : 1,
-      };
-      const table = await startGame(
-        browser,
-        NAMES,
-        { ...size, reducedMotion: "reduce" },
-        undefined,
-        (host) => host.emulateMedia({ reducedMotion: "no-preference" }),
+        reducedMotion: "reduce",
+      } as const;
+      const table = await startHeldGame(browser, NAMES, size, (host) =>
+        host.emulateMedia({ reducedMotion: "no-preference" }),
       );
+      const { code, hostPage: page } = table;
       const [wren, ansel, bram, cora, dov] = table.players;
 
       if (!wren || !ansel || !bram || !cora || !dov) {
         throw new Error("Five players expected");
       }
-
-      const page = wren.page;
 
       await expect(page.locator("main[data-role-stage]")).toHaveAttribute(
         "data-role-stage",
@@ -85,57 +67,47 @@ for (const viewport of VIEWPORTS) {
       );
       await capture(page, "01-role-closed");
 
-      const roles = new Map<string, Page>();
-
-      for (const player of table.players) {
-        roles.set(await roleOf(player.page), player.page);
-      }
-
       for (const [role, name] of [
-        ["Merlin", "02-role-held-merlin"],
-        ["Assassin", "03-role-held-assassin"],
+        ["merlin", "02-role-held-merlin"],
+        ["assassin", "03-role-held-assassin"],
       ] as const) {
-        const holder = roles.get(role);
+        const player = table.players.find((p) => roleOf(p) === role);
 
-        if (!holder) {
-          throw new Error(`Nobody is ${role}: ${[...roles.keys()].join(", ")}`);
+        if (!player) {
+          throw new Error(`Nobody is ${role}`);
         }
+
+        const holder =
+          player === wren ? page : await openGamePage(player, code);
 
         await pressOn(holder, holder.locator("main button.sl-skycard"));
         await expect(holder.getByText(/^You are /)).toBeVisible();
         await capture(holder, name);
         await holder.mouse.up();
+
+        if (holder !== page) {
+          await holder.close();
+        }
       }
 
+      await pressOn(page, page.locator("main button.sl-skycard"));
+      await expect(page.getByText(/^You are /)).toBeVisible();
+      await page.mouse.up();
       await expect(
         page.getByRole("button", { name: "Continue to the table" }),
       ).toBeEnabled();
       await capture(page, "04-role-after-hold");
 
-      const [anselHeld, bramHeld, dovHeld] = await Promise.all(
-        [ansel, bram, dov].map(
-          async (player) => (await holdSeat(player.context, table.code)).page,
-        ),
-      );
-
-      for (const player of [ansel, bram, cora, dov]) {
-        await player.page.close();
-      }
-
-      if (!anselHeld || !bramHeld || !dovHeld) {
-        throw new Error("Three held seats expected");
-      }
-
+      await cora.held.close();
       await page.getByRole("button", { name: "Continue to the table" }).click();
-      await confirmAll(table, [anselHeld, bramHeld]);
+      await confirmAll(table.asTable(), [ansel.held, bram.held]);
       await expect(page.locator("#role-continue-why")).toHaveText(
         "You’re ready. Waiting for Cora (away) and Dov.",
       );
       await capture(page, "05-role-confirmed-away");
 
-      const back = (await holdSeat(cora.context, table.code)).page;
-
-      await confirmAll(table, [back, dovHeld]);
+      cora.held = (await holdSeat(cora.context, code)).page;
+      await confirmAll(table.asTable(), [cora.held, dov.held]);
       await onStage(page, "table");
       await expect(page.locator("[data-turn-line]")).toBeVisible();
       await capture(page, "06-table-shell");
@@ -146,10 +118,7 @@ for (const viewport of VIEWPORTS) {
       await page.mouse.up();
       await expect(page.locator("[data-role-peek-card]")).toHaveCount(0);
 
-      await rejectFiveTeams({
-        code: table.code,
-        players: [wren, ansel, bram, { ...cora, page: back }, dov],
-      });
+      await rejectFiveTeams(table.asTable());
       await expect(page.locator("main[data-holding]")).toBeVisible(
         STAGE_TIMEOUT,
       );

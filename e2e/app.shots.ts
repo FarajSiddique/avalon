@@ -77,7 +77,7 @@ for (const viewport of VIEWPORTS) {
       return context.newPage();
     }
 
-    test("01-landing", async ({ page }) => {
+    test("01-landing", { tag: "@landing" }, async ({ page }) => {
       test.setTimeout(180_000);
       const errors = watchErrors(page);
 
@@ -90,7 +90,7 @@ for (const viewport of VIEWPORTS) {
       expect(errors, "console errors").toEqual([]);
     });
 
-    test("02-landing-no-webgl", async ({ page }) => {
+    test("02-landing-no-webgl", { tag: "@landing" }, async ({ page }) => {
       await withoutWebGL(page);
       await page.goto("/");
       await expect(
@@ -99,7 +99,7 @@ for (const viewport of VIEWPORTS) {
       await capture(page, "02-landing-no-webgl", viewport.width);
     });
 
-    test("03 to 05: the room", async ({ page, browser }) => {
+    test("03 to 05: the room", { tag: "@room" }, async ({ page, browser }) => {
       test.setTimeout(180_000);
       const errors = watchErrors(page);
       const players = page.getByTestId("player");
@@ -151,7 +151,7 @@ for (const viewport of VIEWPORTS) {
       expect(errors, "console errors").toEqual([]);
     });
 
-    test("09-room-removed", async ({ page, browser }) => {
+    test("09-room-removed", { tag: "@room" }, async ({ page, browser }) => {
       test.setTimeout(180_000);
       const players = page.getByTestId("player");
 

@@ -21,7 +21,7 @@ async function revealed(page: Page, outcome: string): Promise<void> {
 }
 
 for (const viewport of VIEWPORTS) {
-  test.describe(`quest ${viewport.width}`, () => {
+  test.describe(`quest ${viewport.width}`, { tag: "@3c-quest" }, () => {
     test("3c", async ({ browser }) => {
       test.setTimeout(420_000);
 

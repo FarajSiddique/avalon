@@ -5,11 +5,11 @@ import {
   confirmAll,
   currentView,
   holdSeat,
+  openGamePage,
   sendRequest,
   STAGE_TIMEOUT,
-  startGame,
+  startHeldGame,
   voteTeams,
-  type Table,
 } from "./room-helpers";
 
 test.use(SOFTWARE_WEBGL);
@@ -17,40 +17,6 @@ test.use(SOFTWARE_WEBGL);
 test.afterEach(closePlayers);
 
 test.describe.configure({ mode: "serial" });
-
-interface Seat {
-  id: string;
-  name: string;
-  page: Page;
-  index: number;
-}
-
-async function seatsOf(table: Table): Promise<Array<Seat>> {
-  const seats: Array<Seat> = [];
-
-  for (const [index, { page, name }] of table.players.entries()) {
-    const view = await currentView(page, table.code);
-
-    if (!view) {
-      throw new Error(`No view for ${name}`);
-    }
-
-    seats.push({ id: view.you.id, name, page, index });
-  }
-
-  return seats;
-}
-
-async function leaderOf(table: Table, seats: Array<Seat>): Promise<Seat> {
-  const view = seats[0] ? await currentView(seats[0].page, table.code) : null;
-  const leader = seats.find((s) => s.id === view?.leaderId);
-
-  if (!leader) {
-    throw new Error("No leader");
-  }
-
-  return leader;
-}
 
 async function dismissReveal(page: Page): Promise<void> {
   const card = page.locator("[data-vote-reveal]");
@@ -75,7 +41,7 @@ async function dismissReveal(page: Page): Promise<void> {
 }
 
 for (const viewport of VIEWPORTS) {
-  test.describe(`vote ${viewport.width}`, () => {
+  test.describe(`vote ${viewport.width}`, { tag: "@3b-vote" }, () => {
     test("3b", async ({ browser }) => {
       test.setTimeout(420_000);
 
@@ -90,47 +56,39 @@ for (const viewport of VIEWPORTS) {
       const size = {
         viewport,
         deviceScaleFactor: viewport.width < 600 ? 2 : 1,
-      };
-      const table = await startGame(browser, NAMES, {
-        ...size,
         reducedMotion: "reduce",
-      });
+      } as const;
+      const table = await startHeldGame(browser, NAMES, size);
+      const { code, players } = table;
 
-      await confirmAll(table);
+      await table.hostPage.close();
+      await confirmAll(
+        table.asTable(),
+        players.map((p) => p.held),
+      );
+      await voteTeams(table.asTable(), ["reject", "reject", "reject"]);
+      const now = await currentView(players[0]?.held ?? table.hostPage, code);
+      const at = players.findIndex(
+        (p) => p.views.at(-1)?.you.id === now?.leaderId,
+      );
+      const leader = players[at];
+      const watcher = players[(at + 1) % players.length];
+      const sleeper = players[(at + 2) % players.length];
 
-      for (const { page } of table.players) {
+      if (at === -1 || !leader || !watcher || !sleeper) {
+        throw new Error(`No leader: ${now?.leaderId}`);
+      }
+
+      const lead = await openGamePage(leader, code);
+      const watch = await openGamePage(watcher, code);
+      const sleeping = await openGamePage(sleeper, code);
+
+      await sleeper.held.close();
+
+      for (const page of [lead, watch, sleeping]) {
         await expect(
           page.locator("main[data-step='team_building']"),
         ).toBeVisible(STAGE_TIMEOUT);
-      }
-
-      await voteTeams(table, ["reject", "reject", "reject"]);
-      const seats = await seatsOf(table);
-      const leader = await leaderOf(table, seats);
-      const watcher = seats[(leader.index + 1) % seats.length];
-      const sleeper = seats[(leader.index + 2) % seats.length];
-
-      if (!watcher || !sleeper) {
-        throw new Error("Five players expected");
-      }
-
-      const lead = leader.page;
-      const watch = watcher.page;
-      const held = new Map<Seat, Page>();
-
-      for (const seat of seats) {
-        const context = table.players[seat.index]?.context;
-
-        if (seat === leader || seat === watcher || seat === sleeper) {
-          continue;
-        }
-
-        if (!context) {
-          throw new Error(`No browser for ${seat.name}`);
-        }
-
-        held.set(seat, (await holdSeat(context, table.code)).page);
-        await seat.page.close();
       }
 
       await dismissReveal(lead);
@@ -164,7 +122,7 @@ for (const viewport of VIEWPORTS) {
       await expect(watch.locator("main[data-step='team_vote']")).toBeVisible(
         STAGE_TIMEOUT,
       );
-      await sleeper.page.close();
+      await sleeping.close();
       await expect(watch.locator("[data-waiting]")).toContainText(
         `${sleeper.name} (away)`,
       );
@@ -178,27 +136,19 @@ for (const viewport of VIEWPORTS) {
       ).toBeVisible();
       await capture(watch, "15-vote-voted");
 
-      const sleeperContext = table.players[sleeper.index]?.context;
-
-      if (!sleeperContext) {
-        throw new Error("No sleeper");
-      }
-
-      const back = (await holdSeat(sleeperContext, table.code)).page;
+      sleeper.held = (await holdSeat(sleeper.context, code)).page;
 
       await watch.emulateMedia({ reducedMotion: "no-preference" });
 
-      for (const seat of seats) {
-        if (seat === watcher) {
+      for (const player of players) {
+        if (player === watcher) {
           continue;
         }
 
-        const sent = await sendRequest(
-          seat === sleeper ? back : (held.get(seat) ?? seat.page),
-          table.code,
-          "game:action",
-          { type: "vote", vote: "reject" },
-        );
+        const sent = await sendRequest(player.held, code, "game:action", {
+          type: "vote",
+          vote: "reject",
+        });
 
         expect(sent.result?.ok).toBe(true);
       }
@@ -221,15 +171,7 @@ for (const viewport of VIEWPORTS) {
 
       await dismissReveal(watch);
       await dismissReveal(lead);
-      await voteTeams(
-        {
-          code: table.code,
-          players: table.players.map((p, index) =>
-            index === sleeper.index ? { ...p, page: back } : p,
-          ),
-        },
-        ["approve"],
-      );
+      await voteTeams(table.asTable(), ["approve"]);
 
       await watch.emulateMedia({ reducedMotion: "no-preference" });
       await expect(card).toHaveAttribute(

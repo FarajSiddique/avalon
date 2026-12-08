@@ -1,0 +1,80 @@
+export const ALL: ReadonlyArray<string> = [
+  "src/styles/**",
+  "src/components/ui/**",
+  "src/components/stage/**",
+  "src/components/art/**",
+  "src/components/three/*.ts",
+  "src/components/three/scenes/star-table*.ts",
+  "src/components/lobby/{names,alignment-tag,disclosure}.{ts,tsx}",
+  "src/client/**",
+  "src/shared/**",
+  "src/routes/__root.tsx",
+  "src/routes/_app/route.tsx",
+  "src/router.tsx",
+  "src/routeTree.gen.ts",
+  "public/**",
+  "e2e/room-helpers.ts",
+  "e2e/no-webgl.ts",
+  "e2e/evidence-map.ts",
+  "scripts/evidence-select.mjs",
+  "playwright.config.ts",
+  "vite.config.ts",
+  "package.json",
+  "pnpm-lock.yaml",
+  ".github/workflows/ci.yml",
+];
+
+const TABLE = [
+  "src/components/room/game-screen.tsx",
+  "src/components/role/role-peek.tsx",
+  "src/components/table/{table-screen,table-shell,holding-panel,scoreboard,quest-track,team-list,vote-history,locked-note}.tsx",
+  "src/components/table/{game-words,summaries,timelines,use-table-players,use-sheet,use-table-reveal,use-leader-draft}.ts",
+  "src/components/table/table-stage.css",
+  "src/components/three/scenes/table-*.ts",
+];
+
+const VOTE = [
+  "src/components/table/vote-reveal-card.tsx",
+  "src/components/table/use-vote-reveal.ts",
+];
+
+export const GROUPS = {
+  "@landing": [
+    "e2e/app.shots.ts",
+    "src/components/landing/**",
+    "src/routes/_app/index.tsx",
+  ],
+  "@room": [
+    "e2e/app.shots.ts",
+    "src/components/lobby/**",
+    "src/components/room/**",
+    "src/routes/_app/room.$code.tsx",
+  ],
+  "@3a-role": [
+    "e2e/game.shots.ts",
+    "e2e/game-capture.ts",
+    "src/components/role/**",
+    ...TABLE,
+  ],
+  "@3b-vote": ["e2e/vote.shots.ts", "e2e/game-capture.ts", ...TABLE, ...VOTE],
+  "@3c-quest": [
+    "e2e/quest.shots.ts",
+    "e2e/quest-table.ts",
+    "e2e/game-capture.ts",
+    ...TABLE,
+    ...VOTE,
+    "src/components/table/{quest-hand-panel,quest-reveal-card,played-cards}.tsx",
+    "src/components/table/{quest-cards,use-quest-hand}.ts",
+  ],
+  "@design": [
+    "e2e/design.shots.ts",
+    "src/routes/design/**",
+    "src/design/**",
+    "src/components/landing/**",
+    "src/components/lobby/**",
+    "src/components/role/{role-face,sky-card}.tsx",
+    ...TABLE,
+    "src/components/table/quest-hand-panel.tsx",
+    "src/components/table/{quest-cards,use-quest-hand}.ts",
+  ],
+} satisfies Record<string, ReadonlyArray<string>>;

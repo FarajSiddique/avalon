@@ -228,18 +228,18 @@ export function watchViews(
   return views;
 }
 
-export async function holdSeat(context: BrowserContext, code: string) {
+async function seatOnPlainPage(
+  context: BrowserContext,
+  code: string,
+  event: "room:join" | "room:resume",
+  name?: string,
+) {
   const page = await context.newPage();
 
   await page.goto("/api/health");
-  await page.waitForFunction(
-    (key) => window.localStorage.getItem(key) !== null,
-    seatKey(code),
-    { timeout: 20_000 },
-  );
   const views = watchViews(page, { firstOnly: true });
   const answer = await page.evaluate(
-    async ({ code, tokenKey }) => {
+    async ({ code, event, name, tokenKey }) => {
       const url = new URL(`/api/socket/${code}`, window.location.href);
 
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -261,22 +261,45 @@ export async function holdSeat(context: BrowserContext, code: string) {
       socket.send(
         JSON.stringify({
           id: 1,
-          event: "room:resume",
-          payload: { token: window.localStorage.getItem(tokenKey) },
+          event,
+          payload:
+            event === "room:join"
+              ? { name }
+              : { token: window.localStorage.getItem(tokenKey) },
         }),
       );
+      const data = await acked;
+      const token = /"token":"([^"]+)"/.exec(data)?.[1];
 
-      return acked;
+      if (event === "room:join" && token) {
+        window.localStorage.setItem(tokenKey, token);
+      }
+
+      return data;
     },
-    { code, tokenKey: seatKey(code) },
+    { code, event, name, tokenKey: seatKey(code) },
   );
   const ack = frameSchema.parse(JSON.parse(answer));
 
   if (ack.type !== "ack" || !ack.result.ok) {
-    throw new Error(`The room refused to resume this seat: ${answer}`);
+    throw new Error(`The room refused ${event}: ${answer}`);
   }
 
   return { page, views };
+}
+
+export async function holdSeat(context: BrowserContext, code: string) {
+  const page = await context.newPage();
+
+  await page.goto("/api/health");
+  await page.waitForFunction(
+    (key) => window.localStorage.getItem(key) !== null,
+    seatKey(code),
+    { timeout: 20_000 },
+  );
+  await page.close();
+
+  return seatOnPlainPage(context, code, "room:resume");
 }
 
 export async function currentView(
@@ -375,6 +398,82 @@ export async function startGame(
   }
 
   return { code, players };
+}
+
+export interface HeldPlayer {
+  name: string;
+  context: BrowserContext;
+  held: Page;
+  views: Array<SentView>;
+}
+
+export async function startHeldGame(
+  browser: Browser,
+  names: ReadonlyArray<string>,
+  options: BrowserContextOptions,
+  beforeStart?: (host: Page) => Promise<void>,
+) {
+  const [hostName, ...guestNames] = names;
+
+  if (!hostName) {
+    throw new Error("A game needs a host");
+  }
+
+  const host = await newPlayer(browser, options);
+  const code = await createRoom(host.page, hostName);
+  const hostSeat = await holdSeat(host.context, code);
+  const players: Array<HeldPlayer> = [
+    {
+      name: hostName,
+      context: host.context,
+      held: hostSeat.page,
+      views: hostSeat.views,
+    },
+  ];
+
+  for (const name of guestNames) {
+    const { context } = await newPlayer(browser, options);
+    const seat = await seatOnPlainPage(context, code, "room:join", name);
+    const ready = await sendRequest(seat.page, code, "lobby:ready", {
+      ready: true,
+    });
+
+    expect(ready.result?.ok, JSON.stringify(ready.result)).toBe(true);
+    await context.pages()[0]?.close();
+    players.push({ name, context, held: seat.page, views: seat.views });
+  }
+
+  const start = host.page.getByRole("button", { name: "Start", exact: true });
+
+  await expect(start).toBeEnabled(STAGE_TIMEOUT);
+  await beforeStart?.(host.page);
+  await start.click();
+  await expect(
+    host.page.getByRole("heading", { name: "Your role" }),
+  ).toBeVisible(STAGE_TIMEOUT);
+
+  const asTable = (): Table => ({
+    code,
+    players: players.map((p) => ({
+      name: p.name,
+      context: p.context,
+      page: p.held,
+    })),
+  });
+
+  return { code, hostPage: host.page, players, asTable };
+}
+
+export async function openGamePage(
+  player: HeldPlayer,
+  code: string,
+): Promise<Page> {
+  const page = await player.context.newPage();
+
+  await page.goto(`/room/${code}`);
+  await onStage(page);
+
+  return page;
 }
 
 export async function confirmAll(

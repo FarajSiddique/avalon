@@ -185,10 +185,16 @@ try {
     await sleep(50);
   }
 
-  roomWatcher.socket.close();
+  const hostAwayAfterMs = Date.now() - hostLeftAt;
+
+  check(
+    hostAwayAfterMs < HELD_DOWN_MS,
+    `the room marked the host away only ${hostAwayAfterMs} ms after they left`,
+  );
   console.log("The host closed their page. The room marks them away.");
 
   await stopServer(server);
+  roomWatcher.socket.close();
   await sleep(Math.max(0, HELD_DOWN_MS - (Date.now() - hostLeftAt)));
   server = await startServer();
   const restartedAt = Date.now();

@@ -78,3 +78,11 @@ export const GROUPS = {
     "src/components/table/{quest-cards,use-quest-hand}.ts",
   ],
 } satisfies Record<string, ReadonlyArray<string>>;
+
+export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
+  "@3a-role",
+  "@3b-vote",
+  "@3c-quest",
+];
+
+export const WIDTHS = [390, 1440] as const;

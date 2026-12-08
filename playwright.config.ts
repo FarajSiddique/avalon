@@ -12,7 +12,14 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
   timeout: 30_000 * slow,
   expect: { timeout: 5000 * slow },
-  use: { baseURL, trace: "retain-on-failure", actionTimeout: 10_000 * slow },
+  use: {
+    baseURL,
+    trace: "retain-on-failure",
+    actionTimeout: 10_000 * slow,
+    launchOptions: {
+      args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    },
+  },
   projects: [
     {
       name: "e2e",
@@ -21,9 +28,7 @@ export default defineConfig({
       expect: { timeout: 15_000 * slow },
       use: {
         reducedMotion: "reduce",
-        launchOptions: {
-          args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-        },
+        deviceScaleFactor: 0.25,
       },
     },
     {

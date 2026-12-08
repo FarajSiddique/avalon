@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { ALL, GROUPS } from "../e2e/evidence-map.ts";
+import { ALL, GAME_GROUPS, GROUPS, WIDTHS } from "../e2e/evidence-map.ts";
 
 const VISUAL = /^src\/(components|styles|routes\/(?!api\/))/;
 const UNIT_TEST = /\.test\.(ts|tsx|mjs)$/;
@@ -80,6 +80,22 @@ export function grepFor(groups) {
   return groups.length === 0 ? "" : `(${groups.join("|")})(?=\\s|$)`;
 }
 
+export function runnersFor(groups) {
+  const pages = groups.filter((g) => !GAME_GROUPS.includes(g));
+  const games = groups
+    .filter((g) => GAME_GROUPS.includes(g))
+    .flatMap((g) =>
+      WIDTHS.map((width) => ({
+        name: `${g.slice(1)}-${width}`,
+        grep: `^(?=.* ${width} )(?=.*${g}(?:\\s|$))`,
+      })),
+    );
+
+  return pages.length === 0
+    ? games
+    : [{ name: "pages", grep: grepFor(pages) }, ...games];
+}
+
 export function summarize({ groups, why, everything }) {
   if (groups.length === 0) {
     return "No screens changed: no changed file is drawn on a screen, so no screenshots were taken.";
@@ -137,7 +153,7 @@ function main(argv) {
 
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `grep=${grep}\nsummary<<${end}\n${summary}\n${end}\n`,
+      `grep=${grep}\nrunners=${JSON.stringify(runnersFor(selection.groups))}\nsummary<<${end}\n${summary}\n${end}\n`,
     );
   }
 

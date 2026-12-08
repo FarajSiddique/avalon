@@ -48,96 +48,108 @@ async function expectConnected(page: Page) {
   );
 }
 
-test("two players see each other join, drop and return", async ({
-  browser,
-}) => {
-  const { page: host } = await newPlayer(browser);
-  const { page: guest, context: guestContext } = await newPlayer(browser);
+test(
+  "two players see each other join, drop and return",
+  { tag: "@smoke" },
+  async ({ browser }) => {
+    const { page: host } = await newPlayer(browser);
+    const { page: guest, context: guestContext } = await newPlayer(browser);
 
-  await openLanding(host);
-  await field(host, "Your name").fill("Wren");
-  await host.getByRole("button", { name: "Create a room" }).click();
-  await onStage(host, "lobby");
-  await expect(host.getByTestId("room-code")).toHaveText(/^[A-Z]{4}$/);
-  const code = await host.getByTestId("room-code").innerText();
+    await openLanding(host);
+    await field(host, "Your name").fill("Wren");
+    await host.getByRole("button", { name: "Create a room" }).click();
+    await onStage(host, "lobby");
+    await expect(host.getByTestId("room-code")).toHaveText(/^[A-Z]{4}$/);
+    const code = await host.getByTestId("room-code").innerText();
 
-  await expect(host).toHaveURL(new RegExp(`/room/${code}$`));
-  await expect(players(host)).toHaveCount(1);
-  await expect(players(host).first()).toContainText("Wren (you)");
-  await expectConnected(host);
+    await expect(host).toHaveURL(new RegExp(`/room/${code}$`));
+    await expect(players(host)).toHaveCount(1);
+    await expect(players(host).first()).toContainText("Wren (you)");
+    await expectConnected(host);
 
-  await openLanding(guest);
-  await field(guest, "Have a room code?").fill(code.toLowerCase());
-  await guest.getByRole("button", { name: "Join", exact: true }).click();
-  await expect(guest.getByTestId("room-code")).toHaveText(code);
-  await field(guest, "Your name").fill("Ansel");
-  await guest.getByRole("button", { name: "Join room" }).click();
-  await onStage(guest, "lobby");
+    await openLanding(guest);
+    await field(guest, "Have a room code?").fill(code.toLowerCase());
+    await guest.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(guest.getByTestId("room-code")).toHaveText(code);
+    await field(guest, "Your name").fill("Ansel");
+    await guest.getByRole("button", { name: "Join room" }).click();
+    await onStage(guest, "lobby");
 
-  for (const page of [host, guest]) {
-    await expect(players(page)).toHaveCount(2);
-    await expect(players(page).nth(0)).toContainText("Wren");
-    await expect(players(page).nth(1)).toContainText("Ansel");
-  }
+    for (const page of [host, guest]) {
+      await expect(players(page)).toHaveCount(2);
+      await expect(players(page).nth(0)).toContainText("Wren");
+      await expect(players(page).nth(1)).toContainText("Ansel");
+    }
 
-  await expect(players(guest).nth(1)).toContainText("Ansel (you)");
-  await expect(players(host).nth(0)).toContainText("Host");
-  await expectConnected(guest);
+    await expect(players(guest).nth(1)).toContainText("Ansel (you)");
+    await expect(players(host).nth(0)).toContainText("Host");
+    await expectConnected(guest);
 
-  const { page: stranger } = await newPlayer(browser);
+    const { page: stranger } = await newPlayer(browser);
 
-  await stranger.goto(`/room/${code}`);
-  await onStage(stranger, "lobby");
-  await field(stranger, "Your name").fill("wren");
-  await stranger.getByRole("button", { name: "Join room" }).click();
-  await expect(
-    stranger.getByRole("main").getByRole("alert").filter({ hasText: /./ }),
-  ).toContainText("has that name");
+    await stranger.goto(`/room/${code}`);
+    await onStage(stranger, "lobby");
+    await field(stranger, "Your name").fill("wren");
+    await stranger.getByRole("button", { name: "Join room" }).click();
+    await expect(
+      stranger.getByRole("main").getByRole("alert").filter({ hasText: /./ }),
+    ).toContainText("has that name");
 
-  await guest.close();
-  await expect(players(host).nth(1)).toHaveAttribute("data-connected", "false");
-  await expect(players(host)).toHaveCount(2);
+    await guest.close();
+    await expect(players(host).nth(1)).toHaveAttribute(
+      "data-connected",
+      "false",
+    );
+    await expect(players(host)).toHaveCount(2);
 
-  const guestAgain = await guestContext.newPage();
+    const guestAgain = await guestContext.newPage();
 
-  await guestAgain.goto(`/room/${code}`);
-  await onStage(guestAgain, "lobby");
-  await expect(players(guestAgain)).toHaveCount(2);
-  await expect(players(guestAgain).nth(1)).toContainText("Ansel (you)");
-  await expect(players(host).nth(1)).toHaveAttribute("data-connected", "true");
+    await guestAgain.goto(`/room/${code}`);
+    await onStage(guestAgain, "lobby");
+    await expect(players(guestAgain)).toHaveCount(2);
+    await expect(players(guestAgain).nth(1)).toContainText("Ansel (you)");
+    await expect(players(host).nth(1)).toHaveAttribute(
+      "data-connected",
+      "true",
+    );
 
-  await host.reload();
-  await expect(players(host).nth(0)).toContainText("Wren (you)");
-  await expect(players(host)).toHaveCount(2);
-});
+    await host.reload();
+    await expect(players(host).nth(0)).toContainText("Wren (you)");
+    await expect(players(host)).toHaveCount(2);
+  },
+);
 
-test("each browser is only ever sent its own view", async ({ browser }) => {
-  const { page: host } = await newPlayer(browser);
-  const { page: guest } = await newPlayer(browser);
-  const hostSaw = watch(host);
-  const guestSaw = watch(guest);
+test(
+  "each browser is only ever sent its own view",
+  { tag: "@smoke" },
+  async ({ browser }) => {
+    const { page: host } = await newPlayer(browser);
+    const { page: guest } = await newPlayer(browser);
+    const hostSaw = watch(host);
+    const guestSaw = watch(guest);
 
-  await openLanding(host);
-  await field(host, "Your name").fill("Wren");
-  await host.getByRole("button", { name: "Create a room" }).click();
-  await onStage(host, "lobby");
-  await expect(host.getByTestId("room-code")).toHaveText(/^[A-Z]{4}$/);
-  const code = await host.getByTestId("room-code").innerText();
+    await openLanding(host);
+    await field(host, "Your name").fill("Wren");
+    await host.getByRole("button", { name: "Create a room" }).click();
+    await onStage(host, "lobby");
+    await expect(host.getByTestId("room-code")).toHaveText(/^[A-Z]{4}$/);
+    const code = await host.getByTestId("room-code").innerText();
 
-  await guest.goto(`/room/${code}`);
-  await onStage(guest, "lobby");
-  await field(guest, "Your name").fill("Ansel");
-  await guest.getByRole("button", { name: "Join room" }).click();
-  await onStage(guest, "lobby");
-  await expect(players(host)).toHaveCount(2);
-  await expect(players(guest)).toHaveCount(2);
+    await guest.goto(`/room/${code}`);
+    await onStage(guest, "lobby");
+    await field(guest, "Your name").fill("Ansel");
+    await guest.getByRole("button", { name: "Join room" }).click();
+    await onStage(guest, "lobby");
+    await expect(players(host)).toHaveCount(2);
+    await expect(players(guest)).toHaveCount(2);
 
-  expect(hostSaw.length).toBeGreaterThan(1);
-  expect(guestSaw.length).toBeGreaterThan(0);
-  expect(new Set(hostSaw).size).toBe(1);
-  expect(new Set(guestSaw).size).toBe(1);
-  expect(hostSaw[0]).not.toBe(guestSaw[0]);
-});
+    expect(hostSaw.length).toBeGreaterThan(1);
+    expect(guestSaw.length).toBeGreaterThan(0);
+    expect(new Set(hostSaw).size).toBe(1);
+    expect(new Set(guestSaw).size).toBe(1);
+    expect(hostSaw[0]).not.toBe(guestSaw[0]);
+  },
+);
 
 test("an unknown room code says so", async ({ page }) => {
   await page.goto("/room/ZZZZ");

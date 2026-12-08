@@ -1,0 +1,33 @@
+name: ffmpeg
+description: ffmpeg's Ubuntu packages, cached per runner image, downloaded only when missing and installed when asked
+
+inputs:
+  install:
+    description: Install ffmpeg from the cached packages, not only fill the cache
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - id: image
+      run: |
+        echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+        echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
+      shell: bash
+    - uses: actions/cache@v6
+      with:
+        path: ~/ffmpeg-debs
+        key: ffmpeg-debs-${{ steps.image.outputs.os }}-${{ steps.image.outputs.version }}
+        restore-keys: ffmpeg-debs-${{ steps.image.outputs.os }}-
+    - env:
+        INSTALL: ${{ inputs.install }}
+      run: |
+        debs="$HOME/ffmpeg-debs"
+        mkdir -p "$debs/partial"
+        sudo apt-get install -y --no-install-recommends --download-only -o Dir::Cache::archives="$debs" ffmpeg
+        if [ "$INSTALL" = "true" ]; then
+          sudo apt-get install -y --no-install-recommends --no-download -o Dir::Cache::archives="$debs" ffmpeg
+        fi
+        sudo rm -rf "$debs/partial" "$debs/lock"
+        sudo chown -R "$USER" "$debs"
+      shell: bash

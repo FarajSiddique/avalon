@@ -2,12 +2,6 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 
-export const SOFTWARE_WEBGL = {
-  launchOptions: {
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-  },
-};
-
 const OUT = path.join(
   import.meta.dirname,
   "..",

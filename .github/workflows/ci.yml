@@ -18,15 +18,12 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          browser: "true"
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
@@ -34,26 +31,21 @@ jobs:
       - run: pnpm build
       - name: The committed route tree matches the routes
         run: git diff --exit-code src/routeTree.gen.ts
-      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:restart
 
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          browser: "true"
       - run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -62,41 +54,56 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  evidence:
+  evidence-select:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     outputs:
-      url: ${{ steps.upload.outputs.artifact-url }}
       grep: ${{ steps.select.outputs.grep }}
+      runners: ${{ steps.select.outputs.runners }}
       summary: ${{ steps.select.outputs.summary }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: pnpm
       - id: select
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: node scripts/evidence-select.mjs --base "$BASE"
-      - if: steps.select.outputs.grep != ''
-        run: pnpm install --frozen-lockfile
-      - if: steps.select.outputs.grep != ''
-        run: pnpm build
-      - if: steps.select.outputs.grep != ''
-        run: pnpm exec playwright install --with-deps chromium
-      - if: steps.select.outputs.grep != ''
-        run: sudo apt-get install -y --no-install-recommends ffmpeg
-      - if: steps.select.outputs.grep != ''
-        env:
-          GREP: ${{ steps.select.outputs.grep }}
+
+  ffmpeg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/ffmpeg
+
+  evidence:
+    needs: [evidence-select, ffmpeg]
+    if: needs.evidence-select.outputs.grep != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(needs.evidence-select.outputs.runners) }}
+    name: evidence (${{ matrix.runner.name }})
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          browser: "true"
+      - run: pnpm build
+      - uses: ./.github/actions/ffmpeg
+        with:
+          install: "true"
+      - env:
+          GREP: ${{ matrix.runner.grep }}
         run: pnpm screenshots --grep "$GREP"
       - name: Collect the screenshots, videos and GIFs under flat names
-        if: steps.select.outputs.grep != ''
         run: |
           mkdir -p evidence
           for f in docs/design/screenshots/*/*.jpg; do
@@ -115,20 +122,22 @@ jobs:
             fi
           done
           ls -l evidence
-      - id: upload
-        if: steps.select.outputs.grep != ''
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
-          name: evidence-pr-${{ github.event.pull_request.number }}
+          name: evidence-pr-${{ github.event.pull_request.number }}-${{ matrix.runner.name }}
           path: evidence/
           if-no-files-found: error
           retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: evidence-results-${{ matrix.runner.name }}
+          path: test-results/
+          retention-days: 7
 
   evidence-publish:
-    needs: evidence
-    if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      needs.evidence.outputs.grep != ''
+    needs: [evidence-select, evidence]
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -138,7 +147,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: evidence-pr-${{ github.event.pull_request.number }}
+          pattern: evidence-pr-${{ github.event.pull_request.number }}-*
+          merge-multiple: true
           path: ${{ runner.temp }}/incoming
       - id: publish
         env:
@@ -146,8 +156,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
-          ZIP: ${{ needs.evidence.outputs.url }}
-          SUMMARY: ${{ needs.evidence.outputs.summary }}
+          ZIP: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts
+          SUMMARY: ${{ needs.evidence-select.outputs.summary }}
           IN: ${{ runner.temp }}/incoming
         run: |
           set -euo pipefail
@@ -197,7 +207,7 @@ jobs:
             echo "<!-- avalon-evidence -->"
             echo "### Evidence for $sha7"
             echo
-            echo "The screens this pull request's files affect, from \`pnpm screenshots\` at 390px and 1440px. Each GIF is the start of that run: click it for the full video. Fallback: [all files as a zip]($ZIP) (GitHub sign-in needed)."
+            echo "The screens this pull request's files affect, from \`pnpm screenshots\` at 390px and 1440px. Each GIF is the start of that run: click it for the full video. Fallback: [every file in the run's artifacts]($ZIP) (GitHub sign-in needed)."
             echo
             echo "$SUMMARY"
             for key in $(sed -E 's/--(390|1440)\.[a-z]+$//' <<< "$files" | sort -u); do
@@ -222,13 +232,13 @@ jobs:
           { echo "body<<$delimiter"; cat body.md; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
 
   evidence-comment:
-    needs: [evidence, evidence-publish]
+    needs: [evidence-select, evidence-publish]
     if: >-
       always() &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      needs.evidence.result == 'success' &&
+      needs.evidence-select.result == 'success' &&
       (needs.evidence-publish.result == 'success' ||
-      (needs.evidence-publish.result == 'skipped' && needs.evidence.outputs.grep == ''))
+      (needs.evidence-publish.result == 'skipped' && needs.evidence-select.outputs.grep == ''))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -240,7 +250,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           BODY: ${{ needs.evidence-publish.outputs.body }}
-          SUMMARY: ${{ needs.evidence.outputs.summary }}
+          SUMMARY: ${{ needs.evidence-select.outputs.summary }}
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           marker='<!-- avalon-evidence -->'
@@ -272,43 +282,28 @@ jobs:
       PRODUCTION_URL: https://avalon.hong-ladder.workers.dev
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - name: Deploy
         run: pnpm run deploy
       - name: CPU check against the live site
         run: node scripts/cpu-check.mjs --url "$PRODUCTION_URL" --worker avalon --paths /,/room/ZZZZ
 
-  live-e2e:
+  live-smoke:
     needs: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    env:
-      PRODUCTION_URL: https://avalon.hong-ladder.workers.dev
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
-      - name: Browser tests against the live site
-        run: pnpm test:e2e --shard=${{ matrix.shard }}/4
+          browser: "true"
+      - name: Smoke tests against the live site
+        run: pnpm test:smoke
         env:
-          E2E_BASE_URL: ${{ env.PRODUCTION_URL }}
+          E2E_BASE_URL: https://avalon.hong-ladder.workers.dev
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: live-test-results-${{ matrix.shard }}
+          name: live-smoke-results
           path: test-results/
           retention-days: 7

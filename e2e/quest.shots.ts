@@ -1,9 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { capturer, SOFTWARE_WEBGL, VIEWPORTS } from "./game-capture";
+import { capturer, VIEWPORTS } from "./game-capture";
 import { continueFrom, questTable, round } from "./quest-table";
 import { closePlayers, holdSeat, STAGE_TIMEOUT } from "./room-helpers";
-
-test.use(SOFTWARE_WEBGL);
 
 test.afterEach(closePlayers);
 

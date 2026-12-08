@@ -500,21 +500,23 @@ export function TableScreen({
     const tally = tallyOf(reveal.record).text;
 
     quests = {
-      ...view,
+      ...reveal.after,
       rejections: !(reveal.record.approved ? reveal.tallied : reveal.pipped)
         ? reveal.before.rejections
-        : view.rejections,
+        : reveal.after.rejections,
     };
     revealPeek = {
       title: "The vote",
       state: reveal.turned ? tally : "The votes turn over together",
     };
   } else if (reveal?.kind === "quest") {
+    const { after, before } = reveal;
+
     quests = {
-      score: reveal.scored ? view.score : reveal.before.score,
-      quests: reveal.settled ? view.quests : reveal.before.quests,
-      questIndex: reveal.settled ? view.questIndex : reveal.before.questIndex,
-      rejections: view.rejections,
+      score: reveal.scored ? after.score : before.score,
+      quests: reveal.settled ? after.quests : before.quests,
+      questIndex: reveal.settled ? after.questIndex : before.questIndex,
+      rejections: after.rejections,
     };
     revealPeek = {
       title: "The quest",
@@ -547,7 +549,7 @@ export function TableScreen({
       proposals={
         reveal?.kind === "vote" && !reveal.turned
           ? reveal.before.proposals
-          : view.proposals
+          : (reveal?.after ?? view).proposals
       }
       spun={reveal?.kind === "vote" && !reveal.record.approved && reveal.pipped}
       // The moon and the score take the outcome as it lands (the clock

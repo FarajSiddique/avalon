@@ -8,16 +8,20 @@ import { tallyOf } from "./vote-history";
 
 /**
  * Rejected: "The crown passes to Mira. Rejected 2 of 5." The fifth
- * rejection ends the game instead, and the crown passes to nobody.
+ * rejection ends the game instead, and the crown passes to nobody. Read
+ * from `after`, so a card with newer votes behind it does not tell them.
  */
-function rejectedLine(view: GameView): string {
-  if (view.phase.name === "game_over") {
+function rejectedLine(
+  view: GameView,
+  after: Pick<GameView, "leaderId" | "rejections">,
+): string {
+  if (after.rejections >= MAX_REJECTIONS) {
     const count = numberWord(MAX_REJECTIONS);
 
     return `${count.charAt(0).toUpperCase()}${count.slice(1)} teams rejected in a row.`;
   }
 
-  return `The crown passes to ${nameFor(view, view.leaderId)}. Rejected ${view.rejections} of ${MAX_REJECTIONS}.`;
+  return `The crown passes to ${nameFor(view, after.leaderId)}. Rejected ${after.rejections} of ${MAX_REJECTIONS}.`;
 }
 
 /**
@@ -96,8 +100,9 @@ export function VoteRevealCard({
           <p className="mt-0.5 text-base leading-snug">
             {record.approved
               ? "The team goes on the quest."
-              : rejectedLine(view)}
-            {!record.approved && view.rejections === MAX_REJECTIONS - 1 ? (
+              : rejectedLine(view, reveal.after)}
+            {!record.approved &&
+            reveal.after.rejections === MAX_REJECTIONS - 1 ? (
               <strong className="mt-0.5 block font-extrabold">
                 One more rejection and Evil wins.
               </strong>

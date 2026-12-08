@@ -104,7 +104,18 @@ test("a five-player game to three quest results and the end of scope", async ({
   );
   await expectTurnTitle(evilPage, null);
 
-  await goodHand.getByRole("button", { name: "Show my cards" }).click();
+  // Enter held down on "Show my cards" opens the hand and plays nothing:
+  // its repeats land on the open hand and are ignored.
+  await goodHand.getByRole("button", { name: "Show my cards" }).focus();
+  await goodPage.keyboard.down("Enter");
+  await expect(goodHand).toHaveAttribute("data-hand", "open");
+  await goodPage.keyboard.down("Enter");
+  await goodPage.keyboard.down("Enter");
+  await goodPage.keyboard.up("Enter");
+  await expect(goodHand).toHaveAttribute("data-hand", "open");
+  await expect(round(evilPage).locator("[data-waiting]")).toHaveText(
+    `0 of 2 have played. Waiting for ${good.name} and ${good2.name}.`,
+  );
   await goodHand.getByRole("button", { name: "Success", exact: true }).click();
   await expectPlayedAndLocked(goodPage);
   await expectTurnTitle(goodPage, null);
@@ -250,14 +261,33 @@ test("a five-player game to three quest results and the end of scope", async ({
   ).toEqual(["success", "fail", "success", "current", "upcoming"]);
 
   // Quest 4 succeeds: Good has three, and the game moves on to a phase not
-  // drawn yet. The reveal plays first, then the holding panel.
-  await voteOn([good, good2, good3], "approve", { titles: true });
+  // drawn yet. The reveal plays first, then the holding panel. The Evil
+  // phone leaves the vote's card open while the quest is played: that card
+  // stays until Continue, the table keeps the quest's news back, and the
+  // quest's reveal waits behind it.
+  await voteOn([good, good2, good3], "approve", {
+    titles: true,
+    keepOpen: [evil],
+  });
+  const evilVote = evilPage.locator("[data-vote-reveal]");
+
+  await expect(evilVote).toBeVisible(STAGE_TIMEOUT);
 
   for (const seat of [good, good2, good3]) {
     await act(seat, { type: "play_card", card: "success" });
   }
 
   expect((await now()).phase?.name).toBe("assassination");
+  await expect(goodPage.locator("[data-quest-reveal]")).toBeVisible(
+    STAGE_TIMEOUT,
+  );
+  await expect(evilVote).toBeVisible();
+  await expect(evilPage.locator("[data-quest-reveal]")).toHaveCount(0);
+  await expect(evilPage.locator("main")).toContainText(
+    "The team goes on the quest.",
+  );
+  await expect(evilPage.locator("main")).not.toContainText("Good 3");
+  await continueFrom(evilPage, "[data-vote-reveal]");
 
   for (const phone of phones) {
     const holding = phone.scene.locator("main[data-holding]");

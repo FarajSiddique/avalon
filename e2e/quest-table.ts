@@ -155,13 +155,16 @@ export async function questTable(
 
   /**
    * The leader proposes `team`; everyone votes `vote` over the socket; each
-   * phone closes the vote's reveal. With `titles`, checks each phone's tab
-   * title on its turns on the way.
+   * phone closes the vote's reveal, except those in `keepOpen`. With
+   * `titles`, checks each phone's tab title on its turns on the way.
    */
   const voteOn = async (
     team: Array<Seat>,
     vote: "approve" | "reject",
-    { titles = false } = {},
+    {
+      titles = false,
+      keepOpen = [],
+    }: { titles?: boolean; keepOpen?: Array<Seat> } = {},
   ) => {
     const view = await now();
     const leader = byId(view.leaderId);
@@ -199,7 +202,9 @@ export async function questTable(
     }
 
     for (const phone of phones) {
-      await continueFrom(phone.scene, "[data-vote-reveal]");
+      if (!keepOpen.includes(phone)) {
+        await continueFrom(phone.scene, "[data-vote-reveal]");
+      }
     }
   };
 

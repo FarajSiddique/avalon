@@ -20,7 +20,7 @@ export function QuestRevealCard({
 }) {
   const { quest, cards, shown, settled, scored } = reveal;
   const failed = quest.status === "fail";
-  const score = scored ? view.score : reveal.before.score;
+  const score = scored ? reveal.after.score : reveal.before.score;
 
   return (
     <div

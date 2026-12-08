@@ -113,7 +113,7 @@ function questClock(
 /** What the table said before the news: held back until each part lands. */
 export type Before = Pick<
   GameView,
-  "rejections" | "proposals" | "quests" | "questIndex" | "score"
+  "rejections" | "proposals" | "quests" | "questIndex" | "score" | "leaderId"
 >;
 
 type Opened =
@@ -138,6 +138,8 @@ interface Held {
   /** The socket that sent it. */
   link: number;
   open: Open | null;
+  /** Newer news, waiting for the open card's Continue, oldest first. */
+  queue: ReadonlyArray<Open>;
 }
 
 /** How many quests have finished. Quests only ever finish in order. */
@@ -191,13 +193,18 @@ function newsIn(seen: GameView, view: GameView): Open | null {
 /** What every open reveal has: where its sequence is, and its buttons. */
 interface RevealBase {
   before: Before;
+  /**
+   * What the table says once this news has landed: the view, or, while
+   * newer news waits behind this card, the table as it was before that.
+   */
+  after: Before;
   /** The sequence is still playing on this phone. */
   moving: boolean;
   /** The player skipped it here: what is left shows at once. */
   skipped: boolean;
   /** End the motion on this phone only. The card stays. */
   skip: () => void;
-  /** Close the card ("Continue"). */
+  /** Close the card ("Continue"): the next news waiting, if any, opens. */
   close: () => void;
 }
 
@@ -238,8 +245,9 @@ export type TableReveal = VoteReveal | QuestReveal;
  * The reveal layer. The room goes straight on to the next step, so when a
  * vote finishes (`proposals` grows) or a quest does (one more quest has an
  * outcome), the news is shown over that step until the player presses
- * Continue, even when it ends the game. Newer news replaces a card still
- * open.
+ * Continue, even when it ends the game. A card stays until its Continue:
+ * newer news waits behind it, and the table holds back what that news
+ * would give away (`after`).
  *
  * A phone that loads after the news has nothing to compare with and shows
  * no reveal: the first view only sets what has been seen. So does the
@@ -255,6 +263,7 @@ export function useTableReveal(
     seen: view,
     link,
     open: null,
+    queue: [],
   }));
   let current = held;
 
@@ -268,11 +277,17 @@ export function useTableReveal(
     held.seen.proposals.length !== view.proposals.length ||
     finished(held.seen) !== finished(view)
   ) {
-    current = { seen: view, link, open: newsIn(held.seen, view) ?? held.open };
+    const news = newsIn(held.seen, view);
+
+    current = !news
+      ? { ...held, seen: view }
+      : held.open
+        ? { ...held, seen: view, queue: [...held.queue, news] }
+        : { ...held, seen: view, open: news };
     setHeld(current);
   }
 
-  const { open } = current;
+  const { open, queue } = current;
   const reached = useSyncExternalStore(
     open && !open.skipped ? open.clock.subscribe : noSubscription,
     open ? open.clock.read : () => -1,
@@ -287,13 +302,19 @@ export function useTableReveal(
   const at = (mark: number) => done || reached >= mark;
   const base: RevealBase = {
     before: open.before,
+    after: queue[0]?.before ?? view,
     skipped: open.skipped,
     moving: false,
     skip: () =>
       setHeld((h) =>
         h.open ? { ...h, open: { ...h.open, skipped: true } } : h,
       ),
-    close: () => setHeld((h) => ({ ...h, open: null })),
+    close: () =>
+      setHeld((h) => ({
+        ...h,
+        open: h.queue[0] ?? null,
+        queue: h.queue.slice(1),
+      })),
   };
 
   if (open.kind === "vote") {

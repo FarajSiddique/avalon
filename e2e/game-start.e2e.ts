@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ROLES } from "../src/shared/roles";
+import { MAX_REJECTIONS } from "../src/shared/constants";
 import {
   closePlayers,
   confirmAll,
@@ -174,8 +175,9 @@ test("the role card, confirming, the table shell and the holding panel", async (
   await expect(page.locator("[data-role-peek-card]")).toHaveCount(0);
   await expectNoRoleName(page);
 
-  // Five rejected teams end the game: every seat is told. On both phones
-  // the vote that ended it shows first, then the same panel.
+  // Five rejected teams end the game: every seat is told. Neither phone
+  // pressed Continue, so each vote waits its turn: the first four say
+  // only their own count, then the vote that ended it, then the same panel.
   const over = await rejectFiveTeams({
     code: table.code,
     players: [wren, ansel, bram, cora, { ...dov, page: back }],
@@ -189,6 +191,14 @@ test("the role card, confirming, the table shell and the holding panel", async (
 
   for (const each of [page, back]) {
     const holding = each.locator("main[data-holding]");
+
+    for (let count = 1; count < MAX_REJECTIONS; count++) {
+      await expect(holding.locator("[data-tally]")).toContainText(
+        `Rejected ${count} of ${MAX_REJECTIONS}.`,
+        STAGE_TIMEOUT,
+      );
+      await holding.getByRole("button", { name: "Continue" }).click();
+    }
 
     await expect(holding.locator("[data-vote-reveal]")).toHaveAttribute(
       "data-vote-reveal",

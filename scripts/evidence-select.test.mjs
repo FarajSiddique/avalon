@@ -63,7 +63,7 @@ describe("selectGroups", () => {
   test("the table's stylesheet runs every game group", () => {
     expect(
       selectGroups(["src/components/table/table-stage.css"]).groups,
-    ).toEqual(["@3a-role", "@3b-vote", "@3c-quest", "@4c-end"]);
+    ).toEqual(["@3a-role", "@3b-vote", "@3c-quest", "@4c-end", "@5c-lady"]);
   });
 
   test("the team list runs the role group too: 3a's first table shows it", () => {
@@ -167,6 +167,8 @@ describe("runnersFor", () => {
       "3c-quest-1440",
       "4c-end-390",
       "4c-end-1440",
+      "5c-lady-390",
+      "5c-lady-1440",
     ]);
   });
 

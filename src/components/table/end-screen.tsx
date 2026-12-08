@@ -5,7 +5,7 @@ import { useCountCues } from "@/client/use-count-cues";
 import { useTurnTitle } from "@/client/use-turn-title";
 import type { ProtocolError } from "@/shared/protocol";
 import type { GameView, PlayerId } from "@/shared/views";
-import { IconArrowRight } from "@/components/ui/icons";
+import { IconArrowRight, IconEye, IconTarget } from "@/components/ui/icons";
 import { useStagePlayers } from "@/components/stage/stage-context";
 import type { SeatMark } from "@/components/stage/stage-tags";
 import type { TablePlay } from "@/components/three/types";
@@ -17,16 +17,23 @@ import {
   nameButton,
   verdictTitle,
 } from "./end-words";
-import { turnTitle } from "./game-words";
+import { turnLine, turnTitle, waitingLine } from "./game-words";
 import { GameOverPanel } from "./game-over-panel";
-import { LadyFallback } from "./lady-fallback";
+import { HoldConfirmButton } from "./hold-confirm-button";
+import { LadyPickList } from "./lady-pick-list";
+import {
+  examineLabel,
+  ladyProblemLine,
+  ladyRows,
+  ladyTurnWords,
+} from "./lady-words";
 import { LockedNote } from "./locked-note";
-import { NameMerlinButton } from "./name-merlin-button";
 import { cardsFromKey, cardsKey } from "./quest-cards";
 import { QuestRevealCard } from "./quest-reveal-card";
 import { TableShell } from "./table-shell";
 import { ENDING_TIMELINE } from "./timelines";
 import { useTablePlayers } from "./use-table-players";
+import { useLadyPick } from "./use-lady-pick";
 import type { Reveal } from "./use-table-reveal";
 import { VoteRevealCard } from "./vote-reveal-card";
 
@@ -95,7 +102,8 @@ export function EndScreen({
   useTurnTitle(turnTitle(view));
   useCountCues(view.players.filter((p) => !p.connected).length, "away", "back");
 
-  const card = reveal && reveal.kind !== "ending" ? reveal : null;
+  const card =
+    reveal?.kind === "vote" || reveal?.kind === "quest" ? reveal : null;
   const ending = reveal?.kind === "ending" ? reveal : null;
 
   const assassin =
@@ -128,6 +136,7 @@ export function EndScreen({
     });
   };
 
+  const lady = useLadyPick(view, phase.name === "lady" ? phase : null, client);
   const over = phase.name === "game_over" ? phase : null;
   const struck = !ending || ending.struck;
   const verdict = !ending || ending.verdict;
@@ -138,10 +147,13 @@ export function EndScreen({
   const cardsSettled = card?.kind === "quest" && card.settled;
   const markId = card
     ? null
-    : assassin
-      ? pickId
-      : (over?.assassinTargetId ?? null);
-  const markSolid = !assassin && struck;
+    : lady.holder
+      ? lady.pickId
+      : assassin
+        ? pickId
+        : (over?.assassinTargetId ?? null);
+  const markSolid = !assassin && !lady.holder && struck;
+  const markTone = lady.holder ? "lady" : "fail";
   const waiting = !card && phase.name === "assassination";
   const skipped = reveal?.skipped ?? false;
   const scene = useMemo<TablePlay>(
@@ -153,10 +165,25 @@ export function EndScreen({
       cardsShown,
       cardsSettled,
       skipped,
-      mark: markId ? { id: markId, solid: markSolid } : null,
+      mark: markId ? { id: markId, solid: markSolid, tone: markTone } : null,
       waiting,
     }),
-    [cards, cardsShown, cardsSettled, skipped, markId, markSolid, waiting],
+    [
+      cards,
+      cardsShown,
+      cardsSettled,
+      skipped,
+      markId,
+      markSolid,
+      markTone,
+      waiting,
+    ],
+  );
+
+  const ladyBlocked = new Map(
+    lady.holder && !card
+      ? ladyRows(view, lady.holder).map((row) => [row.id, row.reason])
+      : [],
   );
 
   const marks: Record<string, SeatMark> = Object.fromEntries(
@@ -166,10 +193,20 @@ export function EndScreen({
         status:
           !card && assassin && p.id === pickId
             ? "named"
-            : p.connected
-              ? undefined
-              : "away",
+            : !card && lady.holder && p.id === lady.pickId
+              ? "chosen"
+              : p.connected
+                ? undefined
+                : "away",
+        chosen: !card && lady.holder !== null && p.id === lady.pickId,
+        blocked: ladyBlocked.get(p.id) ?? undefined,
         role: !card && over && turned ? over.roles[p.id] : undefined,
+        lady:
+          !over && p.id === view.ladyHolderId
+            ? phase.name === "lady"
+              ? "glow"
+              : "still"
+            : undefined,
       },
     ]),
   );
@@ -243,9 +280,10 @@ export function EndScreen({
         sent ? (
           <LockedNote>Your guess is in.</LockedNote>
         ) : (
-          <NameMerlinButton
+          <HoldConfirmButton
             key={pickId ?? "none"}
             label={label}
+            icon={<IconTarget size={18} />}
             disabled={!pickId}
             onConfirm={confirm}
           />
@@ -260,9 +298,80 @@ export function EndScreen({
           }
         : { title: words.title, state: "Waiting for the Assassin." },
     };
-  } else if (over) {
+  } else if (phase.name === "lady") {
+    const words = ladyTurnWords(view, phase);
+    const label = examineLabel(view, lady.pickId);
+    const holder = lady.holder;
+    const waitLine = waitingLine(view, [phase.holderId]);
+
+    shown = {
+      eyebrow: words.eyebrow,
+      title: words.title,
+      line: turnLine(view),
+      panel: (
+        <>
+          <h2 className="font-display text-xl leading-tight font-medium">
+            {words.title}
+          </h2>
+          <p className="mt-0.5 text-base leading-snug">{words.body}</p>
+          {holder ? (
+            <LadyPickList
+              view={view}
+              phase={holder}
+              pickId={lady.pickId}
+              disabled={lady.sent}
+              onPick={lady.pick}
+            />
+          ) : null}
+        </>
+      ),
+      actions: holder ? (
+        <>
+          {lady.sent ? (
+            <button
+              type="button"
+              className="sl-btn sl-btn--primary w-full"
+              disabled
+            >
+              The Lady is looking…
+            </button>
+          ) : lady.pickId ? (
+            <HoldConfirmButton
+              key={lady.pickId}
+              label={label}
+              icon={<IconEye size={18} />}
+              tone="lady"
+              disabled={false}
+              onConfirm={lady.confirm}
+            />
+          ) : (
+            <button
+              type="button"
+              className="sl-btn sl-btn--primary w-full"
+              disabled
+            >
+              {label}
+            </button>
+          )}
+          {lady.problem ? (
+            <p role="alert" className="text-fail text-center text-base">
+              {ladyProblemLine(lady.problem)}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <StatusLine>{waitLine}</StatusLine>
+      ),
+      peek: holder
+        ? {
+            title: words.title,
+            state: lady.sent ? "The Lady is looking…" : label,
+          }
+        : { title: words.title, state: waitLine },
+    };
+  } else {
     const host = view.you.isHost;
-    const title = verdict ? verdictTitle(over.winner) : "The game is over";
+    const title = verdict ? verdictTitle(phase.winner) : "The game is over";
     const actions = host ? (
       <div className="flex flex-col gap-1.5">
         <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
@@ -290,7 +399,7 @@ export function EndScreen({
       panel: (
         <GameOverPanel
           view={view}
-          phase={over}
+          phase={phase}
           verdict={verdict}
           turned={turned}
           moving={ending?.moving ?? false}
@@ -314,8 +423,6 @@ export function EndScreen({
         ) : undefined,
       },
     };
-  } else {
-    return <LadyFallback />;
   }
 
   const motion = reveal?.moving ?? false;
@@ -353,8 +460,13 @@ export function EndScreen({
       players={players}
       play={scene}
       marks={marks}
-      pickable={assassin !== null && !sent && !card}
-      onPick={assassin && !card ? pick : undefined}
+      pickable={
+        (assassin !== null && !sent && !card) ||
+        (lady.holder !== null && !lady.sent && !card)
+      }
+      onPick={
+        card ? undefined : assassin ? pick : lady.holder ? lady.pick : undefined
+      }
       quests={cardQuests}
       proposals={
         card?.kind === "vote" && !card.turned

@@ -82,15 +82,26 @@ export async function continueFrom(page: Page, card: string): Promise<void> {
   await expect(page.locator(card)).toHaveCount(0);
 }
 
+export interface TableSetup {
+  names?: ReadonlyArray<string>;
+  beforeStart?: (host: Page) => Promise<void>;
+}
+
 export async function questTableKeeping(
   browser: Browser,
   options: BrowserContextOptions,
   keep: (seat: Seat, seats: ReadonlyArray<Seat>) => boolean,
+  { names = NAMES, beforeStart }: TableSetup = {},
 ) {
-  const table = await startHeldGame(browser, NAMES, {
-    ...options,
-    reducedMotion: "reduce",
-  });
+  const table = await startHeldGame(
+    browser,
+    names,
+    {
+      ...options,
+      reducedMotion: "reduce",
+    },
+    beforeStart,
+  );
   const { code } = table;
   const seats: Array<Seat> = [];
 
@@ -122,7 +133,7 @@ export async function questTableKeeping(
   const evil = seats.find((s) => !s.good);
 
   if (!good || !good2 || !good3 || !evil) {
-    throw new Error("Five players: three Good, two Evil");
+    throw new Error("Three Good players and one Evil");
   }
 
   const gamePage = (seat: Seat) => {

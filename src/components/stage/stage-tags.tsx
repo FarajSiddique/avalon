@@ -5,6 +5,7 @@ import {
   IconCheck,
   IconCrown,
   IconDagger,
+  IconMirror,
   IconMoon,
   IconReject,
   IconRing,
@@ -47,6 +48,8 @@ export interface SeatMark {
   leader?: boolean;
   chosen?: boolean;
   role?: Role;
+  lady?: "still" | "glow" | "pass";
+  blocked?: string;
 }
 
 function roleLabel(role: Role): string {
@@ -57,7 +60,8 @@ function roleLabel(role: Role): string {
 
 function tagLabel(player: TablePlayer, mark?: SeatMark): string {
   const status = statusOf(player, mark);
-  const parts = [player.isYou ? `${player.name} (you)` : player.name];
+  const name = player.isYou ? `${player.name} (you)` : player.name;
+  const parts = [mark?.lady ? `${name} holds the Lady of the Lake` : name];
 
   if (mark?.leader) {
     parts.push("leader");
@@ -73,6 +77,10 @@ function tagLabel(player: TablePlayer, mark?: SeatMark): string {
 
   if (mark?.role) {
     parts.push(roleLabel(mark.role));
+  }
+
+  if (mark?.blocked) {
+    parts.push(mark.blocked);
   }
 
   return parts.join(", ");
@@ -99,6 +107,16 @@ function TagBody({ player, mark }: { player: TablePlayer; mark?: SeatMark }) {
       ) : null}
       <span className="min-w-0 truncate">{player.name}</span>
       {player.isYou ? <span className="sl-name-tag__you">You</span> : null}
+      {mark?.lady ? (
+        <span
+          className="sl-lady-tag"
+          data-lady-tag=""
+          data-motion={mark.lady === "still" ? undefined : mark.lady}
+        >
+          <IconMirror size={13} />
+          Lady
+        </span>
+      ) : null}
       {shown ? (
         <span
           key={status}
@@ -161,9 +179,14 @@ export function StageTags({
             key={player.id}
             type="button"
             data-tag={player.id}
-            aria-pressed={mark?.chosen ?? false}
+            aria-pressed={mark?.blocked ? undefined : (mark?.chosen ?? false)}
+            aria-disabled={mark?.blocked ? true : undefined}
             aria-label={tagLabel(player, mark)}
-            onClick={() => onPick?.(player.id)}
+            onClick={() => {
+              if (!mark?.blocked) {
+                onPick?.(player.id);
+              }
+            }}
             className={`${className} sl-seat-tag--pick`}
           >
             <TagBody player={player} mark={mark} />

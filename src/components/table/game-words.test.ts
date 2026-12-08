@@ -150,6 +150,14 @@ describe("the hidden tab's title", () => {
     ).toBeNull();
   });
 
+  it("gives every phone the same title while the Lady looks", () => {
+    for (const holderId of [ids.wren, ids.kay]) {
+      expect(
+        turnTitle(at({ name: "lady", holderId, eligibleIds: [ids.kay] })),
+      ).toBe("The Lady of the Lake · Avalon");
+    }
+  });
+
   it("goes quiet once your vote is in, or when the quest is not yours", () => {
     expect(
       turnTitle(

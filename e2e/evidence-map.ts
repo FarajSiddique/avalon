@@ -73,8 +73,18 @@ export const GROUPS = {
     "e2e/quest-table.ts",
     "e2e/game-capture.ts",
     ...TABLE,
-    "src/components/table/{end-screen,candidate-list,name-merlin-button,ending-sky,game-over-panel,lady-fallback}.tsx",
+    "src/components/table/{end-screen,candidate-list,hold-confirm-button,ending-sky,game-over-panel}.tsx",
     "src/components/table/end-words.ts",
+  ],
+  "@5c-lady": [
+    "e2e/lady.shots.ts",
+    "e2e/lady-table.ts",
+    "e2e/quest-table.ts",
+    "e2e/game-capture.ts",
+    ...TABLE,
+    "src/components/table/{end-screen,hold-confirm-button}.tsx",
+    "src/components/table/lady-*.{ts,tsx}",
+    "src/components/table/use-lady-pick.ts",
   ],
 } satisfies Record<string, ReadonlyArray<string>>;
 
@@ -83,6 +93,7 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@3b-vote",
   "@3c-quest",
   "@4c-end",
+  "@5c-lady",
 ];
 
 export const WIDTHS = [390, 1440] as const;

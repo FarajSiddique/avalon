@@ -35,7 +35,7 @@ export interface TablePlay {
   cardsShown: number;
   cardsSettled?: boolean;
   skipped?: boolean;
-  mark?: { id: string; solid: boolean } | null;
+  mark?: { id: string; solid: boolean; tone?: "fail" | "lady" } | null;
   waiting?: boolean;
 }
 

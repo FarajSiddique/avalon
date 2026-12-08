@@ -77,7 +77,10 @@ export async function continueFrom(page: Page, card: string): Promise<void> {
   const holding = page.locator("main[data-holding]");
   const scope = (await holding.count()) > 0 ? holding : round(page);
 
-  await scope.getByRole("button", { name: "Continue", exact: true }).click();
+  // A page drawing the scene in software can take long to hold still.
+  await scope
+    .getByRole("button", { name: "Continue", exact: true })
+    .click(STAGE_TIMEOUT);
   await expect(page.locator(card)).toHaveCount(0);
 }
 

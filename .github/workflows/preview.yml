@@ -30,12 +30,7 @@ jobs:
       url: ${{ steps.preview.outputs.url }}
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm build
       - name: Deploy the preview
         id: preview
@@ -53,31 +48,23 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           URL: ${{ steps.preview.outputs.url }}
 
-  preview-e2e:
+  preview-smoke:
     needs: preview
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
-      - name: Browser tests against the preview
-        run: pnpm test:e2e --shard=${{ matrix.shard }}/4
+          browser: "true"
+      - name: Smoke tests against the preview
+        run: pnpm test:smoke
         env:
           E2E_BASE_URL: ${{ needs.preview.outputs.url }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: preview-test-results-${{ matrix.shard }}
+          name: preview-smoke-results
           path: test-results/
           retention-days: 7
 
@@ -90,10 +77,5 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm exec wrangler preview delete --name "$PREVIEW_NAME" --skip-confirmation

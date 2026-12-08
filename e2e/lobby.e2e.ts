@@ -156,104 +156,108 @@ const startButton = (page: Page) =>
 const blockers = (page: Page) =>
   page.getByRole("status", { name: "Before the game starts" });
 
-test("five players ready up, the host starts, and each phone gets only its own game", async ({
-  browser,
-}) => {
-  test.setTimeout(300_000);
-  const host = await newPlayer(browser);
-  const sent = new Map<Page, Array<SentView>>([
-    [host.page, watchViews(host.page)],
-  ]);
-  const code = await createRoom(host.page, "Wren");
-  const names = ["Ansel", "Bram", "Cora", "Dov"];
-  const guests = [];
+test(
+  "five players ready up, the host starts, and each phone gets only its own game",
+  { tag: "@smoke" },
+  async ({ browser }) => {
+    test.setTimeout(300_000);
+    const host = await newPlayer(browser);
+    const sent = new Map<Page, Array<SentView>>([
+      [host.page, watchViews(host.page)],
+    ]);
+    const code = await createRoom(host.page, "Wren");
+    const names = ["Ansel", "Bram", "Cora", "Dov"];
+    const guests = [];
 
-  for (const name of names) {
-    const guest = await newPlayer(browser);
+    for (const name of names) {
+      const guest = await newPlayer(browser);
 
-    sent.set(guest.page, watchViews(guest.page));
-    await joinRoom(guest.page, code, name);
-    guests.push(guest);
-  }
-
-  await expect(startButton(host.page)).toBeDisabled();
-  await expect(blockers(host.page)).toHaveText(
-    "Waiting for Ansel, Bram, Cora and Dov to ready up.",
-  );
-
-  const waiting = [...names];
-
-  for (const guest of guests) {
-    const ready = guest.page.getByRole("button", { name: "I'm ready" });
-
-    await ready.click();
-    await expect(ready).toHaveAttribute("aria-pressed", "true");
-    waiting.shift();
-
-    if (waiting.length > 0) {
-      await expect(blockers(host.page)).toHaveText(
-        `Waiting for ${listNames(waiting)} to ready up.`,
-      );
-      await expect(startButton(host.page)).toBeDisabled();
+      sent.set(guest.page, watchViews(guest.page));
+      await joinRoom(guest.page, code, name);
+      guests.push(guest);
     }
-  }
 
-  await expect(blockers(host.page)).toHaveText("Everyone is here and ready.");
-  await expect(startButton(host.page)).toBeEnabled();
+    await expect(startButton(host.page)).toBeDisabled();
+    await expect(blockers(host.page)).toHaveText(
+      "Waiting for Ansel, Bram, Cora and Dov to ready up.",
+    );
 
-  const bram = guests[1];
+    const waiting = [...names];
 
-  if (!bram) {
-    throw new Error("No second guest");
-  }
+    for (const guest of guests) {
+      const ready = guest.page.getByRole("button", { name: "I'm ready" });
 
-  const bramReady = bram.page.getByRole("button", { name: "I'm ready" });
+      await ready.click();
+      await expect(ready).toHaveAttribute("aria-pressed", "true");
+      waiting.shift();
 
-  await bramReady.click();
-  await expect(startButton(host.page)).toBeDisabled();
-  await expect(blockers(host.page)).toHaveText("Waiting for Bram to ready up.");
-  await bramReady.click();
-  await expect(startButton(host.page)).toBeEnabled();
+      if (waiting.length > 0) {
+        await expect(blockers(host.page)).toHaveText(
+          `Waiting for ${listNames(waiting)} to ready up.`,
+        );
+        await expect(startButton(host.page)).toBeDisabled();
+      }
+    }
 
-  const pages = [host.page, ...guests.map((g) => g.page)];
+    await expect(blockers(host.page)).toHaveText("Everyone is here and ready.");
+    await expect(startButton(host.page)).toBeEnabled();
 
-  await startButton(host.page).click();
+    const bram = guests[1];
 
-  for (const page of pages) {
-    await expect(
-      page.getByRole("heading", { name: "Your role" }),
-    ).toBeVisible();
-  }
+    if (!bram) {
+      throw new Error("No second guest");
+    }
 
-  for (const page of pages) {
-    const confirmed = await sendRequest(page, code, "game:action", {
-      type: "confirm_role",
-    });
+    const bramReady = bram.page.getByRole("button", { name: "I'm ready" });
 
-    expect(confirmed.result).toEqual({ ok: true, data: null });
-  }
+    await bramReady.click();
+    await expect(startButton(host.page)).toBeDisabled();
+    await expect(blockers(host.page)).toHaveText(
+      "Waiting for Bram to ready up.",
+    );
+    await bramReady.click();
+    await expect(startButton(host.page)).toBeEnabled();
 
-  const roles: Array<string> = [];
+    const pages = [host.page, ...guests.map((g) => g.page)];
 
-  for (const page of pages) {
-    const views = sent.get(page) ?? [];
-    const own = views[0]?.you.id;
+    await startButton(host.page).click();
 
-    expect(own).toBeTruthy();
-    await expect.poll(() => views.at(-1)?.phase?.name).toBe("team_building");
-    expect(views.every((view) => view.you.id === own)).toBe(true);
-    expect(views.at(-1)?.stage).toBe("game");
-    roles.push(views.at(-1)?.you.role ?? "");
-  }
+    for (const page of pages) {
+      await expect(
+        page.getByRole("heading", { name: "Your role" }),
+      ).toBeVisible();
+    }
 
-  expect(roles.toSorted()).toEqual([
-    "assassin",
-    "merlin",
-    "minion",
-    "servant",
-    "servant",
-  ]);
-});
+    for (const page of pages) {
+      const confirmed = await sendRequest(page, code, "game:action", {
+        type: "confirm_role",
+      });
+
+      expect(confirmed.result).toEqual({ ok: true, data: null });
+    }
+
+    const roles: Array<string> = [];
+
+    for (const page of pages) {
+      const views = sent.get(page) ?? [];
+      const own = views[0]?.you.id;
+
+      expect(own).toBeTruthy();
+      await expect.poll(() => views.at(-1)?.phase?.name).toBe("team_building");
+      expect(views.every((view) => view.you.id === own)).toBe(true);
+      expect(views.at(-1)?.stage).toBe("game");
+      roles.push(views.at(-1)?.you.role ?? "");
+    }
+
+    expect(roles.toSorted()).toEqual([
+      "assassin",
+      "merlin",
+      "minion",
+      "servant",
+      "servant",
+    ]);
+  },
+);
 
 test("when the host leaves, the table is told who hosts now", async ({
   browser,

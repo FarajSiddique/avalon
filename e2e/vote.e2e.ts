@@ -372,7 +372,7 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
 
   await expect(watchCard).toHaveAttribute("data-motion", "running");
   await expect(watchCard).toContainText("The votes turn over together.");
-  await watcher.page.clock.runFor(2500);
+  await watcher.page.clock.fastForward(2500);
   await expect(watchCard).toHaveAttribute("data-motion", "still");
   await expect(watchCard.locator("[data-tally]")).toContainText(
     "Rejected 0 to 5.The crown passes to",

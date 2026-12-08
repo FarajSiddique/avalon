@@ -148,6 +148,12 @@ test("a five-player game to three quest results and the end of scope", async ({
 
   expect(await goodHand.innerHTML()).toBe(await evilHand.innerHTML());
 
+  let goodLinks = 0;
+
+  goodPage.on("websocket", () => {
+    goodLinks += 1;
+  });
+
   for (const phone of phones) {
     await phone.scene.clock.install();
     await phone.scene.emulateMedia({ reducedMotion: "no-preference" });
@@ -182,17 +188,17 @@ test("a five-player game to three quest results and the end of scope", async ({
 
   await expect(goodCard).toContainText("The cards turn over");
   await expect(goodCard.locator("[data-face='down']")).toHaveCount(3);
-  await goodPage.clock.runFor(700);
+  await goodPage.clock.fastForward(700);
   await expect(goodCard.locator("[data-face='up']")).toHaveCount(1);
   await expect(goodCard.locator("[data-outcome]")).toHaveCount(0);
-  await goodPage.clock.runFor(1100);
+  await goodPage.clock.fastForward(1100);
   await expect(goodCard.locator("[data-face='up']")).toHaveCount(3);
   await expect(goodCard.locator("[data-outcome]")).toHaveCount(0);
-  await goodPage.clock.runFor(400);
+  await goodPage.clock.fastForward(400);
   await expect(goodCard.locator("[data-outcome]")).toHaveText(
     "Quest failed.1 Fail card was played.Good 1, Evil 1",
   );
-  await goodPage.clock.runFor(1000);
+  await goodPage.clock.fastForward(1000);
   await expect(goodCard).toHaveAttribute("data-motion", "still");
   await goodPage.emulateMedia({ reducedMotion: "reduce" });
   await goodPage.clock.resume();
@@ -214,6 +220,7 @@ test("a five-player game to three quest results and the end of scope", async ({
     evilPage.locator('[data-section="quests"] button.sl-disclosure__summary'),
   ).toContainText("Good 2, Evil 1");
 
+  expect(goodLinks, "Wren's phone reconnected, so it shows no reveal").toBe(0);
   await continueFrom(goodPage, "[data-quest-reveal]");
   const quests = goodPage.locator('[data-section="quests"]');
   const summary = quests.locator("button.sl-disclosure__summary");

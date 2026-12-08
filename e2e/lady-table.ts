@@ -176,3 +176,30 @@ export async function ladyTable(
     open,
   };
 }
+
+export async function droppingAfterExamine(
+  seat: Seat,
+  code: string,
+): Promise<{ page: Page; dropped: () => boolean }> {
+  const page = await seat.context.newPage();
+  let dropped = false;
+
+  await page.routeWebSocket(/\/api\/socket\//, (socket) => {
+    const server = socket.connectToServer();
+
+    socket.onMessage((message) => {
+      server.send(message);
+
+      if (!dropped && String(message).includes('"lady_examine"')) {
+        dropped = true;
+        void socket.close();
+      }
+    });
+  });
+  await page.goto(`/room/${code}`);
+  await expect(page.locator("main[data-step='lady']")).toBeVisible(
+    STAGE_TIMEOUT,
+  );
+
+  return { page, dropped: () => dropped };
+}

@@ -1,0 +1,89 @@
+import { expect, test } from "@playwright/test";
+import {
+  droppingAfterExamine,
+  examineButton,
+  holdFor,
+  isEvil,
+  ladyRow,
+  ladyTable,
+} from "./lady-table";
+import { continueFrom } from "./quest-table";
+import { closePlayers, STAGE_TIMEOUT } from "./room-helpers";
+
+test.afterEach(closePlayers);
+
+const ANSWER = /is (Good|Evil)\./;
+
+test("a holder who drops right after examining gets the answer card once after reconnecting", async ({
+  browser,
+}) => {
+  test.setTimeout(600_000);
+  const t = await ladyTable(browser, {
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+
+  await t.confirmAll();
+  await t.quest(0, 0);
+  await t.quest(1, 1);
+
+  const holder = await t.holder();
+  const [target] = await t.eligible();
+  const watcher = t.seats.find((s) => s !== holder && s !== target);
+
+  if (!target || !watcher) {
+    throw new Error("A target and a watcher");
+  }
+
+  const watcherPage = await t.open(watcher, "lady");
+  const { page, dropped } = await droppingAfterExamine(holder, t.code);
+
+  await ladyRow(page, target).click();
+  await expect(ladyRow(page, target)).toHaveAttribute("aria-pressed", "true");
+  await holdFor(page, examineButton(page), 1300);
+  expect(dropped()).toBe(true);
+
+  await expect
+    .poll(async () => (await t.now()).phase?.name, STAGE_TIMEOUT)
+    .toBe("team_building");
+
+  const layer = page.locator("[data-lady-layer]");
+
+  await expect(layer).toBeVisible(STAGE_TIMEOUT);
+  await expect(layer).toHaveCount(1);
+  expect(await page.locator("body").innerText()).not.toMatch(ANSWER);
+
+  const cover = page.locator("[data-lady-layer] .sl-lady-reveal");
+  const box = await cover.boundingBox();
+
+  if (!box) {
+    throw new Error("No answer to hold");
+  }
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(page.locator("[data-lady-answer]")).toContainText(
+    `${target.name} is ${isEvil(target) ? "Evil" : "Good"}.`,
+  );
+  await page.mouse.up();
+  await expect(page.locator("[data-lady-answer]")).toHaveCount(0);
+
+  await continueFrom(page, "[data-lady-layer]");
+  await expect(layer).toHaveCount(0);
+
+  for (let reload = 0; reload < 2; reload += 1) {
+    await page.reload();
+    await expect(page.locator("main[data-step='team_building']")).toBeVisible(
+      STAGE_TIMEOUT,
+    );
+    await page.waitForTimeout(800);
+    await expect(layer).toHaveCount(0);
+  }
+
+  await expect(watcherPage.locator("[data-lady-line]")).toContainText(
+    holder.name,
+    STAGE_TIMEOUT,
+  );
+  await expect(watcherPage.locator("[data-lady-layer]")).toHaveCount(0);
+  expect(await watcherPage.locator("body").innerText()).not.toMatch(ANSWER);
+});

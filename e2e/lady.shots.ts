@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { capturer, VIEWPORTS } from "./game-capture";
 import {
+  droppingAfterExamine,
   examineButton,
   examineOnPage,
   finishAnswer,
@@ -242,7 +243,13 @@ for (const viewport of VIEWPORTS) {
         throw new Error("Nobody to examine");
       }
 
-      await t.act(second, { type: "lady_examine", targetId: secondTarget.id });
+      const dropping = await droppingAfterExamine(second, code);
+
+      await examineOnPage(dropping.page, secondTarget);
+      expect(dropping.dropped()).toBe(true);
+      await both(dropping.page, "60-lady-answer-after-reconnect");
+      await continueFrom(dropping.page, "[data-lady-layer]");
+      await dropping.page.close();
       await t.quest(3, 2);
 
       const third = await t.holder();

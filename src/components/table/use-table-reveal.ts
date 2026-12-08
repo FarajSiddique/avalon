@@ -238,6 +238,23 @@ function ended(seen: GameView, view: GameView): boolean {
   return seen.phase.name !== "game_over" && view.phase.name === "game_over";
 }
 
+function answerIn(seen: GameView, view: GameView): Array<Open> {
+  const result = view.you.ladyResults.at(-1);
+
+  return view.you.ladyResults.length > seen.you.ladyResults.length && result
+    ? [
+        {
+          kind: "answer",
+          targetId: result.playerId,
+          alignment: result.alignment,
+          before: seen,
+          clock: QUIET,
+          skipped: false,
+        },
+      ]
+    : [];
+}
+
 function newsIn(seen: GameView, view: GameView): Array<Open> {
   const before: Before = seen;
   const done = finished(view);
@@ -270,19 +287,7 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
     });
   }
 
-  const result = view.you.ladyResults.at(-1);
-
-  if (view.you.ladyResults.length > seen.you.ladyResults.length && result) {
-    news.push({
-      kind: "answer",
-      targetId: result.playerId,
-      alignment: result.alignment,
-      before,
-      clock: QUIET,
-      skipped: false,
-    });
-  }
-
+  news.push(...answerIn(seen, view));
   const entry = view.ladyLog.at(-1);
 
   if (view.ladyLog.length > seen.ladyLog.length && entry) {
@@ -385,10 +390,12 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
   let current = held;
 
   if (held.link !== link) {
+    const queue = [...held.queue, ...answerIn(held.seen, view)];
+
     current =
       view.phase.name === "game_over"
         ? { seen: view, link, open: null, queue: [] }
-        : { ...held, seen: view, link };
+        : { seen: view, link, open: held.open ?? queue.shift() ?? null, queue };
     setHeld(current);
   } else if (
     held.seen.proposals.length !== view.proposals.length ||

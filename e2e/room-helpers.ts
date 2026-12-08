@@ -228,7 +228,7 @@ export function watchViews(
   return views;
 }
 
-async function seatOnPlainPage(
+export async function seatOnPlainPage(
   context: BrowserContext,
   code: string,
   event: "room:join" | "room:resume",

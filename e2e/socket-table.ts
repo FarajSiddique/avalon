@@ -1,9 +1,9 @@
 import { expect, type Browser, type Page } from "@playwright/test";
 import {
   createRoom,
-  joinRoom,
   newPlayer,
   holdSeat,
+  seatOnPlainPage,
   sendRequest,
   type SentView,
 } from "./room-helpers";
@@ -30,9 +30,8 @@ export async function startFiveSeatGame(
   for (const name of ["Ansel", "Bram", "Cora", "Dov"]) {
     const guest = await newPlayer(browser, motion);
 
-    await joinRoom(guest.page, code, name);
-    held.push(await holdSeat(guest.context, code));
     await guest.page.close();
+    held.push(await seatOnPlainPage(guest.context, code, "room:join", name));
   }
 
   const pages = held.map((h) => h.page);

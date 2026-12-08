@@ -45,6 +45,17 @@ async function pageHtml(page: Page, names: ReadonlyArray<string>) {
       node.removeAttribute("style");
     }
 
+    const comments = document.createTreeWalker(body, NodeFilter.SHOW_COMMENT);
+    const found: Array<Node> = [];
+
+    while (comments.nextNode()) {
+      found.push(comments.currentNode);
+    }
+
+    for (const node of found) {
+      node.parentNode?.removeChild(node);
+    }
+
     return body.innerHTML;
   });
 

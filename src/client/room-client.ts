@@ -137,6 +137,10 @@ export class RoomClient {
     void this.send("lobby:start", null);
   };
 
+  readonly reset = (): void => {
+    void this.send("room:reset", null);
+  };
+
   readonly act = (action: GameAction): Promise<boolean> =>
     this.send("game:action", action);
 

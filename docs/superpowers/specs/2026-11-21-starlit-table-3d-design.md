@@ -1,5 +1,7 @@
 # Starlit: the game at the 3D Star Table
 
+Note: #96 removed the Starlit prototype, so its paths here (`/design/starlit`, `src/design`) no longer exist.
+
 Status: draft for approval. Prototype only (`/design/starlit`), no real rooms.
 
 ## Intent

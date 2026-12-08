@@ -2,6 +2,8 @@
 
 Players are on phones, often one-handed, on a call, sometimes with a screen reader or a keyboard. The principle: nothing a player cannot see can be pressed or focused, nothing moves under a finger, every state the picture shows is also said in words, and every touch target is at least 44px even when the drawn shape is smaller.
 
+Note: #96 removed the Starlit prototype, so the files cited below under `src/routes/design` no longer exist.
+
 ## Decisions
 
 - **Hidden, not transparent, until it arrives.** Overlays that have not risen yet use `invisible` rather than zero opacity, so nothing on screen-but-unseen can be pressed or focused early (the role screen's Continue among them). `src/components/role/role-screen.tsx` (`RoleScreen`), `src/routes/design/starlit/-components/role/role-stage-screen.tsx` (`RoleStageScreen`).

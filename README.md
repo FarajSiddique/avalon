@@ -4,10 +4,10 @@ The Resistance: Avalon for 5 to 10 players, played together in one room with
 everyone on their own phone. One TanStack Start app on a Cloudflare Worker, with
 one Durable Object per game room.
 
-Status: Phase 0 done. Rooms, joining, presence and reconnecting work, and the
-landing and room screens use Starlit Vale, the design system, with the 3D Star
-Table on the landing. The lobby and the game itself are next. Screens not built
-yet can be clicked through at `/design/starlit`.
+Status: a whole game can be played, from the lobby through the role reveal,
+team votes, quests and the Lady of the Lake to the assassination and back to
+the lobby. Every screen uses Starlit Vale, the design system, on the 3D Star
+Table.
 
 Live: <https://avalon.hong-ladder.workers.dev>
 

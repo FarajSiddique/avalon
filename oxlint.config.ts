@@ -39,7 +39,6 @@ const sharedIsPure = [
       "@/components/*",
       "@/functions/*",
       "@/routes/*",
-      "@/design/*",
       "@tanstack/*",
       "react",
       "react-dom",
@@ -113,12 +112,7 @@ export default defineConfig({
   overrides: [
     ...(cloudflare.overrides ?? []),
     {
-      files: [
-        "src/routes/**",
-        "src/components/**",
-        "src/client/**",
-        "src/design/**",
-      ],
+      files: ["src/routes/**", "src/components/**", "src/client/**"],
       rules: {
         "no-restricted-imports": [
           "error",

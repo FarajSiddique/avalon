@@ -2,6 +2,8 @@
 
 Every screen of the real app is drawn on one live three.js scene, the stage, that React screens claim and feed but never remount. The decisions here keep that scene stable: it is fed only final values, redraws only when something it draws has changed, and never jumps, blinks or flickers while screens, sockets and the camera change around it.
 
+Note: #96 removed the Starlit prototype, so the files cited below under `src/routes/design` no longer exist.
+
 ## Decisions
 
 - **One stage, one flight.** `src/routes/_app/route.tsx` (`AppLayout`), `src/components/stage/stage-context.tsx` (`StageSlot`), `src/styles/components.css` (`.sl-backstage`). See [The 3D stage](../design-system.md#the-3d-stage).

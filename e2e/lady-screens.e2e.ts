@@ -16,6 +16,7 @@ import {
   LADY_TITLE,
   ladyRow,
   ladyTable,
+  openSection,
 } from "./lady-table";
 import { closePlayers, openGamePage, STAGE_TIMEOUT } from "./room-helpers";
 
@@ -41,16 +42,6 @@ async function expectTarget(page: Page, selector: string): Promise<void> {
     expect(size?.width ?? 0, selector).toBeGreaterThanOrEqual(44);
     expect(size?.height ?? 0, selector).toBeGreaterThanOrEqual(44);
   }
-}
-
-async function section(page: Page, title: RegExp): Promise<void> {
-  const button = page.getByRole("button", { name: title });
-
-  if ((await button.getAttribute("aria-expanded")) !== "true") {
-    await button.click();
-  }
-
-  await expect(button).toHaveAttribute("aria-expanded", "true");
 }
 
 test("the Lady examines three times through the screens, and only the holder learns the answer", async ({
@@ -216,7 +207,7 @@ test("the Lady examines three times through the screens, and only the holder lea
   await expect(third.page.locator("[data-lady-layer]")).toHaveCount(0);
   await expect(third.page.locator("[data-lady-line]")).toHaveCount(0);
 
-  await section(third.page, /^Your findings/);
+  await openSection(third.page, /^Your findings/);
   const findings = third.page.locator("[data-lady-findings]");
 
   await expectTarget(third.page, "[data-lady-findings]");
@@ -243,7 +234,7 @@ test("the Lady examines three times through the screens, and only the holder lea
   const watcher = await open(good, "team_building");
 
   for (const page of [third.page, watcher]) {
-    await section(page, /^The Lady.s record/);
+    await openSection(page, /^The Lady.s record/);
     await expect(page.locator("[data-lady-record] li")).toHaveCount(3);
   }
 

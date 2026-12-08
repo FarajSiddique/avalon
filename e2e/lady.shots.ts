@@ -1,0 +1,298 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { capturer, VIEWPORTS } from "./game-capture";
+import {
+  examineButton,
+  examineOnPage,
+  finishAnswer,
+  isEvil,
+  ladyRow,
+  ladyTable,
+  openSection,
+} from "./lady-table";
+import { continueFrom, round, type Seat } from "./quest-table";
+import {
+  closePlayers,
+  currentView,
+  openGamePage,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
+
+test.afterEach(closePlayers);
+
+type Viewport = (typeof VIEWPORTS)[number];
+type Capture = ReturnType<typeof capturer>;
+
+function answerName(target: Seat): string {
+  return isEvil(target) ? "54-lady-answer-evil" : "53-lady-answer-good";
+}
+
+async function holding(
+  page: Page,
+  selector: string,
+  shown: string,
+  captures: ReadonlyArray<[Capture, string]>,
+): Promise<void> {
+  const target = page.locator(selector);
+
+  for (const [capture, name] of captures) {
+    await target.scrollIntoViewIfNeeded();
+    const box = await target.boundingBox();
+
+    if (!box) {
+      throw new Error(`Nothing to hold at ${selector}`);
+    }
+
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(page.locator(shown).first()).toBeVisible(STAGE_TIMEOUT);
+    await capture(page, name, () => page.waitForTimeout(400));
+    await page.mouse.up();
+  }
+}
+
+async function ladyShots(browser: Browser, viewport: Viewport) {
+  const full = capturer(viewport.width, false);
+  const still = capturer(viewport.width, true);
+
+  const both = async (page: Page, name: string) => {
+    await still(page, name);
+    await full(page, name);
+  };
+
+  const t = await ladyTable(browser, {
+    viewport,
+    deviceScaleFactor: viewport.width < 600 ? 2 : 1,
+  });
+
+  const answer = async (page: Page, target: Seat) => {
+    const name = answerName(target);
+
+    await holding(
+      page,
+      "[data-lady-layer] .sl-lady-reveal",
+      "[data-lady-answer]",
+      [
+        [still, name],
+        [full, name],
+      ],
+    );
+  };
+
+  return { ...t, both, still, full, answer };
+}
+
+for (const viewport of VIEWPORTS) {
+  test.describe(`lady ${viewport.width}`, { tag: "@5c-lady" }, () => {
+    test("5c the holder examines", async ({ browser }) => {
+      test.setTimeout(600_000);
+      const t = await ladyShots(browser, viewport);
+      const { code, both, still, full } = t;
+
+      await t.confirmAll();
+      await t.quest(0, 0);
+      await t.quest(1, 1);
+      const first = await t.holder();
+      const [firstTarget] = await t.eligible();
+
+      if (!firstTarget) {
+        throw new Error("Nobody to examine");
+      }
+
+      await t.act(first, { type: "lady_examine", targetId: firstTarget.id });
+      await t.quest(2, 0);
+
+      const holder = await t.holder();
+      const eligible = await t.eligible();
+      const target = eligible.find(isEvil) ?? eligible[0];
+      const others = t.seats.filter(
+        (s) => s !== holder && s !== target && s !== first,
+      );
+      const good = others.find((s) => !isEvil(s));
+      const evil = others.find(isEvil);
+
+      if (!target || !good || !evil) {
+        throw new Error("A target, a Good watcher and an Evil watcher");
+      }
+
+      const goodPage = await t.open(good, "lady");
+
+      await both(goodPage, "46-lady-wait-good");
+      const evilPage = await t.open(evil, "lady");
+
+      await both(evilPage, "47-lady-wait-evil");
+      await evilPage.close();
+
+      const heldBack = async () => {
+        const page = await holder.context.newPage();
+
+        await page.routeWebSocket(/\/api\/socket\//, (socket) => {
+          const server = socket.connectToServer();
+
+          socket.onMessage((message) => {
+            if (!String(message).includes('"lady_examine"')) {
+              server.send(message);
+            }
+          });
+        });
+        await page.goto(`/room/${code}`);
+        await expect(page.locator("main[data-step='lady']")).toBeVisible(
+          STAGE_TIMEOUT,
+        );
+
+        return page;
+      };
+
+      const pick = async (page: Page) => {
+        await ladyRow(page, target).click();
+        await expect(ladyRow(page, target)).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+      };
+
+      const hit = await heldBack();
+
+      await expect(ladyRow(hit, first)).toContainText("Held the Lady before");
+      await both(hit, "48-lady-holder-pick");
+      await pick(hit);
+      await both(hit, "49-lady-holder-picked");
+      await hit.close();
+
+      for (const capture of [still, full]) {
+        const page = await heldBack();
+
+        await pick(page);
+
+        if (capture === full) {
+          await page.emulateMedia({ reducedMotion: "no-preference" });
+          await page.waitForTimeout(1200);
+        }
+
+        const button = examineButton(page);
+        const box = await button.boundingBox();
+
+        if (!box) {
+          throw new Error("No Examine button");
+        }
+
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.waitForTimeout(500);
+        await capture(page, "50-lady-holder-confirm", async () => {});
+        await page.mouse.up();
+        await page.close();
+      }
+
+      expect((await t.now()).phase?.name).toBe("lady");
+
+      const holderPage = await t.open(holder, "lady");
+
+      await holderPage.reload();
+      await expect(holderPage.locator("main[data-step='lady']")).toBeVisible(
+        STAGE_TIMEOUT,
+      );
+      await both(holderPage, "51-lady-reload-holder");
+
+      const targetPage = await t.open(target, "lady");
+
+      await examineOnPage(holderPage, target);
+      await both(holderPage, "52-lady-answer-covered");
+      await t.answer(holderPage, target);
+
+      await expect(goodPage.locator("[data-lady-line]")).toBeVisible(
+        STAGE_TIMEOUT,
+      );
+      await both(goodPage, "55-lady-public-line");
+      await expect(targetPage.locator("[data-lady-line]")).toContainText(
+        "You hold the Lady now",
+        STAGE_TIMEOUT,
+      );
+      await both(targetPage, "56-lady-public-line-new-holder");
+    });
+
+    test("5c a Good answer, the holder away, the record and findings", async ({
+      browser,
+    }) => {
+      test.setTimeout(600_000);
+      const t = await ladyShots(browser, viewport);
+      const { code, both, still, full } = t;
+
+      await t.confirmAll();
+      await t.quest(0, 0);
+      await t.quest(1, 1);
+      const first = await t.holder();
+      const good = (await t.eligible()).find((s) => !isEvil(s));
+
+      if (!good) {
+        throw new Error("A Good player to examine");
+      }
+
+      const firstPage = await t.open(first, "lady");
+
+      await examineOnPage(firstPage, good);
+      await t.answer(firstPage, good);
+      await finishAnswer(firstPage);
+      await firstPage.close();
+
+      await t.quest(2, 0);
+      const second = await t.holder();
+      const [secondTarget] = await t.eligible();
+
+      if (!secondTarget) {
+        throw new Error("Nobody to examine");
+      }
+
+      await t.act(second, { type: "lady_examine", targetId: secondTarget.id });
+      await t.quest(3, 2);
+
+      const third = await t.holder();
+      const [thirdTarget] = await t.eligible();
+      const watcher = t.seats.find((s) => s !== third && s !== thirdTarget);
+
+      if (!thirdTarget || !watcher) {
+        throw new Error("A target and a watcher");
+      }
+
+      const watcherPage = await t.open(watcher, "lady");
+
+      await third.held.close();
+      await expect(round(watcherPage)).toContainText(
+        `${third.name} (away)`,
+        STAGE_TIMEOUT,
+      );
+      await both(watcherPage, "57-lady-holder-away");
+
+      const thirdPage = await openGamePage(third, code);
+
+      await expect(thirdPage.locator("main[data-step='lady']")).toBeVisible(
+        STAGE_TIMEOUT,
+      );
+      await examineOnPage(thirdPage, thirdTarget);
+      await finishAnswer(thirdPage);
+      await continueFrom(watcherPage, "[data-lady-line]");
+
+      await expect
+        .poll(async () => (await currentView(watcher.held, code))?.ladyLog)
+        .toHaveLength(3);
+      await openSection(watcherPage, /^The Lady.s record/);
+      await expect(watcherPage.locator("[data-lady-record] li")).toHaveCount(3);
+      await watcherPage.locator("[data-lady-record]").scrollIntoViewIfNeeded();
+      await both(watcherPage, "58-lady-record-open");
+
+      await thirdPage.reload();
+      await expect(
+        thirdPage.locator("main[data-step='team_building']"),
+      ).toBeVisible(STAGE_TIMEOUT);
+      await openSection(thirdPage, /^Your findings/);
+      await holding(
+        thirdPage,
+        "[data-lady-findings]",
+        "[data-lady-findings] li",
+        [
+          [still, "59-lady-findings-held"],
+          [full, "59-lady-findings-held"],
+        ],
+      );
+    });
+  });
+}

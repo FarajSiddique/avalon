@@ -75,6 +75,16 @@ export async function finishAnswer(page: Page): Promise<void> {
   await continueFrom(page, "[data-lady-line]");
 }
 
+export async function openSection(page: Page, title: RegExp): Promise<void> {
+  const button = page.getByRole("button", { name: title });
+
+  if ((await button.getAttribute("aria-expanded")) !== "true") {
+    await button.click();
+  }
+
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+}
+
 export async function ladyTable(
   browser: Browser,
   options: BrowserContextOptions,

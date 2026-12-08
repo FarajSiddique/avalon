@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { chromium } from "@playwright/test";
 import { HOST_AWAY_MS } from "../src/shared/constants.ts";
 import { SEAT_KEY_PREFIX } from "../src/client/storage-keys.ts";
-import { openSeat, playToReset } from "./lib/play-to-reset.mjs";
+import { msUntilView, openSeat, playToReset } from "./lib/play-to-reset.mjs";
 
 const port = Number.parseInt(process.env.PORT ?? "3110", 10);
 const base = `http://localhost:${port}`;
@@ -171,25 +171,26 @@ try {
       `${SEAT_KEY_PREFIX}${code}`,
     ),
   });
-  const hostRowInRoomView = () =>
-    roomWatcher.view?.players.find((p) => p.id !== roomWatcher.view.you.id);
   const hostLeftAt = Date.now();
+  const hostMarkedAway = msUntilView(
+    roomWatcher.socket,
+    (view) =>
+      view.players.find((p) => p.id !== view.you.id)?.connected === false,
+    hostLeftAt,
+    HELD_DOWN_MS + 5000,
+  );
 
   await host.context().close();
 
-  while (hostRowInRoomView()?.connected !== false) {
-    check(
-      Date.now() - hostLeftAt < HELD_DOWN_MS,
-      `the room still shows the host connected ${HELD_DOWN_MS / 1000} s after they left`,
-    );
-    await sleep(50);
-  }
-
-  const hostAwayAfterMs = Date.now() - hostLeftAt;
+  const awayMs = await hostMarkedAway;
 
   check(
-    hostAwayAfterMs < HELD_DOWN_MS,
-    `the room marked the host away only ${hostAwayAfterMs} ms after they left`,
+    awayMs !== null,
+    `the room still shows the host connected ${HELD_DOWN_MS / 1000 + 5} s after they left`,
+  );
+  check(
+    awayMs < HELD_DOWN_MS,
+    `the room marked the host away only ${awayMs} ms after they left`,
   );
   console.log("The host closed their page. The room marks them away.");
 

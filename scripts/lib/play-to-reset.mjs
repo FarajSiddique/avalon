@@ -50,6 +50,32 @@ export async function openSeat(base, code) {
   return seat;
 }
 
+export function msUntilView(socket, matches, since, waitMs) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => settle(null), waitMs);
+
+    function onMessage(message) {
+      if (typeof message.data !== "string" || message.data === "pong") {
+        return;
+      }
+
+      const frame = JSON.parse(message.data);
+
+      if (frame.type === "state" && matches(frame.view)) {
+        settle(Date.now() - since);
+      }
+    }
+
+    function settle(ms) {
+      clearTimeout(timer);
+      socket.removeEventListener("message", onMessage);
+      resolve(ms);
+    }
+
+    socket.addEventListener("message", onMessage);
+  });
+}
+
 async function must(seat, event, payload) {
   const result = await seat.request(event, payload);
 

@@ -189,6 +189,7 @@ interface Held {
   link: number;
   open: Open | null;
   queue: ReadonlyArray<Open>;
+  missed: ReadonlyArray<Open>;
 }
 
 const QUIET = new RevealClock([], []);
@@ -206,8 +207,20 @@ function draftKey(view: GameView): string {
 }
 
 function settled(held: Held, view: GameView): Held {
-  let { open, queue } = held;
+  let { open, queue, missed } = held;
   const quiet = view.phase.name === "lady" || view.phase.name === "game_over";
+
+  if (missed.length > 0 && view.phase.name === "game_over") {
+    missed = [];
+  } else if (missed.length > 0 && !quiet) {
+    queue = [...queue, ...missed];
+    missed = [];
+
+    if (!open) {
+      open = queue[0] ?? null;
+      queue = queue.slice(1);
+    }
+  }
 
   if (quiet && (isLady(open) || queue.some(isLady))) {
     queue = queue.filter((o) => !isLady(o));
@@ -223,9 +236,9 @@ function settled(held: Held, view: GameView): Held {
     queue = queue.slice(1);
   }
 
-  return open === held.open && queue === held.queue
+  return open === held.open && queue === held.queue && missed === held.missed
     ? held
-    : { ...held, open, queue };
+    : { ...held, open, queue, missed };
 }
 
 function finished(view: Pick<GameView, "quests">): number {
@@ -386,16 +399,20 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
     link,
     open: null,
     queue: [],
+    missed: [],
   }));
   let current = held;
 
   if (held.link !== link) {
-    const queue = [...held.queue, ...answerIn(held.seen, view)];
-
     current =
       view.phase.name === "game_over"
-        ? { seen: view, link, open: null, queue: [] }
-        : { seen: view, link, open: held.open ?? queue.shift() ?? null, queue };
+        ? { seen: view, link, open: null, queue: [], missed: [] }
+        : {
+            ...held,
+            seen: view,
+            link,
+            missed: [...held.missed, ...answerIn(held.seen, view)],
+          };
     setHeld(current);
   } else if (
     held.seen.proposals.length !== view.proposals.length ||

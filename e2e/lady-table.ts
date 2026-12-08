@@ -180,11 +180,23 @@ export async function ladyTable(
 export async function droppingAfterExamine(
   seat: Seat,
   code: string,
-): Promise<{ page: Page; dropped: () => boolean }> {
+  { offline = false }: { offline?: boolean } = {},
+): Promise<{
+  page: Page;
+  dropped: () => boolean;
+  reconnect: () => Promise<void>;
+}> {
   const page = await seat.context.newPage();
   let dropped = false;
+  let away = false;
 
   await page.routeWebSocket(/\/api\/socket\//, (socket) => {
+    if (away) {
+      void socket.close();
+
+      return;
+    }
+
     const server = socket.connectToServer();
 
     socket.onMessage((message) => {
@@ -192,6 +204,7 @@ export async function droppingAfterExamine(
 
       if (!dropped && String(message).includes('"lady_examine"')) {
         dropped = true;
+        away = offline;
         void socket.close();
       }
     });
@@ -201,5 +214,12 @@ export async function droppingAfterExamine(
     STAGE_TIMEOUT,
   );
 
-  return { page, dropped: () => dropped };
+  return {
+    page,
+    dropped: () => dropped,
+    reconnect: async () => {
+      away = false;
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    },
+  };
 }

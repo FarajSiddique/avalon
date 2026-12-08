@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { capturer, SOFTWARE_WEBGL, VIEWPORTS } from "./game-capture";
+import { capturer, VIEWPORTS } from "./game-capture";
 import { questTableKeeping, roleOf, round, type Seat } from "./quest-table";
 import {
   closePlayers,
@@ -7,8 +7,6 @@ import {
   sendRequest,
   STAGE_TIMEOUT,
 } from "./room-helpers";
-
-test.use(SOFTWARE_WEBGL);
 
 test.afterEach(closePlayers);
 

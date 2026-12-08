@@ -82,6 +82,7 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@3a-role",
   "@3b-vote",
   "@3c-quest",
+  "@4c-end",
 ];
 
 export const WIDTHS = [390, 1440] as const;

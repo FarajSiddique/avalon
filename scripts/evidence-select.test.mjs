@@ -165,6 +165,8 @@ describe("runnersFor", () => {
       "3b-vote-1440",
       "3c-quest-390",
       "3c-quest-1440",
+      "4c-end-390",
+      "4c-end-1440",
     ]);
   });
 

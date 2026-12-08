@@ -26,7 +26,8 @@ async function revealed(page: Page, outcome: string): Promise<void> {
     outcome,
     STAGE_TIMEOUT,
   );
-  await expect(card).toHaveAttribute("data-motion", "still");
+  // About three seconds of reveal: a busy runner can take longer to end it.
+  await expect(card).toHaveAttribute("data-motion", "still", STAGE_TIMEOUT);
 }
 
 // Phase 3c: the quest hand, played, off the team, the quest reveals, the

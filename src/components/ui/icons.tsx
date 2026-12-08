@@ -149,6 +149,16 @@ export function IconMoon(props: IconProps) {
   );
 }
 
+export function IconTarget(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx={12} cy={12} r={8} />
+      <circle cx={12} cy={12} r={3.6} />
+      <path d="M12 2v3.2M12 18.8V22M2 12h3.2M18.8 12H22" />
+    </Icon>
+  );
+}
+
 export function IconRing(props: IconProps) {
   return (
     <Icon {...props}>

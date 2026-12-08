@@ -54,6 +54,7 @@ function LiveStage() {
 
     return flow.current;
   }, [store]);
+  const lastAim = useRef<{ mode: string; path: string } | null>(null);
   const push = useCallback(
     (
       slotNow: StageSlot | null,
@@ -73,9 +74,14 @@ function LiveStage() {
       }
 
       const bottom = target.focus ? target.focus.y + target.focus.h : 0;
+      const path = window.location.pathname;
+      const before = lastAim.current;
+      const stepped =
+        before !== null && before.path === path && before.mode !== target.mode;
 
+      lastAim.current = { mode: target.mode, path };
       setHeight(bottom > window.innerHeight ? bottom : null);
-      mounted.current?.setTarget(target);
+      mounted.current?.setTarget(stepped ? { ...target, move: true } : target);
     },
     [inFlow],
   );

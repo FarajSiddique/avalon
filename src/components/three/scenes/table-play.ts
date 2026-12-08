@@ -12,6 +12,7 @@ import {
   type PerspectiveCamera,
   PlaneGeometry,
   Ray,
+  RingGeometry,
   ShaderMaterial,
   type Sprite,
   SRGBColorSpace,
@@ -33,6 +34,12 @@ import {
   hitCylinder,
 } from "./table-play-art";
 import type { Layout, TablePlay } from "../types";
+
+const MARK_MOVE = 0.32;
+const MARK_STRIKE = 0.42;
+const MARK_DASHES = 12;
+const WAIT_RADIUS = 1.25;
+const WAIT_BREATH = 4;
 
 const TABLE_TOP = 1.12;
 const CARD_ARC = 2.05;
@@ -99,6 +106,19 @@ export class TablePlayView {
   private backMat: MeshBasicMaterial | null = null;
   private faceMats: Partial<Record<QuestCard, MeshBasicMaterial>> = {};
   private group = new Group();
+  private mark = new Group();
+  private markDashes = new Group();
+  private markSolid: Mesh;
+  private markMat: MeshBasicMaterial;
+  private markAt = new Vector3();
+  private markFor: string | null = null;
+  private markLevel = 0;
+  private markMove = 1;
+  private markStrike = 1;
+  private markFrom = new Vector3();
+  private waitRing: Mesh;
+  private waitMat: MeshBasicMaterial;
+  private waitLevel = 0;
   private youAngle = Math.PI * 1.5;
   private yourId: string | null = null;
 
@@ -177,6 +197,56 @@ export class TablePlayView {
     }
 
     this.cardGeo = bin.add(new PlaneGeometry(CARD_W, CARD_H));
+
+    this.markMat = bin.add(
+      new MeshBasicMaterial({
+        color: p.mark,
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        opacity: 0,
+      }),
+    );
+    const dash = bin.add(
+      new RingGeometry(0.86, 1.0, 6, 1, 0, ((Math.PI * 2) / MARK_DASHES) * 0.6),
+    );
+
+    for (let i = 0; i < MARK_DASHES; i++) {
+      const piece = new Mesh(dash, this.markMat);
+
+      piece.rotation.z = (i * Math.PI * 2) / MARK_DASHES;
+      this.markDashes.add(piece);
+    }
+
+    this.markSolid = new Mesh(
+      bin.add(new RingGeometry(0.84, 1.02, 48)),
+      this.markMat,
+    );
+    this.mark.add(this.markDashes, this.markSolid);
+    this.mark.rotation.x = -Math.PI / 2;
+    this.mark.name = "assassin-mark";
+    this.mark.visible = false;
+    this.group.add(this.mark);
+
+    this.waitMat = bin.add(
+      new MeshBasicMaterial({
+        color: p["fire-glow"],
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        side: DoubleSide,
+        opacity: 0,
+      }),
+    );
+    this.waitRing = new Mesh(
+      bin.add(new RingGeometry(WAIT_RADIUS - 0.06, WAIT_RADIUS, 64)),
+      this.waitMat,
+    );
+    this.waitRing.rotation.x = -Math.PI / 2;
+    this.waitRing.position.set(0, TABLE_TOP + 0.04, 0);
+    this.waitRing.name = "waiting-ring";
+    this.waitRing.visible = false;
+    this.group.add(this.waitRing);
   }
 
   set(play: TablePlay | null): void {
@@ -375,6 +445,72 @@ export class TablePlayView {
     }
 
     this.updateCards(dt, snap);
+    this.updateMark(standing, dt, snap);
+    this.updateWaiting(dt, time, snap);
+  }
+
+  private updateMark(
+    standing: ReadonlyArray<Standing>,
+    dt: number,
+    snap: boolean,
+  ): void {
+    const mark = this.play?.mark ?? null;
+    const seat = mark ? standing.find((s) => s.id === mark.id) : undefined;
+
+    if (seat && seat.id !== this.markFor) {
+      if (this.markFor !== null && this.markLevel > 0.5 && !snap) {
+        this.markFrom.copy(this.markAt);
+        this.markMove = 0;
+      } else {
+        this.markMove = 1;
+      }
+
+      this.markFor = seat.id;
+    }
+
+    const solid = mark?.solid ?? false;
+
+    if (solid && this.markSolid.visible === false) {
+      this.markStrike = snap || this.play?.skipped ? 1 : 0;
+    }
+
+    this.markSolid.visible = solid;
+    this.markDashes.visible = !solid;
+    this.markLevel = toward(this.markLevel, seat ? 1 : 0, snap ? 1 : dt / 0.2);
+    this.markMove = snap ? 1 : toward(this.markMove, 1, dt / MARK_MOVE);
+    this.markStrike = snap ? 1 : toward(this.markStrike, 1, dt / MARK_STRIKE);
+
+    if (seat) {
+      if (this.markMove < 1) {
+        this.markAt.lerpVectors(
+          this.markFrom,
+          seat.at,
+          easeInOut(this.markMove),
+        );
+      } else {
+        this.markAt.copy(seat.at);
+      }
+    }
+
+    this.mark.visible = this.markLevel > 0.01;
+    this.mark.position.set(this.markAt.x, this.markAt.y + 0.03, this.markAt.z);
+    this.mark.scale.setScalar(
+      solid ? 1 + 0.35 * (1 - easeOutBack(this.markStrike)) : 1,
+    );
+    this.markMat.opacity = this.markLevel * (solid ? 1 : 0.9);
+  }
+
+  private updateWaiting(dt: number, time: number, snap: boolean): void {
+    const want = this.play?.waiting ? 1 : 0;
+
+    this.waitLevel = toward(this.waitLevel, want, snap ? 1 : dt / 0.6);
+    this.waitRing.visible = this.waitLevel > 0.01;
+    const breath = snap
+      ? 1
+      : 0.75 + 0.25 * Math.sin((time * Math.PI * 2) / WAIT_BREATH);
+
+    this.waitMat.opacity = this.waitLevel * 0.55 * breath;
+    this.waitRing.scale.setScalar(snap ? 1 : 0.97 + 0.03 * breath);
   }
 
   private updateLines(

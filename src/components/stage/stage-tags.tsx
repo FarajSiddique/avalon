@@ -1,12 +1,16 @@
 import { useRef, type ReactNode } from "react";
+import { ROLES, type Role } from "@/shared/roles";
 import {
   IconApprove,
   IconCheck,
   IconCrown,
+  IconDagger,
   IconMoon,
   IconReject,
   IconRing,
+  IconShield,
   IconStar,
+  IconTarget,
 } from "@/components/ui/icons";
 import type { TablePlayer } from "@/components/three/types";
 import "@/components/table/table-stage.css";
@@ -20,6 +24,7 @@ type SeatStatus =
   | "reject"
   | "played"
   | "choosing"
+  | "named"
   | "away";
 
 const STATUS: Record<
@@ -33,6 +38,7 @@ const STATUS: Record<
   reject: { label: "Reject", tone: "text-fail", icon: IconReject },
   played: { label: "Played", tone: "text-ink", icon: IconCheck },
   choosing: { label: "Choosing", tone: "text-ink-muted", icon: IconRing },
+  named: { label: "Named", tone: "text-fail", icon: IconTarget },
   away: { label: "Away", tone: "text-ink-muted", icon: IconMoon },
 };
 
@@ -40,6 +46,13 @@ export interface SeatMark {
   status?: SeatStatus;
   leader?: boolean;
   chosen?: boolean;
+  role?: Role;
+}
+
+function roleLabel(role: Role): string {
+  const { name, alignment } = ROLES[role];
+
+  return `${name}, ${alignment === "good" ? "Good" : "Evil"}`;
 }
 
 function tagLabel(player: TablePlayer, mark?: SeatMark): string {
@@ -56,6 +69,10 @@ function tagLabel(player: TablePlayer, mark?: SeatMark): string {
 
   if (status) {
     parts.push(STATUS[status].label.toLowerCase());
+  }
+
+  if (mark?.role) {
+    parts.push(roleLabel(mark.role));
   }
 
   return parts.join(", ");
@@ -92,7 +109,29 @@ function TagBody({ player, mark }: { player: TablePlayer; mark?: SeatMark }) {
           <span className="text-ink">{shown.label}</span>
         </span>
       ) : null}
+      {mark?.role ? <RoleChip role={mark.role} /> : null}
     </>
+  );
+}
+
+const SHORT_ROLE: Partial<Record<Role, string>> = {
+  servant: "Servant",
+  minion: "Minion",
+};
+
+function RoleChip({ role }: { role: Role }) {
+  const good = ROLES[role].alignment === "good";
+
+  return (
+    <span
+      className={`sl-seat-tag__status ${good ? "text-good" : "text-evil"}`}
+      data-role={good ? "good" : "evil"}
+    >
+      {good ? <IconShield size={13} /> : <IconDagger size={13} />}
+      <span className="text-ink">
+        {SHORT_ROLE[role] ?? ROLES[role].name} · {good ? "Good" : "Evil"}
+      </span>
+    </span>
   );
 }
 

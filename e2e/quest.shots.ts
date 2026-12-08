@@ -37,7 +37,7 @@ async function revealed(page: Page, outcome: string): Promise<void> {
 // either way (a page holds still between captures), and each reveal plays
 // on both phones at once, in full motion on one and reduced on the other.
 for (const viewport of VIEWPORTS) {
-  test.describe(`quest ${viewport.width}`, () => {
+  test.describe(`quest ${viewport.width}`, { tag: "@3c-quest" }, () => {
     test("3c", async ({ browser }) => {
       test.setTimeout(420_000);
 

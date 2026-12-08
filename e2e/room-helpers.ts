@@ -255,25 +255,23 @@ export function watchViews(
 }
 
 /**
- * Hold this browser's seat on a plain page (no scene) with a socket that
- * stays open, so the seat stays connected after its game page is closed.
- * Returns the plain page, which `sendRequest` can drive, and every view sent
- * on the held socket. Throws unless the room took the seat back.
+ * A plain page (no scene) of this browser with a socket to the room that
+ * stays open, after `event` on it is accepted: a join stores the seat's
+ * token as the game page would. Returns the page, which `sendRequest` can
+ * drive, and every view sent on that socket.
  */
-export async function holdSeat(context: BrowserContext, code: string) {
+async function seatOnPlainPage(
+  context: BrowserContext,
+  code: string,
+  event: "room:join" | "room:resume",
+  name?: string,
+) {
   const page = await context.newPage();
 
   await page.goto("/api/health");
-  // The join screen can show the seat before the join's answer stores its
-  // token: wait for the token, not for the screen.
-  await page.waitForFunction(
-    (key) => window.localStorage.getItem(key) !== null,
-    seatKey(code),
-    { timeout: 20_000 },
-  );
   const views = watchViews(page, { firstOnly: true });
   const answer = await page.evaluate(
-    async ({ code, tokenKey }) => {
+    async ({ code, event, name, tokenKey }) => {
       const url = new URL(`/api/socket/${code}`, window.location.href);
 
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -295,22 +293,51 @@ export async function holdSeat(context: BrowserContext, code: string) {
       socket.send(
         JSON.stringify({
           id: 1,
-          event: "room:resume",
-          payload: { token: window.localStorage.getItem(tokenKey) },
+          event,
+          payload:
+            event === "room:join"
+              ? { name }
+              : { token: window.localStorage.getItem(tokenKey) },
         }),
       );
+      const data = await acked;
+      const token = /"token":"([^"]+)"/.exec(data)?.[1];
 
-      return acked;
+      if (event === "room:join" && token) {
+        window.localStorage.setItem(tokenKey, token);
+      }
+
+      return data;
     },
-    { code, tokenKey: seatKey(code) },
+    { code, event, name, tokenKey: seatKey(code) },
   );
   const ack = frameSchema.parse(JSON.parse(answer));
 
   if (ack.type !== "ack" || !ack.result.ok) {
-    throw new Error(`The room refused to resume this seat: ${answer}`);
+    throw new Error(`The room refused ${event}: ${answer}`);
   }
 
   return { page, views };
+}
+
+/**
+ * Hold this browser's seat on a plain page, so the seat stays connected
+ * after its game page is closed. Throws unless the room took the seat back.
+ */
+export async function holdSeat(context: BrowserContext, code: string) {
+  const page = await context.newPage();
+
+  // The join screen can show the seat before the join's answer stores its
+  // token: wait for the token, not for the screen.
+  await page.goto("/api/health");
+  await page.waitForFunction(
+    (key) => window.localStorage.getItem(key) !== null,
+    seatKey(code),
+    { timeout: 20_000 },
+  );
+  await page.close();
+
+  return seatOnPlainPage(context, code, "room:resume");
 }
 
 /** The view the room sends this page's seat now, over a second socket. */
@@ -421,6 +448,97 @@ export async function startGame(
   }
 
   return { code, players };
+}
+
+/** A seat of `startHeldGame`. */
+export interface HeldPlayer {
+  name: string;
+  context: BrowserContext;
+  /** The plain page that holds the seat; `sendRequest` drives it. */
+  held: Page;
+  /** Every view sent on the held socket. */
+  views: Array<SentView>;
+}
+
+/**
+ * A started game in which only the host's phone draws the scene: the host
+ * opens the room and presses Start on the page, the guests join and ready
+ * up over sockets on plain pages. A page drawing the scene in software
+ * keeps a runner busy for seconds at every change, so a screenshot run
+ * opens a game page (`openGamePage`) only for each phone it captures. Every
+ * seat, the host's too, is held on a plain page.
+ */
+export async function startHeldGame(
+  browser: Browser,
+  names: ReadonlyArray<string>,
+  options: BrowserContextOptions,
+  /** Runs on the host's page once everyone is ready, just before Start. */
+  beforeStart?: (host: Page) => Promise<void>,
+) {
+  const [hostName, ...guestNames] = names;
+
+  if (!hostName) {
+    throw new Error("A game needs a host");
+  }
+
+  const host = await newPlayer(browser, options);
+  const code = await createRoom(host.page, hostName);
+  const hostSeat = await holdSeat(host.context, code);
+  const players: Array<HeldPlayer> = [
+    {
+      name: hostName,
+      context: host.context,
+      held: hostSeat.page,
+      views: hostSeat.views,
+    },
+  ];
+
+  for (const name of guestNames) {
+    const { context } = await newPlayer(browser, options);
+    const seat = await seatOnPlainPage(context, code, "room:join", name);
+    const ready = await sendRequest(seat.page, code, "lobby:ready", {
+      ready: true,
+    });
+
+    expect(ready.result?.ok, JSON.stringify(ready.result)).toBe(true);
+    // newPlayer opened a page; this player has no game page yet.
+    await context.pages()[0]?.close();
+    players.push({ name, context, held: seat.page, views: seat.views });
+  }
+
+  const start = host.page.getByRole("button", { name: "Start", exact: true });
+
+  await expect(start).toBeEnabled(STAGE_TIMEOUT);
+  await beforeStart?.(host.page);
+  await start.click();
+  await expect(
+    host.page.getByRole("heading", { name: "Your role" }),
+  ).toBeVisible(STAGE_TIMEOUT);
+
+  /** The table as `voteTeams` and `rejectFiveTeams` take it. */
+  const asTable = (): Table => ({
+    code,
+    players: players.map((p) => ({
+      name: p.name,
+      context: p.context,
+      page: p.held,
+    })),
+  });
+
+  return { code, hostPage: host.page, players, asTable };
+}
+
+/** Open this seat's game page and wait for its stage. */
+export async function openGamePage(
+  player: HeldPlayer,
+  code: string,
+): Promise<Page> {
+  const page = await player.context.newPage();
+
+  await page.goto(`/room/${code}`);
+  await onStage(page);
+
+  return page;
 }
 
 /** Every player confirms their role over the socket. */

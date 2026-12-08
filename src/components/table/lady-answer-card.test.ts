@@ -84,7 +84,7 @@ describe("the Lady's answer when held", () => {
     );
   });
 
-  it("differs only in the icon, the word and the tint", () => {
+  it("differs only in the icon, the word and the tint @5c-check-8", () => {
     expect(withoutAnswer(card("good", true))).toBe(
       withoutAnswer(card("evil", true)),
     );

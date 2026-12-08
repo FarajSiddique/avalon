@@ -1,6 +1,6 @@
 import { SEAT_KEY_PREFIX } from "../../src/client/storage-keys.ts";
 
-async function openSeat(base, code) {
+export async function openSeat(base, code) {
   const url = new URL(`/api/socket/${code}`, base);
 
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";

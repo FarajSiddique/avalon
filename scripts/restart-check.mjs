@@ -3,7 +3,8 @@
 import { spawn } from "node:child_process";
 import { chromium } from "@playwright/test";
 import { HOST_AWAY_MS } from "../src/shared/constants.ts";
-import { playToReset } from "./lib/play-to-reset.mjs";
+import { SEAT_KEY_PREFIX } from "../src/client/storage-keys.ts";
+import { openSeat, playToReset } from "./lib/play-to-reset.mjs";
 
 const port = Number.parseInt(process.env.PORT ?? "3110", 10);
 const base = `http://localhost:${port}`;
@@ -162,13 +163,30 @@ try {
   );
   console.log("The guest is still ready, in the same look. OK.");
 
+  const roomWatcher = await openSeat(base, code);
+
+  await roomWatcher.request("room:resume", {
+    token: await guest.evaluate(
+      (key) => window.localStorage.getItem(key),
+      `${SEAT_KEY_PREFIX}${code}`,
+    ),
+  });
+  const hostRowInRoomView = () =>
+    roomWatcher.view?.players.find((p) => p.id !== roomWatcher.view.you.id);
   const hostLeftAt = Date.now();
 
   await host.context().close();
-  await guest
-    .locator('[data-testid="player"][data-connected="false"]')
-    .waitFor({ timeout: HELD_DOWN_MS });
-  console.log("The host closed their page. The guest sees them as away.");
+
+  while (hostRowInRoomView()?.connected !== false) {
+    check(
+      Date.now() - hostLeftAt < HELD_DOWN_MS,
+      `the room still shows the host connected ${HELD_DOWN_MS / 1000} s after they left`,
+    );
+    await sleep(50);
+  }
+
+  roomWatcher.socket.close();
+  console.log("The host closed their page. The room marks them away.");
 
   await stopServer(server);
   await sleep(Math.max(0, HELD_DOWN_MS - (Date.now() - hostLeftAt)));

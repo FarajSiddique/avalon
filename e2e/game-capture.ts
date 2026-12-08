@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { expectSceneBudget } from "./scene-budget";
 
 const OUT = path.join(
   import.meta.dirname,
@@ -29,6 +30,7 @@ export function capturer(width: number, reduced: boolean) {
     );
 
     expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
+    await expectSceneBudget(page);
     await page.evaluate(() => document.fonts.ready);
 
     if (!reduced) {

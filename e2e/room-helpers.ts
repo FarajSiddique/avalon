@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import { z } from "zod";
 import { seatKey } from "../src/client/session";
+import { expectSceneBudget } from "./scene-budget";
 
 export const players = (page: Page) => page.getByTestId("player");
 
@@ -21,6 +22,7 @@ export async function onStage(page: Page, phase?: string): Promise<void> {
     phase ?? /^(hero|lobby|role|table)$/,
     STAGE_TIMEOUT,
   );
+  await expectSceneBudget(page);
 }
 
 export async function openLanding(page: Page): Promise<void> {

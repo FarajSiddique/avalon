@@ -74,8 +74,15 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: node scripts/evidence-select.mjs --base "$BASE"
 
+  ffmpeg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/ffmpeg
+
   evidence:
-    needs: evidence-select
+    needs: [evidence-select, ffmpeg]
     if: needs.evidence-select.outputs.grep != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -90,23 +97,9 @@ jobs:
         with:
           browser: "true"
       - run: pnpm build
-      - id: image
-        run: |
-          echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
-          echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
+      - uses: ./.github/actions/ffmpeg
         with:
-          path: ~/ffmpeg-debs
-          key: ffmpeg-debs-${{ steps.image.outputs.os }}-${{ steps.image.outputs.version }}
-          restore-keys: ffmpeg-debs-${{ steps.image.outputs.os }}-
-      - name: Install ffmpeg from cached packages
-        run: |
-          debs="$HOME/ffmpeg-debs"
-          mkdir -p "$debs/partial"
-          sudo apt-get install -y --no-install-recommends --download-only -o Dir::Cache::archives="$debs" ffmpeg
-          sudo apt-get install -y --no-install-recommends --no-download -o Dir::Cache::archives="$debs" ffmpeg
-          sudo rm -rf "$debs/partial" "$debs/lock"
-          sudo chown -R "$USER" "$debs"
+          install: "true"
       - env:
           GREP: ${{ matrix.runner.grep }}
         run: pnpm screenshots --grep "$GREP"

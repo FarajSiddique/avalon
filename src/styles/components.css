@@ -446,6 +446,13 @@
     border-color: var(--accent);
   }
 
+  .sl-input[aria-invalid="true"],
+  .sl-input[aria-invalid="true"]:hover,
+  .sl-input[aria-invalid="true"]:focus-visible {
+    border-color: var(--fail);
+    box-shadow: 0 0 0 1px var(--fail);
+  }
+
   .sl-input--code {
     font-family: var(--display-font);
     font-size: 1.375rem;

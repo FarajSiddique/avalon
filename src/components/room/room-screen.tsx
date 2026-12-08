@@ -1,5 +1,6 @@
 import { Link, Navigate } from "@tanstack/react-router";
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
+import { focusField, NAME_MISSING } from "@/client/form-field";
 import { useRoom } from "@/client/use-room";
 import { useWebGLGate } from "@/client/use-webgl-gate";
 import { useStageSlot, useStageStatus } from "@/components/stage/stage-context";
@@ -34,6 +35,8 @@ function RoomSession({ code }: { code: RoomCode }) {
     behind,
   );
   const nameId = useId();
+  const nameErrorId = useId();
+  const [nameMissing, setNameMissing] = useState(false);
 
   if (room.status === "closed" && room.closedReason === "left") {
     return <Navigate to="/" />;
@@ -121,15 +124,22 @@ function RoomSession({ code }: { code: RoomCode }) {
 
       {room.status === "needs_name" && (
         <form
+          noValidate
           className="sl-panel sl-rise sl-seq flex flex-col gap-4 p-5"
           onSubmit={(event) => {
             event.preventDefault();
-            const value = new FormData(event.currentTarget).get("name");
+            const form = event.currentTarget;
+            const value = new FormData(form).get("table-name");
             const name = normalizeName(typeof value === "string" ? value : "");
 
-            if (name) {
-              room.join(name);
+            if (!name) {
+              setNameMissing(true);
+              focusField(form, "table-name");
+
+              return;
             }
+
+            room.join(name);
           }}
         >
           <div>
@@ -138,24 +148,31 @@ function RoomSession({ code }: { code: RoomCode }) {
             </label>
             <input
               id={nameId}
-              name="name"
+              name="table-name"
               type="text"
               className="sl-input"
               placeholder="What the table calls you"
               maxLength={NAME_MAX_LENGTH}
-              autoComplete="nickname"
+              autoComplete="off"
               autoCapitalize="words"
               spellCheck={false}
               enterKeyHint="go"
               required
+              aria-invalid={nameMissing}
+              aria-describedby={nameErrorId}
+              onInput={() => setNameMissing(false)}
             />
           </div>
           <button type="submit" className="sl-btn sl-btn--primary w-full">
             Join room
             <IconArrowRight size={18} />
           </button>
-          <p role="alert" className="text-fail -mt-2 min-h-5 text-sm">
-            {room.error?.message}
+          <p
+            id={nameErrorId}
+            role="alert"
+            className="text-fail -mt-2 min-h-5 text-sm"
+          >
+            {nameMissing ? NAME_MISSING : room.error?.message}
           </p>
         </form>
       )}

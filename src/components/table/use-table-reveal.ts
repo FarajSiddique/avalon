@@ -189,6 +189,7 @@ interface Held {
   link: number;
   open: Open | null;
   queue: ReadonlyArray<Open>;
+  missed: ReadonlyArray<Open>;
 }
 
 const QUIET = new RevealClock([], []);
@@ -206,8 +207,20 @@ function draftKey(view: GameView): string {
 }
 
 function settled(held: Held, view: GameView): Held {
-  let { open, queue } = held;
+  let { open, queue, missed } = held;
   const quiet = view.phase.name === "lady" || view.phase.name === "game_over";
+
+  if (missed.length > 0 && view.phase.name === "game_over") {
+    missed = [];
+  } else if (missed.length > 0 && !quiet) {
+    queue = [...queue, ...missed];
+    missed = [];
+
+    if (!open) {
+      open = queue[0] ?? null;
+      queue = queue.slice(1);
+    }
+  }
 
   if (quiet && (isLady(open) || queue.some(isLady))) {
     queue = queue.filter((o) => !isLady(o));
@@ -223,9 +236,9 @@ function settled(held: Held, view: GameView): Held {
     queue = queue.slice(1);
   }
 
-  return open === held.open && queue === held.queue
+  return open === held.open && queue === held.queue && missed === held.missed
     ? held
-    : { ...held, open, queue };
+    : { ...held, open, queue, missed };
 }
 
 function finished(view: Pick<GameView, "quests">): number {
@@ -236,6 +249,23 @@ function finished(view: Pick<GameView, "quests">): number {
 
 function ended(seen: GameView, view: GameView): boolean {
   return seen.phase.name !== "game_over" && view.phase.name === "game_over";
+}
+
+function answerIn(seen: GameView, view: GameView): Array<Open> {
+  const result = view.you.ladyResults.at(-1);
+
+  return view.you.ladyResults.length > seen.you.ladyResults.length && result
+    ? [
+        {
+          kind: "answer",
+          targetId: result.playerId,
+          alignment: result.alignment,
+          before: seen,
+          clock: QUIET,
+          skipped: false,
+        },
+      ]
+    : [];
 }
 
 function newsIn(seen: GameView, view: GameView): Array<Open> {
@@ -270,19 +300,7 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
     });
   }
 
-  const result = view.you.ladyResults.at(-1);
-
-  if (view.you.ladyResults.length > seen.you.ladyResults.length && result) {
-    news.push({
-      kind: "answer",
-      targetId: result.playerId,
-      alignment: result.alignment,
-      before,
-      clock: QUIET,
-      skipped: false,
-    });
-  }
-
+  news.push(...answerIn(seen, view));
   const entry = view.ladyLog.at(-1);
 
   if (view.ladyLog.length > seen.ladyLog.length && entry) {
@@ -381,14 +399,20 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
     link,
     open: null,
     queue: [],
+    missed: [],
   }));
   let current = held;
 
   if (held.link !== link) {
     current =
       view.phase.name === "game_over"
-        ? { seen: view, link, open: null, queue: [] }
-        : { ...held, seen: view, link };
+        ? { seen: view, link, open: null, queue: [], missed: [] }
+        : {
+            ...held,
+            seen: view,
+            link,
+            missed: [...held.missed, ...answerIn(held.seen, view)],
+          };
     setHeld(current);
   } else if (
     held.seen.proposals.length !== view.proposals.length ||

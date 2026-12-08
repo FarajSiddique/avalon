@@ -345,21 +345,21 @@ function headwear(
     const hair = new Mesh(
       bin.add(
         new CylinderGeometry(
-          0.2,
-          0.27,
-          0.56,
+          0.235,
+          0.3,
+          0.58,
           12,
           1,
           true,
-          Math.PI * 0.4,
-          Math.PI * 1.2,
+          Math.PI * 0.55,
+          Math.PI * 0.9,
         ),
       ),
       mat,
     );
 
-    hair.position.set(0, y - 0.19, -0.03);
-    hair.rotation.x = 0.08;
+    hair.name = "long-hair";
+    hair.position.set(0, y - 0.18, -0.02);
     g.add(hair);
   };
 

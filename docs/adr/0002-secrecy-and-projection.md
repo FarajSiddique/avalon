@@ -2,6 +2,8 @@
 
 Avalon is a game of hidden loyalty played by people sitting next to each other or sharing a screen. The server keeps the full state and sends each player only what that player may know; the client, in turn, must not give a secret away through the page at rest, the sound, the motion, the 3D scene or the tab title.
 
+Note: #96 removed the Starlit prototype, so the files cited below under `src/routes/design` no longer exist.
+
 ## Decisions
 
 - **One projection, one view per player.** `projectView` is the only path from room state to the wire, each socket gets its own view, and `RoomState.game` and `GameState` are never sent. See [How role-filtered state reaches each client](../architecture.md#how-role-filtered-state-reaches-each-client). `src/server/room/project-view.ts` (`projectView`), `src/server/room/room-object.ts` (`publish`), `src/shared/views.ts` (`RoomView`), `src/server/room/state.ts` (`RoomState`), `src/server/game/state.ts` (`GameState`).

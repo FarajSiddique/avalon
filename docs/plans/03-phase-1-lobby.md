@@ -1,5 +1,7 @@
 # Phase 1: The Lobby Implementation Plan
 
+Note: #96 removed the Starlit prototype, so its paths here (`src/routes/design`, `src/design`) no longer exist.
+
 > **For agentic workers:** build one slice per session, task by task. If you delegate, use parallel subagents with the model set on each (Opus for design and build work, Sonnet for mechanical moves and lookups). Do not use the superpowers skills. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Written 24 November 2026**, after the Phase 1 grilling map (issue 13) closed.

@@ -1,5 +1,7 @@
 # Phase 0: Starlit Vale Design System Implementation Plan
 
+Note: #96 removed the Starlit prototype, so its paths here (`/design/starlit`, `src/routes/design`, `src/design`) no longer exist.
+
 > **For agentic workers:** build task by task. If you delegate, use parallel subagents with the model set on each (Opus for design and build work, Sonnet for mechanical moves and lookups). Do not use the superpowers skills. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Revised 22 November 2026** after the owner chose the 3D Star Table as the real landing's hero (it was the drawn camp when this plan was first written).

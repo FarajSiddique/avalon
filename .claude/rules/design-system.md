@@ -13,11 +13,6 @@ paths:
 and fonts are global (`src/styles/`), with no wrapper class. The old navy and
 gold, Inter and shadcn/ui system is gone; do not bring it back.
 
-`/design/starlit` is a reference for screens not built for real yet (lobby,
-role, table), with mock data. It imports the same code as the app, and it is
-deleted when Phase 4 ends. When a phase builds one of its screens, move that
-screen's components to `src/components/<area>` and point the prototype at them.
-
 ## Where things go
 
 - `src/styles/`: `app.css` (entry and `@theme`), `tokens.css`, `fonts.css`,
@@ -83,6 +78,6 @@ Worker: server-rendering them costs several times the free plan's CPU limit
   (not a type) from `src/components/three`. `rg -l WebGLRenderer dist/server`
   must print nothing after `pnpm build`.
 - The scene is decorative: what it shows is also said in text. Its colours come
-  from the `--art-*` tokens at runtime. Without WebGL the real app shows a
+  from the `--art-*` tokens at runtime. Without WebGL the app shows a
   short notice instead of the landing form and every room screen (the 3D
-  gate); the prototype's landing keeps its form.
+  gate).

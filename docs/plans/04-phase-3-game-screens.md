@@ -1,5 +1,7 @@
 # Phase 3 spec: the game screens (Guinevere, 6 December 2026)
 
+Note: #96 removed the Starlit prototype, so its pages here under `/design/starlit` no longer exist.
+
 Status: proposal for Merlin and the owner to turn into build issues. Built on `main` at `ac4541c`, with `GameView` from `src/shared/views.ts`, "Phase 3" and "Remote play" in `docs/architecture.md`, `docs/design-system.md`, PRODUCT.md (PR #56), and the prototype at `/design/starlit/role/*` and `/design/starlit/table/*`.
 
 Goal: a full five-player game, played remotely on phones, from Start to the third quest result. Each phone shows only what that player may know.

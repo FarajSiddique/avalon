@@ -10,8 +10,7 @@ paths:
 Rules marked (oxlint) fail `pnpm lint`. The rest are checked in review.
 
 - **Folders.** `src/routes` holds route files only: route config, head, and one
-  screen component from `src/components`. The Starlit prototype under
-  `src/routes/design` is the one exception until Phase 4 deletes it.
+  screen component from `src/components`.
   `src/components/<area>/` is `ui` (primitives), `art` (large drawings,
   browser-only), `three` (the three.js Star Table scene, loaded on demand in
   the browser only), `stage` (the shared stage that hosts it), then one

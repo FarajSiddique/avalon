@@ -60,14 +60,13 @@ the GitHub workflows (see Deployment in `docs/architecture.md`).
 ```
 wrangler.jsonc     The Worker and its ROOM Durable Object binding
 src/server.ts      Worker entry: /api/socket/CODE goes to the room object, the rest to TanStack Start
-src/routes/        File-based routes. _app/ (layout for / and /room/$code), /api/health, /design/starlit (prototype)
+src/routes/        File-based routes. _app/ (layout for / and /room/$code), /api/health
 src/components/    ui, art, three, stage (browser-only scene), then one folder per screen area (landing, room, ...)
 src/styles/        app.css (entry), tokens.css, fonts.css, components.css (sl-*), motion.css
 src/functions/     Server functions (createRoom)
 src/shared/        Types, constants, protocol, validators. Imported by both sides
 src/server/        Room object, room rules, view projection, game engine. Worker only
 src/client/        Browser helpers: connection, seat token, room store hook, hold-to-reveal, sound
-src/design/        Prototype-only mock data and helpers for the /design/starlit reference
 e2e/               Playwright: *.e2e.ts behaviour, *.shots.ts screenshots
 scripts/           contrast.mjs, restart-check.mjs
 bruno/             Bruno collection
@@ -114,8 +113,8 @@ react to the user in event handlers. See "Effects" in `docs/architecture.md`.
 
 **Import boundaries** (enforced by oxlint):
 
-- Browser code (`src/routes` except `src/routes/api`, `src/components`, `src/client`,
-  `src/design`) must not import `src/server` or `cloudflare:*`. It reaches the server
+- Browser code (`src/routes` except `src/routes/api`, `src/components`,
+  `src/client`) must not import `src/server` or `cloudflare:*`. It reaches the server
   only through the room WebSocket (`src/client/connection.ts`) and server functions
   (`src/functions`).
 - `src/shared` imports only other `src/shared` files, plus zod in `schemas.ts`.
@@ -147,8 +146,7 @@ staged files.
 - Colours, fonts and radii come from the tokens in `src/styles/tokens.css` (`bg-canvas`,
   `text-ink`, `border-line`, `font-display`, ...). No raw colour values in
   components.
-- Links in the real app use the router's typed `Link` (`to="/room/$code"` with
-  `params`). `ProtoLink` is for the prototypes only.
+- Links use the router's typed `Link` (`to="/room/$code"` with `params`).
 - Forms read their fields at submit time and keep submit buttons disabled until
   `useHydrated()` is true, so input typed before the page is interactive is not lost.
 - Secret information on screen uses `useHoldToReveal` (hidden until pressed).

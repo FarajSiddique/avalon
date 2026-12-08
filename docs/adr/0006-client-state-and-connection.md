@@ -2,6 +2,8 @@
 
 The browser holds a socket to its room and a store of the latest view, and nothing else of the game. React effects are banned, so anything with a lifetime (the socket, timers, sounds, stage claims) is a `useSyncExternalStore` subscription or a ref callback with a clean-up, and every view is treated as a fresh value that arrives on a phone that may have slept.
 
+Note: #96 removed the Starlit prototype, so the files cited below under `src/routes/design` and `src/design` no longer exist.
+
 ## Decisions
 
 - **Effects are subscriptions and ref callbacks.** Timers, sounds, listeners and the scene are set up in a stable `useSyncExternalStore` subscribe function or a React 19 ref callback that returns its clean-up, never an effect; stand-in subscribe and snapshot functions are module-level so React never resubscribes because of them. `src/client/no-subscription.ts` (`noSubscription`, `noSnapshot`), `src/client/sound/use-sound.ts` (`useAmbience`), `src/client/use-hold-to-reveal.ts` (`useHoldToReveal`), `src/components/landing/start-form.tsx` (`StartForm`), `src/routes/design/starlit/-components/landing-form.tsx` (`LandingForm`), `src/components/role/role-peek.tsx` (`RolePeek`), `src/components/role/sky-card.tsx` (`useCardStars`), `src/components/lobby/room-code.tsx` (`RoomCode`), `src/components/stage/stage.tsx` (`Stage`), `src/routes/design/starlit/-components/table/step-parts.tsx` (`useOpeningCues`, `useTimeline`). See [Effects](../architecture.md#effects).

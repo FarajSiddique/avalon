@@ -1,5 +1,7 @@
 # Code Standards and CI/CD Implementation Plan
 
+Note: #96 removed the Starlit prototype, so its paths here (`/design/starlit`, `src/routes/design`, `src/design`) no longer exist.
+
 > **Update, 21 November 2026:** Task A1 was done differently. The owner chose
 > `@cloudflare/oxlint-config` with type-aware rules now (through tsrs), so the
 > config is `oxlint.config.ts`, not `.oxlintrc.json`, and Part C is no longer

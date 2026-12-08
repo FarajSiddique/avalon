@@ -2,24 +2,23 @@
 
 A painted storybook night: a camp on a hill above a sleeping valley, a deep blue sky full of stars, and one small warm fire where the secrets are told.
 
-Starlit Vale is the app's design system (chosen by the owner on 16 November 2026, made the real one in Phase 0 on 22 November 2026). Every page gets its tokens, classes, motion and fonts with no wrapper class. The real screens built so far are the landing (`/`, on the 3D Star Table) and the room (`/room/$code`, flat until Phase 1). Screens that are not built for real yet are shown with mock data in the reference prototype at `/design/starlit` (`/design` redirects there); it imports the same code and is deleted when Phase 4 ends.
+Starlit Vale is the app's design system (chosen by the owner on 16 November 2026, made the real one in Phase 0 on 22 November 2026). Every page gets its tokens, classes, motion and fonts with no wrapper class. The screens are the landing (`/`) and the room (`/room/$code`), which carries the lobby and the whole game, both on the 3D Star Table. The Starlit reference prototype was deleted in #96, once every screen it showed was built for real.
 
 ## Where it lives
 
-| What                                                                              | Where                                           |
-| --------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Styles entry: Tailwind, then the four files below, then `@theme`                  | `src/styles/app.css`                            |
-| Tokens, on `:root` (primitive, semantic, component)                               | `src/styles/tokens.css`                         |
-| Fonts (Fontsource imports and the two font variables)                             | `src/styles/fonts.css`                          |
-| Component classes (`sl-*`, in the `components` cascade layer)                     | `src/styles/components.css`                     |
-| Motion classes and keyframes                                                      | `src/styles/motion.css`                         |
-| Primitives: icons, switch, sound toggle, title mark, the app shell                | `src/components/ui`                             |
-| Large drawings: the night sky, star fields, clouds, constellations (browser only) | `src/components/art`                            |
-| The Star Table scene, three.js (loaded on demand, browser only)                   | `src/components/three`                          |
-| The shared stage that hosts the scene, and its store                              | `src/components/stage`                          |
-| Real screens                                                                      | `src/components/landing`, `src/components/room` |
-| Prototype screens and mock data, until the phase that builds each one             | `src/routes/design/starlit`, `src/design`       |
-| Sound                                                                             | `src/client/sound`                              |
+| What                                                                              | Where                                                      |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Styles entry: Tailwind, then the four files below, then `@theme`                  | `src/styles/app.css`                                       |
+| Tokens, on `:root` (primitive, semantic, component)                               | `src/styles/tokens.css`                                    |
+| Fonts (Fontsource imports and the two font variables)                             | `src/styles/fonts.css`                                     |
+| Component classes (`sl-*`, in the `components` cascade layer)                     | `src/styles/components.css`                                |
+| Motion classes and keyframes                                                      | `src/styles/motion.css`                                    |
+| Primitives: icons, switch, sound toggle, title mark, the app shell                | `src/components/ui`                                        |
+| Large drawings: the night sky, star fields, clouds, constellations (browser only) | `src/components/art`                                       |
+| The Star Table scene, three.js (loaded on demand, browser only)                   | `src/components/three`                                     |
+| The shared stage that hosts the scene, and its store                              | `src/components/stage`                                     |
+| Screens                                                                           | `src/components/landing`, `room`, `lobby`, `role`, `table` |
+| Sound                                                                             | `src/client/sound`                                         |
 
 Components use the Tailwind utilities generated from the semantic tokens (`bg-canvas`, `text-ink`, `border-line`, `font-display`) or `var(--token)`. No raw colour values in components.
 
@@ -35,30 +34,12 @@ Why: server-rendering the drawings cost about 37 ms of Worker CPU per page again
 
 ## Screens
 
-The real screens:
+| Screen  | URL           | What it shows                                                                                                                                                                   |
+| ------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Landing | `/`           | Title, the 3D Star Table hero, name, create a room, join with a 4-letter code.                                                                                                  |
+| Room    | `/room/$code` | The join form, then the lobby, the role reveal, the table (team, vote, quest, Lady of the Lake, assassination) and game over. The screen comes from the room view, not the URL. |
 
-| Screen  | URL           | What it shows                                                                                       |
-| ------- | ------------- | --------------------------------------------------------------------------------------------------- |
-| Landing | `/`           | Title, the 3D Star Table hero, name, create a room, join with a 4-letter code.                      |
-| Room    | `/room/$code` | The room code, who is here (host, you, online or away), the connection. The lobby comes in Phase 1. |
-
-The reference prototype, driven by one mock game (`src/design/mock.ts`: seven players, seen by Wren, who is Merlin and the host):
-
-| Screen                | URL                             | What it shows                                                                                |
-| --------------------- | ------------------------------- | -------------------------------------------------------------------------------------------- |
-| Landing               | `/design/starlit`               | The same landing, with a form that flies the camera into the mock lobby.                     |
-| Lobby                 | `/design/starlit/lobby`         | Room code, player list, ready and away states, host settings, why the game cannot start yet. |
-| Private role reveal   | `/design/starlit/role/merlin`   | A Good role. Hidden until the player presses and holds.                                      |
-|                       | `/design/starlit/role/assassin` | An Evil role, same treatment.                                                                |
-| Table: team proposal  | `/design/starlit/table/propose` | Quest track, score, rejected-vote track, seats. The leader picks the team.                   |
-| Table: team vote      | `/design/starlit/table/vote`    | The proposed team, who has voted so far (not how), Approve and Reject.                       |
-| Table: votes revealed | `/design/starlit/table/reveal`  | Every vote shown at the same moment, and the tally.                                          |
-| Table: quest cards    | `/design/starlit/table/quest`   | A team member plays Success or Fail in private.                                              |
-| Table: quest result   | `/design/starlit/table/result`  | The shuffled cards, the outcome, the updated quest track.                                    |
-
-The primary button on each prototype screen leads to the next one, so it can be clicked through from landing to quest result. Without WebGL the lobby, role and table screens show a short notice instead; the prototype's landing form still works.
-
-Screenshots at 390px and 1440px are written by `pnpm build && pnpm screenshots` (software WebGL in headless Chromium) to `docs/design/screenshots/app/` (the real screens) and `docs/design/screenshots/starlit/` (the prototype). They are not committed.
+Screenshots at 390px and 1440px are written by `pnpm build && pnpm screenshots` (software WebGL in headless Chromium) to `docs/design/screenshots/app/` (landing, room and lobby) and `docs/design/screenshots/game/` (the game screens). They are not committed.
 
 ## Mood
 
@@ -315,7 +296,7 @@ Motion in the vale has one job: say what just happened, whose turn it is, or tha
 
 ## Sound
 
-Every sound is made in code with the Web Audio API (`src/client/sound/`), so there are no audio files, nothing to license and no new dependency. The folder does not import from `src/routes` or `src/design`, so the real game can keep it.
+Every sound is made in code with the Web Audio API (`src/client/sound/`), so there are no audio files, nothing to license and no new dependency. The folder does not import from `src/routes`, so the real game can keep it.
 
 **Sound was checked by measurement, not by ear.** Nobody who built or tested it could listen. Each cue was rendered in Chromium through an `OfflineAudioContext` with the same output stage the page uses, and its length, peak level and audibility were measured. The levels and the character described below are design intent backed by those numbers; they need a listen on real phones.
 
@@ -344,7 +325,7 @@ createMasterChain(context)       the same output stage, for offline renders
 
 ### Ambience
 
-A campfire and a very quiet night (`useAmbience`). No prototype screen turns it on now. It fades in over 2.5s and out over 1.2s.
+A campfire and a very quiet night (`useAmbience`). No screen turns it on now. It fades in over 2.5s and out over 1.2s.
 
 - **Crackle:** an 11.7s buffer of seeded pops, single snaps and small clusters, through a band-pass at 2.4kHz. Pops that run past the end are written round to the start, so the loop has no seam.
 - **Roar:** low-passed noise at 240Hz with a slow swell (0.13Hz).
@@ -488,9 +469,9 @@ one short notice instead (`src/components/ui/no-webgl-notice.tsx`):
 acceleration in this one." In the real app this is the 3D gate: the
 landing shows the notice in place of its form, and a room link shows it
 without joining (see "3D gate" in `docs/architecture.md`). A context lost
-after joining adds a Reload button. The prototype's landing keeps its form.
+after joining adds a Reload button.
 
-- **Lobby table and avatars.** The prototype lobby opens on The Star Table
+- **Lobby table and avatars.** The lobby opens on The Star Table
   framed from above, with every player standing at a seat as a small
   low-poly figure in their own look: a body (male or female), a skin, a
   cloak colour (art tokens only, never the Good or Evil colours), headwear
@@ -548,8 +529,6 @@ after joining adds a Reload button. The prototype's landing keeps its form.
   closed so the table shows; a wide screen opens the player list.
 - **The game at the table.** The same stage carries on past the lobby
   (spec: `docs/superpowers/specs/2026-11-21-starlit-table-3d-design.md`).
-  The game is the fixed seven of the mock; you take Wren's seat under the
-  name you typed on the landing (kept for the visit in `sessionStorage`).
   - _Role card._ The camera settles low behind your seat and the cloud card
     sits over the scene: press and hold to part the clouds, let go and they
     close. The scene never changes while you hold
@@ -585,7 +564,6 @@ after joining adds a Reload button. The prototype's landing keeps its form.
 - Built and looked at with the 7-player mock only. The table seats 5 to 10, but other counts have not been viewed in the game screens.
 - Screens not designed yet: Lady of the Lake, assassination, game over, the table as seen by someone who is not the leader or not on the team, a rejected vote, and error or reconnecting states.
 - The disabled Fail card with "Good players can only play Success" (required by the brief) tells anyone looking over a shoulder that the player is Good. The real game should think about this, for example by keeping both cards behind a hold.
-- In the prototype the role text is passed to the card as React children, so it is in the page payload even while hidden. In the real game it should come from the private socket message and only be kept in memory.
 - On a 1440 by 900 window the quest-card and quest-result steps are 945px and 923px tall, so they scroll slightly. The other table steps, the lobby, the role screen and the landing fit exactly.
 - On a phone the 3D table's open space is about 210 to 280px tall between the header and the sheet, so figures are small and seven tags crowd. Picking by the Team list is the dependable way there.
 - The 3D table's frame rate was not measured, on a laptop or a phone.
@@ -594,7 +572,6 @@ after joining adds a Reload button. The prototype's landing keeps its form.
 - Sound was checked by measurement only (length, peak, not silent, no clicks at loop points), never by ear. The mix between cues, and how they sound on a phone speaker, needs a listen.
 - Motion was checked in headless Chromium (video and still frames). Not yet on a real phone, in Safari, or on a slow device: the result sequence animates about twenty elements at once.
 - The real screens for the assassination, the end of the game and a lost connection do not exist yet.
-- A page's entrance replays every time it is opened. That is intended for the prototype; the real game should animate on changes in the room view, not on page open.
-- The click-through has no fire crackle.
+- A page's entrance replays every time it is opened. The game should animate on changes in the room view, not on page open.
 - Checked in Chromium through Playwright only. Not yet checked on a real phone, in Safari, with the on-screen keyboard open over the sticky bar, or with a screen reader.
 - The sky is about 430 SVG circles with around 90 animating opacity. It was smooth on a laptop; it has not been profiled on a low-end phone.

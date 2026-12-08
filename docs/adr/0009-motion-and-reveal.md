@@ -2,6 +2,8 @@
 
 How news reaches a player: the reveal layer, the timed sequences, CSS motion and the synthesised sound. The principle is that every phone shows the same news at the same moment, never early, never twice and never stale, and that anything skipped, reloaded or under reduced motion lands on the end state.
 
+Note: #96 removed the Starlit prototype, so the files cited below under `src/routes/design` no longer exist.
+
 ## Decisions
 
 - **Motion rules.** Only transform, opacity and SVG stroke animate; an element's normal style is its end state; sequences read shared custom properties; `.sl-seq` jumps to the end under `[data-skip="true"]`. `src/styles/motion.css`. See [Rules](../design-system.md#rules).

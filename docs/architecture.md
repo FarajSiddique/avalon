@@ -290,8 +290,7 @@ avalon/
 │   │   ├── _app/route.tsx       Pathless layout for the real app: AppShell, which owns the stage
 │   │   ├── _app/index.tsx       Landing (/): create or join a room, on the 3D Star Table
 │   │   ├── _app/room.$code.tsx  The room (/room/$code): lobby and game, one screen driven by RoomView. Browser only
-│   │   ├── api/health.ts        Liveness check (a server route)
-│   │   └── design/starlit/      The Starlit reference prototype, until Phase 4 ends
+│   │   └── api/health.ts        Liveness check (a server route)
 │   ├── components/              Screens and components of the real app, one folder per area
 │   │   ├── ui/                  Primitives (icons, switch, sound toggle, title mark) and AppShell
 │   │   ├── art/                 The night sky and other large drawings. Browser only
@@ -328,7 +327,6 @@ avalon/
 │   │   ├── use-hold-to-reveal.ts  Press-and-hold privacy behaviour
 │   │   ├── avatar.ts, use-avatar.ts  How a look is shown (labels, art tokens) and the saved choice
 │   │   └── sound/               Synthesised sound cues and ambience
-│   └── design/                  Prototype-only: mock data, screen list, flow rule, prototype bar
 ├── e2e/                         Playwright: *.e2e.ts (behaviour), *.shots.ts (screenshots)
 ├── scripts/                     contrast.mjs (WCAG checker), restart-check.mjs (rooms survive a restart)
 ├── bruno/                       Bruno collection for HTTP endpoints
@@ -337,13 +335,12 @@ avalon/
 
 ### Routes
 
-| Route                  | Kind         | Purpose                                                                                                                                                                                                    |
-| ---------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                    | Page         | Enter a name and create a room, or enter a code to join. On the 3D Star Table; the scene renders in the browser.                                                                                           |
-| `/room/$code`          | Page         | Everything from lobby to game over, on the 3D Star Table (the join form too). The screen is chosen from `view.stage` and `view.phase.name`, not from the URL. Rendered in the browser only (`ssr: false`). |
-| `/api/health`          | Server route | Returns `{ "status": "ok" }`.                                                                                                                                                                              |
-| `/api/socket/CODE`     | Not a route  | WebSocket upgrade, sent by `src/server.ts` straight to room CODE's Durable Object.                                                                                                                         |
-| `/design`, `/design/*` | Pages        | The Starlit reference prototype with mock data (`/design` redirects to `/design/starlit`). Deleted when Phase 4 ends.                                                                                      |
+| Route              | Kind         | Purpose                                                                                                                                                                                                    |
+| ------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                | Page         | Enter a name and create a room, or enter a code to join. On the 3D Star Table; the scene renders in the browser.                                                                                           |
+| `/room/$code`      | Page         | Everything from lobby to game over, on the 3D Star Table (the join form too). The screen is chosen from `view.stage` and `view.phase.name`, not from the URL. Rendered in the browser only (`ssr: false`). |
+| `/api/health`      | Server route | Returns `{ "status": "ok" }`.                                                                                                                                                                              |
+| `/api/socket/CODE` | Not a route  | WebSocket upgrade, sent by `src/server.ts` straight to room CODE's Durable Object.                                                                                                                         |
 
 The game is one route on purpose. Phase changes arrive over the socket, and a
 URL per phase would let the address bar disagree with the room.
@@ -351,8 +348,8 @@ URL per phase would let the address bar disagree with the room.
 ### Import rules
 
 - **Browser code never imports `src/server/**` or `cloudflare:*`.** That
-  covers `src/routes` (except `src/routes/api`), `src/components`,
-  `src/client` and `src/design`. Room state and validators stay out of the
+  covers `src/routes` (except `src/routes/api`), `src/components` and
+  `src/client`. Room state and validators stay out of the
   browser bundle.
 - **The browser reaches the server in two ways only:** the room WebSocket
   (`src/client/connection.ts`) and server functions in `src/functions` (the
@@ -729,8 +726,8 @@ Settings and start blockers (decided in issue 18):
 - Lady of the Lake below 7 seats and a lone Percival or Morgana are allowed.
   They are settings hints (`settingsHints` in `src/shared/settings.ts`),
   worked out in the browser from the `LobbyView`, never start blockers.
-- The rule is pure and shared (`src/shared/settings.ts`), so the prototype
-  lobby runs the same check as the room. `settingsBlockers` in
+- The rule is pure and shared (`src/shared/settings.ts`), so the lobby
+  screen runs the same check as the room. `settingsBlockers` in
   `src/server/game/setup.ts` turns it into start blockers. `rolesFor` joins it
   in Phase 2.
 - The host settings never disable a toggle. The overflow message sits under
@@ -879,9 +876,7 @@ newer client against an older room fails politely.
   phone. Both cards look the same and both can be tapped by everyone. A Good
   player's Fail is refused by the room, and the refusal is shown only after
   that tap. Once a vote or a card is locked, the screen says only that it is
-  locked; the player's own choice is shown again only on press and hold. (The
-  prototypes do not do this yet: they show Fail as disabled for a Good
-  player. Phase 3 fixes it.)
+  locked; the player's own choice is shown again only on press and hold.
 - Forms read their fields when they are submitted (not from React state), and
   submit buttons stay disabled until the page has hydrated (`useHydrated`).
   Nothing typed early is lost, and an early tap cannot trigger the browser's
@@ -1029,8 +1024,8 @@ and that one that runs over consistently is stopped with error 1102.
 | ------------------------------------ | ------ | --------------- | ------- | ---------- |
 | `/` (plain landing)                  | 3 ms   | 6 ms            | 13 ms   | 1 of 26    |
 | `/room/<code>` (plain room screen)   | 3 ms   | 5 ms            | 6 ms    | 0 of 23    |
-| `/design/starlit` (landing with art) | 21 ms  | 37 ms           | 40 ms   | 25 of 27   |
-| `/design/starlit/table/result`       | 23 ms  | 42 ms           | 43 ms   | 25 of 25   |
+| Prototype landing with art           | 21 ms  | 37 ms           | 40 ms   | 25 of 27   |
+| Prototype quest result               | 23 ms  | 42 ms           | 43 ms   | 25 of 25   |
 | Room socket messages and room object | 0 ms   | 2 ms            | 2 ms    | none       |
 
 Every request still returned 200, and none was reported as `exceededCpu`. That
@@ -1069,7 +1064,7 @@ step in `load`, or a deploy at a time when no rooms exist (rooms live at most
 | Room object and app | Playwright (`e2e/*.e2e.ts`)                       | Separate browser contexts as separate phones, against the built Worker in Cloudflare's local runtime, with software WebGL. Now: create, join, presence, drop, return, kick and leave, a message flood refused with `RATE_LIMITED`, looks on `room:join` and `lobby:avatar`, that each browser is only ever sent its own view, the 3D gate, the flight from `/` into the room, the look picker (one `lobby:avatar` on close, the portrait shot, kept on reload and in the next room), five players readying up against Start, and the host-change notice. Next run: a full five-player game with a fixed seed (`AVALON_SEED`), at a phone viewport. |
 | Restart             | `pnpm test:restart` (`scripts/restart-check.mjs`) | A room and its seats survive the server process being stopped and started, with no page reload, and so do a guest's ready and look. A host hand-over pending at the restart still lands 60 seconds after the host left.                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | HTTP                | Bruno (`bruno/`)                                  | The health endpoint.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Design              | Playwright (`e2e/*.shots.ts`)                     | Screenshots of every prototype screen and every real screen (landing, gate notice, join form, lobby as host and guest, look picker) at 390px and 1440px, with no console errors and no sideways scrolling.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Design              | Playwright (`e2e/*.shots.ts`)                     | Screenshots of every screen (landing, gate notice, join form, lobby as host and guest, look picker) at 390px and 1440px, with no console errors and no sideways scrolling.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 The room object is tested through real browsers and a real local Worker, not
 with a mocked runtime. `pnpm lint`, `pnpm typecheck`, `pnpm test`,
@@ -1130,20 +1125,20 @@ What is left is the live CPU check, which runs after the merge (below).
 - Its primitives and drawings are in `src/components/ui` and
   `src/components/art`; the shared stage and the three.js Star Table in
   `src/components/stage` and `src/components/three`; the avatar helpers in
-  `src/client`. Nothing there imports `src/design`. The prototype's camera
-  rule ("is this the game's next step?") is injected through
-  `StageProvider` from `src/design/flow.ts`; the app's default cuts. The
-  lobby, role and table components stay in the prototype until the phase
-  that builds each screen moves them.
+  `src/client`. Nothing there imported the prototype. The prototype's camera
+  rule ("is this the game's next step?") was injected through
+  `StageProvider`; the app's default cuts. The lobby, role and table
+  components stayed in the prototype until the phase that built each screen
+  moved them.
 - **`/` is on the 3D Star Table hero**, one `LandingScreen` shared with the
   prototype landing. The real `/` and `/room/$code` share one pathless
   layout (`src/routes/_app/route.tsx`, `AppShell`) that owns the stage, so
   the lobby can join it in Phase 1. `/room/$code` is a flat Starlit panel,
   and the real form does not fly the camera yet.
-- **The Starlit prototype stays** at `/design/starlit` as the reference for
-  screens that are not built yet (owner's decision, 16 November 2026). It
-  imports the moved code, so there is one copy of everything. It is deleted
-  when Phase 4 ends.
+- **The Starlit prototype stayed** as the reference for screens that were
+  not built yet (owner's decision, 16 November 2026), importing the moved
+  code so there was one copy of everything. #96 deleted it at the end of
+  Phase 4.
 - The sky and the stage render in the browser only, three.js stays out of
   the Worker bundle, and `/room/$code` renders in the browser only, as
   settled under
@@ -1172,9 +1167,8 @@ What is left is the live CPU check, which runs after the merge (below).
   in `projectView`. A per-socket message budget kept in the socket's
   attachment (see "Message budget" above).
 - Client: the real lobby screen on the 3D Star Table, driven by
-  `LobbyView`. Move the prototype's lobby components from
-  `src/routes/design/starlit/-components/lobby` to `src/components/lobby`
-  and make the prototype import them from there: code with copy and share,
+  `LobbyView`. The prototype's lobby components moved to
+  `src/components/lobby`: code with copy and share,
   player list, ready toggle, host settings, start button with blocker
   messages (`startBlockerMessages`). The lobby claims the stage in `lobby`
   mode with the seated players (`useStagePlayers`), and the landing's Create
@@ -1273,10 +1267,8 @@ What is left is the live CPU check, which runs after the merge (below).
   every role revealed, play again.
 - Tests: engine cases for each ending; e2e reaching both a Good and an Evil
   win.
-- Last: delete the Starlit prototype (`src/routes/design`, `src/design`,
-  `e2e/design.shots.ts`, the prototype tests in `e2e/game.e2e.ts`,
-  `docs/design/screenshots/starlit`). Every screen it showed now exists for
-  real.
+- Last: the Starlit prototype, its screenshots and its tests were deleted
+  in #96. Every screen it showed now exists for real.
 
 ### Phase 5: the Lady of the Lake (required)
 
@@ -1315,7 +1307,7 @@ the table on their own device.
   because it contains nothing private. Update the rule in `CLAUDE.md` to say:
   only the output of `projectView` and `projectWatchView` may be sent.
 - Route: `/room/$code/watch`, linked from the lobby ("Show the table on a big
-  screen"). Desktop-first layout from the prototype's 1440px table. No
+  screen"). Desktop-first layout from the 1440px table. No
   controls. This is where the full reveal animations, ambience and sound
   play; phones stay quieter.
 - Tests: a leak test that the serialized watch view never contains a role
@@ -1357,13 +1349,13 @@ Answered on 15 and 16 November 2026:
 
 Also answered on 16 November 2026:
 
-| Question                           | Answer                                                                                    |
-| ---------------------------------- | ----------------------------------------------------------------------------------------- |
-| Linter and formatter               | oxlint replaces ESLint. Prettier stays.                                                   |
-| Lint rules (21 November 2026)      | `@cloudflare/oxlint-config` with type-aware rules now (tsrs), not after TypeScript 7.     |
-| Starlit prototype during the build | Kept as a reference until Phase 4 ends. The other two directions go in Phase 0.           |
-| Deploys                            | Automatic on merge to `main`, with a preview for every pull request. Merging is approval. |
-| Roadmap                            | Tracked in Notion. The repo stays the source for how things are built.                    |
+| Question                           | Answer                                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Linter and formatter               | oxlint replaces ESLint. Prettier stays.                                                                 |
+| Lint rules (21 November 2026)      | `@cloudflare/oxlint-config` with type-aware rules now (tsrs), not after TypeScript 7.                   |
+| Starlit prototype during the build | Kept as a reference until Phase 4 ended, then deleted in #96. The other two directions went in Phase 0. |
+| Deploys                            | Automatic on merge to `main`, with a preview for every pull request. Merging is approval.               |
+| Roadmap                            | Tracked in Notion. The repo stays the source for how things are built.                                  |
 
 Answered on 22 November 2026:
 

@@ -448,7 +448,7 @@ export function TableShell({
           {view.settings.ladyOfTheLake ? (
             <Disclosure
               name="lady"
-              title="The Lady&rsquo;s record"
+              title="The Lady’s record"
               summary={recordSummary(view)}
               open={open.lady}
               onToggle={toggle("lady")}

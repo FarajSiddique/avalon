@@ -77,7 +77,9 @@ export function capturer(width: number, reduced: boolean) {
       path: path.join(OUT, `${name}${suffix}-${width}.jpg`),
       type: "jpeg",
       quality: 82,
-      fullPage: true,
+      fullPage: await page.evaluate(
+        () => document.documentElement.scrollHeight > window.innerHeight,
+      ),
       // A busy runner draws the scene in software slowly.
       timeout: 60_000,
     });

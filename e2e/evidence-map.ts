@@ -76,17 +76,6 @@ export const GROUPS = {
     "src/components/table/{end-screen,candidate-list,name-merlin-button,ending-sky,game-over-panel,lady-fallback}.tsx",
     "src/components/table/end-words.ts",
   ],
-  "@design": [
-    "e2e/design.shots.ts",
-    "src/routes/design/**",
-    "src/design/**",
-    "src/components/landing/**",
-    "src/components/lobby/**",
-    "src/components/role/{role-face,sky-card}.tsx",
-    ...TABLE,
-    "src/components/table/quest-hand-panel.tsx",
-    "src/components/table/{quest-cards,use-quest-hand}.ts",
-  ],
 } satisfies Record<string, ReadonlyArray<string>>;
 
 export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [

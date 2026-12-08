@@ -2,22 +2,24 @@ import { expect, test } from "@playwright/test";
 import { SOUND_STORAGE_KEY } from "../src/client/storage-keys";
 import { withoutWebGL } from "./no-webgl";
 
-for (const path of ["/", "/design/starlit"]) {
-  test(`the Worker sends ${path} without the sky or the stage`, async ({
-    request,
-  }) => {
-    const html = await (await request.get(path)).text();
+test("the Worker sends / without the sky or the stage", async ({ request }) => {
+  const html = await (await request.get("/")).text();
 
-    expect(html).not.toContain("data-art=");
-    expect(html).not.toContain("data-stage-host");
-    expect(html).toContain("Create a room");
-  });
+  expect(html).not.toContain("data-art=");
+  expect(html).not.toContain("data-stage-host");
+  expect(html).toContain("Create a room");
+});
 
-  test(`the sky appears once ${path} is running`, async ({ page }) => {
-    await page.goto(path);
-    await expect(page.locator('[data-art="night-sky"]')).toBeAttached();
-  });
-}
+test("the sky appears once / is running", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('[data-art="night-sky"]')).toBeAttached();
+});
+
+test("the prototype at /design/starlit is not found", async ({ request }) => {
+  const response = await request.get("/design/starlit");
+
+  expect(response.status()).toBe(404);
+});
 
 test(
   "the Worker sends a light, readable landing page",
@@ -214,7 +216,7 @@ for (const viewport of [
   test.describe(`the sound switch at ${viewport.width}px`, () => {
     test.use({ viewport });
 
-    for (const path of ["/", "/room/BCDF", "/design/starlit"]) {
+    for (const path of ["/", "/room/BCDF"]) {
       test(`is a 44px touch target on ${path} clear of the title`, async ({
         page,
       }) => {

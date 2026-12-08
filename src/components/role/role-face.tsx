@@ -10,12 +10,10 @@ import { joinNames, playerNames } from "@/components/lobby/names";
 interface KnowledgeText {
   title: string;
   names: string | null;
-  /** Colour for the names: the alignment of the players named, not the viewer's. */
   nameTone: string;
   note: string | null;
 }
 
-/** What this role learned on the first night, in words, with names. */
 function describeKnowledge(view: GameView): KnowledgeText {
   const { knowledge } = view.you;
   const inPlay = view.settings.optionalRoles;
@@ -56,12 +54,6 @@ function describeKnowledge(view: GameView): KnowledgeText {
   }
 }
 
-/**
- * The secret side of the role card: your constellation, role, alignment and
- * what you learned on the first night. Render it only while the card is
- * held, so none of it is in the page at rest. `compact` is the smaller cut
- * for the "Your role" peek over the table: the same words, smaller type.
- */
 export function RoleFace({
   view,
   compact = false,

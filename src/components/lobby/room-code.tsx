@@ -4,7 +4,6 @@ import { play } from "@/client/sound";
 import { cssVars } from "@/client/css-vars";
 import { IconCheck, IconCopy, IconShare } from "@/components/ui/icons";
 
-/** A touch screen: where the share sheet is the natural way to send a link. */
 const PHONE_QUERY = "(pointer: coarse)";
 
 function subscribePhone(change: () => void): () => void {
@@ -15,10 +14,6 @@ function subscribePhone(change: () => void): () => void {
   return () => query.removeEventListener("change", change);
 }
 
-/**
- * Whether the button opens the native share sheet: a phone whose browser can
- * share. Read after hydration (the server renders Copy).
- */
 function useShareSheet(): boolean {
   return useSyncExternalStore(
     subscribePhone,
@@ -27,27 +22,15 @@ function useShareSheet(): boolean {
   );
 }
 
-/** The full link to the room: one tap from a chat message to the join form. */
 function roomLink(code: string): string {
   return new URL(`/room/${code}`, window.location.origin).href;
 }
 
-/**
- * The room code with a button that sends the room's link: a small badge for
- * the lobby's header, over the 3D table. Phones open the share sheet; other
- * screens, and a phone whose share fails, copy the link.
- */
 export function RoomCode({ code }: { code: string }) {
   const sheet = useShareSheet();
   const [sent, setSent] = useState<"copied" | "shared" | null>(null);
-  // The link, after the browser refused to copy it: shown for copying by
-  // hand, and the next tap copies (a failed share may have spent the tap).
   const [refused, setRefused] = useState<string | null>(null);
-  // Each copy replays the little wave through the letters.
   const [copies, setCopies] = useState(0);
-  // "Copied" lasts 2.4s from the copy that showed it (copying again while it
-  // shows does not extend it). The timer lives as long as `sent` is set,
-  // set up after that commit and cleared on unmount.
   const clearLater = useCallback(() => {
     const timer = window.setTimeout(() => setSent(null), 2400);
 
@@ -77,8 +60,6 @@ export function RoomCode({ code }: { code: string }) {
 
         return;
       } catch (error) {
-        // Closing the sheet is a choice, not a failure. Anything else falls
-        // back to copying.
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
@@ -88,8 +69,6 @@ export function RoomCode({ code }: { code: string }) {
     try {
       await navigator.clipboard.writeText(url);
     } catch {
-      // Only a write that worked says "Copied". Safari refuses a write that
-      // no longer counts as the tap's (after a failed share).
       setSent(null);
       setRefused(url);
 

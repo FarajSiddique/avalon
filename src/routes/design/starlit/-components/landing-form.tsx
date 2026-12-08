@@ -13,14 +13,8 @@ import { useStage } from "@/components/stage/stage-context";
 
 const paths = designPaths();
 
-/** How long the landing takes to step aside before the lobby replaces it. */
 const LEAVE_MS = 420;
 
-/**
- * Name, create a room, or join one with a code. In the prototype both
- * buttons are links to the lobby; the real form will post to the server.
- * The camera sets off at once and the lobby mounts as it flies.
- */
 export function LandingForm() {
   const id = useId();
   const [name, setName] = useState("");
@@ -28,8 +22,6 @@ export function LandingForm() {
   const navigate = useNavigate();
   const { depart, status } = useStage();
   const timer = useRef(0);
-  // The form owns the pending navigation: when it leaves the page, so does
-  // the timer. Stable, so React attaches it once.
   const owner = useCallback(() => () => window.clearTimeout(timer.current), []);
 
   const go = (
@@ -46,7 +38,6 @@ export function LandingForm() {
     }
 
     event.preventDefault();
-    // Without WebGL there is no camera to fly: go straight there.
     const still =
       status === "failed" ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;

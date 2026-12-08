@@ -8,11 +8,6 @@ import {
   players,
 } from "./room-helpers";
 
-/**
- * The lobby's room badge sends the room's link, not only its code: copied on
- * a computer, through the share sheet on a phone, copied when that fails.
- */
-
 test.afterEach(closePlayers);
 
 const CLIPBOARD = ["clipboard-read", "clipboard-write"];
@@ -24,14 +19,12 @@ const PHONE = {
   permissions: CLIPBOARD,
 };
 
-/** Give the page a share sheet that records each link and then succeeds or fails. */
 async function fakeShareSheet(page: Page, outcome: "share" | "refuse") {
   const shared: Array<string> = [];
 
   await page.exposeFunction("__recordShare", (url: string) => {
     shared.push(url);
   });
-  // A string, so it runs as is in the page.
   await page.addInitScript({
     content: `Object.defineProperty(Navigator.prototype, "share", {
       configurable: true,
@@ -48,7 +41,6 @@ async function fakeShareSheet(page: Page, outcome: "share" | "refuse") {
 const clipboard = (page: Page) =>
   page.evaluate(() => navigator.clipboard.readText());
 
-/** The link opens the join form for that room in a fresh context, and joins. */
 async function joinFromLink(browser: Browser, link: string, code: string) {
   const { page } = await newPlayer(browser);
 
@@ -112,7 +104,6 @@ test("a refused copy says so, shows the link, and the next tap copies", async ({
   await fakeShareSheet(host.page, "refuse");
   const code = await createRoom(host.page, "Wren");
   const link = `${new URL(host.page.url()).origin}/room/${code}`;
-  // Refuse clipboard writes, as Safari does once a failed share spent the tap.
   const cdp = await host.context.newCDPSession(host.page);
   const { targetInfo } = await cdp.send("Target.getTargetInfo");
   const setClipboard = (setting: "denied" | "granted") =>
@@ -135,7 +126,6 @@ test("a refused copy says so, shows the link, and the next tap copies", async ({
     0,
   );
 
-  // The next tap copies straight away, without the share sheet.
   await setClipboard("granted");
   await host.page.getByRole("button", { name: "Copy room link" }).click();
   await expect(host.page.getByRole("button", { name: "Copied" })).toBeVisible();

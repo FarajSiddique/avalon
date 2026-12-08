@@ -1,9 +1,3 @@
-/**
- * Validators for everything a browser can send. They run on the server, in
- * the Worker and in the room object. The types they check are declared by
- * hand in protocol.ts, and `satisfies` below keeps the two in step.
- */
-
 import { z } from "zod";
 import {
   BODIES,
@@ -44,7 +38,6 @@ export const roomCodeSchema = z
 
 const playerIdSchema = z.string().min(1).max(64);
 
-/** A whole look, every trait from its list. */
 export const avatarSchema = z.object({
   body: z.enum(BODIES),
   skin: z.enum(SKINS),
@@ -53,10 +46,6 @@ export const avatarSchema = z.object({
   emblem: z.enum(EMBLEMS),
 }) satisfies z.ZodType<Avatar>;
 
-/**
- * The look sent with a create or a join. An invalid one is dropped, never a
- * failed request: the room then gives the seat a look from its id.
- */
 // oxlint-disable-next-line unicorn/prefer-top-level-await -- zod's .catch, not a promise
 const optionalAvatarSchema = avatarSchema.optional().catch(undefined);
 
@@ -70,7 +59,6 @@ export const joinRoomSchema = z.object({
   avatar: optionalAvatarSchema,
 }) satisfies z.ZodType<JoinRoomInput>;
 
-/** `lobby:avatar`: strict, so an invalid look is refused. */
 export const avatarInputSchema = z.object({
   avatar: avatarSchema,
 }) satisfies z.ZodType<AvatarInput>;
@@ -87,7 +75,6 @@ export const kickSchema = z.object({
   playerId: playerIdSchema,
 }) satisfies z.ZodType<KickInput>;
 
-/** For requests that carry nothing. */
 export const emptySchema = z.null();
 
 export const settingsSchema = z.object({
@@ -117,7 +104,6 @@ export const gameActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("assassinate"), targetId: playerIdSchema }),
 ]) satisfies z.ZodType<GameAction>;
 
-/** The envelope of every message from a browser. */
 export const clientMessageSchema = z.object({
   id: z.number().int().nonnegative(),
   event: z.string().min(1).max(40),

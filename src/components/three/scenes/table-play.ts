@@ -34,46 +34,26 @@ import {
 } from "./table-play-art";
 import type { Layout, TablePlay } from "../types";
 
-/** The table top's height, where quest cards lie. */
 const TABLE_TOP = 1.12;
-/** Quest cards lie on an arc round the fire, on your side of it. */
 const CARD_ARC = 2.05;
-/** The least space between two neighbouring cards (at their inner corners). */
 const CARD_GAP = 0.05;
-/**
- * The angle between neighbouring cards. Each card points at the fire, so
- * neighbours lean in and come closest at their inner corners: the step puts
- * the next card's inner corner CARD_GAP beyond this card's side, so no two
- * cards ever overlap (overlapping cards at one height flicker).
- */
 const CARD_STEP = (() => {
   const inner = CARD_ARC - CARD_H / 2;
   const half = CARD_W / 2;
 
-  // inner * sin(step) - half * cos(step) = half + CARD_GAP
   return (
     Math.asin((half + CARD_GAP) / Math.hypot(inner, half)) +
     Math.atan2(half, inner)
   );
 })();
-/** Seconds for a card to land, and between one landing and the next. */
 const CARD_LAND = 0.55;
 const CARD_STAGGER = 0.16;
-/**
- * Seconds for a card to turn over. The last card turns 350ms before the
- * outcome is said (RESULT_TIMELINE), so it is face up by then.
- */
 const CARD_FLIP = 0.35;
-/** Seconds for a glow to come or go. */
 const GLOW_FADE = 0.35;
-/** Seconds for the crown to fly to the next leader, and how high it goes. */
 const CROWN_FLIGHT = 0.6;
 const CROWN_ARC = 0.9;
-/** Height of the lines of light between the team. */
 const LINE_Y = 1.95;
-/** A pick's hit cylinder: from the feet to just over the head. */
 const HIT_TOP = HEAD - 0.2;
-/** The smallest hit area, in CSS pixels across (the 44px touch target). */
 const HIT_MIN_PX = 44;
 
 interface Card {
@@ -81,9 +61,7 @@ interface Card {
   flipper: Group;
   front: Mesh;
   face: QuestCard | null;
-  /** 0 above the table, 1 lying on it. */
   land: number;
-  /** 0 face down, 1 face up. */
   flip: number;
   delay: number;
 }
@@ -91,16 +69,9 @@ interface Card {
 interface Glow {
   level: number;
   column: Mesh;
-  /** The light level of this column's own cloned material. */
   levelUniform: IUniform<number>;
 }
 
-/**
- * The game acted out on the Star Table: the leader's ring and crown, the
- * team's glow and the lines of light that join it, and the quest cards that
- * land face down at the table's centre and turn over. Display only: it is
- * told what to show, never a vote, a role or who played which card.
- */
 export class TablePlayView {
   private play: TablePlay | null = null;
   private glows = new Map<string, Glow>();
@@ -110,7 +81,6 @@ export class TablePlayView {
   private crown: Group;
   private crownLevel = 0;
   private crownAt = new Vector3();
-  /** The crown's flight to a new leader: where from, and 0 to 1 along it. */
   private crownFrom = new Vector3();
   private crownFlight = 1;
   private crownFor: string | null = null;
@@ -142,7 +112,6 @@ export class TablePlayView {
     parent.add(this.group);
     this.teamColor = p["star-blue"].clone();
 
-    // A soft column of light round each team member.
     this.columnGeo = bin.add(new CylinderGeometry(0.95, 1.1, 5.4, 28, 1, true));
     this.columnGeo.translate(0, 2.7, 0);
     this.columnMat = bin.add(
@@ -213,7 +182,6 @@ export class TablePlayView {
   set(play: TablePlay | null): void {
     this.play = play;
 
-    // Skipped: the crown is already with this leader, so it never flies.
     if (play?.skipped) {
       this.crownFor = play.leaderId;
       this.crownFlight = 1;
@@ -230,34 +198,28 @@ export class TablePlayView {
     }
   }
 
-  /** The game is on (role or table), not the landing or the lobby. */
   active(): boolean {
     return this.play !== null;
   }
 
-  /** Your figure's player id, if you are at the table. */
   youId(): string | null {
     return this.yourId;
   }
 
-  /** The seat angle of "you" (the camera's side in the game shots). */
   you(): number {
     return this.youAngle;
   }
 
-  /** The camera's azimuth behind your seat (x = sin, z = cos). */
   youAzimuth(): number {
     const a = this.youAngle;
 
     return Math.atan2(Math.cos(a), Math.sin(a));
   }
 
-  /** Points the team shot frames: each team member's feet and head. */
   teamIds(): ReadonlyArray<string> {
     return this.play?.teamIds ?? [];
   }
 
-  /** The corners of the quest cards (or where three would lie). */
   cardCorners(out: Array<Vector3>): Array<Vector3> {
     out.length = 0;
     const n = Math.max(3, this.cards.filter((c) => c.face).length);
@@ -283,12 +245,10 @@ export class TablePlayView {
     return out;
   }
 
-  /** How far the fire is damped for the cards, 0 to 1. */
   calm(): number {
     return this.cardsLevel;
   }
 
-  /** Finish every glow, crown and card at once. */
   settle(): void {
     this.update(10, 0, null, true);
   }
@@ -306,7 +266,6 @@ export class TablePlayView {
     if (you && you.angle !== this.youAngle) {
       this.youAngle = you.angle;
 
-      // The cards lie on your side: once you are seated, lay them there.
       if (this.cardKey) {
         this.layCards(this.play?.cards ?? [], false);
       }
@@ -317,7 +276,6 @@ export class TablePlayView {
     const leader = play?.leaderId ?? null;
     const step = snap ? 1 : dt / GLOW_FADE;
 
-    // The rings show the leader while the game is on.
     this.seating.ringLook = play
       ? (id) =>
           id === leader
@@ -327,7 +285,6 @@ export class TablePlayView {
               : { level: 0.12, scale: 1 }
       : null;
 
-    // The team glows from within, in a soft column of light.
     for (const s of standing) {
       let glow = this.glows.get(s.id);
       const want = team.has(s.id) ? 1 : 0;
@@ -367,11 +324,8 @@ export class TablePlayView {
       }
     }
 
-    // A small crown floats over the leader's head.
     const head = standing.find((s) => s.id === leader);
 
-    // When the lead passes, a crown already in sight flies over the table
-    // to the new leader's head in an arc, rather than jumping there.
     if (head && head.id !== this.crownFor) {
       if (this.crownFor !== null && this.crownLevel > 0.5 && !snap) {
         this.crownFrom.copy(this.crownAt);
@@ -423,7 +377,6 @@ export class TablePlayView {
     this.updateCards(dt, snap);
   }
 
-  /** Lines of light join the team in seat order, like a constellation. */
   private updateLines(
     standing: Array<Standing>,
     team: Set<string>,
@@ -488,7 +441,6 @@ export class TablePlayView {
       });
     }
 
-    // The lines come with the glow of the team they join.
     const levels = this.lineIds.map((id) => this.glows.get(id)?.level ?? 0);
     const want = levels.length >= 2 ? Math.min(...levels) : 0;
 
@@ -505,7 +457,6 @@ export class TablePlayView {
     });
   }
 
-  /** Lay the cards out on the arc, face down, in the order given. */
   private layCards(cards: ReadonlyArray<QuestCard>, fresh: boolean): void {
     while (this.cards.length < cards.length) {
       this.cards.push(this.makeCard());
@@ -532,7 +483,6 @@ export class TablePlayView {
         TABLE_TOP,
         Math.cos(phi) * CARD_ARC,
       );
-      // The picture's top points to the fire, so it reads from your side.
       card.group.rotation.y = phi;
 
       if (fresh) {
@@ -543,15 +493,12 @@ export class TablePlayView {
     });
   }
 
-  /** Half the arc a row of `n` cards covers, in radians. */
   private arcHalf(n: number): number {
     return ((n - 1) * CARD_STEP) / 2;
   }
 
   private updateCards(dt: number, snap: boolean): void {
     const shown = this.play?.cardsShown ?? 0;
-    // Skipped on this phone, or the outcome is said: every card lies where
-    // it ends, at once.
     const settled =
       snap ||
       (this.play?.skipped ?? false) ||
@@ -569,7 +516,6 @@ export class TablePlayView {
         card.delay = Math.max(0, card.delay - dt);
       } else {
         card.land = toward(card.land, want, dt / CARD_LAND);
-        // A card turns only once it has landed.
         const up = want && i < shown && card.land >= 1 ? 1 : 0;
 
         card.flip = toward(card.flip, up, dt / CARD_FLIP);
@@ -582,7 +528,6 @@ export class TablePlayView {
       }
 
       any = true;
-      // It drops onto the table with a small settle.
       const l = card.land;
       const fall = 1 - easeOutBack(l);
 
@@ -634,7 +579,6 @@ export class TablePlayView {
     let mat = this.faceMats[face];
 
     if (!mat) {
-      // Dimmed a little, so the pale face does not bloom into a blur.
       mat = this.bin.add(
         new MeshBasicMaterial({
           map: this.texture(face),
@@ -662,12 +606,6 @@ export class TablePlayView {
     return texture;
   }
 
-  /**
-   * Whose figure is at this point (normalised device coordinates of the
-   * whole canvas). Each figure is a generous upright cylinder, never less
-   * than 44 CSS px across where it stands, nor wider than half the gap to
-   * its neighbours. The nearest one hit wins.
-   */
   pick(
     x: number,
     y: number,
@@ -679,7 +617,6 @@ export class TablePlayView {
     ray.origin.setFromMatrixPosition(camera.matrixWorld);
     ray.direction.set(x, y, 0.5).unproject(camera).sub(ray.origin).normalize();
     const tanHalf = Math.tan(((camera.fov / 2) * Math.PI) / 180) / camera.zoom;
-    // The neighbours are a tenth of the table round.
     const cap = STAND * Math.sin(Math.PI / 10);
     let best: string | null = null;
     let bestT = Infinity;
@@ -722,7 +659,6 @@ export class TablePlayView {
   }
 }
 
-/** The team in seat order, starting after the widest gap round the table. */
 function orderChain(members: Array<Standing>): Array<Standing> {
   if (members.length < 3) {
     return members;

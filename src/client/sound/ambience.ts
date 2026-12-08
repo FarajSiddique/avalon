@@ -1,21 +1,5 @@
 import { pitch } from "./scale";
 
-/**
- * The campfire and the night around it, made in code.
- *
- * - Crackle: a buffer of seeded pops (single snaps and little clusters),
- *   written so any pop that runs past the end wraps round to the start. The
- *   buffer loops with no seam because its last sample leads straight into
- *   its first.
- * - Roar: low-passed noise that swells slowly, the body of the fire.
- * - Night bed: three very quiet sines on D and A with slow, out-of-step
- *   tremolo, and a breath of wind. Oscillators never loop, so there is no
- *   seam to hear.
- *
- * Crackle (11.7s) and noise (7.3s) loop at lengths that do not divide each
- * other, so the pattern takes minutes to repeat.
- */
-
 const CRACKLE_SECONDS = 11.7;
 const NOISE_SECONDS = 7.3;
 const SILENT = 0.0001;
@@ -62,7 +46,6 @@ function crackleBuffer(context: BaseAudioContext): AudioBuffer {
     const start = Math.floor(time * rate);
 
     if (random() < 0.18) {
-      // A little cluster: a log settling.
       const count = 3 + Math.floor(random() * 4);
 
       for (let i = 0; i < count; i += 1) {
@@ -95,7 +78,6 @@ function noise(context: BaseAudioContext): AudioBuffer {
   return buffer;
 }
 
-/** A slow sine that wobbles an AudioParam around its value. */
 function lfo(
   context: BaseAudioContext,
   target: AudioParam,
@@ -116,11 +98,9 @@ function lfo(
 }
 
 export interface AmbienceHandle {
-  /** Fade out over `seconds`, then release every node. */
   stop: (seconds?: number) => void;
 }
 
-/** Start the fire and the night bed on any context, fading in. */
 export function startAmbience(
   context: BaseAudioContext,
   out: AudioNode,
@@ -133,7 +113,6 @@ export function startAmbience(
   bus.gain.exponentialRampToValueAtTime(1, at + AMBIENCE_FADE_IN);
   bus.connect(out);
 
-  // Crackle
   const crackle = context.createBufferSource();
 
   crackle.buffer = crackleBuffer(context);
@@ -150,7 +129,6 @@ export function startAmbience(
   crackle.start(at);
   sources.push(crackle);
 
-  // Roar and wind share one long noise buffer, read from different points.
   const noiseBuffer = noise(context);
   const roar = context.createBufferSource();
 
@@ -189,7 +167,6 @@ export function startAmbience(
     wind,
   );
 
-  // Night bed: D3, A3, D4, each breathing at its own slow rate.
   const bedTone = context.createBiquadFilter();
 
   bedTone.type = "lowpass";
@@ -231,9 +208,7 @@ export function startAmbience(
       for (const source of sources) {
         try {
           source.stop(now + seconds + 0.05);
-        } catch {
-          // Already stopped.
-        }
+        } catch {}
       }
     },
   };

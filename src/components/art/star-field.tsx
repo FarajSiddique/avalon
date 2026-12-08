@@ -13,7 +13,6 @@ function twinkleStyle(star: Star): CSSProperties | undefined {
   });
 }
 
-/** The stars themselves. Put this inside an <svg> with a matching viewBox. */
 export function StarField({ stars }: { stars: ReadonlyArray<Star> }) {
   return (
     <g>

@@ -22,8 +22,6 @@ function RolePage() {
     return null;
   }
 
-  // A different role is a different screen: remount so nothing carries over.
-  // Without WebGL (a failed stage stays failed) the game cannot be shown.
   return status === "failed" ? (
     <NoWebGLNotice />
   ) : (

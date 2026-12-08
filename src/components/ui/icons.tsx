@@ -1,10 +1,5 @@
 import type { ReactNode } from "react";
 
-/**
- * Starlit Vale's icon set: original inline SVG on a 24px grid, 1.9px round
- * strokes, coloured by `currentColor`. Icons are decorative by default (the
- * text next to them carries the meaning); pass `title` for a standalone one.
- */
 interface IconProps {
   size?: number;
   className?: string;
@@ -56,7 +51,6 @@ export function IconCross(props: IconProps) {
   );
 }
 
-/** Approve: a tick in a circle. */
 export function IconApprove(props: IconProps) {
   return (
     <Icon {...props}>
@@ -66,7 +60,6 @@ export function IconApprove(props: IconProps) {
   );
 }
 
-/** Reject: a cross in a diamond. A different outline from Approve. */
 export function IconReject(props: IconProps) {
   return (
     <Icon {...props}>
@@ -83,7 +76,6 @@ export function IconReject(props: IconProps) {
   );
 }
 
-/** Good: a shield. */
 export function IconShield(props: IconProps) {
   return (
     <Icon {...props}>
@@ -93,7 +85,6 @@ export function IconShield(props: IconProps) {
   );
 }
 
-/** Evil: a dagger, point down. */
 export function IconDagger(props: IconProps) {
   return (
     <Icon {...props}>
@@ -116,7 +107,6 @@ export function IconCrown(props: IconProps) {
   );
 }
 
-/** A four-point star. */
 export function IconStar(props: IconProps) {
   return (
     <Icon {...props} filled>
@@ -142,7 +132,6 @@ export function IconCopy(props: IconProps) {
   );
 }
 
-/** Share: an arrow rising out of a tray. */
 export function IconShare(props: IconProps) {
   return (
     <Icon {...props}>
@@ -152,7 +141,6 @@ export function IconShare(props: IconProps) {
   );
 }
 
-/** Away: a crescent moon. */
 export function IconMoon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -161,7 +149,6 @@ export function IconMoon(props: IconProps) {
   );
 }
 
-/** Not ready or still waiting: an open ring. */
 export function IconRing(props: IconProps) {
   return (
     <Icon {...props}>
@@ -197,7 +184,6 @@ export function IconArrowRight(props: IconProps) {
   );
 }
 
-/** Success card: a risen sun. */
 export function IconSun(props: IconProps) {
   return (
     <Icon {...props}>
@@ -207,7 +193,6 @@ export function IconSun(props: IconProps) {
   );
 }
 
-/** Fail card: a cracked moon. */
 export function IconCrackedMoon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -217,7 +202,6 @@ export function IconCrackedMoon(props: IconProps) {
   );
 }
 
-/** Lady of the Lake: water. */
 export function IconWaves(props: IconProps) {
   return (
     <Icon {...props}>
@@ -226,7 +210,6 @@ export function IconWaves(props: IconProps) {
   );
 }
 
-/** Press and hold: a fingertip with a ring around it. */
 export function IconHold(props: IconProps) {
   return (
     <Icon {...props}>
@@ -236,7 +219,6 @@ export function IconHold(props: IconProps) {
   );
 }
 
-/** Sound on: a small horn with two arcs of sound. */
 export function IconSound(props: IconProps) {
   return (
     <Icon {...props}>
@@ -246,7 +228,6 @@ export function IconSound(props: IconProps) {
   );
 }
 
-/** Sound off: the horn with a cross beside it. */
 export function IconSoundOff(props: IconProps) {
   return (
     <Icon {...props}>

@@ -3,7 +3,6 @@ import { cssVars } from "@/client/css-vars";
 import { IconLock } from "@/components/ui/icons";
 import { ms } from "./timelines";
 
-/** "Your vote is locked" and "Your card is played": the lock closes as it rises. */
 export function LockedNote({
   children,
   at = 0,

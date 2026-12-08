@@ -1,13 +1,3 @@
-/**
- * Print every Zustand store on a page, for checking state by hand or from
- * an agent. Needs `pnpm dev` running: production builds do not list stores.
- *
- *   pnpm stores /design/starlit/lobby
- *   pnpm stores /room/ABCD --wait 3000 --history
- *
- * Each store is made with createDevStore (src/client/dev-store.ts) and is
- * listed on window.__AVALON_STORES__ once the page uses it.
- */
 import { chromium } from "@playwright/test";
 
 const args = process.argv.slice(2);
@@ -51,7 +41,6 @@ console.log(
   JSON.stringify(
     stores,
     (_key, value) =>
-      // Refs to DOM nodes do not serialise; name them instead.
       typeof value === "object" && value !== null && "nodeType" in value
         ? `<${String(value.nodeName).toLowerCase()}>`
         : value,

@@ -1,6 +1,5 @@
 import { IconCheck, IconRing } from "@/components/ui/icons";
 
-/** Whether this page's socket to the room is open, in words and an icon. */
 export function ConnectionStatus({
   online,
   className = "",

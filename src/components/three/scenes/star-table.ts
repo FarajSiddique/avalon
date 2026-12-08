@@ -65,12 +65,6 @@ import {
 
 const SEATS = 10;
 
-/**
- * The Star Table: a round stone table for ten in a forest clearing. A
- * moonbeam falls on it, the fire burns in its heart, and the seat stones'
- * runes light one by one like players arriving. Overhead, a dome of
- * constellations turns slowly.
- */
 export const createStarTable: CreateConcept = ({
   palette: p,
   lite,
@@ -108,19 +102,16 @@ export const createStarTable: CreateConcept = ({
 
   moonLight.position.set(-10, 40, -6);
   scene.add(moonLight);
-  // A soft light from the viewer's side in the lobby, so the figures read.
   const front = new DirectionalLight(p.moon, 0);
 
   front.position.set(0, 14, 18);
   scene.add(front);
 
-  /* ---- the clearing ---- */
   scene.add(clearing(bin, p));
 
   for (let i = 0; i < (lite ? 50 : 90); i++) {
     const a = random() * Math.PI * 2;
 
-    // Leave a gap towards the castle.
     if (Math.abs(a - Math.PI * 1.5) < 0.22) {
       continue;
     }
@@ -142,7 +133,6 @@ export const createStarTable: CreateConcept = ({
   keepHill.position.set(0, -3, -80);
   scene.add(keepHill, keep);
 
-  /* ---- the table ---- */
   const stone = standard(bin, p.stone);
   const shade = standard(bin, p["stone-shade"]);
   const table = new Group();
@@ -192,7 +182,6 @@ export const createStarTable: CreateConcept = ({
   fire.object.position.y = 1.12;
   table.add(fire.object);
 
-  /* ---- the ten seat stones, each with a rune ---- */
   const runeTexture = runeMap(bin);
   const seats: Array<{
     rune: Mesh;
@@ -201,7 +190,6 @@ export const createStarTable: CreateConcept = ({
     spoke: Mesh;
     spokeLevel: IUniform<number>;
     slab: Mesh;
-    /** Stone height on the landing, and lower in the lobby. */
     tall: number;
     low: number;
     phase: number;
@@ -233,7 +221,6 @@ export const createStarTable: CreateConcept = ({
 
     seat.position.set(Math.cos(a) * 6.4, 0, Math.sin(a) * 6.4);
     seat.lookAt(0, 0, 0);
-    // In the lobby the stones sink low, so the figures stand clear of them.
     const r = random();
     const h = 1.6 + r * 0.5;
     const low = 1.0 + r * 0.25;
@@ -263,7 +250,6 @@ export const createStarTable: CreateConcept = ({
     glow.position.set(0, h * 0.62, 0.6);
     seat.add(glow);
     scene.add(seat);
-    // A line of light across the table from this seat to the fire.
     const spokeMaterial = spokeMat.clone();
     const spokeLevel: IUniform<number> = { value: 0 };
 
@@ -290,7 +276,6 @@ export const createStarTable: CreateConcept = ({
     });
   }
 
-  /* ---- the moonbeam, its dust, the mist and fireflies ---- */
   const beam = moonbeam(bin, p);
 
   scene.add(beam.object);
@@ -349,7 +334,6 @@ export const createStarTable: CreateConcept = ({
     scene.add(sprite);
   }
 
-  // In the lobby, players stand at the seats, starting across the table.
   const seating = new Seating(
     p,
     bin,
@@ -361,7 +345,6 @@ export const createStarTable: CreateConcept = ({
     7,
   );
 
-  // The game: the leader, the team and the quest cards, acted out.
   const play = new TablePlayView(p, bin, scene, seating, displayFont);
   const fireScale = fire.object.scale.x;
 
@@ -369,11 +352,7 @@ export const createStarTable: CreateConcept = ({
   const look = new Vector3();
   const heroLook = new Vector3(0, 6.2, 0);
   const lobbyLook = new Vector3(0, 1.5, -0.7);
-  // Which turn of the landing orbit the flight starts from, fixed while
-  // flying so the camera takes the short way round and never jumps.
   let turns = 0;
-  // The framing past the landing: the lobby's, or a game shot, and the
-  // move between them (from where the camera was when the move began).
   const framed = makePose();
   const target = makePose();
   const moveFrom = makePose();
@@ -383,7 +362,6 @@ export const createStarTable: CreateConcept = ({
   const corners: Array<Vector3> = [];
   const others = new Map<string, Vector3>();
 
-  /** The lobby's framing: the whole table from above, swaying gently. */
   const lobbyPose = (out: Pose, time: number, pointer: Pointer): Pose => {
     const tall = layout.aspect < 1.4;
 
@@ -391,15 +369,12 @@ export const createStarTable: CreateConcept = ({
     out.dist = tall ? 15.5 : 14.5;
     out.height = (tall ? 15 : 11.5) + pointer.y * 1.2;
     out.look.copy(lobbyLook);
-    // Tighter on a phone so the figures read, wider beside a wide screen's
-    // panels so the whole table fits.
     out.fov = layout.aspect >= 1.7 ? 38 : layout.width < 640 ? 40 : 46;
     out.tallFov = 52;
 
     return out;
   };
 
-  /** Where the framing past the landing is now. */
   const placeFrame = (time: number, pointer: Pointer, shot: ShotMove) => {
     if (shot.to) {
       shotPose(target, shot.to, {
@@ -416,7 +391,6 @@ export const createStarTable: CreateConcept = ({
     }
 
     if (shot.id !== moveId) {
-      // A new move starts where the camera is (the first one: a cut).
       if (moveId < 0) {
         copyPose(moveFrom, target);
       } else {
@@ -455,7 +429,6 @@ export const createStarTable: CreateConcept = ({
       play.update(dt, time, camera);
       placeFrame(time, pointer, shotNow);
       frame(b);
-      // The landing: a slow orbit, low and wide.
       const heroAz = -0.4 + time * 0.03 + pointer.x * 0.45;
       const heroDist = layout.aspect < 1 ? 24 : 20;
       const heroH = 6.5 + pointer.y * 1.8 + Math.sin(time * 0.08) * 0.5;
@@ -465,10 +438,6 @@ export const createStarTable: CreateConcept = ({
       }
 
       const fromAz = heroAz - turns * Math.PI * 2;
-      // Mid-flight the path bows: creating a room rises over the table and
-      // drops onto it through the moonbeam; joining sweeps round low along
-      // the edge of the clearing (inside the trees, which start at 27), as
-      // if walking up to the fire.
       const bow = Math.sin(Math.PI * b);
       const path = flight?.path;
       const lift = path === "create" ? 15 : path === "join" ? -3.5 : 2;
@@ -492,11 +461,8 @@ export const createStarTable: CreateConcept = ({
       camera.lookAt(look);
 
       front.intensity = 1.3 * b;
-      // The fire burns low while the quest cards lie by it.
       fire.object.scale.setScalar(fireScale * (1 - 0.5 * play.calm()));
 
-      // On the landing, runes light one by one round the table, hold, then
-      // all dim together. In the lobby they show who is seated and ready.
       const cycle = (time % 16) / 16;
       const flare =
         flight?.path === "create"
@@ -517,10 +483,7 @@ export const createStarTable: CreateConcept = ({
 
         seat.runeMat.opacity = base + level * (1 - base);
         seat.glow.material.opacity = level * mix(0.55, 0.5, b);
-        // In the game every seat is "ready": the spokes dim, so the leader
-        // and the team stand out.
         seat.spokeLevel.value = level * (game ? 0.3 : 0.9);
-        // The stones sink as the camera comes down to the table.
         const h = mix(seat.tall, seat.low, b);
 
         seat.slab.scale.y = h / seat.tall;
@@ -551,10 +514,6 @@ export const createStarTable: CreateConcept = ({
       return play.pick(x, y, camera, layout);
     },
     anchors() {
-      // Behind your seat, your own figure is the shoulder in the foreground:
-      // its tag would float over the others, so it has none.
-      // The look picker's close shot is on your figure: its tag would sit
-      // in its face.
       const all = seating.anchors();
       const close = shotNow.to === "role" || shotNow.to === "portrait";
       const you =
@@ -587,7 +546,6 @@ export const createStarTable: CreateConcept = ({
     },
   };
 
-  /** Lens, from the landing's (0) to the lobby's or the game shot's (1). */
   function frame(b: number): void {
     frameCamera(camera, layout, {
       fov: mix(54, framed.fov, b),
@@ -596,7 +554,6 @@ export const createStarTable: CreateConcept = ({
     });
   }
 
-  /** The ambient life of the clearing, shared by both framings. */
   function tick(time: number, dt: number): void {
     for (const m of mist) {
       const a = m.a + time * m.speed;

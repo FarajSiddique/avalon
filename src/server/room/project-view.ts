@@ -1,13 +1,3 @@
-/**
- * The only path from room state to the wire.
- *
- * `projectView` builds what one player may see. Nothing else in the codebase
- * is allowed to serialize a `RoomState` for a client. This is where roles,
- * unrevealed votes and quest cards are filtered per viewer: every field of a
- * `GameView` is built here from what that viewer may know, never copied
- * wholesale from the state.
- */
-
 import {
   QUEST_COUNT,
   QUEST_TEAM_SIZES,
@@ -44,12 +34,10 @@ function seatViews(
     isHost: p.id === state.hostId,
     connected: connected.has(p.id),
     ready: p.ready,
-    // A copy: the stored object never goes out as is.
     avatar: { ...p.avatar },
   }));
 }
 
-/** The five quests: finished ones with their team and Fail count only. */
 function questViews(game: GameState): Array<QuestView> {
   const count = game.playerIds.length;
 
@@ -83,7 +71,6 @@ function questViews(game: GameState): Array<QuestView> {
   });
 }
 
-/** The phase as this viewer may see it: who has acted, and only their own move. */
 function phaseView(game: GameState, viewerId: PlayerId): PhaseView {
   const { phase } = game;
 
@@ -124,7 +111,6 @@ function phaseView(game: GameState, viewerId: PlayerId): PhaseView {
     }
 
     case "lady": {
-      // Who holds the Lady and who has held her are public.
       return {
         name: "lady",
         holderId: game.lady?.holderId ?? "",
@@ -133,8 +119,6 @@ function phaseView(game: GameState, viewerId: PlayerId): PhaseView {
     }
 
     case "assassination": {
-      // Who the Assassin is, and whom they may name, is the Assassin's alone:
-      // both follow from roles nobody else may know.
       if (game.roles[viewerId] !== "assassin") {
         return { name: "assassination" };
       }
@@ -147,7 +131,6 @@ function phaseView(game: GameState, viewerId: PlayerId): PhaseView {
     }
 
     case "game_over": {
-      // The one place every role is revealed.
       return {
         name: "game_over",
         winner: phase.winner,
@@ -177,7 +160,6 @@ function gameView(
   return {
     stage: "game",
     code: state.code,
-    // In the game's seat order. Ready is always true once the game starts.
     players: game.playerIds.flatMap((id) => {
       const seat = seats.find((s) => s.id === id);
 
@@ -193,7 +175,6 @@ function gameView(
       role,
       alignment: ROLES[role].alignment,
       knowledge: knowledgeFor(game, viewerId),
-      // Only what this viewer learned as the Lady's holder.
       ladyResults: (game.ladyResults[viewerId] ?? []).map((r) => ({ ...r })),
     },
     quests: questViews(game),
@@ -215,10 +196,6 @@ function gameView(
   };
 }
 
-/**
- * Who examined whom, oldest first. Each holder examined the one after them,
- * so the holders in order are the log. Never the answers.
- */
 function ladyLog(
   game: GameState,
 ): Array<{ holderId: PlayerId; targetId: PlayerId }> {
@@ -234,10 +211,6 @@ function ladyLog(
   }));
 }
 
-/**
- * @param connected ids of the players with at least one open socket. This is
- *   live information the room object has and the stored state does not.
- */
 export function projectView(
   state: RoomState,
   viewerId: PlayerId,

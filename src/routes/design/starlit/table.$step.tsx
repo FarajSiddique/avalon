@@ -22,8 +22,6 @@ function TablePage() {
     return null;
   }
 
-  // Each step starts fresh: remount so local state does not carry over.
-  // Without WebGL (a failed stage stays failed) the game cannot be shown.
   return status === "failed" ? (
     <NoWebGLNotice />
   ) : (

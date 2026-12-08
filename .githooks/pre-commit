@@ -1,6 +1,4 @@
 #!/bin/sh
-# Format check and lint for staged files only.
-# Skip in an emergency with: git commit --no-verify
 set -e
 staged=$(git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n')
 [ -z "$staged" ] && exit 0

@@ -6,10 +6,7 @@ type GetContext = (
   options?: unknown,
 ) => RenderingContext | null;
 
-/** Make every WebGL context fail, as on a machine without it. */
 export async function withoutWebGL(page: Page): Promise<void> {
-  // The callback runs in the browser, so it can use nothing from this module
-  // except types.
   await page.addInitScript(() => {
     // oxlint-disable-next-line typescript/unbound-method -- only ever invoked through `.call(this, ...)`
     const original = HTMLCanvasElement.prototype.getContext;

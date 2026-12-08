@@ -32,7 +32,7 @@ official sites) before using an API you are not sure about.
 pnpm dev           # app and rooms in Cloudflare's local runtime, http://localhost:3000
 pnpm build         # production build into dist/
 pnpm start         # serve the production build locally (run pnpm build first)
-pnpm lint          # wrangler types + oxlint (fails on any warning)
+pnpm lint          # wrangler types + oxlint (fails on any warning) + comment ratchet
 pnpm lint:fix      # oxlint autofixes (blank lines, braces, ...), then run pnpm format
 pnpm typecheck     # wrangler types + tsc --noEmit
 pnpm test          # vitest
@@ -131,7 +131,13 @@ staged files.
 - Blank lines between statements come from oxlint, not Prettier (Prettier keeps
   them but never adds them): before `return`, after `const`/`let` groups, and
   around multi-line blocks. `pnpm lint:fix` adds them.
-- An `oxlint-disable-next-line` comment names the rule and gives a reason after `--`.
+- **No comments** (oxlint plus `pnpm comments:check`). Say it in code: names,
+  types, tests. A non-obvious decision goes in `docs/adr/`, a known hack in a
+  GitHub issue. Only tool directives stay, and an `oxlint-disable-next-line`
+  names the rule and gives a reason after `--`. `comments-baseline.json`
+  ratchets the comments left over: never raise it, and run
+  `pnpm comments:ratchet` after deleting some. `/delete-comment` does the
+  clean-up. See `docs/adr/0001-no-code-comments.md`.
 - Every Zustand store is made with `createDevStore(name, ...)` from
   `src/client/dev-store.ts`, never `createStore` directly. In development each
   store shows in the Redux DevTools extension and on `window.__AVALON_STORES__`

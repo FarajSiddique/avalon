@@ -14,12 +14,6 @@ const HAMLETS = [
   [1320, 176, 6],
 ] as const;
 
-/**
- * The backdrop behind every Starlit screen: a fixed star field, one shooting
- * star now and then, and the sleeping valley along the bottom edge. Nothing
- * in it is brighter than a few pixels, so text can sit on it safely; anything
- * that needs a guarantee sits on a panel.
- */
 export function NightSky() {
   const stars = useMemo(
     () =>
@@ -28,7 +22,6 @@ export function NightSky() {
         seed: 1136,
         width: 1000,
         height: 880,
-        // Above 1 crowds the stars toward the top of the sky.
         topBias: 1.35,
         twinkleEvery: 5,
       }),

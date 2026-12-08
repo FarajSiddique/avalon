@@ -1,8 +1,3 @@
-/**
- * Server functions for rooms. Client code may import this file: the bundler
- * replaces the handler with a network call in the browser build.
- */
-
 import { createServerFn } from "@tanstack/react-start";
 import { env } from "cloudflare:workers";
 import type { Result, SeatGrant } from "@/shared/protocol";
@@ -11,10 +6,6 @@ import { randomRoomCode, secureRandomInt } from "@/server/room/code";
 
 const MAX_CODE_ATTEMPTS = 20;
 
-/**
- * Create a room with the caller as host. This is the one room operation that
- * is not a socket message, because there is no room to send it to yet.
- */
 export const createRoom = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ data }): Promise<Result<SeatGrant>> => {

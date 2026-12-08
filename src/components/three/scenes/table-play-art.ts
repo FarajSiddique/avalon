@@ -15,13 +15,9 @@ import { type Bin, glowSprite, glowTexture } from "../kit";
 import { context2d, fillPath } from "../guards";
 import type { Palette } from "../palette";
 
-/* The drawn pieces of the game at the Star Table, and its hit test. */
-
-/** A quest card's size on the table. */
 export const CARD_W = 0.92;
 export const CARD_H = 1.3;
 
-/** Where a ray first meets an upright cylinder (with its top), or null. */
 export function hitCylinder(
   ray: Ray,
   base: Vector3,
@@ -57,7 +53,6 @@ export function hitCylinder(
     }
   }
 
-  // Looking down, the ray may come in through the top.
   if (Math.abs(d.y) > 1e-8) {
     const t = (height - o.y) / d.y;
 
@@ -74,7 +69,6 @@ export function hitCylinder(
   return best;
 }
 
-/** A little golden crown: a band with five points. */
 export function crownMesh(bin: Bin, p: Palette): Group {
   const g = new Group();
   const gold = bin.add(
@@ -107,11 +101,6 @@ export function crownMesh(bin: Bin, p: Palette): Group {
 
 const css = (c: Color) => `#${c.getHexString()}`;
 
-/**
- * A quest card, drawn on a canvas: the back is a night sky with the
- * banner's sparkle; Success is a sun with its rays, Fail a cracked crescent
- * moon. They differ by shape and word, not only colour.
- */
 export function drawCard(
   kind: QuestCard | "back",
   p: Palette,
@@ -179,7 +168,6 @@ export function drawCard(
   ctx.translate(w / 2, h * 0.42);
 
   if (success) {
-    // The sun: a disc and twelve rays.
     ctx.fillStyle = css(p["fire-outer"]);
     ctx.beginPath();
     ctx.arc(0, 0, 40, 0, Math.PI * 2);
@@ -197,7 +185,6 @@ export function drawCard(
       ctx.stroke();
     }
   } else {
-    // The moon: a crescent split by a jagged crack.
     const moon = document.createElement("canvas");
 
     moon.width = moon.height = 200;

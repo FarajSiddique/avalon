@@ -11,17 +11,11 @@ import {
   startGame,
 } from "./room-helpers";
 
-/** Phase 3a: the role reveal, the table shell and the holding panel. */
-
 test.afterEach(closePlayers);
 
 const NAMES = ["Wren", "Ansel", "Bram", "Cora", "Dov"];
 const ROLE_NAMES = Object.values(ROLES).map((role) => role.name);
 
-/**
- * No role's name in the page: not in its visible text, not in the text of
- * the app (hidden nodes included), and no card face left mounted.
- */
 async function expectNoRoleName(page: Page): Promise<void> {
   const texts = await page.evaluate(() => [
     document.body.innerText,
@@ -38,7 +32,6 @@ async function expectNoRoleName(page: Page): Promise<void> {
   await expect(page.locator("[data-role-peek-card]")).toHaveCount(0);
 }
 
-/** The tab's title while the page is hidden, then shown again. */
 async function hiddenTitle(page: Page): Promise<string> {
   return page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", {
@@ -48,7 +41,6 @@ async function hiddenTitle(page: Page): Promise<string> {
     document.dispatchEvent(new Event("visibilitychange"));
     const title = document.title;
 
-    // Back to the real (visible) state.
     Reflect.deleteProperty(document, "visibilityState");
     document.dispatchEvent(new Event("visibilitychange"));
 
@@ -56,7 +48,6 @@ async function hiddenTitle(page: Page): Promise<string> {
   });
 }
 
-/** Press and hold in the middle of an element. */
 async function pressOn(page: Page, target: Locator): Promise<void> {
   const box = await target.boundingBox();
 
@@ -72,10 +63,6 @@ test("the role card, confirming, the table shell and the holding panel", async (
   browser,
 }) => {
   test.setTimeout(300_000);
-  // Reduced motion holds each scene on one frame. Five animated scenes drawn
-  // in software, beside another five-player test on the same CI runner,
-  // starve the pages for minutes. The full-motion "3a" run in
-  // e2e/game.shots.ts covers the camera flight before the role card.
   const table = await startGame(browser, NAMES, { reducedMotion: "reduce" });
   const [wren, ansel, bram, cora, dov] = table.players;
 
@@ -83,9 +70,6 @@ test("the role card, confirming, the table shell and the holding panel", async (
     throw new Error("Five players expected");
   }
 
-  // Only Wren's and Dov's phones are tested. Ansel, Bram and Cora stay
-  // connected on plain pages: three more scenes drawn in software starve
-  // Wren's page of the frames a click waits for.
   const others = [];
 
   for (const player of [ansel, bram, cora]) {
@@ -102,7 +86,6 @@ test("the role card, confirming, the table shell and the holding panel", async (
   });
   const status = page.locator("#role-continue-why");
 
-  // Closed: no role in the page, Continue waits for a hold.
   await expect(page.getByText("For your eyes only")).toBeVisible();
   await expect(card).toBeVisible();
   await expect(continueButton).toBeDisabled();
@@ -111,7 +94,6 @@ test("the role card, confirming, the table shell and the holding panel", async (
   expect(await hiddenTitle(page)).toBe("Your role · Avalon");
   expect(await page.title()).toBe("Room · Avalon");
 
-  // Held: the card says who you are. Let go: gone from the page.
   const held = page.locator("main button.sl-skycard");
 
   await pressOn(page, held);
@@ -122,7 +104,6 @@ test("the role card, confirming, the table shell and the holding panel", async (
   await expectNoRoleName(page);
   await expect(continueButton).toBeEnabled();
 
-  // Confirmed: your pip lights and the table waits on the rest.
   await continueButton.click();
   await expect(status).toHaveText(
     "You’re ready. Waiting for Ansel, Bram, Cora and Dov.",
@@ -130,7 +111,6 @@ test("the role card, confirming, the table shell and the holding panel", async (
   await expect(page.locator(".sl-pip[data-on='true']")).toHaveCount(1);
   expect(await hiddenTitle(page)).toBe("Room · Avalon");
 
-  // Three more confirm; Dov's phone sleeps before he does.
   await confirmAll(
     table,
     others.map((other) => other.page),
@@ -139,7 +119,6 @@ test("the role card, confirming, the table shell and the holding panel", async (
   await expect(status).toHaveText("You’re ready. Waiting for Dov (away).");
   await expect(page.locator(".sl-pip[data-on='true']")).toHaveCount(4);
 
-  // Dov comes back to the same seat and confirms: the table opens.
   const back = await dov.context.newPage();
 
   await back.goto(`/room/${table.code}`);
@@ -156,7 +135,6 @@ test("the role card, confirming, the table shell and the holding panel", async (
     /^(You lead|(Wren|Ansel|Bram|Cora|Dov) leads)\. Next: \S+, then \S+\.$/,
   );
   await expect(shell.getByText("Rejected 0 of 5")).toBeVisible();
-  // The leader's own phone counts their picks; everyone else waits on them.
   await expect(shell.locator("[data-waiting]")).toHaveText(
     /^(Waiting for \S+\.|0 of 2 chosen)$/,
   );
@@ -165,7 +143,6 @@ test("the role card, confirming, the table shell and the holding panel", async (
   ).toContainText("No votes yet");
   await expectNoRoleName(page);
 
-  // "Your role" holds to show the card over the table, and lets go of it.
   const peek = shell.locator("button[data-role-peek]");
 
   await pressOn(page, peek);
@@ -175,9 +152,6 @@ test("the role card, confirming, the table shell and the holding panel", async (
   await expect(page.locator("[data-role-peek-card]")).toHaveCount(0);
   await expectNoRoleName(page);
 
-  // Five rejected teams end the game: every seat is told. Neither phone
-  // pressed Continue, so each vote waits its turn: the first four say
-  // only their own count, then the vote that ended it, then the same panel.
   const over = await rejectFiveTeams({
     code: table.code,
     players: [wren, ansel, bram, cora, { ...dov, page: back }],
@@ -211,7 +185,6 @@ test("the role card, confirming, the table shell and the holding panel", async (
     await holding.getByRole("button", { name: "Continue" }).click();
     await expect(holding).toHaveText(
       "The game goes onThis part of the game isn’t ready yet. The next update finishes it.",
-      // A page drawing the scene in software can be slow to show it.
       STAGE_TIMEOUT,
     );
     await expectNoRoleName(each);

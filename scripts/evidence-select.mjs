@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * Picks the screenshot groups a branch's changes affect (see
- * e2e/evidence-map.ts).
- *
- *   node scripts/evidence-select.mjs [--base REF]   print the groups and why
- *   pnpm screenshots:changed [--base REF]           run only those groups
- *
- * The changes are every file that differs between the merge base with REF
- * (default origin/main) and the working tree, untracked files included. In
- * CI, with GITHUB_OUTPUT set, it also writes the outputs `grep` (empty when
- * no group runs) and `summary` (Markdown for the evidence comment).
- */
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
@@ -18,9 +6,7 @@ import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { ALL, GROUPS } from "../e2e/evidence-map.ts";
 
-/** Folders whose files are drawn on some screen (the /api routes are not). */
 const VISUAL = /^src\/(components|styles|routes\/(?!api\/))/;
-/** Unit tests draw nothing, wherever they sit. */
 const UNIT_TEST = /\.test\.(ts|tsx|mjs)$/;
 
 const escape = (text) => text.replaceAll(/[.+?^$()|[\]\\]/g, String.raw`\$&`);
@@ -32,7 +18,6 @@ function globToRegExp(glob) {
     const c = glob[i];
 
     if (c === "*" && glob[i + 1] === "*") {
-      // `**/` is zero or more folders; a trailing `**` is anything.
       source += glob[i + 2] === "/" ? "(?:.*/)?" : ".*";
       i += glob[i + 2] === "/" ? 2 : 1;
     } else if (c === "*") {
@@ -58,10 +43,6 @@ export function matches(glob, file) {
   return globToRegExp(glob).test(file);
 }
 
-/**
- * The groups these changed files affect, and why. `everything` names the
- * first file that runs every group, or is null.
- */
 export function selectGroups(files, map = { all: ALL, groups: GROUPS }) {
   const names = Object.keys(map.groups);
   const why = [];
@@ -95,12 +76,10 @@ export function selectGroups(files, map = { all: ALL, groups: GROUPS }) {
   return { groups: names.filter((n) => chosen.has(n)), why, everything };
 }
 
-/** A `--grep` pattern for these tags, or "" for none. */
 export function grepFor(groups) {
   return groups.length === 0 ? "" : `(${groups.join("|")})(?=\\s|$)`;
 }
 
-/** Markdown for the evidence comment. */
 export function summarize({ groups, why, everything }) {
   if (groups.length === 0) {
     return "No screens changed: no changed file is drawn on a screen, so no screenshots were taken.";
@@ -124,17 +103,12 @@ export function summarize({ groups, why, everything }) {
   return lines.join("\n");
 }
 
-/** Git's output split on NUL, so no path is quoted or escaped. */
 function git(cwd, ...args) {
   return execFileSync("git", args, { cwd, encoding: "utf8" })
     .split("\0")
     .filter(Boolean);
 }
 
-/**
- * Every path that differs between the merge base with `base` and the working
- * tree, untracked files included. A move lists both its old and new path.
- */
 export function changedFiles(base, cwd = process.cwd()) {
   const [mergeBase] = execFileSync("git", ["merge-base", base, "HEAD"], {
     cwd,
@@ -178,7 +152,6 @@ function main(argv) {
   }
 }
 
-// Not `import.meta.main`: Node 24.0 and 24.1 lack it.
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href

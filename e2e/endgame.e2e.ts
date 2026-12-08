@@ -2,13 +2,6 @@ import { expect, test } from "@playwright/test";
 import { closePlayers } from "./room-helpers";
 import { startFiveSeatGame } from "./socket-table";
 
-/**
- * The end of a game over the room's socket: Good wins three quests, the
- * Assassin names Merlin, and every phone is shown every role. Then the host
- * takes the table back to the lobby and deals again. The game screens are
- * not built yet, so every move is a raw request.
- */
-
 test.afterEach(closePlayers);
 
 test("the Assassin names Merlin, every role is revealed, and the host takes the table back to the lobby", async ({
@@ -26,7 +19,6 @@ test("the Assassin names Merlin, every role is revealed, and the host takes the 
     throw new Error("a five-player game has Merlin, an Assassin and a Minion");
   }
 
-  // Good wins three quests, then the assassination.
   let view = table.started;
 
   for (let quest = 0; quest < 3; quest += 1) {
@@ -35,8 +27,6 @@ test("the Assassin names Merlin, every role is revealed, and the host takes the 
 
   expect(view.phase?.name).toBe("assassination");
 
-  // Only the Assassin's view names the candidates: not the Assassin, not the
-  // Minion they know. Everyone else's names nobody.
   const candidates = seats
     .flatMap((s) => (s === assassin || s === minion ? [] : [s.id]))
     .toSorted();
@@ -59,7 +49,6 @@ test("the Assassin names Merlin, every role is revealed, and the host takes the 
       );
   }
 
-  // Refused: Merlin trying, and the Assassin naming a known ally.
   expect(
     (await act(merlin.page, { type: "assassinate", targetId: assassin.id }))
       .result,
@@ -69,7 +58,6 @@ test("the Assassin names Merlin, every role is revealed, and the host takes the 
       .result,
   ).toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
 
-  // The Assassin names Merlin: Evil wins.
   const named = await act(assassin.page, {
     type: "assassinate",
     targetId: merlin.id,
@@ -91,19 +79,16 @@ test("the Assassin names Merlin, every role is revealed, and the host takes the 
         roles,
         assassinTargetId: merlin.id,
       });
-    // Roles were never shown before game over.
     expect(
       views.filter((v) => v.phase?.roles && v.phase.name !== "game_over"),
     ).toEqual([]);
   }
 
-  // The game is over: a second name is refused.
   expect(
     (await act(assassin.page, { type: "assassinate", targetId: merlin.id }))
       .result,
   ).toMatchObject({ ok: false, error: { code: "NOT_ALLOWED" } });
 
-  // Back to lobby: a guest may not, the host may.
   const [, guest] = seats;
 
   if (!guest) {
@@ -119,8 +104,6 @@ test("the Assassin names Merlin, every role is revealed, and the host takes the 
     data: null,
   });
 
-  // Every phone is sent a lobby view: the same seats in the same order,
-  // nobody ready, and no game.
   for (const seat of seats) {
     const views = sent.get(seat.page) ?? [];
 
@@ -132,13 +115,11 @@ test("the Assassin names Merlin, every role is revealed, and the host takes the 
     expect(views.at(-1)?.phase).toBeUndefined();
   }
 
-  // In the lobby there is nothing to reset.
   expect((await ask(host.page, "room:reset", null)).result).toMatchObject({
     ok: false,
     error: { code: "NOT_ALLOWED" },
   });
 
-  // The guests ready up again and the host deals a fresh game.
   for (const seat of seats.slice(1)) {
     await ask(seat.page, "lobby:ready", { ready: true });
   }

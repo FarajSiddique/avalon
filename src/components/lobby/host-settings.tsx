@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
 
-/** One line per optional role, written for the host choosing the mix. */
 const ROLE_LINES: Record<OptionalRole, string> = {
   percival: "Knows who Merlin is, unless Morgana muddies it.",
   morgana: "Looks like Merlin to Percival.",
@@ -23,10 +22,6 @@ const ROLE_LINES: Record<OptionalRole, string> = {
 const LADY_LINE =
   "After quests 2, 3 and 4, its holder learns one player's loyalty.";
 
-/**
- * The game's settings. The host switches roles and rules on and off; a
- * guest (`readOnly`) sees the same list, with each setting's state in words.
- */
 export function HostSettings({
   view,
   onToggleRole,
@@ -148,7 +143,6 @@ export function HostSettings({
   );
 }
 
-/** A setting a guest can read but not change. */
 function Setting({
   on,
   label,

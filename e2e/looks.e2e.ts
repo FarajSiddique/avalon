@@ -9,13 +9,6 @@ import {
 } from "../src/shared/avatar";
 import { closePlayers, createRoom, newPlayer } from "./room-helpers";
 
-/**
- * Looks travel through the real Worker and room object (issue 21): on
- * `room:join` and by `lobby:avatar`. The lobby screen does not draw looks
- * until 1c, so the guest is a raw socket from the page, and the test reads
- * the views the host's own socket receives.
- */
-
 test.afterEach(closePlayers);
 
 interface Seat {
@@ -31,7 +24,6 @@ const look: Avatar = {
   emblem: "key",
 };
 
-/** Every seat list the page's own room socket is sent, in order. */
 function watchSeats(page: Page): Array<Array<Seat>> {
   const seen: Array<Array<Seat>> = [];
 
@@ -57,16 +49,10 @@ function watchSeats(page: Page): Array<Array<Seat>> {
   return seen;
 }
 
-/** The look the host was last shown for `name`. */
 function lastLookOf(seen: Array<Array<Seat>>, name: string) {
   return seen.at(-1)?.find((seat) => seat.name === name)?.avatar ?? null;
 }
 
-/**
- * From the page, open a socket of its own (a second phone, in effect), send
- * each request in turn and wait for its ack. Returns each ack's error code,
- * or "OK".
- */
 function rawRequests(
   page: Page,
   code: string,
@@ -123,7 +109,6 @@ function rawRequests(
         codes.push(acks.get(id) ?? "none");
       }
 
-      // Kept open a moment, so the host sees the guest connected.
       await new Promise((resolve) => {
         window.setTimeout(resolve, 200);
       });
@@ -156,7 +141,6 @@ test("a guest who joins with a look is shown with it", async ({ browser }) => {
 
   expect(codes).toEqual(["OK"]);
   await expect.poll(() => lastLookOf(seen, "Ansel")).toEqual(look);
-  // The host has a valid look too, from their seat id.
   expect(isValidLook(lastLookOf(seen, "Wren"))).toBe(true);
 });
 
@@ -193,7 +177,6 @@ test("lobby:avatar changes a seated guest's look; an invalid one is refused", as
     { event: "lobby:avatar", payload: { avatar: { ...look, skin: "plaid" } } },
   ]);
 
-  // Before joining there is no seat to change.
   expect(codes).toEqual(["NOT_IN_ROOM", "OK", "OK", "INVALID_PAYLOAD"]);
   await expect.poll(() => lastLookOf(seen, "Ansel")).toEqual(changed);
 });

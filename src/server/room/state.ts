@@ -1,11 +1,3 @@
-/**
- * Room state and the rules for changing it. Pure: no storage, no sockets, no
- * clock. The Durable Object in room-object.ts loads a `RoomState`, calls
- * these functions and saves the result.
- *
- * `RoomState` is plain JSON so it can be stored as is.
- */
-
 import { createHash, timingSafeEqual } from "node:crypto";
 import { avatarFor, avatarKey, type Avatar } from "@/shared/avatar";
 import {
@@ -30,29 +22,20 @@ import type { GameState } from "../game/state";
 export interface PlayerRecord {
   id: PlayerId;
   name: string;
-  /** SHA-256 of the seat secret, in hex. The secret itself is never stored. */
   tokenHash: string;
   joinedAt: number;
   ready: boolean;
-  /** The seat's look. Public, so it reaches every player. */
   avatar: Avatar;
 }
 
 export interface RoomState {
   code: RoomCode;
   hostId: PlayerId;
-  /** Seat order. New players are appended. */
   players: Array<PlayerRecord>;
   settings: GameSettings;
   createdAt: number;
-  /** When the last seated socket left, or null while anyone is connected. */
   emptySince: number | null;
-  /**
-   * When the host's last open socket closed, or null while the host is
-   * connected. Kept in storage so a pending hand-over survives a restart.
-   */
   hostAwaySince: number | null;
-  /** The game, or null in the lobby. Never sent: `projectView` filters it. */
   game: GameState | null;
 }
 
@@ -66,19 +49,15 @@ export class RoomError extends Error {
   }
 }
 
-/** Everything random or time-based is passed in, so tests can fix it. */
 export interface RoomDeps {
   now: () => number;
-  /** A new unique player id. */
   newId: () => string;
-  /** A new unguessable seat secret. */
   newSecret: () => string;
 }
 
 export interface Seated {
   state: RoomState;
   player: PlayerRecord;
-  /** The seat token to hand to the player: `CODE.secret`. */
   token: string;
 }
 
@@ -86,13 +65,11 @@ function hashSecret(secret: string): string {
   return createHash("sha256").update(secret).digest("hex");
 }
 
-/** A new seat, and the token that claims it (sent to that player only). */
 interface NewPlayer {
   player: PlayerRecord;
   token: string;
 }
 
-/** A fresh object with exactly the five traits, never the caller's own. */
 function copyAvatar(avatar: Avatar): Avatar {
   return {
     body: avatar.body,
@@ -103,9 +80,6 @@ function copyAvatar(avatar: Avatar): Avatar {
   };
 }
 
-/**
- * A new seat, with the look it brought or, without one, a look from its id.
- */
 function newPlayer(
   code: RoomCode,
   name: string,
@@ -182,12 +156,6 @@ export function joinRoom(
   };
 }
 
-/**
- * A seat says it is, or is no longer, happy to start. Only the seat itself
- * calls this. The host has no ready (pressing Start is the host's ready), so
- * the host's own record stays false. Nothing else changes a seat's ready:
- * joins, leaves, settings and being away all keep it.
- */
 export function setReady(
   state: RoomState,
   playerId: PlayerId,
@@ -219,11 +187,6 @@ export function setReady(
   };
 }
 
-/**
- * A seat changes its own look, in the lobby only. Anyone may, the host too.
- * Two seats may share a look. Nothing else changes, ready included. Returns
- * the same object when the look is the one already stored.
- */
 export function setAvatar(
   state: RoomState,
   playerId: PlayerId,
@@ -251,11 +214,6 @@ export function setAvatar(
   };
 }
 
-/**
- * The host replaces the settings. Any mix the schema allows is saved: whether
- * it can start depends on the seats at the time (see `settingsBlockers`).
- * Nobody's ready changes.
- */
 export function setSettings(
   state: RoomState,
   playerId: PlayerId,
@@ -269,7 +227,6 @@ export function setSettings(
     throw new RoomError("NOT_HOST", "Only the host changes the settings.");
   }
 
-  // Compared as sets, so role order and any repeats never matter.
   const before = new Set(state.settings.optionalRoles);
   const after = new Set(settings.optionalRoles);
   const same =
@@ -290,7 +247,6 @@ export function setSettings(
   };
 }
 
-/** The seat a token belongs to. Tokens look like `CODE.secret`. */
 export function findSeat(state: RoomState, token: string): PlayerRecord {
   const dot = token.indexOf(".");
 
@@ -311,28 +267,18 @@ export function findSeat(state: RoomState, token: string): PlayerRecord {
   );
 }
 
-/**
- * Fills the fields added after a room was saved, so a room stored by an
- * older deploy loads as a current `RoomState`. Applied on every load. Only
- * added fields with a safe default belong here; a field that changes
- * meaning needs a version.
- */
 export function upgradeRoom(stored: RoomState): RoomState {
   const saved: Partial<RoomState> = stored;
   let room = stored;
 
-  // One check per added field, each on its own, so a room that already has
-  // an earlier field still gets the later ones.
   if (saved.hostAwaySince === undefined) {
     room = { ...room, hostAwaySince: null };
   }
 
-  // Rooms saved before the game existed are in the lobby.
   if (saved.game === undefined) {
     room = { ...room, game: null };
   }
 
-  // Games saved before the Lady of the Lake was built carry on without her.
   const game: (Partial<GameState> & { settings?: GameSettings }) | null =
     room.game;
 
@@ -366,15 +312,6 @@ export function upgradeRoom(stored: RoomState): RoomState {
   return room;
 }
 
-/**
- * Record who is connected. Call after every connect, disconnect, kick, leave
- * and alarm. It keeps `emptySince` and `hostAwaySince` in step with the live
- * sockets, then passes the host role on if the host has been away for
- * `HOST_AWAY_MS` and another seat is connected. Returns the same object when
- * nothing changed.
- *
- * @param connected ids of the players with at least one open socket.
- */
 export function withPresence(
   state: RoomState,
   connected: ReadonlySet<PlayerId>,
@@ -398,12 +335,6 @@ export function withPresence(
   return to === null ? next : handOver(next, to);
 }
 
-/**
- * When this room next needs looking at: the earlier of its expiry and a host
- * hand-over deadline. The deadline counts only while it is still ahead, so a
- * passed deadline with nobody to take over never re-fires the alarm. Returns
- * "expired" when the room's time is up.
- */
 export function nextDue(state: RoomState, now: number): number | "expired" {
   const tooOldAt = state.createdAt + ROOM_MAX_AGE_MS;
   const idleAt =
@@ -422,13 +353,6 @@ export function nextDue(state: RoomState, now: number): number | "expired" {
   return handOverAt > now ? Math.min(expiresAt, handOverAt) : expiresAt;
 }
 
-/**
- * Who becomes host when the host goes: the first connected seat after the
- * old host in seat order, wrapping round. If nobody else is connected, the
- * next seat in seat order, so a room always has a host while it has seats.
- * Null when the old host was the only seat. Throws NOT_IN_ROOM if `fromId`
- * has no seat.
- */
 export function pickNextHost(
   players: ReadonlyArray<PlayerRecord>,
   fromId: PlayerId,
@@ -440,18 +364,11 @@ export function pickNextHost(
     throw new RoomError("NOT_IN_ROOM", "That player is not in the room.");
   }
 
-  // Everyone but the old host, in seat order starting after them.
   const others = [...players.slice(from + 1), ...players.slice(0, from)];
 
   return (others.find((p) => connected.has(p.id)) ?? others[0])?.id ?? null;
 }
 
-/**
- * Who takes over from a host who is away: the first connected seat after the
- * old host in seat order, wrapping round. Null when no other seat is
- * connected (the away host then keeps the role). Throws NOT_IN_ROOM if
- * `fromId` has no seat.
- */
 export function pickConnectedHost(
   players: ReadonlyArray<PlayerRecord>,
   fromId: PlayerId,
@@ -462,12 +379,6 @@ export function pickConnectedHost(
   return next !== null && connected.has(next) ? next : null;
 }
 
-/**
- * Pass the host role to `toId`. The old host becomes an ordinary seat that
- * is not ready, and the new host's stored ready is cleared too, so the
- * host's own record always reads "not ready" (pressing Start is the host's
- * ready).
- */
 function handOver(state: RoomState, toId: PlayerId): RoomState {
   const fromId = state.hostId;
 
@@ -499,7 +410,6 @@ function requireSeat(state: RoomState, playerId: PlayerId): PlayerRecord {
   return player;
 }
 
-/** The host removes another seat. Nothing about that seat is remembered. */
 export function kickSeat(
   state: RoomState,
   byId: PlayerId,
@@ -524,12 +434,6 @@ export function kickSeat(
   };
 }
 
-/**
- * A seat gives itself up. A leaving host hands over at once (see
- * `pickNextHost`). Returns null when the last seat leaves: the room ends.
- *
- * @param connected ids of the players with at least one open socket.
- */
 export function leaveRoom(
   state: RoomState,
   playerId: PlayerId,
@@ -559,12 +463,6 @@ export function leaveRoom(
   };
 }
 
-/**
- * Why the host cannot start yet. Empty when they can. Checked on every
- * lobby view and again by `startRoomGame`.
- *
- * @param connected ids of the players with at least one open socket.
- */
 export function startBlockers(
   state: RoomState,
   connected: ReadonlySet<PlayerId>,
@@ -584,7 +482,6 @@ export function startBlockers(
     blockers.push({ kind: "disconnected", playerIds: away.map((p) => p.id) });
   }
 
-  // The host has no ready: pressing Start is the host's ready.
   const notReady = state.players.filter(
     (p) => p.id !== state.hostId && !p.ready,
   );
@@ -593,16 +490,11 @@ export function startBlockers(
     blockers.push({ kind: "not_ready", playerIds: notReady.map((p) => p.id) });
   }
 
-  // Checked against the seats now, not when the settings were saved.
   blockers.push(...settingsBlockers(state.players.length, state.settings));
 
   return blockers;
 }
 
-/**
- * The host starts the game: the seats in order become the players, with the
- * saved settings. Refused while any start blocker stands.
- */
 export function startRoomGame(
   state: RoomState,
   byId: PlayerId,
@@ -627,7 +519,6 @@ export function startRoomGame(
   return { ...state, game };
 }
 
-/** One player's move in the game. A refusal keeps its engine error code. */
 export function applyRoomAction(
   state: RoomState,
   actorId: PlayerId,
@@ -646,11 +537,6 @@ export function applyRoomAction(
   return { ...state, game: result.state };
 }
 
-/**
- * Back to lobby: the host, at game over only. Every seat stays as it is
- * (ids, seat secrets, names, looks, order, away or not), and so do the host
- * and the settings. Every ready and the game are cleared.
- */
 export function resetRoom(state: RoomState, byId: PlayerId): RoomState {
   if (state.game?.phase.name !== "game_over") {
     throw new RoomError("NOT_ALLOWED", "Back to lobby is only at game over.");

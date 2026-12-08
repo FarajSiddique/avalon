@@ -20,7 +20,6 @@ env:
 
 jobs:
   preview:
-    # Forks and Dependabot get no secrets, so they get no preview.
     if: >-
       github.event.action != 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -40,9 +39,6 @@ jobs:
       - run: pnpm build
       - name: Deploy the preview
         id: preview
-        # Wrangler prints notices (such as the Vite plugin's config redirect)
-        # on stdout even with --json, so the address is read from Wrangler's
-        # machine-readable output file instead.
         env:
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.ndjson
         run: |
@@ -57,8 +53,6 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           URL: ${{ steps.preview.outputs.url }}
 
-  # The browser tests draw the 3D table in software, so they run in four
-  # shards side by side (see ci.yml).
   preview-e2e:
     needs: preview
     runs-on: ubuntu-latest
@@ -88,8 +82,6 @@ jobs:
           retention-days: 7
 
   cleanup:
-    # The closer (github.actor) is a person even on a Dependabot pull request,
-    # so check who opened it: those never got a preview to delete.
     if: >-
       github.event.action == 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&

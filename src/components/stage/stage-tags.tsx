@@ -36,15 +36,12 @@ const STATUS: Record<
   away: { label: "Away", tone: "text-ink-muted", icon: IconMoon },
 };
 
-/** What a tag over a head says during the game. Display only. */
 export interface SeatMark {
   status?: SeatStatus;
   leader?: boolean;
-  /** Picked for the team (propose) or on it (vote, quest, result). */
   chosen?: boolean;
 }
 
-/** The words a tag says: "Mira, leader, chosen" (also its accessible name). */
 function tagLabel(player: TablePlayer, mark?: SeatMark): string {
   const status = statusOf(player, mark);
   const parts = [player.isYou ? `${player.name} (you)` : player.name];
@@ -64,7 +61,6 @@ function tagLabel(player: TablePlayer, mark?: SeatMark): string {
   return parts.join(", ");
 }
 
-/** A step's own state wins; otherwise someone who has left is "Away". */
 function statusOf(
   player: TablePlayer,
   mark?: SeatMark,
@@ -87,7 +83,6 @@ function TagBody({ player, mark }: { player: TablePlayer; mark?: SeatMark }) {
       <span className="min-w-0 truncate">{player.name}</span>
       {player.isYou ? <span className="sl-name-tag__you">You</span> : null}
       {shown ? (
-        // Keyed by the state so a change shows at once, with a small pop.
         <span
           key={status}
           className={`sl-seat-tag__status ${shown.tone}`}
@@ -101,13 +96,6 @@ function TagBody({ player, mark }: { player: TablePlayer; mark?: SeatMark }) {
   );
 }
 
-/**
- * The name tags over the figures, owned by the screen so they can be
- * buttons. The engine moves each `[data-tag]` child over its figure's head
- * every frame (it writes their transform and opacity, so React never does).
- * Each tag says its state with an icon and a word: crown for the leader,
- * a star for the team, and the step's state (Chosen, Voted, Approve, ...).
- */
 export function StageTags({
   players,
   marks,
@@ -116,7 +104,6 @@ export function StageTags({
 }: {
   players: ReadonlyArray<TablePlayer>;
   marks?: Readonly<Record<string, SeatMark>>;
-  /** Tags are buttons (`aria-pressed` = chosen) that call `onPick`. */
   pickable?: boolean;
   onPick?: (id: string) => void;
 }) {

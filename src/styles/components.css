@@ -1,11 +1,3 @@
-/*
- * Starlit Vale: the component classes (.sl-*).
- *
- * They live in the `components` cascade layer so the Tailwind utilities in
- * the .tsx files can still adjust them. Tokens are in tokens.css.
- */
-
-/* Fraunces: the soft, un-wonky cut reads as a storybook hand. */
 .font-display {
   font-variation-settings:
     "SOFT" var(--display-soft),
@@ -14,8 +6,6 @@
 }
 
 @layer components {
-  /* ------------------------------------------------------------ the sky */
-
   .sl-sky {
     position: fixed;
     inset: 0;
@@ -81,11 +71,6 @@
     animation-direction: alternate-reverse;
   }
 
-  /*
-   * The stage: one live Star Table behind the landing and the lobby. The
-   * canvas is always the size of the screen; the engine moves a mask (the
-   * --reveal-* box) from the landing band to the whole screen as it flies.
-   */
   .sl-backstage {
     position: absolute;
     inset: 0 0 auto;
@@ -123,10 +108,6 @@
     overflow: hidden;
   }
 
-  /*
-   * A game screen's own tag layer (StageTags), inside its main. It covers
-   * the main; the engine offsets tags by the gap between it and the stage.
-   */
   .sl-stage-tags {
     position: absolute;
     inset: 0;
@@ -138,11 +119,6 @@
     pointer-events: auto;
   }
 
-  /*
-   * While your role card is held open (on the role screen, or "Your role"
-   * on a table step), the name tags step back: the card reads alone and
-   * the scene stays neutral.
-   */
   .sl-stage-tags {
     transition:
       opacity 180ms var(--ease-out),
@@ -158,7 +134,6 @@
       visibility 0s linear 180ms;
   }
 
-  /* The landing steps aside while the camera flies to the lobby. */
   .sl-landing > * {
     transition:
       opacity 360ms var(--ease-out),
@@ -171,19 +146,16 @@
     pointer-events: none;
   }
 
-  /* Lobby overlays arrive as the camera lands. */
   .sl-overlay-in {
     animation: sl-rise 600ms var(--ease-out) var(--arrive-at, 0ms) backwards;
   }
 
-  /* Text straight over the 3D scene, kept readable without a panel. */
   .sl-over-scene {
     text-shadow:
       0 1px 2px var(--starlit-night-950),
       0 0 18px var(--starlit-night-950);
   }
 
-  /* A collapsible section: a full-width summary row and a sliding body. */
   .sl-disclosure + .sl-disclosure {
     border-top: 1px dashed var(--line);
   }
@@ -215,7 +187,6 @@
     transform: rotate(180deg);
   }
 
-  /* Closed, the body is hidden outright once it has finished sliding shut. */
   .sl-disclosure__body {
     display: grid;
     grid-template-rows: 0fr;
@@ -238,7 +209,6 @@
     overflow: hidden;
   }
 
-  /* A player's name over their figure at the lobby table. */
   .sl-name-tag {
     display: flex;
     align-items: center;
@@ -257,11 +227,6 @@
     will-change: transform;
   }
 
-  /*
-   * A tag lifted off its head to make room for another: a thin stem from
-   * the tag down to the head. The engine sets its length, where it meets the
-   * tag, and its opacity (0 while the tag sits on the head).
-   */
   .sl-name-tag::after {
     content: "";
     position: absolute;
@@ -276,7 +241,6 @@
     pointer-events: none;
   }
 
-  /* Pickers in "Your look": a colour swatch and a labelled toggle. */
   .sl-swatch {
     display: grid;
     place-items: center;
@@ -292,8 +256,6 @@
     outline-offset: 2px;
   }
 
-  /* The tick on a chosen swatch: a dark disc ringed in ink, so it reads on
-     the palest and the darkest swatch alike. */
   .sl-swatch__check {
     display: grid;
     place-items: center;
@@ -339,8 +301,6 @@
     text-transform: uppercase;
   }
 
-  /* ----------------------------------------------------------- the fire */
-
   .sl-panel {
     background: var(--panel-bg);
     border: var(--panel-border-width) solid var(--panel-border);
@@ -357,8 +317,6 @@
     text-transform: uppercase;
     color: var(--accent-cool);
   }
-
-  /* ------------------------------------------------------------- buttons */
 
   .sl-btn {
     position: relative;
@@ -425,7 +383,6 @@
     transform: none;
   }
 
-  /* Prototype helpers: deliberately plain, but still a 44px target. */
   .sl-plain {
     display: inline-flex;
     align-items: center;
@@ -448,8 +405,6 @@
     color: var(--ink);
     border-color: var(--ink);
   }
-
-  /* -------------------------------------------------------------- fields */
 
   .sl-label {
     display: block;
@@ -501,8 +456,6 @@
   .sl-input--code::placeholder {
     letter-spacing: 0.3em;
   }
-
-  /* ------------------------------------------------------------ switches */
 
   .sl-switch {
     display: flex;
@@ -565,8 +518,6 @@
     opacity: 1;
   }
 
-  /* --------------------------------------------------------------- chips */
-
   .sl-chip {
     display: inline-flex;
     align-items: center;
@@ -579,8 +530,6 @@
     line-height: 1.5;
     white-space: nowrap;
   }
-
-  /* ------------------------------------------------------ the sticky bar */
 
   .sl-track {
     display: grid;
@@ -596,7 +545,6 @@
     text-align: center;
   }
 
-  /* The fine line that joins one quest to the next. */
   .sl-track__quest + .sl-track__quest::before {
     content: "";
     position: absolute;
@@ -692,7 +640,6 @@
     }
   }
 
-  /* Rejected-vote pips */
   .sl-pip {
     display: block;
     width: 14px;
@@ -705,7 +652,6 @@
   .sl-pip[data-on="true"] {
     border-color: var(--warning);
     background: var(--warning);
-    /* A filled pip is also a different shape: a four-point star. */
     border-radius: 0;
     clip-path: polygon(
       50% 0,
@@ -719,8 +665,6 @@
     );
     transform: scale(1.35);
   }
-
-  /* ------------------------------------------------- votes and quest cards */
 
   .sl-choice {
     display: flex;
@@ -846,8 +790,6 @@
     animation: sl-rise var(--dur-control) var(--ease-out) var(--at, 0ms) both;
   }
 
-  /* ---------------------------------------------------- the role sky card */
-
   .sl-skycard {
     position: relative;
     display: block;
@@ -878,7 +820,6 @@
     height: 100%;
   }
 
-  /* Closing is quick (it is the private state); parting is slow and soft. */
   .sl-skycard__bank,
   .sl-skycard__layer {
     transition:
@@ -904,7 +845,6 @@
     transform: translateX(78%);
   }
 
-  /* The three layers of each bank drift apart: near cloud moves furthest. */
   .sl-skycard[aria-pressed="true"] .sl-skycard__layer--middle {
     transform: translateX(-26px);
   }
@@ -958,8 +898,6 @@
     text-align: left;
   }
 
-  /* ------------------------------------------------------------- landing */
-
   .sl-wordmark {
     font-family: var(--display-font);
     font-size: clamp(4.25rem, 19vw, 9.5rem);
@@ -975,7 +913,6 @@
     font-weight: var(--display-weight);
     line-height: 1;
     letter-spacing: var(--code-tracking);
-    /* Pull back the trailing letter-space so the code sits optically centred. */
     margin-right: calc(var(--code-tracking) * -1);
     color: var(--ink);
   }
@@ -985,17 +922,10 @@
     white-space: nowrap;
   }
 
-  /*
-   * A short notice at the top of the screen (the host changed). It shows
-   * for 5 seconds; the screen removes it when its animation ends, so the
-   * animation is its timer.
-   */
   .sl-toast {
     animation: sl-toast 5s var(--ease-out) both;
   }
 }
-
-/* ------------------------------------------------------------- keyframes */
 
 @keyframes sl-toast {
   0% {
@@ -1014,7 +944,6 @@
   }
 }
 
-/* Reduced motion: no fade or slide, but the notice still lasts 5 seconds. */
 @keyframes sl-toast-hold {
   from,
   to {
@@ -1065,13 +994,6 @@
   }
 }
 
-/*
- * app.css already cuts every animation and transition to nothing under
- * reduced motion, but not their delays, and the sequences here are timed
- * with delays. Zero them so every screen is at its end state at once. The
- * loops below are switched off outright so nothing is left mid-cycle, and
- * the purely decorative movers are removed.
- */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1090,10 +1012,6 @@
   }
 }
 
-/*
- * The one exception to the cut above: the toast's animation is its timer,
- * and holds still, so it keeps its 5 seconds.
- */
 @media (prefers-reduced-motion: reduce) {
   .sl-toast {
     animation-name: sl-toast-hold !important;

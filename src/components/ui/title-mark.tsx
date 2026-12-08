@@ -1,10 +1,5 @@
 import { IconStar } from "./icons";
 
-/**
- * The landing title. As the page opens the eyebrow, the word and the line
- * under it rise in turn, and a small star lights above the last letter
- * (CSS only; at rest it is simply the title).
- */
 export function TitleMark({ as: Heading = "h1" }: { as?: "h1" | "p" }) {
   return (
     <>

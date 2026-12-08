@@ -1,30 +1,18 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { withoutWebGL } from "./no-webgl";
 
-// Software WebGL, so the 3D Star Table renders in headless runs. Only these
-// files: it slows every other page's painting.
 test.use({
   launchOptions: {
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   },
 });
 
-/**
- * The game at the 3D Star Table: the role card and the five table steps on
- * the shared stage, the landing and lobby flights, and the notice without
- * WebGL.
- */
-
 test.use({ viewport: { width: 1440, height: 900 } });
 
-// The e2e project defaults to reduced motion (see playwright.config.ts).
-// These tests watch the scene move (flights, reveals), so they start with
-// full motion.
 test.use({ reducedMotion: "no-preference" });
 
 const STAGE_TIMEOUT = { timeout: 60_000 };
 
-/** Page errors and console errors, to assert none at the end of a test. */
 function watchErrors(page: Page): Array<string> {
   const errors: Array<string> = [];
 
@@ -40,11 +28,6 @@ function watchErrors(page: Page): Array<string> {
 
 const stageOf = (page: Page): Locator => page.locator("[data-stage-host]");
 
-/**
- * Open a Starlit screen and wait for the 3D stage to settle on it. The
- * engine writes `data-stage` only after hydration, so this also means the
- * page is interactive.
- */
 async function openOnStage(
   page: Page,
   url: string,
@@ -59,7 +42,6 @@ async function openOnStage(
   );
 }
 
-/** Move the mouse to the middle of an element and press the button down. */
 async function pressOn(page: Page, target: Locator): Promise<void> {
   const box = await target.boundingBox();
 
@@ -71,11 +53,9 @@ async function pressOn(page: Page, target: Locator): Promise<void> {
   await page.mouse.down();
 }
 
-/** The role's name, as the card says it once held ("You are Merlin"). */
 const roleName = (page: Page, name = "Merlin"): Locator =>
   page.getByText(`You are ${name}`, { exact: true });
 
-/** Hold the role card once and let go, so Continue unlocks. */
 async function holdCardOnce(page: Page): Promise<void> {
   const card = page.locator("main button.sl-skycard");
 
@@ -105,13 +85,11 @@ test("the role card on the stage is hidden until held, and Continue waits for a 
     page.getByRole("button", { name: "Continue to the table" }),
   ).toBeDisabled();
 
-  // Held: the card opens and says who you are.
   await pressOn(page, card);
   await expect(card).toHaveAttribute("aria-pressed", "true");
   await expect(roleName(page)).toBeVisible();
   await expect(main).toContainText("These players are Evil");
 
-  // Let go: it closes, and nothing of it stays in the page.
   await page.mouse.up();
   await expect(card).toHaveAttribute("aria-pressed", "false");
   await expect(roleName(page)).toHaveCount(0);
@@ -140,7 +118,6 @@ test("one canvas carries the table from the lobby to the role card to the round"
     sessionStorage.clear();
   });
   await openOnStage(page, "/design/starlit/lobby", "lobby");
-  // Remember the canvas element itself, to compare after each move.
   await page.evaluate(() => {
     const canvas = document.querySelector("[data-stage-host] canvas");
 
@@ -192,7 +169,6 @@ test("the name you typed in the lobby is yours at the role card and the table", 
   await openOnStage(page, "/design/starlit/lobby?name=Faraj", "lobby");
   await expect(page.locator('[data-tag="p-wren"]')).toContainText("Faraj");
 
-  // You take Wren's seat, under your name.
   await openOnStage(page, "/design/starlit/role/merlin", "role");
   await expect(page.locator('[data-tag="p-wren"]')).toContainText("Faraj");
   await expect(page.locator('[data-tag="p-wren"]')).toContainText("You");
@@ -218,9 +194,6 @@ test("the leader picks the team by tag and by the Team list", async ({
   test.setTimeout(180_000);
   const errors = watchErrors(page);
 
-  // This checks picking, not motion. CI draws WebGL in software at about
-  // one frame a second, so the camera's move in (and the tags riding it)
-  // never holds still long enough to click. Reduced motion cuts to the shot.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/design/starlit/lobby");
   await page.evaluate(() => sessionStorage.clear());
@@ -231,15 +204,11 @@ test("the leader picks the team by tag and by the Team list", async ({
   const bramItem = list.getByRole("button", { name: "Bram" });
   const propose = round.getByRole("button", { name: "Propose this team" });
 
-  // The mock starts with Wren and Mira picked.
   await expect(round).toContainText("2 of 3 chosen");
   await expect(propose).toBeDisabled();
   await expect(bramTag).toHaveAttribute("aria-pressed", "false");
   await expect(bramItem).toHaveAttribute("aria-pressed", "false");
 
-  // A tap on the tag over Bram's head picks him, in the list too. The
-  // engine places and shows tags frame by frame, which software WebGL under
-  // load does slowly: wait for it to show.
   await expect(bramTag).toBeVisible({ timeout: 90_000 });
   await bramTag.click();
   await expect(bramTag).toHaveAttribute("aria-pressed", "true");
@@ -251,14 +220,12 @@ test("the leader picks the team by tag and by the Team list", async ({
 
   await expect(ready).toBeVisible();
 
-  // The list takes him off again, and the tag follows.
   await bramItem.click();
   await expect(bramItem).toHaveAttribute("aria-pressed", "false");
   await expect(bramTag).toHaveAttribute("aria-pressed", "false");
   await expect(round).toContainText("2 of 3 chosen");
   await expect(propose).toBeDisabled();
 
-  // Kay from the list fills the team; proposing moves on to the vote.
   await list.getByRole("button", { name: "Kay" }).click();
   await expect(page.locator('[data-tag="p-kay"]')).toHaveAttribute(
     "aria-pressed",
@@ -270,7 +237,6 @@ test("the leader picks the team by tag and by the Team list", async ({
   expect(errors).toEqual([]);
 });
 
-/** Each tag's words, seen and read aloud. */
 function tagWords(page: Page): Promise<Array<string>> {
   return page
     .locator("[data-tag]")
@@ -297,7 +263,6 @@ test("votes stay hidden on the tags until all turn over at the reveal", async ({
     expect(words).toMatch(/Voted|Waiting/);
   }
 
-  // Your own vote is locked, and your tag still says only "Voted".
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText("Your vote is locked")).toBeVisible();
   await expect(page.locator('[data-tag="p-wren"]')).toContainText("Voted");
@@ -332,7 +297,6 @@ test("the round's panels open and close and say their state when closed", async 
   const questsButton = quests.locator("button.sl-disclosure__summary");
   const historyButton = history.locator("button.sl-disclosure__summary");
 
-  // Wide: Quests starts open, Vote history closed with a one-line summary.
   await openOnStage(page, "/design/starlit/table/vote", "table");
   await expect(questsButton).toHaveAttribute("aria-expanded", "true");
   await expect(historyButton).toHaveAttribute("aria-expanded", "false");
@@ -352,7 +316,6 @@ test("the round's panels open and close and say their state when closed", async 
     "Good 1, Evil 1 · Quest 3 needs 3 · 1 of 5 rejected",
   );
 
-  // Phone: both start closed, so the table shows.
   await page.setViewportSize({ width: 390, height: 844 });
   await openOnStage(page, "/design/starlit/table/vote", "table");
   await expect(questsButton).toHaveAttribute("aria-expanded", "false");
@@ -363,7 +326,6 @@ test("the round's panels open and close and say their state when closed", async 
   await expect(quests.locator("[role=region]")).not.toHaveAttribute("inert");
   await questsButton.click();
   await expect(questsButton).toHaveAttribute("aria-expanded", "false");
-  // The action bar stays in view with both closed.
   await expect(page.getByRole("button", { name: "Approve" })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -385,7 +347,6 @@ test("on a phone the round's sheet collapses to a peek and the table grows", asy
   await expect(main).toHaveAttribute("data-sheet", "open");
   const openHeight = await slotHeight();
 
-  // The handle is a button: collapse without swiping.
   const hide = page.getByRole("button", { name: /hide the round/i });
 
   await expect(hide).toHaveAttribute("aria-expanded", "true");
@@ -393,7 +354,6 @@ test("on a phone the round's sheet collapses to a peek and the table grows", asy
 
   expect(box?.width).toBeGreaterThanOrEqual(44);
   expect(box?.height).toBeGreaterThanOrEqual(44);
-  // By keyboard: focus moves to the other handle, never to the page.
   await hide.focus();
   await page.keyboard.press("Enter");
   await expect(main).toHaveAttribute("data-sheet", "collapsed");
@@ -403,10 +363,8 @@ test("on a phone the round's sheet collapses to a peek and the table grows", asy
   await expect(show).toBeFocused();
   await expect(show).toHaveAttribute("aria-expanded", "false");
   await expect(show).toHaveAccessibleName(/Choose your team, 2 of 3 chosen/);
-  // The open space (where the camera frames the table) grows a lot.
   await expect.poll(slotHeight).toBeGreaterThan(openHeight + 250);
 
-  // Picking from the Team list: open the sheet again with the button.
   await page.keyboard.press("Enter");
   await expect(main).toHaveAttribute("data-sheet", "open");
   await expect(hide).toBeFocused();
@@ -416,13 +374,11 @@ test("on a phone the round's sheet collapses to a peek and the table grows", asy
   await expect.poll(slotHeight).toBeLessThan(openHeight + 2);
   await team.getByRole("button", { name: "Bram" }).click();
 
-  // Collapsed again, the step's main action is in the peek.
   await page.getByRole("button", { name: /hide the round/i }).click();
   await expect(
     page.getByRole("button", { name: /show the round/i }),
   ).toHaveAccessibleName(/3 of 3 chosen/);
   await page.getByRole("link", { name: /propose this team/i }).click();
-  // The sheet stays as you left it on the next step.
   await expect(page.locator("main[data-step=vote]")).toHaveAttribute(
     "data-sheet",
     "collapsed",
@@ -450,7 +406,6 @@ test("Your role on a table step shows the card only while held", async ({
   await expect(card).toBeVisible();
   await expect(card).toContainText("Merlin");
   await expect(card).toContainText("Let go to hide it again.");
-  // The name tags step back while the card is open, so none sit over it.
   const tags = page.locator("main .sl-stage-tags");
 
   await expect(tags).toBeHidden();
@@ -474,8 +429,6 @@ test("without WebGL, the game screens say so and the landing form still works", 
     name: "This game needs 3D graphics",
   });
 
-  // The landing keeps its form, and a failed stage is not claimed again and
-  // again: count changes to the page for two seconds once it has settled.
   await page.goto("/design/starlit");
   await expect(page.getByLabel("Your name")).toBeVisible();
   await expect(page.locator("[data-stage-host]")).toHaveCount(0, {
@@ -498,9 +451,6 @@ test("without WebGL, the game screens say so and the landing form still works", 
   expect(changes).toBeLessThan(5);
   await page.getByLabel("Your name").fill("Faraj");
   await page.getByRole("link", { name: "Create a room" }).click();
-  // The notice shows once a fresh page's stage has tried WebGL and failed,
-  // a stage event like any other: on a busy CI runner with software WebGL
-  // that has taken more than the default five seconds.
   await expect(notice).toBeVisible(STAGE_TIMEOUT);
   await expect(page).toHaveURL(/via=create/);
 
@@ -516,7 +466,6 @@ test("without WebGL, the game screens say so and the landing form still works", 
     await expect(page.locator("[data-stage-host] canvas")).toHaveCount(0);
   }
 
-  // A client move to another screen stays on the notice.
   const nav = page.getByRole("navigation", { name: "Prototype navigation" });
 
   await nav.getByRole("link", { name: "Role", exact: true }).click();
@@ -525,7 +474,6 @@ test("without WebGL, the game screens say so and the landing form still works", 
   expect(errors).toEqual([]);
 });
 
-/** Open a collapsible lobby section if it is closed. */
 async function openSection(page: Page, name: string): Promise<void> {
   const summary = page.locator(
     `[data-section="${name}"] button[aria-expanded]`,
@@ -545,9 +493,6 @@ test("the lobby table seats everyone, takes newcomers and keeps your look", asyn
   const errors: Array<string> = [];
 
   page.on("pageerror", (e) => errors.push(String(e)));
-  // This checks who is seated, not how they rise. Arrivals run on frame
-  // time, and CI draws WebGL in software at about one frame a second, so
-  // seven staggered rises never finish there. Reduced motion seats at once.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/design/starlit/lobby");
   await page.evaluate(() => localStorage.clear());
@@ -555,9 +500,7 @@ test("the lobby table seats everyone, takes newcomers and keeps your look", asyn
   const stage = page.locator("[data-stage-host]");
 
   await expect(stage.locator("canvas")).toBeVisible({ timeout: 60_000 });
-  // Opened directly, the lobby is already settled: no flight.
   await expect(stage).toHaveAttribute("data-stage", "lobby");
-  // The mock lobby has seven players; the engine reports who is standing.
   await expect(stage).toHaveAttribute("data-seated", "7", { timeout: 60_000 });
   await expect(page.locator("[data-tag]")).toHaveCount(7);
   await expect(page.locator('[data-tag="p-wren"]')).toContainText("You");
@@ -568,7 +511,6 @@ test("the lobby table seats everyone, takes newcomers and keeps your look", asyn
   await page.getByRole("button", { name: "Prototype: someone leaves" }).click();
   await expect(stage).toHaveAttribute("data-seated", "7", { timeout: 60_000 });
 
-  // A look chosen in "Your look" is kept for next time.
   await openSection(page, "look");
   const helm = page.locator('[data-look="headwear:helm"]');
 
@@ -586,9 +528,6 @@ test("the lobby table seats everyone, takes newcomers and keeps your look", asyn
     page.locator('[data-section="look"] button[aria-expanded]'),
   ).toContainText("Male, bog troll skin, moss cloak, helm");
   await page.reload();
-  // As on the first visit, let the reloaded page settle before using it: on
-  // CI the reload alone has taken twenty seconds, and the page answered
-  // nothing for a while after.
   await expect(stage.locator("canvas")).toBeVisible(STAGE_TIMEOUT);
   await expect(stage).toHaveAttribute("data-stage", "lobby", STAGE_TIMEOUT);
   await openSection(page, "look");
@@ -610,7 +549,6 @@ test("lobby sections open and close, and say their state when closed", async ({
   const players = page.locator('[data-section="players"]');
   const summary = players.locator("button[aria-expanded]");
 
-  // On a phone every section starts closed, so the table shows.
   await expect(summary).toHaveAttribute("aria-expanded", "false");
   await expect(summary).toContainText("7 of 10, 4 ready, 1 away");
   await expect(
@@ -623,11 +561,9 @@ test("lobby sections open and close, and say their state when closed", async ({
   ).toBeVisible();
   await summary.click();
   await expect(summary).toHaveAttribute("aria-expanded", "false");
-  // The room code, the blockers and the actions are always in view.
   await expect(
     page.locator('section[aria-label="Room code"]:visible'),
   ).toHaveCount(1);
-  // You host here: the host has no ready, so Start is the only action.
   await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
   await expect(page.getByRole("button", { name: "I'm ready" })).toHaveCount(0);
 });
@@ -649,7 +585,6 @@ test("creating a room flies the camera from the landing into a new lobby", async
   });
   await page.getByLabel("Your name").fill("Faraj");
   await page.getByRole("link", { name: "Create a room" }).click();
-  // The same scene flies on: it never unmounts on the way.
   await expect(stage).toHaveAttribute("data-stage", "flying");
   await expect(
     page.getByRole("heading", { name: "Gather at the fire" }),
@@ -658,16 +593,12 @@ test("creating a room flies the camera from the landing into a new lobby", async
   await expect(stage).toHaveAttribute("data-stage", "lobby", {
     timeout: 60_000,
   });
-  // You host a new room; friends arrive one by one.
   await expect(page.locator('[data-tag="p-wren"]')).toContainText("Faraj");
-  // Friends keep arriving while the test runs, so check the trend, not an
-  // exact moment: too few to start, and more than just you before long.
   await expect(page.getByText(/more players? (is|are) needed/)).toBeVisible();
   await expect
     .poll(() => page.locator("[data-tag]").count(), { timeout: 30_000 })
     .toBeGreaterThanOrEqual(2);
 
-  // Back to the landing: the camera flies back out.
   await page.getByRole("link", { name: "Landing", exact: true }).click();
   await expect(stage).toHaveAttribute("data-stage", "hero", {
     timeout: 60_000,
@@ -699,12 +630,10 @@ test("joining a room flies in to someone else's table as a guest", async ({
   });
   await expect(page.getByText("You joined")).toBeVisible();
   await expect(page.getByLabel("R O S E").first()).toBeAttached();
-  // A guest sees the settings but cannot change them, and cannot start.
   await openSection(page, "settings");
   await expect(page.getByRole("switch")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start" })).toHaveCount(0);
   await expect(page.getByText("Ansel starts the game.").first()).toBeVisible();
-  // You arrive last, once the camera has landed.
   await expect(stage).toHaveAttribute("data-seated", "7", { timeout: 60_000 });
   expect(errors).toEqual([]);
 });
@@ -716,8 +645,6 @@ test("with reduced motion, the quest result shows every card at once", async ({
   const errors = watchErrors(page);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  // Sample how many cards are face up on every frame from the first paint:
-  // the cards must go from none to all, never one at a time.
   await page.addInitScript(() => {
     const seen: Array<number> = [];
 
@@ -741,7 +668,6 @@ test("with reduced motion, the quest result shows every card at once", async ({
 
   await expect(cards.locator('[data-face="up"]')).toHaveCount(3);
   await expect(cards).not.toContainText("Face down");
-  // The mock quest had two Success cards and one Fail, in shuffled order.
   await expect(cards.locator("li", { hasText: "Success" })).toHaveCount(2);
   await expect(cards.locator("li", { hasText: "Fail" })).toHaveCount(1);
   await expect(page.getByText("Quest failed")).toBeVisible();

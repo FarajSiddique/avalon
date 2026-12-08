@@ -10,15 +10,8 @@ import {
 
 test.afterEach(closePlayers);
 
-/**
- * The camera flies from the landing into the room: one stage the whole
- * way (never remounted), passing through "flying" and settling on the
- * lobby. With reduced motion it cuts.
- */
-
 test.use({ viewport: { width: 1440, height: 900 } });
 
-/** Record every phase the stage passes through, and mark its host element. */
 async function watchStage(page: Page): Promise<void> {
   await page.addInitScript(() => {
     new MutationObserver(() => {
@@ -38,7 +31,6 @@ async function watchStage(page: Page): Promise<void> {
   });
 }
 
-/** Tag the stage's host element, to tell later whether it is the same one. */
 async function markHost(page: Page): Promise<void> {
   await page
     .locator("[data-stage-host]")
@@ -77,8 +69,6 @@ test.describe("with full motion", () => {
     browser,
     page,
   }) => {
-    // A room to join, made by another player. Reduced motion: only this
-    // page's flight is under test.
     const { page: host } = await newPlayer(browser, {
       reducedMotion: "reduce",
     });

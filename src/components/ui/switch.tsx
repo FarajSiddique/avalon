@@ -2,11 +2,6 @@ import { useId, type ReactNode } from "react";
 import { play } from "@/client/sound";
 import { IconStar } from "./icons";
 
-/**
- * A full-row switch: the whole row is the button, so the touch target is the
- * width of the panel. State is carried by `aria-checked`, the thumb's
- * position, the star inside it and the word On or Off.
- */
 export function Switch({
   checked,
   onToggle,

@@ -8,10 +8,6 @@ import { LobbyScreen } from "./-components/lobby/lobby-screen";
 import { NoWebGLNotice } from "@/components/ui/no-webgl-notice";
 import { useStage } from "@/components/stage/stage-context";
 
-/**
- * How you got here, from the landing: "create" (you host a new room) or
- * "join" (you are a guest in someone else's). Without it, the host's view.
- */
 export interface LobbySearch {
   via?: "create" | "join";
   name?: string;
@@ -20,7 +16,6 @@ export interface LobbySearch {
 
 export const Route = createFileRoute("/design/starlit/lobby")({
   head: () => ({ meta: [{ title: "Lobby · Starlit Vale" }] }),
-  // The address is untrusted: each field is checked before it is kept.
   validateSearch: (search: {
     via?: unknown;
     name?: unknown;
@@ -53,6 +48,5 @@ function LobbyPage() {
   const search = Route.useSearch();
   const { status } = useStage();
 
-  // Without WebGL (a failed stage stays failed) the game cannot be shown.
   return status === "failed" ? <NoWebGLNotice /> : <LobbyScreen {...search} />;
 }

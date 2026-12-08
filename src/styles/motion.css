@@ -1,41 +1,15 @@
-/*
- * Starlit Vale: motion.
- *
- * Rules every animation here follows:
- *   - Only transform (and the individual translate / scale / rotate
- *     properties), opacity and SVG stroke are animated.
- *   - An element's normal style is its END state. Keyframes describe where
- *     it comes from, so a skipped or reduced-motion scene simply
- *     shows the end. Elements that leave (a "Voted" chip turning over, a
- *     card back) are hidden in their normal style.
- *   - Sequences are timed with custom properties set by the components
- *     (--at, --turn-at, --settle-at, --score-at, --crown-at), so sound and
- *     motion read the same numbers.
- *   - `.sl-seq` marks a timed element. Inside [data-skip="true"] (a tap on a
- *     long sequence) they all jump to the end.
- */
-
 @layer components {
-  /* ------------------------------------------------------------- skip */
-
   [data-skip="true"] .sl-seq,
   [data-skip="true"] .sl-seq::before,
   [data-skip="true"] .sl-seq::after {
     animation: none !important;
   }
 
-  /* ------------------------------------------------------- small pieces */
-
   .sl-pop {
     animation: sl-pop var(--dur-control) var(--ease-spring) var(--at, 0ms)
       backwards;
   }
 
-  /* The sound switch: under the prototype bar on a phone, inside it on
-     wider screens, where the bar is empty on the right. */
-  /* The button is the 44px tall touch target; the 32px pill drawn inside it
-     is what the player sees. Playwright measures the button, so the target
-     cannot shrink without a test failing. */
   .sl-soundtoggle {
     position: absolute;
     top: calc(2.75rem + 0.625rem - 6px);
@@ -70,7 +44,6 @@
       background-color var(--dur-control) var(--ease-out);
   }
 
-  /* The focus ring follows the pill, not the larger invisible target. */
   .sl-soundtoggle:focus-visible {
     outline: none;
   }
@@ -99,7 +72,6 @@
     color: var(--accent);
   }
 
-  /* Centred in the 44px bar, so the pill keeps its 6px gap above. */
   @media (min-width: 640px) {
     .sl-soundtoggle {
       position: fixed;
@@ -109,11 +81,6 @@
     }
   }
 
-  /* ------------------------------------------------- the primary button */
-
-  /* Firelight on press: a ring closes in while held and opens back out as
-     it fades when the finger lifts. It never grows past the button's own
-     box (a scaled-up ring would make a full-width button scroll sideways). */
   .sl-btn--primary::after {
     content: "";
     position: absolute;
@@ -141,12 +108,9 @@
     display: none;
   }
 
-  /* A button that has just become possible wakes once. */
   .sl-wake::after {
     animation: sl-wake 900ms var(--ease-out) var(--at, 120ms) backwards;
   }
-
-  /* ------------------------------------------------------------ landing */
 
   .sl-title__word {
     position: relative;
@@ -171,8 +135,6 @@
   .sl-title__panel {
     --at: 520ms;
   }
-
-  /* --------------------------------------------------------------- lobby */
 
   .sl-code__letter {
     display: inline-block;
@@ -204,8 +166,6 @@
     animation: sl-burst 640ms var(--ease-out) calc(var(--i) * 70ms) both;
   }
 
-  /* ---------------------------------------------------------------- role */
-
   .sl-constellation__star {
     transform-box: fill-box;
     transform-origin: center;
@@ -220,9 +180,6 @@
     animation: sl-fade-in 800ms var(--ease-out) var(--at, 0ms) backwards;
   }
 
-  /* --------------------------------------------------------------- swaps */
-
-  /* Two values in one cell: the old one leaves, the new one arrives. */
   .sl-swap {
     display: inline-grid;
   }
@@ -236,12 +193,10 @@
     opacity: 0;
   }
 
-  /* A status that changes pops in. */
   .sl-swap:not(.sl-swap--roll) .sl-swap__new {
     animation: sl-pop var(--dur-control) var(--ease-spring) backwards;
   }
 
-  /* A score goes up: the old number rolls away, the new one rolls in. */
   .sl-swap--roll .sl-swap__old {
     animation: sl-roll-out 260ms var(--ease-in) var(--score-at, 0ms) both;
   }
@@ -251,7 +206,6 @@
       calc(var(--score-at, 0ms) + 120ms) backwards;
   }
 
-  /* Waiting on someone: the dashed ring turns slowly and breathes. */
   .sl-swap:is([data-status="waiting"], [data-status="choosing"])
     .sl-swap__new
     svg {
@@ -259,8 +213,6 @@
       sl-spin 9s linear infinite,
       sl-wait 2.4s ease-in-out infinite;
   }
-
-  /* --------------------------------------------------------- quest track */
 
   .sl-moon--settle {
     animation: sl-settle 560ms var(--ease-spring) var(--settle-at, 0ms)
@@ -292,8 +244,6 @@
       calc(var(--settle-at, 0ms) + 420ms) backwards;
   }
 
-  /* ------------------------------------------------------- votes, cards */
-
   .sl-lock svg path {
     animation: sl-shackle 340ms var(--ease-spring) calc(var(--at, 0ms) + 120ms)
       backwards;
@@ -307,8 +257,6 @@
     animation-delay: 150ms;
   }
 
-  /* Both cards turn face down, become one, and that one goes to the fire. */
-  /* Starts where the cards were: the top of the locked line. */
   .sl-cardfly {
     position: absolute;
     inset-inline: 0;
@@ -344,13 +292,10 @@
     animation: sl-fly 820ms var(--ease-out) both;
   }
 
-  /* A rejected team: the next pip spins in and becomes its star. */
   .sl-pip[data-spin="true"] {
     animation: sl-pip-spin 600ms var(--ease-spring) both;
   }
 }
-
-/* ------------------------------------------------------------- keyframes */
 
 @keyframes sl-pip-spin {
   from {

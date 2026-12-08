@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/icons";
 import { initialOf } from "./names";
 
-/** Keyed by state where it is used, so a change pops in instead of snapping. */
 function PlayerState({ player }: { player: SeatView }) {
   if (!player.connected) {
     return (
@@ -22,7 +21,6 @@ function PlayerState({ player }: { player: SeatView }) {
   }
 
   if (player.isHost) {
-    // The host has no ready: pressing Start is the host's ready.
     return (
       <span className="text-ink-muted sl-pop sl-seq inline-flex items-center gap-1.5 text-base font-bold">
         Starts the game
@@ -59,13 +57,6 @@ function stateKey(player: SeatView): string {
   return player.ready ? "ready" : "waiting";
 }
 
-/**
- * Everyone in the room, with host, you, and ready, not ready or away. When
- * `allReady` turns on, the stars by each name flare one after another. Sits
- * inside a lobby section, which carries the heading; the Ready button is in
- * the lobby's action bar. With `onKick` (the host's own list) each other
- * seat has a remove button that asks before it acts.
- */
 export function PlayerList({
   view,
   allReady = false,
@@ -75,7 +66,6 @@ export function PlayerList({
   allReady?: boolean;
   onKick?: (id: PlayerId) => void;
 }) {
-  /** The seat about to be removed, waiting for the confirm. */
   const [removing, setRemoving] = useState<PlayerId | null>(null);
 
   return (
@@ -116,7 +106,6 @@ function PlayerRow({
   index: number;
   isYou: boolean;
   confirming: boolean;
-  /** Unset: this seat cannot be removed from here. */
   onRemove?: () => void;
   onConfirm: () => void;
   onCancel: () => void;

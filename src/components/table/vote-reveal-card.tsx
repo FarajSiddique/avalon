@@ -6,11 +6,6 @@ import { nameFor } from "./game-words";
 import type { VoteReveal } from "./use-table-reveal";
 import { tallyOf } from "./vote-history";
 
-/**
- * Rejected: "The crown passes to Mira. Rejected 2 of 5." The fifth
- * rejection ends the game instead, and the crown passes to nobody. Read
- * from `after`, so a card with newer votes behind it does not tell them.
- */
 function rejectedLine(
   view: GameView,
   after: Pick<GameView, "leaderId" | "rejections">,
@@ -24,12 +19,6 @@ function rejectedLine(
   return `The crown passes to ${nameFor(view, after.leaderId)}. Rejected ${after.rejections} of ${MAX_REJECTIONS}.`;
 }
 
-/**
- * The vote reveal, over the step that has already begun: the team, then
- * every vote by name with an icon and a word once they turn, then the
- * tally. It stays until Continue. Everything here is public: the votes
- * came with the view only once all were in.
- */
 export function VoteRevealCard({
   view,
   reveal,

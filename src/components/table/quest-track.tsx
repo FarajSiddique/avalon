@@ -20,14 +20,6 @@ function failsText(count: number): string {
   return count === 1 ? "1 Fail card" : `${count} Fail cards`;
 }
 
-/**
- * The five quests as five moons joined by a fine line. The number in each
- * moon is the team size. A finished quest gets a tick or a cross on its rim
- * and the word Success or Failed; the current one glows.
- *
- * `settled` is the quest that has just finished: its moon takes its outcome
- * (at `--settle-at` on a parent) and the next moon starts to glow.
- */
 export function QuestTrack({
   view,
   settled,
@@ -35,8 +27,6 @@ export function QuestTrack({
   view: GameView;
   settled?: number;
 }) {
-  // The words for a quest that has just settled (and the one now current)
-  // arrive with its moon, so they never give the result away early.
   const news = (index: number) =>
     settled !== undefined && (index === settled || index === settled + 1)
       ? "sl-moon-news sl-seq"

@@ -4,7 +4,6 @@ import { playerName, playerNames, questReveal } from "@/design/mock";
 import type { GameView } from "@/shared/views";
 import { joinNames, numberWord } from "@/components/lobby/names";
 
-/** The step's heading: which quest, what is happening, and one line more. */
 export interface Heading {
   quest: number;
   title: string;
@@ -66,7 +65,6 @@ export function headingFor(step: TableStep, view: GameView): Heading {
   }
 }
 
-/** The shell's heading for a prototype step. */
 export function protoHeading(step: TableStep, view: GameView): ShellHeading {
   const heading = headingFor(step, view);
 

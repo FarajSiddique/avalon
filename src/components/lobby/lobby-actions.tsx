@@ -5,10 +5,6 @@ import { startBlockerMessages } from "@/shared/copy";
 import type { ProtocolError } from "@/shared/protocol";
 import type { LobbyView } from "@/shared/views";
 
-/**
- * The lobby's action bar: why the game cannot start yet, Ready (guests) or
- * Start (the host), the room's last refusal, and Leave.
- */
 export function LobbyActions({
   view,
   error,
@@ -68,7 +64,6 @@ export function LobbyActions({
           </button>
         ) : (
           <>
-            {/* The host has no ready: pressing Start is the host's ready. */}
             <button
               type="button"
               aria-pressed={youReady}

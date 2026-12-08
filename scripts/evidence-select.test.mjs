@@ -81,7 +81,6 @@ describe("selectGroups", () => {
   });
 });
 
-/** Every screenshot test Playwright lists (no server), with its tags. */
 function listShots(...args) {
   const listed = JSON.parse(
     execFileSync(
@@ -108,7 +107,6 @@ function listShots(...args) {
     for (const spec of suite.specs ?? []) {
       specs.push({
         test: `${spec.file}:${spec.line} ${spec.title}`,
-        // The JSON reporter drops the tags' leading @.
         groups: spec.tags.map((tag) => `@${tag}`),
       });
     }

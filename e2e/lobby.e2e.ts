@@ -13,25 +13,17 @@ import {
   type SentView,
 } from "./room-helpers";
 
-/**
- * The lobby screen on the Star Table: the look picker and its portrait
- * camera.
- */
-
 test.afterEach(closePlayers);
 
-/** The name tag over a player's figure, as this page's stage draws it. */
 const tagOf = (page: Page, name: string): Locator =>
   page.locator("[data-tag]", { hasText: name });
 
-/** The cloak in a tag's `data-look` (body/skin/cloak/headwear/emblem). */
 async function cloakOf(tag: Locator): Promise<string> {
   const look = await tag.getAttribute("data-look");
 
   return look?.split("/")[2] ?? "";
 }
 
-/** Count the `lobby:avatar` requests a page sends. */
 function countLookRequests(page: Page) {
   const count = { sent: 0 };
 
@@ -54,7 +46,6 @@ const picker = (page: Page) => page.getByRole("dialog", { name: "Your look" });
 const openPicker = (page: Page) =>
   page.getByRole("button", { name: /^Your look/ }).click();
 
-/** A cloak other than this one. */
 const otherCloak = (cloak: string) => CLOAKS.find((c) => c !== cloak) ?? "";
 
 test("a picked look reaches the table once, on Done", async ({ browser }) => {
@@ -70,7 +61,6 @@ test("a picked look reaches the table once, on Done", async ({ browser }) => {
   const before = await cloakOf(hostsView);
   const chosen = otherCloak(before);
 
-  // While the picker is open the camera is close on your figure.
   await openPicker(guest.page);
   await expect(picker(guest.page)).toBeVisible();
   await expect(guest.page.locator("[data-stage-host]")).toHaveAttribute(
@@ -78,7 +68,6 @@ test("a picked look reaches the table once, on Done", async ({ browser }) => {
     "portrait",
   );
   await picker(guest.page).locator(`[data-look="cloak:${chosen}"]`).click();
-  // A draft is not sent: the host still sees the old look.
   await expect(hostsView).toHaveAttribute(
     "data-look",
     new RegExp(`/${before}/`),
@@ -95,13 +84,11 @@ test("a picked look reaches the table once, on Done", async ({ browser }) => {
   );
   expect(sent.sent).toBe(1);
 
-  // Opened and closed with no change: nothing is sent.
   await openPicker(guest.page);
   await picker(guest.page).getByRole("button", { name: "Done" }).click();
   await expect(picker(guest.page)).toHaveCount(0);
   expect(sent.sent).toBe(1);
 
-  // Escape saves too.
   const third = otherCloak(chosen);
 
   await openPicker(guest.page);
@@ -128,8 +115,6 @@ test("a look is kept on reload and carried to the next room", async ({
 
   await openPicker(guest.page);
   await picker(guest.page).locator(`[data-look="cloak:${chosen}"]`).click();
-  // A tap outside the picker saves and closes it. Clicking the backdrop
-  // itself fails loudly if the sheet or another control covers that spot.
   await guest.page
     .getByRole("button", { name: "Close your look" })
     .click({ position: { x: 10, y: 300 } });
@@ -139,7 +124,6 @@ test("a look is kept on reload and carried to the next room", async ({
     new RegExp(`/${chosen}/`),
   );
 
-  // Saved in this browser once the room has accepted it.
   await expect
     .poll(() =>
       guest.page.evaluate(
@@ -149,7 +133,6 @@ test("a look is kept on reload and carried to the next room", async ({
     )
     .toContain(`"cloak":"${chosen}"`);
 
-  // The room keeps it.
   await guest.page.reload();
   await expect(tagOf(guest.page, "Ansel")).toHaveAttribute(
     "data-look",
@@ -157,7 +140,6 @@ test("a look is kept on reload and carried to the next room", async ({
     STAGE_TIMEOUT,
   );
 
-  // This browser keeps it for the next room it joins.
   const other = await newPlayer(browser);
   const next = await createRoom(other.page, "Mira");
 
@@ -219,7 +201,6 @@ test("five players ready up, the host starts, and each phone gets only its own g
   await expect(blockers(host.page)).toHaveText("Everyone is here and ready.");
   await expect(startButton(host.page)).toBeEnabled();
 
-  // One guest changes their mind: Start waits again.
   const bram = guests[1];
 
   if (!bram) {
@@ -234,7 +215,6 @@ test("five players ready up, the host starts, and each phone gets only its own g
   await bramReady.click();
   await expect(startButton(host.page)).toBeEnabled();
 
-  // The host starts. Every phone moves to the game.
   const pages = [host.page, ...guests.map((g) => g.page)];
 
   await startButton(host.page).click();
@@ -245,7 +225,6 @@ test("five players ready up, the host starts, and each phone gets only its own g
     ).toBeVisible();
   }
 
-  // Every player confirms their role over the socket.
   for (const page of pages) {
     const confirmed = await sendRequest(page, code, "game:action", {
       type: "confirm_role",
@@ -254,8 +233,6 @@ test("five players ready up, the host starts, and each phone gets only its own g
     expect(confirmed.result).toEqual({ ok: true, data: null });
   }
 
-  // Each phone was only ever sent its own seat's views, and its last one is
-  // its own game view, past the role reveal.
   const roles: Array<string> = [];
 
   for (const page of pages) {
@@ -269,7 +246,6 @@ test("five players ready up, the host starts, and each phone gets only its own g
     roles.push(views.at(-1)?.you.role ?? "");
   }
 
-  // The five roles of a five-player game, one each, Merlin and Assassin in.
   expect(roles.toSorted()).toEqual([
     "assassin",
     "merlin",
@@ -289,7 +265,6 @@ test("when the host leaves, the table is told who hosts now", async ({
 
   await joinRoom(ansel.page, code, "Ansel");
   await joinRoom(bram.page, code, "Bram");
-  // Nobody is told anything on arrival.
   await expect(ansel.page.getByTestId("notice")).toHaveCount(0);
 
   await wren.page.getByRole("button", { name: "Leave room" }).click();
@@ -304,14 +279,12 @@ test("when the host leaves, the table is told who hosts now", async ({
   await expect(bram.page.getByTestId("notice")).toHaveText(
     "Ansel is now the host",
   );
-  // The crown moves in the list, and the notice goes after 5 seconds.
   await expect(
     bram.page.getByTestId("player").filter({ hasText: "Ansel" }),
   ).toContainText("Host");
   await expect(bram.page.getByTestId("notice")).toHaveCount(0, {
     timeout: 10_000,
   });
-  // A reload says nothing.
   await ansel.page.reload();
   await expect(
     ansel.page.getByTestId("player").filter({ hasText: "Ansel (you)" }),

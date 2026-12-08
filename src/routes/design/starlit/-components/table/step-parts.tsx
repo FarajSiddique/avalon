@@ -15,15 +15,6 @@ import { SoundLink } from "../sound-link";
 
 const paths = designPaths();
 
-/**
- * Play cues as a step opens, on the audio clock. They stop if the step is
- * left (Next hides the old page, which unsubscribes) or skipped.
- *
- * The cues are fixed for each step, so the first render's are kept. Playing
- * them is a subscription: React subscribes after the step commits and
- * unsubscribes when it goes, exactly when an effect would run and clean up
- * (StrictMode's extra subscribe stops the first set before the second plays).
- */
 export function useOpeningCues(
   cues: ReadonlyArray<{ cue: CueName; at: number }>,
 ): RefObject<Array<CueHandle>> {
@@ -41,10 +32,6 @@ export function useOpeningCues(
   return handles;
 }
 
-/**
- * A step's clock: timers from the moment the step is shown, one per mark.
- * The snapshot is the latest mark reached (-1 before the first).
- */
 class Timeline {
   readonly marks: ReadonlyArray<number>;
   reached = -1;
@@ -67,12 +54,6 @@ class Timeline {
   read = (): number => this.reached;
 }
 
-/**
- * The latest of `marks` (milliseconds, fixed for the step) that has passed
- * since the step was shown, or -1. The timers run while `running` is true:
- * they start after the step commits and are cleared when it goes or stops
- * running (a skip, reduced motion), as an effect's would be.
- */
 export function useTimeline(
   marks: ReadonlyArray<number>,
   running: boolean,
@@ -95,7 +76,6 @@ export function ContinueLink({
   to: TableStep;
   children: ReactNode;
   cue?: CueName;
-  /** Bloom once as it appears: "you can go on now". */
   wake?: boolean;
 }) {
   return (
@@ -122,10 +102,6 @@ export function Count({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * Toggle a pick with its sound: each pick is one note higher, and the last
- * one resolves into a chord.
- */
 export function pickWithSound(
   draft: TeamDraft,
   teamSize: number,

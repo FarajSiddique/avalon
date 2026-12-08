@@ -26,27 +26,14 @@ import type {
 } from "./types";
 
 interface MountOptions {
-  /** Follow the mouse (or drift by itself on touch screens). */
   interactive: boolean;
-  /** Treat a landscape canvas as a backdrop with content on its left. */
   backdrop: boolean;
-  /** The GPU dropped the context: the caller should show a notice. */
   onLost?: () => void;
-  /** Lobby: who is at the table when it opens. */
   players?: ReadonlyArray<TablePlayer>;
-  /**
-   * Lobby: an element over the canvas whose children carry `data-tag` set to
-   * a player id. Each is moved above that player's head every frame.
-   */
   overlay?: HTMLElement | null;
-  /**
-   * The stage: one Star Table shared by the landing (blend 0) and the lobby
-   * (blend 1). `setTarget` moves it between them.
-   */
   stage?: { blend: 0 | 1; onPhase?: (phase: StagePhase) => void };
 }
 
-/** A rectangle in the canvas, in CSS pixels from its top left. */
 export interface Rect {
   x: number;
   y: number;
@@ -66,11 +53,6 @@ function sameRect(a: Rect | null, b: Rect | null): boolean {
   );
 }
 
-/**
- * The same framing as before. The stage re-aims on every frame for a moment
- * after each screen change (fonts and late layout move it), and with reduced
- * motion each aim redraws the whole scene, which in software takes seconds.
- */
 function sameTarget(a: StageTarget, b: StageTarget): boolean {
   return (
     a.mode === b.mode &&
@@ -84,82 +66,45 @@ function sameTarget(a: StageTarget, b: StageTarget): boolean {
   );
 }
 
-/** Where the stage is: settled on one framing, or flying between them. */
-/** Settled on a framing (the mode's name), or flying between two. */
 export type StagePhase = "hero" | "lobby" | "role" | "table" | "flying";
 
-/** The screen that has the stage. Role and table are past the lobby. */
 export type StageMode = "hero" | "lobby" | "role" | "table";
 
-/** What the stage should show. Null rects mean the whole canvas. */
 export interface StageTarget {
   mode: StageMode;
-  /** The way to fly there. Defaults to "create" (to the lobby) or "back". */
   path?: FlightPath;
-  /** Where the scene's own frame sits in the canvas: the open space. */
   focus: Rect | null;
-  /** The part of the canvas that shows; the rest is masked away. */
   reveal: Rect | null;
-  /** Pixels of soft fade at the top of the revealed part. */
   fade: number;
-  /** Fly there (false: cut, as on a first load). */
   animate: boolean;
-  /**
-   * Past the lobby: a change of shot may move the camera (the next step of
-   * the game's flow). False: it cuts, as for a jump from the nav bar.
-   */
   move?: boolean;
-  /** The lobby only: a close shot of your figure, for the look picker. */
   shot?: "portrait";
 }
 
 export interface Mounted {
   stop(): void;
-  /** Lobby: change who is at the table without remounting. */
   setPlayers(players: ReadonlyArray<TablePlayer>): void;
-  /** The stage only: change framing, flying when asked to. */
   setTarget(target: StageTarget): void;
-  /**
-   * Role and table: the game's state in the scene. `move`: a change of
-   * shot moves the camera (the next step), rather than cutting.
-   */
   setPlay(play: TablePlay | null, move?: boolean): void;
-  /** The player whose figure is under this viewport point, or null. */
   pickAt(clientX: number, clientY: number): string | null;
-  /**
-   * Position name tags inside this element instead of the stage's own
-   * overlay (a screen owns its tags so they can be buttons). Null: back to
-   * the stage's overlay.
-   */
   setTagLayer(el: HTMLElement | null): void;
 }
 
 const OWNERS = new WeakMap<HTMLElement, object>();
 
-/** Seconds a move between game shots takes, by the wall clock. */
 const SHOT_SECONDS = 1.2;
-/** Seconds for the longer move from the lobby round to your seat. */
 const SHOT_SECONDS_FAR = 1.6;
 
-/** Seconds each flight takes, by the wall clock. */
 const FLIGHT_SECONDS: Record<FlightPath, number> = {
   create: 3,
   join: 3.4,
   back: 1.9,
 };
 
-/**
- * Put the Star Table into `host`. Returns its controls, or null when the
- * browser has no WebGL (the caller shows a notice).
- */
 export async function mountStarTable(
   host: HTMLElement,
   options: MountOptions,
 ): Promise<Mounted | null> {
-  // One mount at a time owns the host's data attributes: one cancelled
-  // while loading (React's development double mount) must not write over
-  // the live one's. The newest owns them; when it stops, the next one to
-  // write takes them over and writes all of its own.
   const owner = {};
 
   OWNERS.set(host, owner);
@@ -196,7 +141,6 @@ export async function mountStarTable(
     (m) => m.createStarTable,
   );
 
-  // Ask quietly first: three.js logs an error when it cannot get a context.
   if (!hasWebGL2()) {
     return null;
   }
@@ -268,10 +212,8 @@ export async function mountStarTable(
   applyBloom();
 
   let layout: Layout = { width: 1, height: 1, aspect: 1, wide: false };
-  /** The canvas, in CSS pixels. */
   const size = { width: 1, height: 1 };
 
-  /* ---- the stage: framing, flights, the reveal mask ---- */
   const stage = options.stage;
   let blend: number = stage?.blend ?? 0;
   let aim: StageTarget | null = null;
@@ -301,7 +243,6 @@ export async function mountStarTable(
     stage?.onPhase?.(next);
   };
 
-  /* ---- past the lobby: the game's shots, and the moves between them ---- */
   let shot: ShotMove = { to: null, progress: 1, id: 0 };
   let shotMove: {
     seconds: number;
@@ -309,7 +250,6 @@ export async function mountStarTable(
     revealFrom: Rect;
     fadeFrom: number;
   } | null = null;
-  /** The first shot after mounting is a cut. */
   let shotReady = false;
 
   const resolveShot = (): TableShot | null => {
@@ -326,7 +266,6 @@ export async function mountStarTable(
     return play?.shot ?? (mode === "role" ? "role" : "table");
   };
 
-  /** Move (or cut) to the shot the mode and the play ask for. */
   const retarget = (move: boolean) => {
     if (!stage || !aim) {
       return;
@@ -338,7 +277,6 @@ export async function mountStarTable(
       return;
     }
 
-    // A flight from the landing carries the camera to the shot by itself.
     const animate =
       shotReady && move && !motion.matches && !flight && blend >= 1;
 
@@ -357,8 +295,6 @@ export async function mountStarTable(
       };
       mark("moving", "");
 
-      // A move to another screen's framing is a flight; a new shot on the
-      // same screen (the next step at the table) is not.
       if (aim.mode !== phase) {
         report("flying");
       }
@@ -366,8 +302,6 @@ export async function mountStarTable(
       shotMove = null;
       mark("moving", null);
 
-      // Cut to the game (a direct load or a jump): everyone is already
-      // seated, nobody rises.
       if (to) {
         concept.settle?.();
       }
@@ -380,7 +314,6 @@ export async function mountStarTable(
     shot: stage ? { ...shot } : undefined,
   });
 
-  /** Advance the flight by `seconds` of wall clock, then frame the camera. */
   const applyStage = (seconds: number, force = false) => {
     if (!stage) {
       return;
@@ -392,7 +325,6 @@ export async function mountStarTable(
 
     const progress = flight?.progress ?? 1;
     const along = easeInOut(progress);
-    // The reveal opens faster than the camera travels.
     const opening = easeInOut(Math.min(1, progress * 1.6));
     const toFocus = aim?.focus ?? whole();
     const toReveal = aim?.reveal ?? whole();
@@ -448,8 +380,6 @@ export async function mountStarTable(
       concept.resize(layout);
     }
 
-    // The scene frames itself for the focus; this places that frame in the
-    // canvas, and the rest of the canvas shows the world around it.
     concept.camera.setViewOffset(
       w,
       h,
@@ -500,7 +430,6 @@ export async function mountStarTable(
     }
   };
 
-  // Pointer, smoothed. Touch screens get a slow figure-of-eight instead.
   const target: Pointer = { x: 0, y: 0 };
   const pointer: Pointer = { x: 0, y: 0 };
   const coarse = window.matchMedia("(pointer: coarse)").matches;
@@ -520,26 +449,14 @@ export async function mountStarTable(
   let running = false;
   let visible = true;
 
-  // Name tags follow the figures' heads. Each sits on a fixed point just
-  // over its head; one that would overlap another stacks straight up above
-  // it, and eases there rather than jumping. A tag lifted well off its head
-  // draws a thin stem down to it, so it still reads as that player's.
   const projected = new Vector3();
   const body = new Vector3();
   let tagLayer: HTMLElement | null = options.overlay ?? null;
-  // A screen's own tag layer has its own origin: tags are placed in the
-  // stage's coordinates, then moved by the gap between the two.
   const tagOffset = { x: 0, y: 0 };
-  /**
-   * Per player: how far their tag is moved off its natural spot (pixels
-   * right and up), as shown and as aimed for, and how fast it is easing.
-   * By id, so a screen's new tag for the same player carries on.
-   */
   const tagStates = new Map<
     string,
     { shown: Offset; speed: Offset; target: Offset }
   >();
-  /** The order tags claim their spots in, kept from frame to frame. */
   let tagOrder: Array<string> = [];
   let tagClock = 0;
 
@@ -569,7 +486,6 @@ export async function mountStarTable(
     el.style.opacity = "0";
     el.style.visibility = "hidden";
 
-    // When it shows again, it appears at its spot rather than easing there.
     if (el.dataset.tag) {
       tagStates.delete(el.dataset.tag);
     }
@@ -586,11 +502,9 @@ export async function mountStarTable(
     const dt = tagClock ? Math.min(0.1, (now - tagClock) / 1000) : 0;
 
     tagClock = now;
-    // Held still, or placed outside the frame loop: straight to the spot.
     const snap = motion.matches || !running;
     const anchors = concept.anchors();
     const tags = new Map<string, TagSpot & { el: HTMLElement }>();
-    // On the stage, tags stay inside the open space; elsewhere the canvas.
     const box = stage ? focus : whole();
 
     for (const child of overlay.children) {
@@ -611,17 +525,12 @@ export async function mountStarTable(
       const hx = ((projected.x + 1) / 2) * size.width;
       const hy = ((1 - projected.y) / 2) * size.height;
 
-      // The figure's middle, below the tag's anchor: when it is out of the
-      // open space, so is the figure, and so is its tag.
       body.copy(at);
       body.y -= 2.4;
       body.project(concept.camera);
       const bx = ((body.x + 1) / 2) * size.width;
       const by = ((1 - body.y) / 2) * size.height;
 
-      // Behind the camera, off the sides of the open space, below it
-      // (behind a panel), or the figure out of it (a close shot of the
-      // cards): no tag. A head just above the top has its tag pinned there.
       if (
         projected.z >= 1 ||
         (stage &&
@@ -639,7 +548,6 @@ export async function mountStarTable(
 
       const w = el.offsetWidth;
       const h = el.offsetHeight;
-      // Inside the open space: from side to side, and never off its top.
       const left = stage ? box.x + w / 2 + 4 : -Infinity;
       const right = stage ? box.x + box.w - w / 2 - 4 : Infinity;
       const highest = stage ? box.y + h + 4 : h + 4;
@@ -659,9 +567,6 @@ export async function mountStarTable(
       });
     }
 
-    // The lowest tag on screen (the nearest figure) claims its spot first.
-    // The order changes only when two tags are clearly the other way round,
-    // so a small drift of the camera does not reshuffle the stack.
     tagOrder = tagOrder.filter((id) => tags.has(id));
 
     for (const id of tags.keys()) {
@@ -687,7 +592,6 @@ export async function mountStarTable(
       }
     }
 
-    // On the stage, tags come in as the camera arrives at the table.
     const arrived = stage ? Math.min(1, Math.max(0, (blend - 0.7) / 0.3)) : 1;
     const tagOpacity = arrived.toFixed(2);
     const placed: Array<Box> = [];
@@ -705,9 +609,6 @@ export async function mountStarTable(
         top: bottom - tag.h,
         bottom,
       });
-      // Ease toward the aim (critically damped), so a tag that makes room
-      // glides there. The offset is from the head, so the tag still moves
-      // with its figure exactly.
       const shown = { ...target };
       const speed = { x: 0, y: 0 };
 
@@ -727,7 +628,6 @@ export async function mountStarTable(
       const style = tag.el.style;
       const left = tag.x + shown.x;
       const top = tag.natural - shown.y;
-      // Lifted well over its head (and still over it): a stem down to it.
       const stem = tag.hy - top;
       const reach = tag.hx - left;
 
@@ -742,8 +642,6 @@ export async function mountStarTable(
         style.setProperty("--tag-stem-opacity", "0");
       }
 
-      // A lifted tag's stem passes behind the tags under it: the higher a
-      // tag is lifted, the further back it sits.
       style.zIndex = String(100 - Math.min(99, Math.round(stem / 4)));
       const tx = left + tagOffset.x;
       const ty = top + tagOffset.y;
@@ -784,7 +682,6 @@ export async function mountStarTable(
   };
 
   const still = () => {
-    // Settle particles and flames, then hold one frame.
     const steps = 40;
 
     for (let i = 0; i < steps; i++) {
@@ -876,8 +773,6 @@ export async function mountStarTable(
     const was = aim?.mode ?? (blend >= 0.5 ? "lobby" : "hero");
 
     aim = next;
-    // The landing is blend 0; the lobby, the role card and the table all sit
-    // at blend 1, apart by their shot.
     const to = next.mode === "hero" ? 0 : 1;
     const wasTo = was === "hero" ? 0 : 1;
     let settled = false;
@@ -909,13 +804,10 @@ export async function mountStarTable(
       settled = true;
     }
 
-    // Within the lobby a new shot (the look picker) is always the next
-    // step; arriving in the lobby from elsewhere moves only when asked.
     retarget(
       (next.mode === "lobby" && was === "lobby") || (next.move ?? false),
     );
 
-    // A new screen's framing: settled now, or once the move arrives.
     if (settled) {
       report(shotMove ? "flying" : next.mode);
     }
@@ -964,7 +856,6 @@ export async function mountStarTable(
       return;
     }
 
-    // Held still (reduced motion): the new state shows at once, settled.
     if (motion.matches) {
       still();
     } else {
@@ -1024,15 +915,10 @@ function mixRect(a: Rect, b: Rect, t: number): Rect {
   };
 }
 
-/** Pixels a tag's head must be lower than another's to go before it. */
 const TAG_REORDER_PX = 10;
-/** Stiffness of a tag's ease to a new spot (1/s: about a quarter second). */
 const TAG_SPRING = 16;
-/** A tag lifted more than this over its head shows a stem down to it. */
 const TAG_STEM_PX = 12;
-/** Clearance kept round a tag. */
 const TAG_PAD = { x: 4, y: 3 };
-/** A tag keeps its spot unless another is better by this many pixels. */
 const TAG_STAY_PX = 18;
 
 interface Offset {
@@ -1047,40 +933,24 @@ interface Box {
   bottom: number;
 }
 
-/** A tag this frame: its head, its size, its bounds and its natural spot. */
 interface TagSpot {
-  /** The head's point, in the stage's pixels. */
   hx: number;
   hy: number;
   w: number;
   h: number;
-  /** The range the tag's centre may take, side to side. */
   left: number;
   right: number;
-  /** The range the tag's bottom may take: the open space. */
   highest: number;
   lowest: number;
-  /** The tag's centre over its head, kept inside the open space. */
   x: number;
-  /** The tag's bottom when nothing is in the way: on its head. */
   natural: number;
 }
 
-/**
- * Where a tag goes, as an offset from its natural spot (pixels right and
- * up), given the tags already placed. It looks at the spots that just clear
- * another tag: straight up first, then aside, then below (each costs more),
- * and takes the nearest free one inside the open space. It keeps last
- * frame's spot while that is free and nearly as near, so tags do not flick
- * between spots as the camera drifts.
- */
 function tagSpot(
   tag: TagSpot,
   placed: ReadonlyArray<Box>,
   previous: Offset | undefined,
 ): Offset {
-  // `slack`: how much overlap to forgive (a kept spot may touch by a hair as
-  // heads drift by fractions of a pixel).
   const free = (cx: number, bottom: number, slack = 0) =>
     !placed.some(
       (b) =>
@@ -1098,7 +968,6 @@ function tagSpot(
     ? { x: tag.x + previous.x, bottom: tag.natural - previous.y }
     : null;
 
-  // Nearest to the head; among near equals, nearest to where it was.
   const cost = (cx: number, bottom: number) => {
     const up = tag.natural - bottom;
     const away = was ? Math.hypot(cx - was.x, bottom - was.bottom) * 0.25 : 0;
@@ -1125,7 +994,6 @@ function tagSpot(
 
         const c = cost(cx, bottom);
 
-        // Each spot just touches a tag's clearance: forgive rounding.
         if ((!spot || c < spot.cost) && free(cx, bottom, 0.5)) {
           spot = { x: cx, bottom, cost: c };
         }
@@ -1135,7 +1003,6 @@ function tagSpot(
     return spot;
   };
 
-  // Inside the open space if it can; else anywhere below; else on its head.
   const spot = best(tag.lowest) ?? best(Infinity);
 
   if (!spot) {

@@ -17,11 +17,6 @@ import {
   type StageValue,
 } from "./stage-context";
 
-/**
- * The live Star Table behind the landing and the lobby. Mounted while a
- * screen has claimed it (or a flight is on its way to one), so moving
- * between the two keeps one scene and flies its camera.
- */
 export function Stage() {
   const store = useStageStore();
   const slot = useStore(store, (s) => s.slot);
@@ -45,8 +40,6 @@ function LiveStage() {
   const canvas = useRef<HTMLDivElement | null>(null);
   const mounted = useRef<Mounted | null>(null);
   const [height, setHeight] = useState<number | null>(null);
-  // Whether the last move between screens was the game's next step (the
-  // camera moves) or a jump (it cuts). Read at the time of each change.
   const lastPath = useRef<string | null>(null);
   const flow = useRef(false);
   const inFlow = useCallback((): boolean => {
@@ -61,7 +54,6 @@ function LiveStage() {
 
     return flow.current;
   }, [store]);
-  // Aim the scene at the claiming screen, as it is in this slot and flight.
   const push = useCallback(
     (
       slotNow: StageSlot | null,
@@ -80,7 +72,6 @@ function LiveStage() {
         return;
       }
 
-      // A band lower than the screen is tall (a short landscape phone).
       const bottom = target.focus ? target.focus.y + target.focus.h : 0;
 
       setHeight(bottom > window.innerHeight ? bottom : null);
@@ -89,9 +80,6 @@ function LiveStage() {
     [inFlow],
   );
 
-  // Mount the scene with its element, once (every input here is stable),
-  // starting where the first screen wants it, or at the landing when a
-  // flight from it is pending. React runs the returned clean-up on unmount.
   const host = useCallback(
     (el: HTMLDivElement | null) => {
       canvas.current = el;
@@ -171,8 +159,6 @@ function LiveStage() {
         mounted.current = null;
         canvas.current = null;
         picker.current = null;
-        // A failure sticks: the screens show the notice from then on,
-        // rather than claiming the stage again and failing again.
         setStatus((status) => (status === "failed" ? status : "idle"));
         setPhase(null);
       };
@@ -180,11 +166,6 @@ function LiveStage() {
     [store, push, inFlow],
   );
 
-  // Re-aim whenever the claiming screen or its layout changes. Fonts and
-  // late layout move the landing band, so keep measuring for a moment.
-  // This subscribes to the page's layout; a new slot or flight is a new
-  // subscribe function, so React starts it over with them. (Claiming the
-  // lobby takes the pending flight in the store, in the same update.)
   const aim = useCallback(() => {
     const reaim = () => push(slot, pending, flight);
     const focusEl = slot?.focus.current;
@@ -227,7 +208,6 @@ function LiveStage() {
     >
       <div ref={host} data-stage-host="" className="sl-backstage__canvas" />
       <div ref={overlay} className="sl-backstage__tags">
-        {/* A screen with its own tag layer draws its own tags. */}
         {tagLayer
           ? null
           : players.map((player) => (
@@ -238,7 +218,6 @@ function LiveStage() {
   );
 }
 
-/** Where the stage should be now, measured from the claiming screen. */
 function measure(
   el: HTMLElement | null,
   slot: StageSlot | null,
@@ -252,8 +231,6 @@ function measure(
 
   const mode = pending ? "lobby" : (slot?.mode ?? "hero");
   const box = el.getBoundingClientRect();
-  // On the way out of the landing, the lobby is not there to measure yet:
-  // aim for the whole screen and correct when it mounts.
   const live = slot && slot.mode === mode ? slot : null;
   const focusEl = live?.focus.current;
   let focus: Rect | null = null;
@@ -281,13 +258,6 @@ function measure(
   };
 }
 
-/**
- * Keep the running scene in step with the screens: who is at the table, the
- * game's state and the tag layer. A screen that unmounts clears these and
- * the next one sets its own in the same commit, so changes are gathered and
- * sent once that commit is done. The scene only sees the final values and
- * never blinks empty in between.
- */
 function followScreens(
   store: StageStore,
   controls: Mounted,
@@ -336,12 +306,7 @@ function followScreens(
   };
 }
 
-/**
- * A name over a figure's head. Positioned by the engine every frame. The
- * state is an icon, never colour alone; the player list says it in words.
- */
 function NameTag({ player }: { player: TablePlayer }) {
-  // The host has no ready, so the crown alone marks the host's seat.
   const icon = !player.connected ? (
     <IconMoon size={13} className="text-ink-muted shrink-0" />
   ) : player.isHost ? null : player.ready ? (

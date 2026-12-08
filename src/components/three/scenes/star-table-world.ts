@@ -24,9 +24,6 @@ import { type Bin, fbm2, seededRandom } from "../kit";
 import type { Palette } from "../palette";
 import { standard } from "../props";
 
-/* The Star Table's clearing and sky, apart from the table itself. */
-
-/** The forest floor: dark, faceted, lit warm round the table. */
 export function clearing(bin: Bin, p: Palette): Mesh {
   const geometry = new PlaneGeometry(180, 180, 90, 90).toNonIndexed();
 
@@ -80,7 +77,6 @@ export function clearing(bin: Bin, p: Palette): Mesh {
   );
 }
 
-/** A four-pointed sparkle, as on the banner, for the seat runes. */
 export function runeMap(bin: Bin): CanvasTexture {
   const size = 128;
   const canvas = document.createElement("canvas");
@@ -103,7 +99,6 @@ export function runeMap(bin: Bin): CanvasTexture {
   return texture;
 }
 
-/** Ten constellations on a slowly turning dome, stars joined by faint lines. */
 export function constellations(
   bin: Bin,
   p: Palette,
@@ -229,7 +224,6 @@ export function constellations(
   };
 }
 
-/** A soft cone of moonlight falling on the table. */
 export function moonbeam(bin: Bin, p: Palette) {
   const geometry = bin.add(new CylinderGeometry(1.2, 4.8, 44, 48, 1, true));
 
@@ -282,7 +276,6 @@ export function moonbeam(bin: Bin, p: Palette) {
   };
 }
 
-/** Now and then a shooting star crosses the dome. */
 export function shootingStar(bin: Bin, p: Palette) {
   const life: IUniform<number> = { value: 0 };
   const material = bin.add(
@@ -341,7 +334,6 @@ export function shootingStar(bin: Bin, p: Palette) {
 
       life.value = t;
       mesh.position.copy(from).addScaledVector(dir, t * 120);
-      // The streak's long axis runs along its travel, its face to the centre.
       xAxis.copy(dir);
       zAxis.copy(mesh.position).negate().normalize();
       yAxis.crossVectors(zAxis, xAxis).normalize();

@@ -1,0 +1,13 @@
+# Routing and server rendering
+
+The Worker sends a light, readable page and the browser draws the rest. Anything the server does render must print exactly what the browser will on its first paint, and anything only the browser can know (WebGL, the share sheet) is decided after hydration.
+
+## Decisions
+
+- **The drawings render in the browser only.** `AppShell` wraps the night sky in `ClientOnly` and the stage renders nothing on the server, because server-rendering the drawings cost far more Worker CPU than the free plan allows; the sky is a fixed backdrop that reserves no space, so it needs no fallback. `src/components/ui/app-shell.tsx` (`AppShell`, `NightSky`). See [Rendering](../design-system.md#rendering) and [Measured CPU time on the live Worker](../architecture.md#measured-cpu-time-on-the-live-worker).
+- **The landing band's size is in the server's page.** So nothing moves when the scene appears. `src/components/landing/landing-screen.tsx` (`LandingScreen`). See [Rendering](../design-system.md#rendering).
+- **The room route renders in the browser only and checks only the code's shape.** With `ssr: false` its `beforeLoad` runs in the browser too; whether the room exists is answered over the socket by the room itself (`not_found`), not by the route. `src/routes/_app/room.$code.tsx` (`Route`). See [Rendering](../design-system.md#rendering) and [Routes](../architecture.md#routes).
+- **Seeded artwork, two decimals.** The art uses a seeded mulberry32 generator instead of `Math.random` and keeps two decimals in every number, so the server and the browser print exactly the same stars, lights and grass and hydration does not mismatch. `src/components/art/seeded.ts` (`seededRandom`, `round`).
+- **The landing form is server-rendered and the WebGL check waits for the browser.** The server cannot know whether the browser has 3D, so its page keeps the form (buttons disabled until hydration) and swaps to `NoWebGLNotice` only once the browser has answered. `src/components/landing/start-form.tsx` (`StartForm`). See "3D gate" under [Client](../architecture.md#client).
+- **Share sheet or Copy is chosen after hydration.** `useShareSheet` has a server snapshot of `false`, so the server and the first paint show Copy and only a phone whose browser can share switches to the share sheet. `src/components/lobby/room-code.tsx` (`useShareSheet`).
+- **Server functions are importable from browser code.** The bundler replaces a server function's handler with a network call in the browser build, which is why `src/functions` is the one server-side folder browser code may import. `src/functions/rooms.ts`.

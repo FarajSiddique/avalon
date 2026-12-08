@@ -1,18 +1,7 @@
 import { pitch, triadDegree } from "./scale";
 import { breath, chime, glide, harp, pad, thump } from "./synth";
 
-/**
- * Every sound the game can make, by name. Each cue is a small score written
- * against the instruments in `synth.ts`, so it can be rendered into any
- * BaseAudioContext: the live one in the browser, or an OfflineAudioContext
- * for measuring.
- *
- * Privacy: a neighbour can hear your phone. Cues that follow a secret choice
- * (`clouds-part`, `constellation`, `vote-lock`, `card-play`) are the same for
- * every role, every vote and every card.
- */
 export const CUE_NAMES = [
-  // Small responses to a tap (under about 400ms)
   "tap",
   "toggle-on",
   "toggle-off",
@@ -27,7 +16,6 @@ export const CUE_NAMES = [
   "card-in",
   "score",
   "assassin-aim",
-  // Things that happen to the table
   "join",
   "away",
   "back",
@@ -36,13 +24,11 @@ export const CUE_NAMES = [
   "start",
   "title",
   "shooting-star",
-  // The private role card
   "clouds-part",
   "constellation",
   "clouds-close",
   "confirm",
   "all-confirmed",
-  // A round
   "crown",
   "team-complete",
   "propose",
@@ -59,7 +45,6 @@ export const CUE_NAMES = [
   "quest-success",
   "quest-fail",
   "crown-pass",
-  // The end of the game
   "assassin-strike",
   "good-wins",
   "evil-wins",
@@ -68,16 +53,12 @@ export const CUE_NAMES = [
 export type CueName = (typeof CUE_NAMES)[number];
 
 export interface CueOptions {
-  /** Seconds from now. Sequences schedule on the audio clock, not timers. */
   delay?: number;
-  /** For cues that climb: the seat that joined, the pick count, the star. */
   index?: number;
 }
 
 interface CueSpec {
-  /** Seconds until the last voice has died away. */
   length: number;
-  /** A short buzz on phones that support it (not iPhone). */
   vibrate?: ReadonlyArray<number>;
   render: (
     context: BaseAudioContext,
@@ -87,7 +68,6 @@ interface CueSpec {
   ) => void;
 }
 
-/** A quick paper flick: cards, tokens. */
 function flick(
   context: BaseAudioContext,
   out: AudioNode,
@@ -105,7 +85,6 @@ function flick(
   });
 }
 
-/** Notes one after another. */
 function run(
   degrees: ReadonlyArray<number>,
   gap: number,
@@ -118,8 +97,6 @@ function run(
 }
 
 export const CUES: Record<CueName, CueSpec> = {
-  /* ------------------------------------------------------------- small */
-
   tap: {
     length: 0.3,
     render: (c, out, at) =>
@@ -229,10 +206,7 @@ export const CUES: Record<CueName, CueSpec> = {
       harp(c, out, at, pitch(-3), { gain: 0.07, decay: 0.22, dark: true }),
   },
 
-  /* ------------------------------------------------------------ the table */
-
   join: {
-    // Long tail on purpose: joins overlap into one chord.
     length: 1.75,
     render: (c, out, at, index) =>
       chime(c, out, at, pitch(triadDegree(index)), { gain: 0.075, decay: 1.6 }),
@@ -313,8 +287,6 @@ export const CUES: Record<CueName, CueSpec> = {
     },
   },
 
-  /* ---------------------------------------------------------- the role card */
-
   "clouds-part": {
     length: 0.66,
     render: (c, out, at) => {
@@ -329,8 +301,6 @@ export const CUES: Record<CueName, CueSpec> = {
     },
   },
   constellation: {
-    // One note per line of the drawing, then the bright star. The same for
-    // every role, so a neighbour learns nothing from it.
     length: 1.9,
     render: (c, out, at) => {
       run(
@@ -374,8 +344,6 @@ export const CUES: Record<CueName, CueSpec> = {
       ),
   },
 
-  /* --------------------------------------------------------------- a round */
-
   crown: {
     length: 0.66,
     render: (c, out, at) => {
@@ -406,7 +374,6 @@ export const CUES: Record<CueName, CueSpec> = {
     },
   },
   "vote-lock": {
-    // The same for Approve and Reject: a neighbour can hear it.
     length: 0.45,
     vibrate: [14],
     render: (c, out, at) => {
@@ -469,7 +436,6 @@ export const CUES: Record<CueName, CueSpec> = {
     },
   },
   "card-play": {
-    // The same for Success and Fail: a neighbour can hear it.
     length: 0.8,
     vibrate: [16],
     render: (c, out, at) => {
@@ -556,8 +522,6 @@ export const CUES: Record<CueName, CueSpec> = {
     },
   },
 
-  /* ------------------------------------------------------ the end of game */
-
   "assassin-strike": {
     length: 1.45,
     render: (c, out, at) => {
@@ -604,7 +568,6 @@ export const CUES: Record<CueName, CueSpec> = {
   },
 };
 
-/** Schedule one cue on any context, starting at `at` on that context's clock. */
 export function renderCue(
   context: BaseAudioContext,
   out: AudioNode,

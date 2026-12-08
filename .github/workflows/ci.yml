@@ -7,18 +7,12 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # Pull requests cancel stale runs. Pushes to main never cancel each other.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Read-only by default (deploy uses Cloudflare's token). Two jobs add one
-# permission each, and neither runs the pull request's code:
-# evidence-publish (contents: write, the ci-evidence branch) and
-# evidence-comment (pull-requests: write, its comment).
 permissions:
   contents: read
 
 env:
-  # Wrangler and the Cloudflare tooling must not phone home from CI.
   WRANGLER_SEND_METRICS: "false"
 
 jobs:
@@ -43,8 +37,6 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:restart
 
-  # The browser tests draw the 3D table in software (the room needs WebGL),
-  # which is slow on a 4-vCPU runner, so they run in four shards side by side.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -70,11 +62,6 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # A pull request's visual evidence: the screenshot run (390px and 1440px of
-  # every screen, see e2e/*.shots.ts), a video of each test and a short GIF
-  # made from it, under flat names (set--screen--width.ext). Uploaded as one
-  # artifact. Read-only like every other job that runs the pull request's
-  # code.
   evidence:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -86,16 +73,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The selection below compares against the merge base.
           fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      # Only the screen groups this pull request's files affect (see
-      # e2e/evidence-map.ts). No group: every step below is skipped and the
-      # comment says that no screens changed.
       - id: select
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -126,7 +109,6 @@ jobs:
             if [[ $dir =~ ^[a-z]+\.shots\.ts-([a-z]+)-(390|1440)-(.+)-screenshots$ ]]; then
               out="evidence/${BASH_REMATCH[1]}--${BASH_REMATCH[3]}--${BASH_REMATCH[2]}"
               cp "$v" "$out.webm"
-              # The first seconds, small enough to show inline.
               ffmpeg -loglevel error -t 6 -i "$v" \
                 -vf "fps=6,scale='min(480,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse" \
                 -loop 0 "$out.gif"
@@ -142,13 +124,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Publishes the evidence on the `ci-evidence` branch (no shared history with
-  # main), under pr-<N>/<short sha>/, so the comment can show it inline. The
-  # only job with contents: write. It checks out nothing and runs no code from
-  # the pull request: it takes only files with the flat names above from the
-  # artifact and writes them with git plumbing. Each push replaces the branch
-  # with one parentless commit that keeps this pull request's latest run only,
-  # so old binaries do not pile up. Pull requests from forks are skipped.
   evidence-publish:
     needs: evidence
     if: >-
@@ -208,7 +183,7 @@ jobs:
           done
 
           has() { grep -qx "$1" <<< "$files"; }
-          shot() { # $1 file stem, $2 width, $3 caption
+          shot() {
             if has "$1--$2.jpg"; then
               echo "<img src=\"$raw/$1--$2.jpg\" width=\"$4\" alt=\"$3, ${2}px\">"
             fi
@@ -231,8 +206,6 @@ jobs:
               echo "#### $caption"
               echo
               if [[ $key == *role* ]]; then
-                # A held role (Merlin, Assassin, ...) is shown alone, stacked,
-                # never in a row beside another screen.
                 for w in 390 1440; do
                   shot "$key" "$w" "$caption" 360
                   clip "$key" "$w" "$caption" 360
@@ -248,10 +221,6 @@ jobs:
           delimiter="EOF_$(openssl rand -hex 8)"
           { echo "body<<$delimiter"; cat body.md; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
 
-  # Posts the evidence in one comment on the pull request, edited on every
-  # push. The only job that can write pull request comments, and only that:
-  # it checks out nothing. Skipped for forks. When no screen changed, the
-  # comment says so (evidence-publish is skipped).
   evidence-comment:
     needs: [evidence, evidence-publish]
     if: >-
@@ -294,7 +263,6 @@ jobs:
     environment:
       name: production
       url: https://avalon.hong-ladder.workers.dev
-    # A second merge waits for the running deploy instead of cancelling it.
     concurrency:
       group: deploy-production
       cancel-in-progress: false

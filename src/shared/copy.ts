@@ -1,8 +1,3 @@
-/**
- * Player-facing sentences derived from view data. Kept here so every screen
- * words the same situation the same way.
- */
-
 import type { RoomClosedReason } from "./protocol";
 import { evilRoleCount, settingsHints, type SettingsHint } from "./settings";
 import type { LobbyView, PlayerId, RoomView, StartBlocker } from "./views";
@@ -50,7 +45,6 @@ function describeBlocker(
   }
 }
 
-/** Why the game cannot start yet, one sentence per reason. Empty when it can. */
 export function startBlockerMessages(view: LobbyView): Array<string> {
   const nameOf = (id: PlayerId): string =>
     view.players.find((p) => p.id === id)?.name ?? "A player";
@@ -71,19 +65,16 @@ function describeHint(hint: SettingsHint): string {
   }
 }
 
-/** Advice about the settings, one sentence each. Never stops Start. */
 export function settingsHintMessages(view: LobbyView): Array<string> {
   return settingsHints(view.players.length, view.settings).map(describeHint);
 }
 
-/** The start blockers that come from the settings, for the host settings list. */
 export function settingsBlockerMessages(view: LobbyView): Array<string> {
   return view.startBlockers
     .filter((blocker) => blocker.kind === "too_many_evil_roles")
     .map((blocker) => describeBlocker(blocker, view, () => "A player"));
 }
 
-/** What a browser shows when the room closes for it. */
 export function closedMessage(reason: RoomClosedReason | null): string {
   switch (reason) {
     case "kicked":
@@ -97,11 +88,6 @@ export function closedMessage(reason: RoomClosedReason | null): string {
   }
 }
 
-/**
- * "Sam is now the host" or "You are now the host", when the host changed
- * between two views. Null when it did not, or there is no earlier view (a
- * first load or a reload says nothing).
- */
 export function hostChangeNotice(
   before: RoomView | null,
   after: RoomView,

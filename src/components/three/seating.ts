@@ -17,25 +17,18 @@ import type { Bin } from "./kit";
 import type { Palette } from "./palette";
 import type { TablePlayer } from "./types";
 
-/** Where a figure stands: between its seat stone and the table. */
 export const STAND = 5.2;
-/** How much bigger than the 1.5 unit model each figure is drawn. */
 const SCALE = 2.05;
 
-/** Height of the name tag's anchor over a standing figure's feet. */
 export const HEAD = 2.15 * SCALE;
-/** Seconds for a figure to rise into place, or sink away. */
 const RISE = 0.9;
-/** Seconds between arrivals when a lobby first opens. */
 const STAGGER = 0.5;
 
 interface Seat {
   player: TablePlayer;
   look: string;
   figure: Figure;
-  /** 0 below ground, 1 standing. */
   arrive: number;
-  /** Seconds to wait before rising. */
   delay: number;
   leaving: boolean;
   seat: number;
@@ -43,22 +36,16 @@ interface Seat {
   head: Vector3;
 }
 
-/** A figure standing (or rising) at the table, for the game's visuals. */
 export interface Standing {
   id: string;
   isYou: boolean;
-  /** The seat's angle round the table (x = cos, z = sin). */
   angle: number;
-  /** Where its feet are, on the ground. */
   at: Vector3;
-  /** 0 to 1, how far it has risen. */
   arrive: number;
   figure: Figure;
 }
 
-/** How a seat's ring is lit during the game. */
 interface RingLook {
-  /** 0 to 1. */
   level: number;
   scale: number;
 }
@@ -67,15 +54,9 @@ interface SeatState {
   present: boolean;
   ready: boolean;
   away: boolean;
-  /** 0 to 1, how far the figure has risen. */
   arrive: number;
 }
 
-/**
- * The figures at the Star Table. Players fill seats in order, starting
- * across the table from the camera so "you" faces it. New players rise out of
- * a column of light; players who leave sink away.
- */
 export class Seating {
   private seats = new Map<string, Seat>();
   private emblems: EmblemTextures;
@@ -84,17 +65,11 @@ export class Seating {
   private ringGeo: RingGeometry;
   private ringMats: Array<MeshBasicMaterial> = [];
   private columns: Array<Mesh> = [];
-  /** Each column's own light level, the uniform of its cloned material. */
   private columnLevels: Array<IUniform<number>> = [];
   private rings: Array<Mesh> = [];
   private first = true;
-  /** Count of figures moved out of your seat, for their keys. */
   private ghosts = 0;
   private anchorMap = new Map<string, Vector3>();
-  /**
-   * During the game, the rings show the leader rather than who is ready.
-   * Null: the lobby's rule.
-   */
   ringLook: ((id: string) => RingLook) | null = null;
 
   constructor(
@@ -158,7 +133,6 @@ export class Seating {
     });
   }
 
-  /** Who is at the table. Seats follow list order. */
   set(players: ReadonlyArray<TablePlayer>): void {
     const list = players.slice(0, this.angles.length);
     const keep = new Set(list.map((p) => p.id));
@@ -169,12 +143,6 @@ export class Seating {
       }
     }
 
-    // Everyone staying keeps their seat. A newcomer takes the seat its place
-    // in the list asks for when it is free, else the next free one round
-    // the table, so two figures never share a seat (the lobby's guests
-    // becoming the game's seven). You are the exception: you always take
-    // your seat (across the table from the lobby's camera), and whoever is
-    // in it moves to a free one.
     const kept = new Set<number>();
     const leavingSeats = new Set<number>();
 
@@ -206,7 +174,6 @@ export class Seating {
         existing.player = player;
 
         if (existing.look !== look) {
-          // A new look swaps the figure in place, no arrival.
           this.parent.remove(existing.figure.group);
           existing.figure.dispose();
           existing.figure = this.place(player, existing.seat);
@@ -233,7 +200,6 @@ export class Seating {
         );
 
         if (holder) {
-          // The one in your seat sinks away there and rises at a free seat.
           this.seats.set(`${holder.player.id}\u0000${this.ghosts++}`, {
             ...holder,
             leaving: true,
@@ -286,7 +252,6 @@ export class Seating {
     return made;
   }
 
-  /** Finish every arrival and departure at once (reduced motion, rebuilds). */
   settle(): void {
     for (const seat of this.seats.values()) {
       seat.delay = 0;
@@ -315,7 +280,6 @@ export class Seating {
     this.pose(time);
   }
 
-  /** Drop the figures that have finished leaving. */
   private sweep(): void {
     for (const [id, seat] of this.seats) {
       if (seat.leaving && seat.arrive <= 0) {
@@ -339,7 +303,6 @@ export class Seating {
 
     this.anchorMap.clear();
 
-    // A figure sinking away where a newcomer rises still sinks.
     for (const seat of this.seats.values()) {
       if (bySeat.get(seat.seat) !== seat) {
         this.poseFigure(seat, time);
@@ -362,7 +325,6 @@ export class Seating {
       const t = seat.arrive;
       const eased = this.poseFigure(seat, time);
       const g = seat.figure.group;
-      // A column of light while rising, gone once standing.
       const flash = t > 0 && t < 1 ? Math.sin(t * Math.PI) : 0;
 
       column.visible = flash > 0.01;
@@ -380,8 +342,6 @@ export class Seating {
         ring.scale.setScalar(1);
       }
 
-      // The tag's anchor rises with the figure but leaves out its idle bob,
-      // so a name tag holds still over a figure at rest.
       if (t > 0.05) {
         this.anchorMap.set(
           seat.player.id,
@@ -395,10 +355,8 @@ export class Seating {
     });
   }
 
-  /** Rise, bob and sway one figure. Returns how far it has risen, eased. */
   private poseFigure(seat: Seat, time: number): number {
     const t = seat.arrive;
-    // Ease out with a small overshoot, so a figure lands with a little hop.
     const k = 1.6;
     const eased = t >= 1 ? 1 : 1 + (k + 1) * (t - 1) ** 3 + k * (t - 1) ** 2;
     const g = seat.figure.group;
@@ -415,7 +373,6 @@ export class Seating {
     return eased;
   }
 
-  /** Per seat stone: who is there, for its rune. */
   state(seatIndex: number): SeatState {
     for (const seat of this.seats.values()) {
       if (seat.seat === seatIndex && !seat.leaving) {
@@ -431,7 +388,6 @@ export class Seating {
     return { present: false, ready: false, away: false, arrive: 0 };
   }
 
-  /** Every figure that is not leaving, in seat order. */
   standing(): Array<Standing> {
     const out: Array<Standing> = [];
 
@@ -480,7 +436,6 @@ export class Seating {
   }
 }
 
-/** A figure's height as it rises from under the floor (eased 0 to 1). */
 function risen(eased: number): number {
   return (1 - eased) * -1.4;
 }

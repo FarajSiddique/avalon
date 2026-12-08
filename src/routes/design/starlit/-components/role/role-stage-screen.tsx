@@ -25,17 +25,10 @@ import { SkyCard } from "@/components/role/sky-card";
 
 const paths = designPaths();
 
-/** When an overlay rises in, after the screen has arrived. */
 function at(ms: number) {
   return cssVars({ "--arrive-at": `${ms}ms` });
 }
 
-/**
- * The role reveal at the Star Table: the camera sits low behind your seat
- * and the face-down sky card lies over the scene. Press and hold to read it
- * (the sky card and its hold). The scene never changes
- * while the card is held: what you know stays on the card.
- */
 export function RoleStageScreen({ variant }: { variant: RoleVariant }) {
   const view = useGameView(roleViews[variant]);
   const focus = useRef<HTMLDivElement>(null);
@@ -64,7 +57,6 @@ export function RoleStageScreen({ variant }: { variant: RoleVariant }) {
   const confirmed =
     view.phase.name === "role_reveal" ? view.phase.confirmedIds : [];
   const other: RoleVariant = variant === "merlin" ? "assassin" : "merlin";
-  // Hidden (not just transparent) until then, so nothing can be pressed.
   const shown = arrived ? "sl-overlay-in" : "invisible";
 
   return (
@@ -74,7 +66,6 @@ export function RoleStageScreen({ variant }: { variant: RoleVariant }) {
     >
       <StageTags players={players} />
 
-      {/* The table's place, fixed so a held card never reframes the scene. */}
       <div
         ref={focus}
         data-stage-slot="role"
@@ -86,7 +77,6 @@ export function RoleStageScreen({ variant }: { variant: RoleVariant }) {
         style={at(0)}
       >
         <div className="sl-over-scene">
-          {/* Clear of the sound toggle in the top corner on a phone. */}
           <p className="sl-eyebrow pr-32 lg:pr-0">For your eyes only</p>
           <h1 className="font-display mt-0.5 text-[1.75rem] leading-tight font-medium lg:text-5xl">
             Written in the stars
@@ -148,7 +138,6 @@ export function RoleStageScreen({ variant }: { variant: RoleVariant }) {
               Continue to the table
             </button>
           )}
-          {/* Swapped, not removed, so the bar keeps its height under a finger. */}
           <p
             id="role-continue-why"
             className="text-ink-muted flex items-center gap-2 text-base leading-snug"

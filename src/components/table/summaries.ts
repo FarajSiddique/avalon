@@ -2,12 +2,6 @@ import { MAX_REJECTIONS } from "@/shared/constants";
 import type { GameView, ProposalRecord } from "@/shared/views";
 import { tallyOf } from "./vote-history";
 
-/*
- * Each table section, closed, says its state in a few words, so the news
- * is there in text while the panel is shut and the table shows.
- */
-
-/** "Good 1, Evil 1 · Quest 3 needs 3 · 1 of 5 rejected". */
 export function questsSummary(
   view: Pick<GameView, "score" | "questIndex" | "quests" | "rejections">,
 ): string {
@@ -26,7 +20,6 @@ export function questsSummary(
   return parts.join(" · ");
 }
 
-/** "Last: rejected 4 to 3", or "No votes yet". */
 export function historySummary(
   proposals: ReadonlyArray<ProposalRecord>,
 ): string {

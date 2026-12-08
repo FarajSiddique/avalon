@@ -10,7 +10,6 @@ function subscribe(change: () => void): () => void {
   return () => query.removeEventListener("change", change);
 }
 
-/** A wide screen (1024px and up), read after hydration (the server renders the phone's). */
 export function useWide(): boolean {
   return useSyncExternalStore(
     subscribe,

@@ -25,17 +25,10 @@ import { PlayerList } from "./player-list";
 import { RoomCode } from "./room-code";
 import { playersSummary, settingsSummary } from "./summaries";
 
-/** When the overlays rise in, if the camera is still flying here. */
 const AFTER_FLIGHT_MS = 1700;
 
 type Section = "players" | "settings";
 
-/**
- * The lobby: the Star Table fills the screen, everyone who has joined stands
- * at it, and the room's information and settings sit over it in sections
- * that open and close. Everything comes from the room's `LobbyView`; every
- * change is a request to the room, which answers with a new view.
- */
 export function LobbyScreen({
   view,
   client,
@@ -54,9 +47,6 @@ export function LobbyScreen({
   const you = view.players.find((p) => p.id === view.you.id);
   const saved = you?.avatar ?? null;
 
-  // The look picker. While it is open your figure wears the draft; nobody
-  // else sees it until it is saved, once, when the picker closes. Until the
-  // room answers, your figure keeps the look being saved.
   const [draft, setDraft] = useState<Avatar | null>(null);
   const [saving, setSaving] = useState<Avatar | null>(null);
   const picking = draft !== null;
@@ -70,7 +60,6 @@ export function LobbyScreen({
   };
 
   const closePicker = () => {
-    // Done, Escape and a tap outside can land together: save once.
     if (closing.current || !draft) {
       return;
     }
@@ -92,8 +81,6 @@ export function LobbyScreen({
     });
   };
 
-  // The table's open space, claimed from the shared stage. The picker asks
-  // for a close shot of your figure.
   const store = useStageStore();
   const stage = useStage();
   const focus = useRef<HTMLDivElement>(null);
@@ -111,7 +98,6 @@ export function LobbyScreen({
   const yourLook = draft ?? saving;
   const shownLook = yourLook ?? saved;
 
-  // Your figure rises once the camera has landed; everyone else is here.
   const players = useMemo<Array<TablePlayer>>(
     () =>
       view.players
@@ -123,8 +109,6 @@ export function LobbyScreen({
           isHost: p.isHost,
           isYou: p.id === view.you.id,
           connected: p.connected,
-          // The host has no ready, so the table lights the host's seat as
-          // set: nobody waits on the host to ready up.
           ready: p.isHost || p.ready,
         })),
     [view.players, view.you.id, landed, yourLook],
@@ -132,15 +116,12 @@ export function LobbyScreen({
 
   useStagePlayers(players);
 
-  // Sections start closed so the table shows; a wide screen has room to
-  // open the player list. A section you open or close stays that way.
   const wide = useWide();
   const [chosen, setChosen] = useState<Partial<Record<Section, boolean>>>({});
   const open: Record<Section, boolean> = {
     players: chosen.players ?? wide,
     settings: chosen.settings ?? false,
   };
-  // Read from the state the update starts from, not this render's.
   const toggle = (section: Section) => () =>
     setChosen((o) => {
       const isOpen = o[section] ?? (section === "players" ? wide : false);
@@ -190,8 +171,6 @@ export function LobbyScreen({
         />
       </header>
 
-      {/* The table's place: the stage frames it here. It only marks the
-          space, so clicks go through (to the room code on a wide screen). */}
       <div
         ref={focus}
         data-stage-slot="lobby"

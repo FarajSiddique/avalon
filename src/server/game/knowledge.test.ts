@@ -4,7 +4,6 @@ import type { Knowledge, PlayerId } from "@/shared/views";
 import { knowledgeFor } from "./knowledge";
 import type { GameState } from "./state";
 
-/** A game whose seats are the letters a, b, c... holding these roles. */
 function seated(roles: Array<Role>): GameState {
   const seats = roles.map((role, i): [PlayerId, Role] => [
     String.fromCodePoint(97 + i),
@@ -26,8 +25,6 @@ function seated(roles: Array<Role>): GameState {
   };
 }
 
-// Ten seats with every optional role: a Merlin, b Assassin, c Percival,
-// d Morgana, e Servant, f Mordred, g Servant, h Oberon, i Servant, j Servant.
 const full = seated([
   "merlin",
   "assassin",
@@ -41,15 +38,12 @@ const full = seated([
   "servant",
 ]);
 
-// Five seats, no options: a Merlin, b Minion, c Servant, d Assassin, e Servant.
 const basic = seated(["merlin", "minion", "servant", "assassin", "servant"]);
 
 describe("knowledgeFor, the knowledge matrix", () => {
   it.each<[string, GameState, string, Knowledge]>([
-    // Merlin sees Evil without Mordred, Oberon included.
     ["Merlin", full, "a", { kind: "merlin", evilIds: ["b", "d", "h"] }],
     ["Merlin, no options", basic, "a", { kind: "merlin", evilIds: ["b", "d"] }],
-    // Percival sees Merlin and Morgana in seat order.
     [
       "Percival",
       full,
@@ -57,7 +51,6 @@ describe("knowledgeFor, the knowledge matrix", () => {
       { kind: "percival", merlinCandidateIds: ["a", "d"] },
     ],
     ["Loyal Servant", full, "e", { kind: "none" }],
-    // Evil roles see each other, never Oberon, never themselves.
     ["Assassin", full, "b", { kind: "evil", allyIds: ["d", "f"] }],
     ["Morgana", full, "d", { kind: "evil", allyIds: ["b", "f"] }],
     ["Mordred", full, "f", { kind: "evil", allyIds: ["b", "d"] }],

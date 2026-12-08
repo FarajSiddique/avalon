@@ -1,11 +1,6 @@
 import cloudflare from "@cloudflare/oxlint-config";
 import { defineConfig } from "oxlint";
 
-/**
- * Effects are banned. Subscribe through useSyncExternalStore (or a zustand
- * store), clean up DOM work in a React 19 ref callback, and react to user
- * input in event handlers. See "Effects" in docs/architecture.md.
- */
 const effectHooks = ["useEffect", "useLayoutEffect", "useInsertionEffect"];
 
 const noEffectsMessage =
@@ -15,7 +10,6 @@ const noEffects = [
   { name: "react", importNames: effectHooks, message: noEffectsMessage },
 ];
 
-/** Catches `React.useEffect` when React is imported as a namespace. */
 const noEffectProperties = effectHooks.map((property) => ({
   object: "React",
   property,
@@ -29,11 +23,6 @@ const noMathRandom = {
     "Game and room logic take randomness from the injected Rng or from crypto, never Math.random.",
 };
 
-/**
- * Import boundaries. They keep room state and validators out of the browser
- * bundle and keep shared code free of platform dependencies. See "App
- * structure" in docs/architecture.md.
- */
 const noServerImports = [
   {
     group: ["@/server", "@/server/*", "**/server/room/*", "cloudflare:*"],
@@ -67,6 +56,7 @@ export default defineConfig({
   jsPlugins: [
     ...(cloudflare.jsPlugins ?? []),
     { name: "@stylistic", specifier: "@stylistic/eslint-plugin" },
+    { name: "comments", specifier: "./scripts/lint/comments-plugin.mjs" },
   ],
   ignorePatterns: [
     ...(cloudflare.ignorePatterns ?? []),
@@ -81,27 +71,23 @@ export default defineConfig({
   rules: {
     ...cloudflare.rules,
 
+    "comments/no-comments": "error",
+    "no-empty": ["error", { allowEmptyCatch: true }],
     "typescript/no-explicit-any": "error",
     "typescript/consistent-type-imports": [
       "error",
       { fixStyle: "inline-type-imports" },
     ],
-    // The repo keeps type-only imports inline (`import { a, type B }`). The
-    // preset's prefer-top-level style would fight that autofix.
     "import/consistent-type-specifier-style": "off",
 
-    // Only for things a person must act on.
     "no-console": ["error", { allow: ["error", "warn"] }],
 
     "no-restricted-imports": ["error", { paths: noEffects }],
     "no-restricted-properties": ["error", ...noEffectProperties],
 
-    // Named exports only, and kebab-case file names. See
-    // .claude/rules/code-standards.md.
     "import/no-default-export": "error",
     "unicorn/filename-case": ["error", { case: "kebabCase" }],
 
-    // Prettier keeps blank lines but never adds them. These do.
     "@stylistic/padding-line-between-statements": [
       "error",
       { blankLine: "always", prev: "*", next: "return" },
@@ -141,7 +127,6 @@ export default defineConfig({
       },
     },
     {
-      // Server routes run in the Worker, so they may import server code.
       files: ["src/routes/api/**"],
       rules: { "no-restricted-imports": ["error", { paths: noEffects }] },
     },
@@ -165,23 +150,23 @@ export default defineConfig({
       },
     },
     {
-      // TanStack Router stops a load by throwing redirect() or notFound(),
-      // which are not Error objects by design.
       files: ["src/routes/**"],
       rules: { "typescript/only-throw-error": "off" },
     },
     {
-      // The preset relaxes `any` in tests. This repo bans it everywhere.
       files: ["**/*.{test,spec,e2e,shots}.{ts,tsx}", "e2e/**"],
       rules: { "typescript/no-explicit-any": "error" },
     },
     {
-      // Tools that load these files expect a default export.
-      files: ["*.config.ts", "*.config.mts", "src/server.ts"],
+      files: [
+        "*.config.ts",
+        "*.config.mts",
+        "src/server.ts",
+        "scripts/lint/*.mjs",
+      ],
       rules: { "import/no-default-export": "off" },
     },
     {
-      // Scripts and browser tests report progress on the console.
       files: ["scripts/**", "e2e/**", "*.config.ts", "*.config.mts"],
       rules: { "no-console": "off" },
     },

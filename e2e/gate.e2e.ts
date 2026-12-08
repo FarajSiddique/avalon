@@ -8,18 +8,11 @@ import {
   players,
 } from "./room-helpers";
 
-/**
- * The 3D gate: the game is played at the 3D table, so a browser without
- * WebGL2 sees a notice instead of the form, and never opens a socket to a
- * room (it would take a seat it cannot play from).
- */
-
 test.afterEach(closePlayers);
 
 const notice = (page: Page) =>
   page.getByRole("heading", { name: "This game needs 3D graphics" });
 
-/** Count the room sockets a page opens. */
 function countSockets(page: Page) {
   const count = { opened: 0 };
 
@@ -58,7 +51,6 @@ test("a room link without WebGL shows the notice and takes no seat", async ({
   await expect(
     stranger.page.getByRole("textbox", { name: "Your name" }),
   ).toHaveCount(0);
-  // Give a socket time to open, were one going to.
   await stranger.page.waitForTimeout(1000);
   expect(sockets.opened).toBe(0);
   await expect(players(host.page)).toHaveCount(1);
@@ -99,7 +91,6 @@ test("a context lost after joining shows Reload and keeps the seat", async ({
   const guest = await newPlayer(browser);
 
   await joinRoom(guest.page, code, "Ansel");
-  // The GPU drops the table, as a phone under memory pressure can.
   const lost = await guest.page.evaluate(() => {
     const lose = document
       .querySelector<HTMLCanvasElement>("[data-stage-host] canvas")
@@ -111,13 +102,11 @@ test("a context lost after joining shows Reload and keeps the seat", async ({
     return lose !== undefined && lose !== null;
   });
 
-  // Fail here, not later, if the canvas or the extension was not found.
   expect(lost).toBe(true);
   await expect(notice(guest.page)).toBeVisible();
   await expect(
     guest.page.getByRole("button", { name: "Reload" }),
   ).toBeVisible();
-  // The socket and the seat are untouched.
   await guest.page.waitForTimeout(1000);
   await expect(players(host.page).nth(1)).toHaveAttribute(
     "data-connected",

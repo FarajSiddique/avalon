@@ -13,17 +13,10 @@ import {
   type HeldPlayer,
 } from "./room-helpers";
 
-/**
- * Phase 3a screens: the role card, the table shell and the holding panel
- * (see e2e/game-capture.ts).
- */
-
 test.use(SOFTWARE_WEBGL);
 
 test.afterEach(closePlayers);
 
-// One game at a time in this file: more pages drawing the scene in
-// software starve the runner (see e2e/game-capture.ts).
 test.describe.configure({ mode: "serial" });
 
 async function pressOn(page: Page, target: Locator): Promise<void> {
@@ -37,14 +30,10 @@ async function pressOn(page: Page, target: Locator): Promise<void> {
   await page.mouse.down();
 }
 
-/** A seat's role, from its own view. */
 const roleOf = (player: HeldPlayer) => player.views.at(-1)?.you.role;
 
 for (const viewport of VIEWPORTS) {
   test.describe(`game ${viewport.width}`, { tag: "@3a-role" }, () => {
-    // One run per width takes both captures of each screen, as 3b and 3c
-    // do: a still screen is the same either way. Full motion first: it
-    // leaves the page holding still.
     test("3a", async ({ browser }) => {
       test.setTimeout(360_000);
 
@@ -61,11 +50,6 @@ for (const viewport of VIEWPORTS) {
         deviceScaleFactor: viewport.width < 600 ? 2 : 1,
         reducedMotion: "reduce",
       } as const;
-      // Only Wren's phone draws the scene throughout; the other seats hold
-      // on plain pages (see startHeldGame). Scenes hold still between
-      // captures: Wren's phone turns full motion on just before Start, so
-      // the role screen's wait for the camera flight is tested, and holds
-      // still again after the first capture.
       const table = await startHeldGame(browser, NAMES, size, (host) =>
         host.emulateMedia({ reducedMotion: "no-preference" }),
       );
@@ -81,12 +65,8 @@ for (const viewport of VIEWPORTS) {
         "arrived",
         STAGE_TIMEOUT,
       );
-      // capture() leaves the page holding still from here on.
       await capture(page, "01-role-closed");
 
-      // Who holds Merlin and the Assassin (a deal is random), from each
-      // seat's own view. Each held card is its own capture, on that seat's
-      // game page, opened only for it.
       for (const [role, name] of [
         ["merlin", "02-role-held-merlin"],
         ["assassin", "03-role-held-assassin"],
@@ -110,7 +90,6 @@ for (const viewport of VIEWPORTS) {
         }
       }
 
-      // Continue opens once Wren has held the card.
       await pressOn(page, page.locator("main button.sl-skycard"));
       await expect(page.getByText(/^You are /)).toBeVisible();
       await page.mouse.up();
@@ -119,7 +98,6 @@ for (const viewport of VIEWPORTS) {
       ).toBeEnabled();
       await capture(page, "04-role-after-hold");
 
-      // Confirmed, waiting on Dov, with Cora's phone asleep.
       await cora.held.close();
       await page.getByRole("button", { name: "Continue to the table" }).click();
       await confirmAll(table.asTable(), [ansel.held, bram.held]);
@@ -145,7 +123,6 @@ for (const viewport of VIEWPORTS) {
         STAGE_TIMEOUT,
       );
 
-      // Each of the five votes shows in turn, until its Continue.
       for (let count = 1; count <= MAX_REJECTIONS; count++) {
         await expect(page.locator("[data-tally]")).toContainText(
           count < MAX_REJECTIONS

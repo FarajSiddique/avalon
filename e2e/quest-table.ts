@@ -16,15 +16,6 @@ import {
   type SentView,
 } from "./room-helpers";
 
-/**
- * A five-player game for the quest screens. Two phones draw the scene, one
- * Good and one Evil player. Every seat stays connected on a plain page
- * (startHeldGame): a page drawing the scene in software is too busy on a
- * runner. Every seat's role is read from its own view, so this holds for
- * any deal. Moves that are not a phone's own test go over a seat's plain
- * page.
- */
-
 const NAMES = ["Wren", "Ansel", "Bram", "Cora", "Dov"];
 
 export interface Seat {
@@ -32,15 +23,12 @@ export interface Seat {
   id: string;
   good: boolean;
   context: BrowserContext;
-  /** A plain page holding the seat's socket, for its moves. */
   held: Page;
   views: Array<SentView>;
 }
 
-/** A seat whose phone is tested: it has a game page, drawing the scene. */
 export type Phone = Seat & { scene: Page };
 
-/** The tab's title while the page is hidden, then shown again. */
 export async function hiddenTitle(page: Page): Promise<string> {
   return page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", {
@@ -57,7 +45,6 @@ export async function hiddenTitle(page: Page): Promise<string> {
   });
 }
 
-/** The title while hidden: the turn's, or the page's own when it is not your turn. */
 export async function expectTurnTitle(
   page: Page,
   turn: string | null,
@@ -67,18 +54,15 @@ export async function expectTurnTitle(
     .toBe(turn ? `${turn} · Avalon` : "Room · Avalon");
 }
 
-/** The round's sheet: the step panel and its actions. */
 export function round(page: Page): Locator {
   return page.getByRole("region", { name: "The round" });
 }
 
-/** Close this phone's reveal card: it stays until Continue. */
 export async function continueFrom(page: Page, card: string): Promise<void> {
   await expect(page.locator(card)).toBeVisible(STAGE_TIMEOUT);
   const holding = page.locator("main[data-holding]");
   const scope = (await holding.count()) > 0 ? holding : round(page);
 
-  // A page drawing the scene in software can take long to hold still.
   await scope
     .getByRole("button", { name: "Continue", exact: true })
     .click(STAGE_TIMEOUT);
@@ -89,8 +73,6 @@ export async function questTable(
   browser: Browser,
   options: BrowserContextOptions,
 ) {
-  // Every seat holds on a plain page from the start (startHeldGame), with
-  // its role read from its own view.
   const table = await startHeldGame(browser, NAMES, {
     ...options,
     reducedMotion: "reduce",
@@ -127,7 +109,6 @@ export async function questTable(
     throw new Error("Five players: three Good, two Evil");
   }
 
-  // Only the two tested phones open the game and draw the scene.
   const gamePage = (seat: Seat) => {
     const player = table.players.find((p) => p.name === seat.name);
 
@@ -151,7 +132,6 @@ export async function questTable(
     return sent.view;
   };
 
-  // The room's view for the Good seat now, over a socket of its own.
   const now = async (): Promise<SentView> => {
     const view = await currentView(good.held, code);
 
@@ -162,11 +142,6 @@ export async function questTable(
     return view;
   };
 
-  /**
-   * The leader proposes `team`; everyone votes `vote` over the socket; each
-   * phone closes the vote's reveal, except those in `keepOpen`. With
-   * `titles`, checks each phone's tab title on its turns on the way.
-   */
   const voteOn = async (
     team: Array<Seat>,
     vote: "approve" | "reject",
@@ -217,7 +192,6 @@ export async function questTable(
     }
   };
 
-  /** Everyone confirms their role; both phones reach the table. */
   const confirmAll = async () => {
     for (const seat of seats) {
       await act(seat, { type: "confirm_role" });

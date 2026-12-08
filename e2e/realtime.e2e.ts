@@ -12,18 +12,11 @@ import {
 
 test.afterEach(closePlayers);
 
-/**
- * The real-time proof for this checkpoint: two separate browsers (separate
- * storage, like two phones) join one room through the real Worker and its room
- * object, and see each other arrive, leave and come back.
- */
-
 const stateMessage = z.object({
   type: z.string(),
   view: z.object({ you: z.object({ id: z.string() }) }).optional(),
 });
 
-/** Record the `you.id` of every state message a page receives. */
 const watch = (page: Page): Array<string> => {
   const seen: Array<string> = [];
 
@@ -48,7 +41,6 @@ const watch = (page: Page): Array<string> => {
   return seen;
 };
 
-/** The page's own WebSocket to the room is open. */
 async function expectConnected(page: Page) {
   await expect(page.getByTestId("connection")).toHaveAttribute(
     "data-online",
@@ -62,7 +54,6 @@ test("two players see each other join, drop and return", async ({
   const { page: host } = await newPlayer(browser);
   const { page: guest, context: guestContext } = await newPlayer(browser);
 
-  // Host creates a room from the landing page.
   await openLanding(host);
   await field(host, "Your name").fill("Wren");
   await host.getByRole("button", { name: "Create a room" }).click();
@@ -75,17 +66,14 @@ test("two players see each other join, drop and return", async ({
   await expect(players(host).first()).toContainText("Wren (you)");
   await expectConnected(host);
 
-  // Guest joins with the code from the landing page.
   await openLanding(guest);
   await field(guest, "Have a room code?").fill(code.toLowerCase());
   await guest.getByRole("button", { name: "Join", exact: true }).click();
-  // The address changes before the new screen is drawn, so wait for the screen.
   await expect(guest.getByTestId("room-code")).toHaveText(code);
   await field(guest, "Your name").fill("Ansel");
   await guest.getByRole("button", { name: "Join room" }).click();
   await onStage(guest, "lobby");
 
-  // Both browsers now show both players, without a reload.
   for (const page of [host, guest]) {
     await expect(players(page)).toHaveCount(2);
     await expect(players(page).nth(0)).toContainText("Wren");
@@ -96,7 +84,6 @@ test("two players see each other join, drop and return", async ({
   await expect(players(host).nth(0)).toContainText("Host");
   await expectConnected(guest);
 
-  // A name that is already taken is refused with a message.
   const { page: stranger } = await newPlayer(browser);
 
   await stranger.goto(`/room/${code}`);
@@ -107,12 +94,10 @@ test("two players see each other join, drop and return", async ({
     stranger.getByRole("main").getByRole("alert").filter({ hasText: /./ }),
   ).toContainText("has that name");
 
-  // Guest's phone drops: the host sees them as away, and the seat is kept.
   await guest.close();
   await expect(players(host).nth(1)).toHaveAttribute("data-connected", "false");
   await expect(players(host)).toHaveCount(2);
 
-  // Guest comes back in a new tab of the same browser: same seat, no name form.
   const guestAgain = await guestContext.newPage();
 
   await guestAgain.goto(`/room/${code}`);
@@ -121,7 +106,6 @@ test("two players see each other join, drop and return", async ({
   await expect(players(guestAgain).nth(1)).toContainText("Ansel (you)");
   await expect(players(host).nth(1)).toHaveAttribute("data-connected", "true");
 
-  // A reload keeps the host's seat too.
   await host.reload();
   await expect(players(host).nth(0)).toContainText("Wren (you)");
   await expect(players(host)).toHaveCount(2);
@@ -285,7 +269,6 @@ test("the host saves any role mix, and too many Evil roles block Start", async (
     error: { code: "NOT_HOST" },
   });
 
-  // A lone Morgana and the Lady at 5 seats are hints, not blockers.
   const fits = await sendRequest(host, code, "lobby:settings", {
     optionalRoles: ["morgana"],
     ladyOfTheLake: true,

@@ -41,8 +41,12 @@ Rules marked (oxlint) fail `pnpm lint`. The rest are checked in review.
 - **Randomness.** No `Math.random` in `src/server` or `src/shared` (oxlint).
 - **Logging.** `console.error` and `console.warn` only, and only for things a
   person must act on (oxlint).
-- **Lint exceptions.** An `oxlint-disable` comment always names the rule and
-  carries a reason after `--`.
+- **No comments** (oxlint, `scripts/lint/comments-plugin.mjs`, and
+  `pnpm comments:check` for CSS, YAML, JSONC and the git hook). Decisions go in
+  `docs/adr/`, hacks in GitHub issues. Leftovers are counted per file in
+  `comments-baseline.json`, which only goes down (`pnpm comments:ratchet`).
+- **Lint exceptions.** An `oxlint-disable` comment, the one kind of comment
+  allowed, always names the rule and carries a reason after `--`.
 - **Commits and pull requests.** Conventional commit subjects. Every pull
   request uses `.github/pull_request_template.md` and fills in Evidence.
 - **Evidence by change.** A UI change (`src/components`, `src/routes`,

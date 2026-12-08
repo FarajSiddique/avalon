@@ -1,9 +1,3 @@
-/**
- * How a look is shown: the names in the picker, a look in words, and the art
- * tokens each skin and cloak is drawn with. The look itself (its lists, type
- * and defaults) is in `@/shared/avatar`.
- */
-
 import type {
   Avatar,
   Body,
@@ -13,7 +7,6 @@ import type {
   Skin,
 } from "@/shared/avatar";
 
-/** Names for the pickers. */
 export const BODY_LABELS: Record<Body, string> = {
   male: "Male",
   female: "Female",
@@ -57,10 +50,6 @@ export const EMBLEM_LABELS: Record<Emblem, string> = {
   key: "Key",
 };
 
-/**
- * "Female, honey skin, indigo cloak, hood, star emblem": a look in words,
- * for a closed section.
- */
 export function lookSummary(look: Avatar): string {
   const skin = SKIN_LABELS[look.skin].toLowerCase();
   const cloak = CLOAK_LABELS[look.cloak].toLowerCase();
@@ -70,10 +59,6 @@ export function lookSummary(look: Avatar): string {
   return `${BODY_LABELS[look.body]}, ${skin} skin, ${cloak} cloak, ${headwear}, ${emblem} emblem`;
 }
 
-/**
- * The art token each skin is drawn with. None is near --good (teal) or
- * --evil (coral), so a skin never hints at a side.
- */
 export const SKIN_TOKENS: Record<Skin, string> = {
   porcelain: "--art-skin-porcelain",
   peach: "--art-skin-peach",
@@ -89,7 +74,6 @@ export const SKIN_TOKENS: Record<Skin, string> = {
   starborn: "--art-skin-starborn",
 };
 
-/** The art token each cloak is dyed with (never --good or --evil). */
 export const CLOAK_TOKENS: Record<Cloak, string> = {
   rose: "--art-tent-stripe",
   indigo: "--art-banner",

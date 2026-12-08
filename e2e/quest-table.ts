@@ -9,17 +9,17 @@ import {
 import { ROLES } from "../src/shared/roles";
 import {
   currentView,
-  holdSeat,
+  openGamePage,
   sendRequest,
   STAGE_TIMEOUT,
-  startGame,
+  startHeldGame,
   type SentView,
 } from "./room-helpers";
 
 /**
  * A five-player game for the quest screens. Two phones draw the scene, one
- * Good and one Evil player. The other three seats stay connected on plain
- * pages (holdSeat): a page drawing the scene in software is too busy on a
+ * Good and one Evil player. Every seat stays connected on a plain page
+ * (startHeldGame): a page drawing the scene in software is too busy on a
  * runner. Every seat's role is read from its own view, so this holds for
  * any deal. Moves that are not a phone's own test go over a seat's plain
  * page.
@@ -32,12 +32,13 @@ export interface Seat {
   id: string;
   good: boolean;
   context: BrowserContext;
-  /** The game page: the scene. Closed for seats that are not tested. */
-  scene: Page;
   /** A plain page holding the seat's socket, for its moves. */
   held: Page;
   views: Array<SentView>;
 }
+
+/** A seat whose phone is tested: it has a game page, drawing the scene. */
+export type Phone = Seat & { scene: Page };
 
 /** The tab's title while the page is hidden, then shown again. */
 export async function hiddenTitle(page: Page): Promise<string> {
@@ -88,20 +89,20 @@ export async function questTable(
   browser: Browser,
   options: BrowserContextOptions,
 ) {
-  const table = await startGame(browser, NAMES, {
+  // Every seat holds on a plain page from the start (startHeldGame), with
+  // its role read from its own view.
+  const table = await startHeldGame(browser, NAMES, {
     ...options,
     reducedMotion: "reduce",
   });
   const { code } = table;
-  // Every seat on a plain page of its own browser, with its role read from
-  // its own view.
   const seats: Array<Seat> = [];
 
-  for (const player of table.players) {
-    const { page: held, views } = await holdSeat(player.context, code);
+  await table.hostPage.close();
 
-    await expect.poll(() => views.at(-1)?.you.role).toBeTruthy();
-    const role = views.at(-1)?.you.role;
+  for (const player of table.players) {
+    await expect.poll(() => player.views.at(-1)?.you.role).toBeTruthy();
+    const role = player.views.at(-1)?.you.role;
     const info = Object.entries(ROLES).find(([key]) => key === role)?.[1];
 
     if (!info) {
@@ -110,12 +111,11 @@ export async function questTable(
 
     seats.push({
       name: player.name,
-      id: views.at(-1)?.you.id ?? "",
+      id: player.views.at(-1)?.you.id ?? "",
       good: info.alignment === "good",
       context: player.context,
-      scene: player.page,
-      held,
-      views,
+      held: player.held,
+      views: player.views,
     });
   }
 
@@ -127,14 +127,20 @@ export async function questTable(
     throw new Error("Five players: three Good, two Evil");
   }
 
-  // Only the two tested phones draw the scene.
-  for (const seat of seats) {
-    if (seat !== good && seat !== evil) {
-      await seat.scene.close();
-    }
-  }
+  // Only the two tested phones open the game and draw the scene.
+  const gamePage = (seat: Seat) => {
+    const player = table.players.find((p) => p.name === seat.name);
 
-  const phones = [good, evil];
+    if (!player) {
+      throw new Error(`No player ${seat.name}`);
+    }
+
+    return openGamePage(player, code);
+  };
+
+  const goodPhone: Phone = Object.assign(good, { scene: await gamePage(good) });
+  const evilPhone: Phone = Object.assign(evil, { scene: await gamePage(evil) });
+  const phones = [goodPhone, evilPhone];
   const byId = (id: string | undefined) => seats.find((s) => s.id === id);
 
   const act = async (seat: Seat, action: unknown) => {
@@ -227,10 +233,10 @@ export async function questTable(
   return {
     code,
     seats,
-    good,
+    good: goodPhone,
     good2,
     good3,
-    evil,
+    evil: evilPhone,
     phones,
     act,
     now,

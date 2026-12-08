@@ -10,9 +10,11 @@ import { expect, type Page } from "@playwright/test";
  * 400ms after each opens. Run with `pnpm build && pnpm screenshots`.
  *
  * The three are separate files so a runner's two workers share them: each
- * file runs one game at a time, and only 3a has five phones drawing the
- * scene throughout (3b keeps three and 3c two; the other seats hold on
- * plain pages), so two games at once still draw.
+ * file runs one game at a time. A page drawing the scene in software keeps
+ * a runner busy for seconds at every change, so every seat holds on a plain
+ * page (startHeldGame in room-helpers.ts) and a game page opens only for a
+ * phone being captured: 3a keeps one (two while a held role card is
+ * captured), 3b three and 3c two. Two games at once still draw.
  *
  * Every capture of a held role has "role" in its name, so the evidence
  * comment stacks them one above the other, never side by side.
@@ -71,7 +73,7 @@ export function capturer(width: number, reduced: boolean) {
       type: "jpeg",
       quality: 82,
       fullPage: true,
-      // Five phones draw the scene in software: a busy runner is slow.
+      // A busy runner draws the scene in software slowly.
       timeout: 60_000,
     });
     await page.emulateMedia({ reducedMotion: "reduce" });

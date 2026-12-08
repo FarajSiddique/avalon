@@ -1,4 +1,4 @@
-import { Color, type Mesh, Texture, Vector3 } from "three";
+import { Color, type Mesh, Raycaster, Texture, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_AVATAR, type Avatar } from "@/shared/avatar";
 import { EmblemTextures, figure } from "./avatar";
@@ -37,12 +37,19 @@ function avatar(overrides: Partial<Avatar>): Avatar {
   return { ...DEFAULT_AVATAR, body: "female", ...overrides };
 }
 
+function built(look: Avatar) {
+  const made = figure(palette, look, new BlankEmblems(new Bin()));
+
+  made.group.updateMatrixWorld(true);
+
+  return made.group;
+}
+
 function longHair(look: Avatar): Array<Mesh> {
-  const built = figure(palette, look, new BlankEmblems(new Bin()));
+  const group = built(look);
   const found: Array<Mesh> = [];
 
-  built.group.updateMatrixWorld(true);
-  built.group.traverse((node) => {
+  group.traverse((node) => {
     if (isMesh(node) && node.name === "long-hair") {
       found.push(node);
     }
@@ -108,6 +115,86 @@ function insideCollar(p: Vector3): boolean {
   return Math.hypot(ring, p.y - COLLAR.y) < COLLAR.minor + CLEARANCE;
 }
 
+const HEAD_VIEW = { center: new Vector3(0, 1.3, 0), half: 0.32, step: 0.003 };
+
+const REAR_VIEWS = [
+  [135, 30],
+  [135, 45],
+  [225, 30],
+  [225, 45],
+  [100, 40],
+  [260, 40],
+] as const;
+
+function holesSeenFrom(
+  look: Avatar,
+  azimuth: number,
+  elevation: number,
+): number {
+  const group = built(look);
+  const toCamera = new Vector3(
+    Math.sin(azimuth) * Math.cos(elevation),
+    Math.sin(elevation),
+    Math.cos(azimuth) * Math.cos(elevation),
+  );
+  const right = new Vector3(0, 1, 0).cross(toCamera).normalize();
+  const up = toCamera.clone().cross(right).normalize();
+  const size = Math.round((HEAD_VIEW.half * 2) / HEAD_VIEW.step) + 1;
+  const ray = new Raycaster();
+  const direction = toCamera.clone().negate();
+  const hit: Array<boolean> = [];
+
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
+      const origin = HEAD_VIEW.center
+        .clone()
+        .addScaledVector(right, col * HEAD_VIEW.step - HEAD_VIEW.half)
+        .addScaledVector(up, row * HEAD_VIEW.step - HEAD_VIEW.half)
+        .addScaledVector(toCamera, 3);
+
+      ray.set(origin, direction);
+      hit.push(ray.intersectObject(group, true).length > 0);
+    }
+  }
+
+  const open = new Set<number>();
+  const queue: Array<number> = [];
+
+  for (let i = 0; i < size; i++) {
+    queue.push(i, (size - 1) * size + i, i * size, i * size + size - 1);
+  }
+
+  while (queue.length > 0) {
+    const cell = queue.pop() ?? 0;
+
+    if (open.has(cell) || hit[cell]) {
+      continue;
+    }
+
+    open.add(cell);
+    const row = Math.floor(cell / size);
+    const col = cell % size;
+
+    if (row > 0) {
+      queue.push(cell - size);
+    }
+
+    if (row < size - 1) {
+      queue.push(cell + size);
+    }
+
+    if (col > 0) {
+      queue.push(cell - 1);
+    }
+
+    if (col < size - 1) {
+      queue.push(cell + 1);
+    }
+  }
+
+  return hit.filter((h, cell) => !h && !open.has(cell)).length;
+}
+
 describe("long hair", () => {
   for (const headwear of ["circlet", "cap", "bare"] as const) {
     describe(`with the ${headwear}`, () => {
@@ -135,13 +222,23 @@ describe("long hair", () => {
         expect(Math.max(...points.map((p) => p.z))).toBeLessThan(0);
       });
 
-      it("is wider than the head at its top", () => {
-        const top = Math.max(...points.map((p) => p.y));
-        const ring = points.filter((p) => top - p.y < 0.001);
-        const width = Math.max(...ring.map((p) => Math.hypot(p.x, p.z)));
+      it("leaves no gap to see through from behind", () => {
+        const views: Array<string> = [];
 
-        expect(width).toBeGreaterThan(HEAD.radius);
-      });
+        for (const [azimuth, elevation] of REAR_VIEWS) {
+          const holes = holesSeenFrom(
+            avatar({ headwear }),
+            (azimuth * Math.PI) / 180,
+            (elevation * Math.PI) / 180,
+          );
+
+          if (holes > 0) {
+            views.push(`${azimuth}° around, ${elevation}° up: ${holes}`);
+          }
+        }
+
+        expect(views).toEqual([]);
+      }, 60_000);
     });
   }
 

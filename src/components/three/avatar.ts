@@ -326,6 +326,20 @@ export function figure(
   };
 }
 
+const LONG_HAIR_CROWN = { center: 0.01, radius: 0.246 };
+const LONG_HAIR_PROFILE = [
+  new Vector2(0.3, -0.47),
+  new Vector2(0.24, 0.06),
+  ...[70, 60, 50, 40, 30, 20, 10, 0].map((degrees) => {
+    const angle = (degrees * Math.PI) / 180;
+
+    return new Vector2(
+      LONG_HAIR_CROWN.radius * Math.sin(angle),
+      LONG_HAIR_CROWN.center + LONG_HAIR_CROWN.radius * Math.cos(angle),
+    );
+  }),
+];
+
 function headwear(
   bin: Bin,
   p: Palette,
@@ -344,22 +358,13 @@ function headwear(
     mat.side = DoubleSide;
     const hair = new Mesh(
       bin.add(
-        new CylinderGeometry(
-          0.235,
-          0.3,
-          0.58,
-          12,
-          1,
-          true,
-          Math.PI * 0.55,
-          Math.PI * 0.9,
-        ),
+        new LatheGeometry(LONG_HAIR_PROFILE, 12, Math.PI * 0.55, Math.PI * 0.9),
       ),
       mat,
     );
 
     hair.name = "long-hair";
-    hair.position.set(0, y - 0.18, -0.02);
+    hair.position.set(0, y, -0.02);
     g.add(hair);
   };
 

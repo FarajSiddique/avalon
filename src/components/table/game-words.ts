@@ -97,8 +97,10 @@ export function turnTitle(view: GameView): string | null {
         ? "Your quest card · Avalon"
         : null;
     case "lady":
-    case "assassination":
-    case "game_over":
       return null;
+    case "assassination":
+      return "The Assassin is choosing · Avalon";
+    case "game_over":
+      return `${phase.winner === "good" ? "Good" : "Evil"} wins · Avalon`;
   }
 }

@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+import type { Role } from "@/shared/roles";
+import type { GameView, WinReason } from "@/shared/views";
+import {
+  assassinationWords,
+  hostWaitLine,
+  nameButton,
+  rolesBySide,
+  verdictLine,
+  yourLine,
+} from "./end-words";
+import { turnTitle } from "./game-words";
+import { PLAYER_IDS as ids, roleViews } from "./table-fixtures";
+
+const roles = {
+  [ids.wren]: "merlin",
+  [ids.ansel]: "percival",
+  [ids.mira]: "servant",
+  [ids.tobias]: "assassin",
+  [ids.isolde]: "servant",
+  [ids.kay]: "morgana",
+  [ids.bram]: "minion",
+} satisfies Record<string, Role>;
+
+function over(
+  reason: WinReason,
+  assassinTargetId: string | null = null,
+  you: GameView["you"] = roleViews.merlin.you,
+): GameView {
+  return {
+    ...roleViews.merlin,
+    you,
+    phase: {
+      name: "game_over",
+      winner: reason === "merlin_survived" ? "good" : "evil",
+      reason,
+      roles,
+      assassinTargetId,
+    },
+  };
+}
+
+function phaseOf(view: GameView) {
+  if (view.phase.name !== "game_over") {
+    throw new Error("Not game over");
+  }
+
+  return view.phase;
+}
+
+describe("the verdict", () => {
+  it("says why for each of the four reasons", () => {
+    const lines = [
+      over("merlin_survived", ids.mira),
+      over("merlin_assassinated", ids.wren),
+      over("three_quests_failed"),
+      over("five_rejections"),
+    ].map((view) => verdictLine(view, phaseOf(view)));
+
+    expect(lines).toEqual([
+      "The Assassin named Mira. Merlin was Wren, and stays hidden.",
+      "The Assassin named Wren, and Wren was Merlin.",
+      "Three quests failed.",
+      "Five teams were rejected in a row.",
+    ]);
+  });
+
+  it("tells you your role and who won", () => {
+    const view = over("merlin_survived", ids.mira);
+
+    expect(yourLine(view, phaseOf(view))).toBe("You were Merlin. Good wins.");
+
+    const assassin = over("merlin_assassinated", ids.wren, {
+      ...roleViews.assassin.you,
+    });
+
+    expect(yourLine(assassin, phaseOf(assassin))).toBe(
+      "You were the Assassin. Evil wins.",
+    );
+
+    const servant = over("three_quests_failed", null, {
+      ...roleViews.merlin.you,
+      id: ids.mira,
+      role: "servant",
+    });
+
+    expect(yourLine(servant, phaseOf(servant))).toBe(
+      "You were a Loyal Servant of Arthur. Evil wins.",
+    );
+  });
+});
+
+describe("every role", () => {
+  it("lists each side in seat order, Servants and Minions by name only", () => {
+    const view = over("five_rejections");
+
+    expect(rolesBySide(view, phaseOf(view)).map((side) => side.line)).toEqual([
+      "Good: Wren (Merlin), Ansel (Percival), Mira and Isolde.",
+      "Evil: Tobias (Assassin), Kay (Morgana) and Bram.",
+    ]);
+  });
+});
+
+describe("the assassination's words", () => {
+  it("are the same for everyone but the Assassin", () => {
+    expect(assassinationWords(false).title).toBe("The Assassin is choosing");
+    expect(assassinationWords(false).note).toBe(
+      "Evil may now talk it over out loud. The Assassin has the final say. Good, keep a straight face.",
+    );
+    expect(assassinationWords(true).title).toBe("Name Merlin");
+    expect(assassinationWords(false).lead).toBe("Good completed three quests.");
+    expect(assassinationWords(false).rule).toBe(
+      "Now the Assassin gets one guess at Merlin. Name him, and Evil wins.",
+    );
+  });
+
+  it("name the pick on the button, or ask for one", () => {
+    expect(nameButton(roleViews.assassin, null)).toBe("Choose a player");
+    expect(nameButton(roleViews.assassin, ids.kay)).toBe("Name Kay as Merlin");
+  });
+
+  it("give every phone the same tab title, Assassin or not", () => {
+    const watching: GameView = {
+      ...roleViews.merlin,
+      phase: { name: "assassination" },
+    };
+    const choosing: GameView = {
+      ...roleViews.assassin,
+      phase: {
+        name: "assassination",
+        assassinId: ids.tobias,
+        candidateIds: [ids.wren, ids.ansel],
+      },
+    };
+
+    expect(turnTitle(watching)).toBe("The Assassin is choosing · Avalon");
+    expect(turnTitle(choosing)).toBe(turnTitle(watching));
+    expect(turnTitle(over("merlin_survived", ids.mira))).toBe(
+      "Good wins · Avalon",
+    );
+  });
+});
+
+describe("play again", () => {
+  it("names the host a guest waits for", () => {
+    expect(hostWaitLine(roleViews.assassin)).toBe(
+      "Waiting for Wren to take everyone back to the lobby.",
+    );
+  });
+});

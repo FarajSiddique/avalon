@@ -1,7 +1,8 @@
 import type { RoomClient } from "@/client/room-client";
+import type { ProtocolError } from "@/shared/protocol";
 import type { GameView } from "@/shared/views";
 import { RoleScreen } from "@/components/role/role-screen";
-import { HoldingPanel } from "@/components/table/holding-panel";
+import { EndScreen } from "@/components/table/end-screen";
 import { TableScreen } from "@/components/table/table-screen";
 import { useTableReveal } from "@/components/table/use-table-reveal";
 
@@ -9,10 +10,12 @@ export function GameScreen({
   view,
   link,
   client,
+  error,
 }: {
   view: GameView;
   link: number;
   client: RoomClient;
+  error: ProtocolError | null;
 }) {
   const { phase } = view;
   const reveal = useTableReveal(view, link);
@@ -28,12 +31,20 @@ export function GameScreen({
           view={view}
           phase={phase}
           client={client}
-          reveal={reveal}
+          reveal={reveal?.kind === "ending" ? null : reveal}
         />
       );
     case "lady":
     case "assassination":
     case "game_over":
-      return <HoldingPanel view={view} reveal={reveal} />;
+      return (
+        <EndScreen
+          view={view}
+          phase={phase}
+          client={client}
+          reveal={reveal}
+          error={error}
+        />
+      );
   }
 }

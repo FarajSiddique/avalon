@@ -8,7 +8,7 @@ export function questsSummary(
   const quest = view.quests[view.questIndex];
   const parts = [`Good ${view.score.good}, Evil ${view.score.evil}`];
 
-  if (quest) {
+  if (quest?.status === "current") {
     const fails =
       quest.failsRequired > 1 ? `, ${quest.failsRequired} Fails to fail` : "";
 

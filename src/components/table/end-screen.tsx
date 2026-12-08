@@ -1,0 +1,395 @@
+import { useMemo, useState, type ReactNode } from "react";
+import type { RoomClient } from "@/client/room-client";
+import { play } from "@/client/sound";
+import { useCountCues } from "@/client/use-count-cues";
+import { useTurnTitle } from "@/client/use-turn-title";
+import type { ProtocolError } from "@/shared/protocol";
+import type { GameView, PlayerId } from "@/shared/views";
+import { IconArrowRight } from "@/components/ui/icons";
+import { useStagePlayers } from "@/components/stage/stage-context";
+import type { SeatMark } from "@/components/stage/stage-tags";
+import type { TablePlay } from "@/components/three/types";
+import { CandidateList } from "./candidate-list";
+import { EndingSky } from "./ending-sky";
+import {
+  assassinationWords,
+  hostWaitLine,
+  nameButton,
+  verdictTitle,
+} from "./end-words";
+import { turnTitle } from "./game-words";
+import { GameOverPanel } from "./game-over-panel";
+import { LadyFallback } from "./lady-fallback";
+import { LockedNote } from "./locked-note";
+import { NameMerlinButton } from "./name-merlin-button";
+import { cardsFromKey, cardsKey } from "./quest-cards";
+import { QuestRevealCard } from "./quest-reveal-card";
+import { TableShell } from "./table-shell";
+import { ENDING_TIMELINE } from "./timelines";
+import { useTablePlayers } from "./use-table-players";
+import type { Reveal } from "./use-table-reveal";
+import { VoteRevealCard } from "./vote-reveal-card";
+
+export type EndPhase = Extract<
+  GameView["phase"],
+  { name: "lady" | "assassination" | "game_over" }
+>;
+
+interface Shown {
+  eyebrow: string;
+  title: string;
+  line: string;
+  panel: ReactNode;
+  actions: ReactNode;
+  peek: { title: string; state: string; action?: ReactNode };
+}
+
+function PrimaryButton({
+  children,
+  onClick,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="sl-btn sl-btn--primary w-full"
+      onClick={onClick}
+    >
+      {children}
+      <IconArrowRight size={18} />
+    </button>
+  );
+}
+
+function StatusLine({ children }: { children: string }) {
+  return (
+    <p
+      role="status"
+      aria-live="polite"
+      className="text-center text-base font-bold"
+      data-waiting=""
+    >
+      {children}
+    </p>
+  );
+}
+
+export function EndScreen({
+  view,
+  phase,
+  client,
+  reveal,
+  error,
+}: {
+  view: GameView;
+  phase: EndPhase;
+  client: RoomClient;
+  reveal: Reveal | null;
+  error: ProtocolError | null;
+}) {
+  const players = useTablePlayers(view);
+
+  useStagePlayers(players);
+  useTurnTitle(turnTitle(view));
+  useCountCues(view.players.filter((p) => !p.connected).length, "away", "back");
+
+  const card = reveal && reveal.kind !== "ending" ? reveal : null;
+  const ending = reveal?.kind === "ending" ? reveal : null;
+
+  const assassin =
+    phase.name === "assassination" && "assassinId" in phase ? phase : null;
+  const [pickId, setPickId] = useState<PlayerId | null>(null);
+  const [sent, setSent] = useState(false);
+
+  const pick = (id: PlayerId) => {
+    if (!assassin?.candidateIds.includes(id) || sent) {
+      return;
+    }
+
+    if (id !== pickId) {
+      play("assassin-aim");
+    }
+
+    setPickId(id);
+  };
+
+  const confirm = () => {
+    if (!pickId) {
+      return;
+    }
+
+    setSent(true);
+    void client.act({ type: "assassinate", targetId: pickId }).then((ok) => {
+      if (!ok) {
+        setSent(false);
+      }
+    });
+  };
+
+  const over = phase.name === "game_over" ? phase : null;
+  const struck = !ending || ending.struck;
+  const verdict = !ending || ending.verdict;
+  const turned = !ending || ending.turned;
+
+  const cards = cardsKey(card?.kind === "quest" ? card.cards : null);
+  const cardsShown = card?.kind === "quest" ? card.shown : 0;
+  const cardsSettled = card?.kind === "quest" && card.settled;
+  const markId = card
+    ? null
+    : assassin
+      ? pickId
+      : (over?.assassinTargetId ?? null);
+  const markSolid = !assassin && struck;
+  const waiting = !card && phase.name === "assassination";
+  const skipped = reveal?.skipped ?? false;
+  const scene = useMemo<TablePlay>(
+    () => ({
+      shot: cards ? "cards" : "table",
+      leaderId: null,
+      teamIds: [],
+      cards: cardsFromKey(cards),
+      cardsShown,
+      cardsSettled,
+      skipped,
+      mark: markId ? { id: markId, solid: markSolid } : null,
+      waiting,
+    }),
+    [cards, cardsShown, cardsSettled, skipped, markId, markSolid, waiting],
+  );
+
+  const marks: Record<string, SeatMark> = Object.fromEntries(
+    view.players.map((p): [string, SeatMark] => [
+      p.id,
+      {
+        status:
+          !card && assassin && p.id === pickId
+            ? "named"
+            : p.connected
+              ? undefined
+              : "away",
+        role: !card && over && turned ? over.roles[p.id] : undefined,
+      },
+    ]),
+  );
+
+  const quest = `Quest ${view.questIndex + 1}`;
+  let shown: Shown;
+
+  if (card) {
+    const title = card.kind === "vote" ? "The vote" : "The quest";
+    const actions = (
+      <>
+        {card.moving ? (
+          <button
+            type="button"
+            className="sl-btn sl-btn--ghost w-full"
+            onClick={card.skip}
+          >
+            Skip
+          </button>
+        ) : null}
+        <PrimaryButton onClick={card.close}>Continue</PrimaryButton>
+      </>
+    );
+
+    shown = {
+      eyebrow: quest,
+      title,
+      line: "",
+      panel:
+        card.kind === "vote" ? (
+          <VoteRevealCard view={view} reveal={card} />
+        ) : (
+          <QuestRevealCard view={view} reveal={card} />
+        ),
+      actions,
+      peek: {
+        title,
+        state: card.moving ? "It turns over" : "Continue when you are ready",
+        action: <PrimaryButton onClick={card.close}>Continue</PrimaryButton>,
+      },
+    };
+  } else if (phase.name === "assassination") {
+    const words = assassinationWords(assassin !== null);
+    const label = nameButton(view, pickId);
+
+    shown = {
+      eyebrow: words.eyebrow,
+      title: words.title,
+      line: words.lead,
+      panel: (
+        <>
+          <h2 className="font-display text-xl leading-tight font-medium">
+            {words.title}
+          </h2>
+          <p className="mt-0.5 text-base leading-snug">{words.rule}</p>
+          <p className="text-ink-muted mt-1 text-base leading-snug">
+            {words.note}
+          </p>
+          {assassin ? (
+            <CandidateList
+              view={view}
+              candidateIds={assassin.candidateIds}
+              pickId={pickId}
+              disabled={sent}
+              onPick={pick}
+            />
+          ) : null}
+        </>
+      ),
+      actions: assassin ? (
+        sent ? (
+          <LockedNote>Your guess is in.</LockedNote>
+        ) : (
+          <NameMerlinButton
+            key={pickId ?? "none"}
+            label={label}
+            disabled={!pickId}
+            onConfirm={confirm}
+          />
+        )
+      ) : (
+        <StatusLine>Waiting for the Assassin.</StatusLine>
+      ),
+      peek: assassin
+        ? {
+            title: words.title,
+            state: sent ? "Your guess is in." : label,
+          }
+        : { title: words.title, state: "Waiting for the Assassin." },
+    };
+  } else if (over) {
+    const host = view.you.isHost;
+    const title = verdict ? verdictTitle(over.winner) : "The game is over";
+    const actions = host ? (
+      <div className="flex flex-col gap-1.5">
+        <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
+        <p className="text-ink-muted text-center text-sm leading-snug">
+          Same seats. Everyone readies up again.
+        </p>
+      </div>
+    ) : (
+      <>
+        <StatusLine>{hostWaitLine(view)}</StatusLine>
+        <button
+          type="button"
+          className="sl-btn sl-btn--ghost w-full"
+          onClick={client.leave}
+        >
+          Leave room
+        </button>
+      </>
+    );
+
+    shown = {
+      eyebrow: "The end of the game",
+      title,
+      line: verdict ? "Every role is shown. Talk it over together." : "",
+      panel: (
+        <GameOverPanel
+          view={view}
+          phase={over}
+          verdict={verdict}
+          turned={turned}
+          moving={ending?.moving ?? false}
+        />
+      ),
+      actions: (
+        <>
+          {error ? (
+            <p role="alert" className="text-fail text-center text-base">
+              {error.message}
+            </p>
+          ) : null}
+          {actions}
+        </>
+      ),
+      peek: {
+        title,
+        state: host ? "Back to lobby when you are ready" : hostWaitLine(view),
+        action: host ? (
+          <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
+        ) : undefined,
+      },
+    };
+  } else {
+    return <LadyFallback />;
+  }
+
+  const motion = reveal?.moving ?? false;
+  let cardQuests:
+    | Pick<GameView, "score" | "questIndex" | "quests" | "rejections">
+    | undefined;
+
+  if (card?.kind === "quest") {
+    const { after, before } = card;
+
+    cardQuests = {
+      score: card.scored ? after.score : before.score,
+      quests: card.settled ? after.quests : before.quests,
+      questIndex: card.settled ? after.questIndex : before.questIndex,
+      rejections: after.rejections,
+    };
+  } else if (card) {
+    cardQuests = {
+      ...card.after,
+      rejections: !(card.record.approved ? card.tallied : card.pipped)
+        ? card.before.rejections
+        : card.after.rejections,
+    };
+  }
+
+  return (
+    <TableShell
+      step={card ? `${phase.name}:reveal` : phase.name}
+      heading={{
+        eyebrow: shown.eyebrow,
+        title: shown.title,
+        line: <span data-turn-line="">{shown.line}</span>,
+      }}
+      view={view}
+      players={players}
+      play={scene}
+      marks={marks}
+      pickable={assassin !== null && !sent && !card}
+      onPick={assassin && !card ? pick : undefined}
+      quests={cardQuests}
+      proposals={
+        card?.kind === "vote" && !card.turned
+          ? card.before.proposals
+          : undefined
+      }
+      spun={card?.kind === "vote" && !card.record.approved && card.pipped}
+      settled={card?.kind === "quest" && card.settled ? card.index : undefined}
+      bumped={
+        card?.kind === "quest" && card.scored
+          ? card.quest.status === "fail"
+            ? "evil"
+            : "good"
+          : undefined
+      }
+      rootProps={
+        reveal
+          ? {
+              onPointerDown: motion ? reveal.skip : undefined,
+              "data-skip": !motion,
+            }
+          : undefined
+      }
+      backdrop={
+        over && !card ? (
+          <EndingSky
+            winner={over.winner}
+            playing={ending !== null && !ending.skipped}
+            at={over.assassinTargetId ? ENDING_TIMELINE.strike.after : 0}
+          />
+        ) : null
+      }
+      peek={shown.peek}
+      panel={shown.panel}
+      actions={shown.actions}
+    />
+  );
+}

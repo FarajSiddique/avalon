@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { noSubscription } from "@/client/no-subscription";
 import { play, type CueName } from "@/client/sound";
 import { useReducedMotion } from "@/client/use-reduced-motion";
+import type { Alignment } from "@/shared/roles";
 import type {
   GameView,
   ProposalRecord,
@@ -9,7 +10,12 @@ import type {
   QuestView,
 } from "@/shared/views";
 import { questCards } from "./quest-cards";
-import { cardTurns, RESULT_TIMELINE, REVEAL_TIMELINE } from "./timelines";
+import {
+  cardTurns,
+  ENDING_TIMELINE,
+  RESULT_TIMELINE,
+  REVEAL_TIMELINE,
+} from "./timelines";
 
 interface TimedCue {
   cue: CueName;
@@ -99,6 +105,49 @@ function questClock(
   );
 }
 
+interface EndingMarks {
+  start: number;
+  verdict: number;
+  roles: number;
+  end: number;
+}
+
+function endingMarks(winner: Alignment, strike: boolean): EndingMarks {
+  const start = strike ? ENDING_TIMELINE.strike.after : 0;
+  const verdict = start + ENDING_TIMELINE[winner].verdict;
+
+  return {
+    start,
+    verdict,
+    roles: verdict + ENDING_TIMELINE.roles,
+    end: verdict + ENDING_TIMELINE.end,
+  };
+}
+
+function endingClock(
+  winner: Alignment,
+  strike: boolean,
+  marks: EndingMarks,
+): RevealClock {
+  return new RevealClock(
+    [
+      ...(strike ? [ENDING_TIMELINE.strike.solid] : []),
+      marks.start,
+      marks.verdict,
+      marks.roles,
+      marks.end,
+    ],
+    [
+      ...(strike ? [{ cue: "assassin-strike" as const, at: 0 }] : []),
+      {
+        cue: winner === "good" ? "good-wins" : "evil-wins",
+        at: marks.start,
+      },
+      { cue: "votes-turn", at: marks.roles },
+    ],
+  );
+}
+
 export type Before = Pick<
   GameView,
   "rejections" | "proposals" | "quests" | "questIndex" | "score" | "leaderId"
@@ -112,6 +161,12 @@ type Opened =
       quest: QuestView;
       cards: ReadonlyArray<QuestCard>;
       turns: ReadonlyArray<number>;
+    }
+  | {
+      kind: "ending";
+      winner: Alignment;
+      strike: boolean;
+      marks: EndingMarks;
     };
 
 type Open = Opened & {
@@ -133,44 +188,60 @@ function finished(view: Pick<GameView, "quests">): number {
   ).length;
 }
 
-function newsIn(seen: GameView, view: GameView): Open | null {
+function ended(seen: GameView, view: GameView): boolean {
+  return seen.phase.name !== "game_over" && view.phase.name === "game_over";
+}
+
+function newsIn(seen: GameView, view: GameView): Array<Open> {
   const before: Before = seen;
   const done = finished(view);
-
-  if (done > finished(seen)) {
-    const index = done - 1;
-    const quest = view.quests[index];
-
-    if (quest) {
-      const cards = questCards(view.code, index, quest);
-      const turns = cardTurns(cards.length);
-
-      return {
-        kind: "quest",
-        index,
-        quest,
-        cards,
-        turns,
-        before,
-        clock: questClock(cards, turns, quest.status === "fail"),
-        skipped: false,
-      };
-    }
-  }
-
+  const news: Array<Open> = [];
   const record = view.proposals.at(-1);
+  const quest = done > finished(seen) ? view.quests[done - 1] : undefined;
 
-  if (view.proposals.length > seen.proposals.length && record) {
-    return {
+  if (quest) {
+    const index = done - 1;
+    const cards = questCards(view.code, index, quest);
+    const turns = cardTurns(cards.length);
+
+    news.push({
+      kind: "quest",
+      index,
+      quest,
+      cards,
+      turns,
+      before,
+      clock: questClock(cards, turns, quest.status === "fail"),
+      skipped: false,
+    });
+  } else if (view.proposals.length > seen.proposals.length && record) {
+    news.push({
       kind: "vote",
       record,
       before,
       clock: voteClock(record.approved),
       skipped: false,
-    };
+    });
   }
 
-  return null;
+  const { phase } = view;
+
+  if (phase.name === "game_over" && ended(seen, view)) {
+    const strike = phase.assassinTargetId !== null;
+    const marks = endingMarks(phase.winner, strike);
+
+    news.push({
+      kind: "ending",
+      winner: phase.winner,
+      strike,
+      marks,
+      before: view,
+      clock: endingClock(phase.winner, strike, marks),
+      skipped: false,
+    });
+  }
+
+  return news;
 }
 
 interface RevealBase {
@@ -203,10 +274,18 @@ export interface QuestReveal extends RevealBase {
 
 export type TableReveal = VoteReveal | QuestReveal;
 
-export function useTableReveal(
-  view: GameView,
-  link: number,
-): TableReveal | null {
+export interface EndingReveal extends RevealBase {
+  kind: "ending";
+  winner: Alignment;
+  struck: boolean;
+  begun: boolean;
+  verdict: boolean;
+  turned: boolean;
+}
+
+export type Reveal = TableReveal | EndingReveal;
+
+export function useTableReveal(view: GameView, link: number): Reveal | null {
   const still = useReducedMotion();
   const [held, setHeld] = useState<Held>(() => ({
     seen: view,
@@ -217,19 +296,20 @@ export function useTableReveal(
   let current = held;
 
   if (held.link !== link) {
-    current = { ...held, seen: view, link };
+    current =
+      view.phase.name === "game_over"
+        ? { seen: view, link, open: null, queue: [] }
+        : { ...held, seen: view, link };
     setHeld(current);
   } else if (
     held.seen.proposals.length !== view.proposals.length ||
-    finished(held.seen) !== finished(view)
+    finished(held.seen) !== finished(view) ||
+    ended(held.seen, view)
   ) {
-    const news = newsIn(held.seen, view);
+    const queue = [...held.queue, ...newsIn(held.seen, view)];
+    const open = held.open ?? queue.shift() ?? null;
 
-    current = !news
-      ? { ...held, seen: view }
-      : held.open
-        ? { ...held, seen: view, queue: [...held.queue, news] }
-        : { ...held, seen: view, open: news };
+    current = { ...held, seen: view, open, queue };
     setHeld(current);
   }
 
@@ -262,6 +342,21 @@ export function useTableReveal(
         queue: h.queue.slice(1),
       })),
   };
+
+  if (open.kind === "ending") {
+    const { marks } = open;
+
+    return {
+      ...base,
+      kind: "ending",
+      winner: open.winner,
+      struck: !open.strike || at(ENDING_TIMELINE.strike.solid),
+      begun: at(marks.start),
+      verdict: at(marks.verdict),
+      turned: at(marks.roles),
+      moving: !done && reached < marks.end,
+    };
+  }
 
   if (open.kind === "vote") {
     return {

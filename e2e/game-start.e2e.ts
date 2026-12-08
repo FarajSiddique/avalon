@@ -59,7 +59,7 @@ async function pressOn(page: Page, target: Locator): Promise<void> {
   await page.mouse.down();
 }
 
-test("the role card, confirming, the table shell and the holding panel", async ({
+test("the role card, confirming, the table shell and five rejections to game over", async ({
   browser,
 }) => {
   test.setTimeout(300_000);
@@ -164,7 +164,7 @@ test("the role card, confirming, the table shell and the holding panel", async (
   }
 
   for (const each of [page, back]) {
-    const holding = each.locator("main[data-holding]");
+    const holding = each.getByRole("region", { name: "The round" });
 
     for (let count = 1; count < MAX_REJECTIONS; count++) {
       await expect(holding.locator("[data-tally]")).toContainText(
@@ -183,10 +183,18 @@ test("the role card, confirming, the table shell and the holding panel", async (
       "Rejected 0 to 5.Five teams rejected in a row.",
     );
     await holding.getByRole("button", { name: "Continue" }).click();
-    await expect(holding).toHaveText(
-      "The game goes onThis part of the game isn’t ready yet. The next update finishes it.",
+    const verdict = each.locator("[data-verdict]");
+
+    await expect(verdict).toHaveAttribute(
+      "data-verdict",
+      "evil",
       STAGE_TIMEOUT,
     );
-    await expectNoRoleName(each);
+    await expect(verdict).toHaveAttribute("data-reason", "five_rejections");
+    await expect(verdict.locator("[data-verdict-line]")).toHaveText(
+      "Five teams were rejected in a row.",
+    );
+    await expect(each.locator("[data-roles] [data-side]")).toHaveCount(2);
+    await expect(each.locator("[data-tag] [data-role]")).toHaveCount(5);
   }
 });

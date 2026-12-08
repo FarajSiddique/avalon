@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLAYER_IDS as ids, roleViews, tableViews } from "@/design/mock";
+import { PLAYER_IDS as ids, roleViews, tableViews } from "./table-fixtures";
 import { ROLES } from "@/shared/roles";
 import type { GameView, PhaseView } from "@/shared/views";
 import {

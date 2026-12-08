@@ -6,7 +6,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { ROLES } from "../src/shared/roles";
+import { ROLES, type Role } from "../src/shared/roles";
 import {
   currentView,
   openGamePage,
@@ -22,12 +22,27 @@ export interface Seat {
   name: string;
   id: string;
   good: boolean;
+  role: Role;
   context: BrowserContext;
   held: Page;
   views: Array<SentView>;
 }
 
 export type Phone = Seat & { scene: Page };
+
+function isRole(value: unknown): value is Role {
+  return typeof value === "string" && Object.hasOwn(ROLES, value);
+}
+
+export function roleOf(seat: Seat): Role {
+  const role = seat.views.at(-1)?.you.role;
+
+  if (!isRole(role)) {
+    throw new Error(`No role for ${seat.name}`);
+  }
+
+  return role;
+}
 
 export async function hiddenTitle(page: Page): Promise<string> {
   return page.evaluate(() => {
@@ -60,18 +75,17 @@ export function round(page: Page): Locator {
 
 export async function continueFrom(page: Page, card: string): Promise<void> {
   await expect(page.locator(card)).toBeVisible(STAGE_TIMEOUT);
-  const holding = page.locator("main[data-holding]");
-  const scope = (await holding.count()) > 0 ? holding : round(page);
 
-  await scope
+  await round(page)
     .getByRole("button", { name: "Continue", exact: true })
     .click(STAGE_TIMEOUT);
   await expect(page.locator(card)).toHaveCount(0);
 }
 
-export async function questTable(
+export async function questTableKeeping(
   browser: Browser,
   options: BrowserContextOptions,
+  keep: (seat: Seat, seats: ReadonlyArray<Seat>) => boolean,
 ) {
   const table = await startHeldGame(browser, NAMES, {
     ...options,
@@ -85,16 +99,18 @@ export async function questTable(
   for (const player of table.players) {
     await expect.poll(() => player.views.at(-1)?.you.role).toBeTruthy();
     const role = player.views.at(-1)?.you.role;
-    const info = Object.entries(ROLES).find(([key]) => key === role)?.[1];
 
-    if (!info) {
+    if (!isRole(role)) {
       throw new Error(`Unknown role ${role}`);
     }
+
+    const info = ROLES[role];
 
     seats.push({
       name: player.name,
       id: player.views.at(-1)?.you.id ?? "",
       good: info.alignment === "good",
+      role,
       context: player.context,
       held: player.held,
       views: player.views,
@@ -119,9 +135,12 @@ export async function questTable(
     return openGamePage(player, code);
   };
 
-  const goodPhone: Phone = Object.assign(good, { scene: await gamePage(good) });
-  const evilPhone: Phone = Object.assign(evil, { scene: await gamePage(evil) });
-  const phones = [goodPhone, evilPhone];
+  const phones: Array<Phone> = [];
+
+  for (const seat of seats.filter((s) => keep(s, seats))) {
+    phones.push(Object.assign(seat, { scene: await gamePage(seat) }));
+  }
+
   const byId = (id: string | undefined) => seats.find((s) => s.id === id);
 
   const act = async (seat: Seat, action: unknown) => {
@@ -207,14 +226,38 @@ export async function questTable(
   return {
     code,
     seats,
-    good: goodPhone,
+    good,
     good2,
     good3,
-    evil: evilPhone,
+    evil,
     phones,
     act,
     now,
     voteOn,
     confirmAll,
   };
+}
+
+export async function questTable(
+  browser: Browser,
+  options: BrowserContextOptions,
+) {
+  const table = await questTableKeeping(
+    browser,
+    options,
+    (seat, all) =>
+      seat === all.find((s) => s.good) || seat === all.find((s) => !s.good),
+  );
+
+  const phone = (seat: Seat): Phone => {
+    const found = table.phones.find((p) => p === seat);
+
+    if (!found) {
+      throw new Error(`${seat.name} has no game page`);
+    }
+
+    return found;
+  };
+
+  return { ...table, good: phone(table.good), evil: phone(table.evil) };
 }

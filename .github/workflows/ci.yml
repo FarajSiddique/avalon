@@ -78,7 +78,7 @@ jobs:
   evidence:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       url: ${{ steps.upload.outputs.artifact-url }}
     steps:

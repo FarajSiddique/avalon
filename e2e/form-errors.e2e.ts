@@ -79,3 +79,66 @@ test("an empty name on Join room shows the app's own error, then a name joins", 
     1,
   );
 });
+
+test("a malformed name on Create is marked on the field and clears on edit", async ({
+  page,
+}) => {
+  await openLanding(page);
+  const name = field(page, "Your name");
+
+  await name.fill("!!!");
+  await page.getByRole("button", { name: "Create a room" }).click();
+
+  await expect(alert(page, "That name is not valid.")).toBeVisible();
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toBeFocused();
+  await onStage(page, "hero");
+
+  await name.fill("Wren");
+  await expect(alert(page, "That name is not valid.")).toHaveCount(0);
+  await expect(name).toHaveAttribute("aria-invalid", "false");
+});
+
+test("on Join room a malformed or taken name is marked, and editing clears it for good", async ({
+  page,
+  browser,
+}) => {
+  const code = await createRoom(page, "Arthur");
+  const guest = (await newPlayer(browser)).page;
+  const join = guest.getByRole("button", { name: "Join room" });
+
+  await guest.goto(`/room/${code}`);
+  await onStage(guest, "lobby");
+  const name = field(guest, "Your name");
+
+  await name.fill("!!!");
+  await join.click();
+  await expect(alert(guest, "That name is not valid.")).toBeVisible();
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toBeFocused();
+
+  await name.fill("Arthur");
+  await expect(alert(guest, "That name is not valid.")).toHaveCount(0);
+  await join.click();
+  await expect(
+    alert(guest, "Someone in the room has that name."),
+  ).toBeVisible();
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+
+  await name.fill("");
+  await expect(alert(guest, "Someone in the room has that name.")).toHaveCount(
+    0,
+  );
+  await join.click();
+  await expect(alert(guest, "Enter your name first.")).toBeVisible();
+
+  await name.pressSequentially("Gawain");
+  await expect(guest.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(
+    0,
+  );
+  await expect(name).toHaveAttribute("aria-invalid", "false");
+  await join.click();
+  await expect(players(guest).filter({ hasText: "Gawain (you)" })).toHaveCount(
+    1,
+  );
+});

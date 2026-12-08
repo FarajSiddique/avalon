@@ -100,26 +100,36 @@ function listShots(...args) {
   );
   const specs = [];
 
-  const walk = (suite) => {
+  const walk = (suite, titles) => {
     for (const child of suite.suites ?? []) {
-      walk(child);
+      walk(child, [...titles, child.title]);
     }
 
     for (const spec of suite.specs ?? []) {
+      const groups = spec.tags.map((tag) => `@${tag}`);
+
       specs.push({
         test: `${spec.file}:${spec.line} ${spec.title}`,
-        groups: spec.tags.map((tag) => `@${tag}`),
+        groups,
+        grepTitle: ["", "screenshots", ...titles, spec.title, ...groups].join(
+          " ",
+        ),
       });
     }
   };
 
-  walk(listed);
+  walk(listed, []);
 
   return specs;
 }
 
+const SPECS = listShots();
+
+const matching = (grep) =>
+  SPECS.filter((s) => new RegExp(grep).test(s.grepTitle));
+
 describe("the map and the shots tests", () => {
-  const specs = listShots();
+  const specs = SPECS;
 
   test("every shots test is in exactly one group of the map", () => {
     expect(specs.length).toBeGreaterThan(0);
@@ -144,7 +154,6 @@ describe("the map and the shots tests", () => {
 });
 
 describe("runnersFor", () => {
-  const specs = listShots();
   const runners = runnersFor(EVERY);
 
   test("each game screen gets a runner per width, and the other screens share one", () => {
@@ -159,11 +168,20 @@ describe("runnersFor", () => {
     ]);
   });
 
+  test("a runner's grep picks the same tests here as in Playwright", () => {
+    const quest1440 = runners.find((r) => r.name === "3c-quest-1440");
+
+    expect(matching(quest1440.grep).length).toBeGreaterThan(0);
+    expect(listShots("--grep", quest1440.grep)).toEqual(
+      matching(quest1440.grep),
+    );
+  });
+
   test("the runners together run every shots test exactly once", () => {
-    const ran = runners.flatMap((r) => listShots("--grep", r.grep));
+    const ran = runners.flatMap((r) => matching(r.grep));
 
     expect(ran.toSorted((a, b) => a.test.localeCompare(b.test))).toEqual(
-      specs.toSorted((a, b) => a.test.localeCompare(b.test)),
+      SPECS.toSorted((a, b) => a.test.localeCompare(b.test)),
     );
   });
 

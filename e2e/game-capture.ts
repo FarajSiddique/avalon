@@ -52,6 +52,7 @@ export function capturer(width: number, reduced: boolean) {
   const suffix = reduced ? "-reduced" : "";
 
   return async (page: Page, name: string) => {
+    const t0 = Date.now();
     const overflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -
@@ -65,8 +66,12 @@ export function capturer(width: number, reduced: boolean) {
       await page.emulateMedia({ reducedMotion: "no-preference" });
     }
 
+    const t1 = Date.now();
+
     // Reduced motion: 400ms after open. Full motion: let it settle.
     await page.waitForTimeout(reduced ? 400 : 1200);
+    const t2 = Date.now();
+
     mkdirSync(OUT, { recursive: true });
     await page.screenshot({
       path: path.join(OUT, `${name}${suffix}-${width}.jpg`),
@@ -76,6 +81,11 @@ export function capturer(width: number, reduced: boolean) {
       // A busy runner draws the scene in software slowly.
       timeout: 60_000,
     });
+    const t3 = Date.now();
+
     await page.emulateMedia({ reducedMotion: "reduce" });
+    console.log(
+      `TIMING ${new Date().toISOString().slice(11, 19)} ${width} ${name}${suffix}: pre ${t1 - t0} wait ${t2 - t1} shot ${t3 - t2} post ${Date.now() - t3}`,
+    );
   };
 }

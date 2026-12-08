@@ -13,8 +13,9 @@
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, realpathSync } from "node:fs";
 import { randomBytes } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import { ALL, GROUPS } from "../e2e/evidence-map.ts";
 
 /** Folders whose files are drawn on some screen (the /api routes are not). */
@@ -123,19 +124,27 @@ export function summarize({ groups, why, everything }) {
   return lines.join("\n");
 }
 
-function git(...args) {
-  return execFileSync("git", args, { encoding: "utf8" })
-    .split("\n")
+/** Git's output split on NUL, so no path is quoted or escaped. */
+function git(cwd, ...args) {
+  return execFileSync("git", args, { cwd, encoding: "utf8" })
+    .split("\0")
     .filter(Boolean);
 }
 
-function changedFiles(base) {
-  const [mergeBase] = git("merge-base", base, "HEAD");
+/**
+ * Every path that differs between the merge base with `base` and the working
+ * tree, untracked files included. A move lists both its old and new path.
+ */
+export function changedFiles(base, cwd = process.cwd()) {
+  const [mergeBase] = execFileSync("git", ["merge-base", base, "HEAD"], {
+    cwd,
+    encoding: "utf8",
+  }).split("\n");
 
   return [
     ...new Set([
-      ...git("diff", "--name-only", mergeBase),
-      ...git("ls-files", "--others", "--exclude-standard"),
+      ...git(cwd, "diff", "--name-only", "--no-renames", "-z", mergeBase),
+      ...git(cwd, "ls-files", "--others", "--exclude-standard", "-z"),
     ]),
   ].toSorted((a, b) => a.localeCompare(b));
 }
@@ -169,6 +178,10 @@ function main(argv) {
   }
 }
 
-if (import.meta.main) {
+// Not `import.meta.main`: Node 24.0 and 24.1 lack it.
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   main(process.argv.slice(2));
 }

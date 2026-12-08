@@ -50,21 +50,25 @@ export const ALL: ReadonlyArray<string> = [
   ".github/workflows/ci.yml",
 ];
 
-/** The table every game screen stands on, from the role card on. */
+/**
+ * The table every game screen stands on, from the role card on: its shell,
+ * its scene, and team building with the vote history (3a's first table
+ * screen already shows both). The Starlit prototype draws its table steps
+ * with the same shell and scene.
+ */
 const TABLE = [
   "src/components/room/game-screen.tsx",
   "src/components/role/role-peek.tsx",
-  "src/components/table/{table-screen,table-shell,holding-panel,scoreboard,quest-track}.tsx",
-  "src/components/table/{game-words,summaries,timelines,use-table-players,use-sheet,use-table-reveal}.ts",
+  "src/components/table/{table-screen,table-shell,holding-panel,scoreboard,quest-track,team-list,vote-history,locked-note}.tsx",
+  "src/components/table/{game-words,summaries,timelines,use-table-players,use-sheet,use-table-reveal,use-leader-draft}.ts",
   "src/components/table/table-stage.css",
   "src/components/three/scenes/table-*.ts",
-  "e2e/game-capture.ts",
 ];
 
-/** Team building and the vote. Its history stays on the quest screens. */
+/** The vote reveal. */
 const VOTE = [
-  "src/components/table/{team-list,vote-history,vote-reveal-card,locked-note}.tsx",
-  "src/components/table/{use-leader-draft,use-vote-reveal}.ts",
+  "src/components/table/vote-reveal-card.tsx",
+  "src/components/table/use-vote-reveal.ts",
 ];
 
 /** Each group's tag, and the files its screens show. */
@@ -80,11 +84,17 @@ export const GROUPS = {
     "src/components/room/**",
     "src/routes/_app/room.$code.tsx",
   ],
-  "@3a-role": ["e2e/game.shots.ts", "src/components/role/**", ...TABLE],
-  "@3b-vote": ["e2e/vote.shots.ts", ...TABLE, ...VOTE],
+  "@3a-role": [
+    "e2e/game.shots.ts",
+    "e2e/game-capture.ts",
+    "src/components/role/**",
+    ...TABLE,
+  ],
+  "@3b-vote": ["e2e/vote.shots.ts", "e2e/game-capture.ts", ...TABLE, ...VOTE],
   "@3c-quest": [
     "e2e/quest.shots.ts",
     "e2e/quest-table.ts",
+    "e2e/game-capture.ts",
     ...TABLE,
     ...VOTE,
     "src/components/table/{quest-hand-panel,quest-reveal-card,played-cards}.tsx",
@@ -97,8 +107,9 @@ export const GROUPS = {
     "src/design/**",
     "src/components/landing/**",
     "src/components/lobby/**",
-    "src/components/role/{role-face,sky-card,role-peek}.tsx",
-    "src/components/table/{table-shell,locked-note,quest-hand-panel,vote-history,quest-track,scoreboard}.tsx",
-    "src/components/table/{quest-cards,timelines,use-quest-hand,summaries,use-sheet}.ts",
+    "src/components/role/{role-face,sky-card}.tsx",
+    ...TABLE,
+    "src/components/table/quest-hand-panel.tsx",
+    "src/components/table/{quest-cards,use-quest-hand}.ts",
   ],
 } satisfies Record<string, ReadonlyArray<string>>;

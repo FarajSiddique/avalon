@@ -1,7 +1,15 @@
 import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { GROUPS } from "../e2e/evidence-map.ts";
-import { grepFor, selectGroups, summarize } from "./evidence-select.mjs";
+import {
+  changedFiles,
+  grepFor,
+  selectGroups,
+  summarize,
+} from "./evidence-select.mjs";
 
 const EVERY = Object.keys(GROUPS);
 
@@ -49,6 +57,18 @@ describe("selectGroups", () => {
     expect(
       selectGroups(["src/components/table/quest-cards.test.ts"]).groups,
     ).toEqual([]);
+  });
+
+  test("the table's stylesheet runs every game group and the prototype", () => {
+    expect(
+      selectGroups(["src/components/table/table-stage.css"]).groups,
+    ).toEqual(["@3a-role", "@3b-vote", "@3c-quest", "@design"]);
+  });
+
+  test("the team list runs the role group too: 3a's first table shows it", () => {
+    expect(
+      selectGroups(["src/components/table/team-list.tsx"]).groups,
+    ).toContain("@3a-role");
   });
 
   test("files for two screens run both, in the map's order", () => {
@@ -121,5 +141,42 @@ describe("the map and the shots tests", () => {
     expect(listShots("--grep", grepFor(chosen))).toEqual(
       specs.filter((s) => s.groups.some((g) => chosen.includes(g))),
     );
+  });
+});
+
+const git = (cwd, ...args) => execFileSync("git", args, { cwd });
+
+describe("changedFiles", () => {
+  test("lists both paths of a move, and names Git would quote, as they are", () => {
+    const repo = mkdtempSync(path.join(tmpdir(), "evidence-select-"));
+
+    git(repo, "init", "-q", "-b", "main");
+    git(repo, "config", "user.email", "test@example.com");
+    git(repo, "config", "user.name", "test");
+    mkdirSync(path.join(repo, "public"));
+    writeFileSync(path.join(repo, "public", "icon.svg"), "<svg/>");
+    git(repo, "add", ".");
+    git(repo, "commit", "-q", "-m", "base");
+    git(repo, "checkout", "-q", "-b", "change");
+
+    mkdirSync(path.join(repo, "docs"));
+    renameSync(
+      path.join(repo, "public", "icon.svg"),
+      path.join(repo, "docs", "icon.svg"),
+    );
+    mkdirSync(path.join(repo, "src", "components", "table"), {
+      recursive: true,
+    });
+    writeFileSync(path.join(repo, "src/components/table/résumé.tsx"), "");
+    writeFileSync(path.join(repo, "src/components/table/staged é.tsx"), "");
+    git(repo, "add", "public", "docs", "src/components/table/staged é.tsx");
+    git(repo, "commit", "-q", "-m", "move");
+
+    expect(changedFiles("main", repo)).toEqual([
+      "docs/icon.svg",
+      "public/icon.svg",
+      "src/components/table/résumé.tsx",
+      "src/components/table/staged é.tsx",
+    ]);
   });
 });

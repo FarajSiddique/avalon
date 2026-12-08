@@ -9,12 +9,10 @@ import { expect, type Page } from "@playwright/test";
  * width, with full motion and, as `<screen>-reduced`, with reduced motion
  * 400ms after each opens. Run with `pnpm build && pnpm screenshots`.
  *
- * Each run is one five-player game. The screenshots project runs two at a
- * time at most (`workers: 2` in playwright.config.ts): more pages drawing
- * the scene in software starve the runner. Only 3a keeps five phones
- * drawing the scene throughout (3b keeps three and 3c two; the other seats
- * hold on plain pages), so two games at once still draw. The desktop run
- * comes first: it is the longer one, so the two workers end together.
+ * The three are separate files so a runner's two workers share them: each
+ * file runs one game at a time, and only 3a has five phones drawing the
+ * scene throughout (3b keeps three and 3c two; the other seats hold on
+ * plain pages), so two games at once still draw.
  *
  * Every capture of a held role has "role" in its name, so the evidence
  * comment stacks them one above the other, never side by side.
@@ -37,8 +35,8 @@ const OUT = path.join(
 );
 
 export const VIEWPORTS = [
-  { width: 1440, height: 900 },
   { width: 390, height: 844 },
+  { width: 1440, height: 900 },
 ] as const;
 
 export const NAMES = ["Wren", "Ansel", "Bram", "Cora", "Dov"];

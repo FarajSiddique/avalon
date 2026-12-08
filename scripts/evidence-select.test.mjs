@@ -7,6 +7,7 @@ import { GROUPS } from "../e2e/evidence-map.ts";
 import {
   changedFiles,
   grepFor,
+  runnersFor,
   selectGroups,
   summarize,
 } from "./evidence-select.mjs";
@@ -139,6 +140,35 @@ describe("the map and the shots tests", () => {
     expect(listShots("--grep", grepFor(chosen))).toEqual(
       specs.filter((s) => s.groups.some((g) => chosen.includes(g))),
     );
+  });
+});
+
+describe("runnersFor", () => {
+  const specs = listShots();
+  const runners = runnersFor(EVERY);
+
+  test("each game screen gets a runner per width, and the other screens share one", () => {
+    expect(runners.map((r) => r.name)).toEqual([
+      "pages",
+      "3a-role-390",
+      "3a-role-1440",
+      "3b-vote-390",
+      "3b-vote-1440",
+      "3c-quest-390",
+      "3c-quest-1440",
+    ]);
+  });
+
+  test("the runners together run every shots test exactly once", () => {
+    const ran = runners.flatMap((r) => listShots("--grep", r.grep));
+
+    expect(ran.toSorted((a, b) => a.test.localeCompare(b.test))).toEqual(
+      specs.toSorted((a, b) => a.test.localeCompare(b.test)),
+    );
+  });
+
+  test("no group means no runner", () => {
+    expect(runnersFor([])).toEqual([]);
   });
 });
 

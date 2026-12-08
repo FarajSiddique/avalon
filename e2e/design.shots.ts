@@ -90,7 +90,7 @@ async function capture(page: Page, name: string, width: number) {
 }
 
 for (const viewport of VIEWPORTS) {
-  test.describe(`starlit ${viewport.width}`, () => {
+  test.describe(`starlit ${viewport.width}`, { tag: "@design" }, () => {
     test.use({
       viewport,
       deviceScaleFactor: viewport.width < 600 ? 2 : 1,

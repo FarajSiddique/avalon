@@ -56,7 +56,7 @@ async function roleOf(page: Page): Promise<string> {
 }
 
 for (const viewport of VIEWPORTS) {
-  test.describe(`game ${viewport.width}`, () => {
+  test.describe(`game ${viewport.width}`, { tag: "@3a-role" }, () => {
     // One run per width takes both captures of each screen, as 3b and 3c
     // do: a still screen is the same either way. Full motion first: it
     // leaves the page holding still.

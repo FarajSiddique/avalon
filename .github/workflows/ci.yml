@@ -81,19 +81,39 @@ jobs:
     timeout-minutes: 30
     outputs:
       url: ${{ steps.upload.outputs.artifact-url }}
+      grep: ${{ steps.select.outputs.grep }}
+      summary: ${{ steps.select.outputs.summary }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The selection below compares against the merge base.
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: sudo apt-get install -y --no-install-recommends ffmpeg
-      - run: pnpm screenshots
+      # Only the screen groups this pull request's files affect (see
+      # e2e/evidence-map.ts). No group: every step below is skipped and the
+      # comment says that no screens changed.
+      - id: select
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/evidence-select.mjs --base "$BASE"
+      - if: steps.select.outputs.grep != ''
+        run: pnpm install --frozen-lockfile
+      - if: steps.select.outputs.grep != ''
+        run: pnpm build
+      - if: steps.select.outputs.grep != ''
+        run: pnpm exec playwright install --with-deps chromium
+      - if: steps.select.outputs.grep != ''
+        run: sudo apt-get install -y --no-install-recommends ffmpeg
+      - if: steps.select.outputs.grep != ''
+        env:
+          GREP: ${{ steps.select.outputs.grep }}
+        run: pnpm screenshots --grep "$GREP"
       - name: Collect the screenshots, videos and GIFs under flat names
+        if: steps.select.outputs.grep != ''
         run: |
           mkdir -p evidence
           for f in docs/design/screenshots/*/*.jpg; do
@@ -114,6 +134,7 @@ jobs:
           done
           ls -l evidence
       - id: upload
+        if: steps.select.outputs.grep != ''
         uses: actions/upload-artifact@v7
         with:
           name: evidence-pr-${{ github.event.pull_request.number }}
@@ -130,7 +151,9 @@ jobs:
   # so old binaries do not pile up. Pull requests from forks are skipped.
   evidence-publish:
     needs: evidence
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.evidence.outputs.grep != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -149,6 +172,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
           ZIP: ${{ needs.evidence.outputs.url }}
+          SUMMARY: ${{ needs.evidence.outputs.summary }}
           IN: ${{ runner.temp }}/incoming
         run: |
           set -euo pipefail
@@ -198,7 +222,9 @@ jobs:
             echo "<!-- avalon-evidence -->"
             echo "### Evidence for $sha7"
             echo
-            echo "Every screen from \`pnpm screenshots\` at 390px and 1440px. Each GIF is the start of that run: click it for the full video. Fallback: [all files as a zip]($ZIP) (GitHub sign-in needed)."
+            echo "The screens this pull request's files affect, from \`pnpm screenshots\` at 390px and 1440px. Each GIF is the start of that run: click it for the full video. Fallback: [all files as a zip]($ZIP) (GitHub sign-in needed)."
+            echo
+            echo "$SUMMARY"
             for key in $(sed -E 's/--(390|1440)\.[a-z]+$//' <<< "$files" | sort -u); do
               caption="${key%%--*} · ${key#*--}"
               echo
@@ -224,9 +250,16 @@ jobs:
 
   # Posts the evidence in one comment on the pull request, edited on every
   # push. The only job that can write pull request comments, and only that:
-  # it checks out nothing. Skipped with evidence-publish for forks.
+  # it checks out nothing. Skipped for forks. When no screen changed, the
+  # comment says so (evidence-publish is skipped).
   evidence-comment:
-    needs: evidence-publish
+    needs: [evidence, evidence-publish]
+    if: >-
+      always() &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.evidence.result == 'success' &&
+      (needs.evidence-publish.result == 'success' ||
+      (needs.evidence-publish.result == 'skipped' && needs.evidence.outputs.grep == ''))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -238,8 +271,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           BODY: ${{ needs.evidence-publish.outputs.body }}
+          SUMMARY: ${{ needs.evidence.outputs.summary }}
+          SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           marker='<!-- avalon-evidence -->'
+          if [ -z "$BODY" ]; then
+            BODY=$(printf '%s\n### Evidence for %s\n\n%s\n' "$marker" "${SHA:0:7}" "$SUMMARY")
+          fi
           id=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
           if [ -n "$id" ]; then

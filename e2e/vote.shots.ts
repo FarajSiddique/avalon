@@ -91,7 +91,7 @@ async function dismissReveal(page: Page): Promise<void> {
 // screen is the same either way, and each reveal plays on two phones at
 // once, in full motion on the watcher's and reduced on the leader's.
 for (const viewport of VIEWPORTS) {
-  test.describe(`vote ${viewport.width}`, () => {
+  test.describe(`vote ${viewport.width}`, { tag: "@3b-vote" }, () => {
     test("3b", async ({ browser }) => {
       test.setTimeout(420_000);
 

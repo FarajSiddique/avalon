@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useId, useRef, useState } from "react";
+import { focusField, NAME_MISSING } from "@/client/form-field";
 import { saveToken } from "@/client/session";
 import { loadSavedAvatar } from "@/client/use-avatar";
 import { useHydrated } from "@/client/use-hydrated";
@@ -34,9 +35,12 @@ export function StartForm() {
   const nameId = useId();
   const codeId = useId();
   const hintId = useId();
+  const createErrorId = useId();
+  const joinErrorId = useId();
   const [busy, setBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [nameMissing, setNameMissing] = useState(false);
   const gate = useWebGLGate();
   const stageFailed = useStageStatus() === "failed";
   const stage = useStageStore();
@@ -65,9 +69,18 @@ export function StartForm() {
 
   async function onCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const name = normalizeName(field(event.currentTarget, "name"));
+    const form = event.currentTarget;
+    const name = normalizeName(field(form, "table-name"));
 
-    if (!name || busy) {
+    if (busy) {
+      return;
+    }
+
+    if (!name) {
+      setNameMissing(true);
+      setCreateError(NAME_MISSING);
+      focusField(form, "table-name");
+
       return;
     }
 
@@ -97,10 +110,12 @@ export function StartForm() {
 
   function onJoin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const code = normalizeRoomCode(field(event.currentTarget, "code"));
+    const form = event.currentTarget;
+    const code = normalizeRoomCode(field(form, "code"));
 
     if (!ROOM_CODE_PATTERN.test(code)) {
       setJoinError(`A room code is ${ROOM_CODE_LENGTH} letters.`);
+      focusField(form, "code");
 
       return;
     }
@@ -116,6 +131,7 @@ export function StartForm() {
   return (
     <div ref={owner} className="flex flex-col gap-4">
       <form
+        noValidate
         onSubmit={(event) => void onCreate(event)}
         className="flex flex-col gap-4"
       >
@@ -125,16 +141,24 @@ export function StartForm() {
           </label>
           <input
             id={nameId}
-            name="name"
+            name="table-name"
             type="text"
             className="sl-input"
             placeholder="What the table calls you"
             maxLength={NAME_MAX_LENGTH}
-            autoComplete="nickname"
+            autoComplete="off"
             autoCapitalize="words"
             spellCheck={false}
             enterKeyHint="go"
             required
+            aria-invalid={nameMissing}
+            aria-describedby={createErrorId}
+            onInput={() => {
+              if (nameMissing) {
+                setNameMissing(false);
+                setCreateError(null);
+              }
+            }}
           />
         </div>
         <button
@@ -145,7 +169,11 @@ export function StartForm() {
           <IconStar size={18} />
           {busy ? "Creating…" : "Create a room"}
         </button>
-        <p role="alert" className="text-fail -mt-2 text-sm empty:-mt-4">
+        <p
+          id={createErrorId}
+          role="alert"
+          className="text-fail -mt-2 text-sm empty:-mt-4"
+        >
           {createError}
         </p>
       </form>
@@ -158,7 +186,7 @@ export function StartForm() {
         <span className="border-line h-px flex-1 border-t border-dashed" />
       </div>
 
-      <form onSubmit={onJoin}>
+      <form noValidate onSubmit={onJoin}>
         <label htmlFor={codeId} className="sl-label">
           Have a room code?
         </label>
@@ -175,8 +203,14 @@ export function StartForm() {
             autoCapitalize="characters"
             spellCheck={false}
             enterKeyHint="go"
-            aria-describedby={hintId}
+            aria-describedby={`${hintId} ${joinErrorId}`}
+            aria-invalid={joinError !== null}
             required
+            onInput={() => {
+              if (joinError) {
+                setJoinError(null);
+              }
+            }}
           />
           <button
             type="submit"
@@ -190,7 +224,11 @@ export function StartForm() {
         <p id={hintId} className="text-ink-muted mt-2 text-base leading-snug">
           Four letters, shown on the host&apos;s screen.
         </p>
-        <p role="alert" className="text-fail mt-2 text-sm empty:mt-0">
+        <p
+          id={joinErrorId}
+          role="alert"
+          className="text-fail mt-2 text-sm empty:mt-0"
+        >
           {joinError}
         </p>
       </form>

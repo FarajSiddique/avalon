@@ -84,6 +84,23 @@ for (const viewport of VIEWPORTS) {
       expect(errors, "console errors").toEqual([]);
     });
 
+    test("01-landing errors", { tag: "@landing" }, async ({ page }) => {
+      test.setTimeout(180_000);
+      await page.goto("/");
+      const stage = page.locator("[data-stage-host]");
+
+      await expect(stage).toHaveAttribute("data-stage", "hero", STAGE_TIMEOUT);
+      await page.getByRole("button", { name: "Create a room" }).click();
+      await expect(page.getByText("Enter your name first.")).toBeVisible();
+      await capture(page, "01-landing-name-missing", viewport.width);
+
+      await page.reload();
+      await expect(stage).toHaveAttribute("data-stage", "hero", STAGE_TIMEOUT);
+      await page.getByRole("button", { name: "Join", exact: true }).click();
+      await expect(page.getByText("A room code is 4 letters.")).toBeVisible();
+      await capture(page, "01-landing-code-missing", viewport.width);
+    });
+
     test("02-landing-no-webgl", { tag: "@landing" }, async ({ page }) => {
       await withoutWebGL(page);
       await page.goto("/");
@@ -124,6 +141,9 @@ for (const viewport of VIEWPORTS) {
         STAGE_TIMEOUT,
       );
       await capture(guest, "06-room-join-form", viewport.width);
+      await guest.getByRole("button", { name: "Join room" }).click();
+      await expect(guest.getByText("Enter your name first.")).toBeVisible();
+      await capture(guest, "06-room-join-name-missing", viewport.width);
       await guest.getByLabel("Your name").fill("Ansel");
       await guest.getByRole("button", { name: "Join room" }).click();
       await expect(players).toHaveCount(2);

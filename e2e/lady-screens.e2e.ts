@@ -29,10 +29,35 @@ async function bodyText(page: Page): Promise<string> {
   return page.locator("body").innerText();
 }
 
-async function roundHtml(page: Page): Promise<string> {
-  const html = await round(page).innerHTML();
+async function pageHtml(page: Page, names: ReadonlyArray<string>) {
+  const html = await page.evaluate(() => {
+    const body = document.createElement("div");
 
-  return html.replaceAll('<span class="sr-only"> (you)</span>', "");
+    body.innerHTML = document.body.innerHTML;
+
+    for (const node of body.querySelectorAll(
+      "canvas, script, style, noscript, .sl-name-tag__you",
+    )) {
+      node.remove();
+    }
+
+    for (const node of body.querySelectorAll("[style]")) {
+      node.removeAttribute("style");
+    }
+
+    return body.innerHTML;
+  });
+
+  return names
+    .reduce((text, name) => text.replaceAll(name, "NAME"), html)
+    .replaceAll('<span class="sr-only"> (you)</span>', "")
+    .replaceAll(/\s?\(you\)/g, "")
+    .replaceAll("You lead.", "NAME leads.")
+    .replaceAll(/\byou\b/g, "NAME");
+}
+
+async function expectSamePages(good: Page, evil: Page, names: Array<string>) {
+  expect(await pageHtml(good, names)).toBe(await pageHtml(evil, names));
 }
 
 async function expectTarget(page: Page, selector: string): Promise<void> {
@@ -93,10 +118,12 @@ test("the Lady examines three times through the screens, and only the holder lea
     await expect.poll(() => hiddenTitle(page)).toBe(LADY_TITLE);
   }
 
+  const masked = [good.name, evil.name];
+
   await expect(round(goodPage)).toContainText(
     `${first.name} holds the Lady and is choosing who to examine.`,
   );
-  expect(await roundHtml(goodPage)).toBe(await roundHtml(evilPage));
+  await expectSamePages(goodPage, evilPage, masked);
 
   const own = ladyRow(holderPage, first);
 
@@ -106,6 +133,16 @@ test("the Lady examines three times through the screens, and only the holder lea
   await expect(own).not.toHaveAttribute("aria-pressed");
   await expectTarget(holderPage, "[data-lady-row]");
 
+  const ownTag = holderPage.locator(`button[data-tag='${first.id}']`);
+
+  await expect(ownTag).toHaveAttribute("aria-disabled", "true");
+  await expect(ownTag).toHaveAccessibleName(/You hold the Lady$/);
+  await ownTag.focus();
+  await holderPage.keyboard.press("Enter");
+  await expect(
+    round(holderPage).getByRole("button", { name: "Choose a player" }),
+  ).toBeDisabled();
+
   await ladyRow(holderPage, target).click();
   await expect(ladyRow(holderPage, target)).toHaveAttribute(
     "aria-pressed",
@@ -114,6 +151,9 @@ test("the Lady examines three times through the screens, and only the holder lea
   await expect(examineButton(holderPage)).toHaveAccessibleName(
     `Examine ${target.name}`,
   );
+  await expect(
+    holderPage.locator(`button[data-tag='${target.id}']`),
+  ).toHaveAttribute("aria-pressed", "true");
   await expectTarget(holderPage, "button[aria-label^='Examine ']");
 
   await examineButton(holderPage).click();
@@ -157,7 +197,7 @@ test("the Lady examines three times through the screens, and only the holder lea
     await expect(page.locator("[data-lady-findings]")).toHaveCount(0);
   }
 
-  expect(await roundHtml(goodPage)).toBe(await roundHtml(evilPage));
+  await expectSamePages(goodPage, evilPage, masked);
 
   await continueFrom(holderPage, "[data-lady-layer]");
   await expect(holderPage.locator("[data-lady-line]")).toContainText(
@@ -165,13 +205,23 @@ test("the Lady examines three times through the screens, and only the holder lea
   );
   await continueFrom(holderPage, "[data-lady-line]");
 
+  const { leaderId } = await t.now();
+
+  await t.act(t.byId(leaderId), { type: "draft_team", playerIds: [leaderId] });
+
   for (const page of [goodPage, evilPage]) {
-    await continueFrom(page, "[data-lady-line]");
+    await expect(page.locator("[data-lady-line]")).toHaveCount(
+      0,
+      STAGE_TIMEOUT,
+    );
   }
 
   for (const page of [holderPage, goodPage, evilPage]) {
     await page.close();
   }
+
+  const held = new Set([first]);
+  let compared = 0;
 
   const examineAfter = async (index: number, fails: number) => {
     await t.quest(index, fails);
@@ -183,13 +233,45 @@ test("the Lady examines three times through the screens, and only the holder lea
       throw new Error("Nobody to examine");
     }
 
+    held.add(holder);
+    const { leaderId } = await t.now();
+    const others = t.seats.filter(
+      (s) => !held.has(s) && s !== next && s.id !== leaderId,
+    );
+    const pair = [others.find((s) => !isEvil(s)), others.find(isEvil)];
+    const [g, e] = pair;
+    const watching =
+      g && e ? [await open(g, "lady"), await open(e, "lady")] : [];
+
     const before = ladyRow(page, first);
 
     await expect(before).toHaveAttribute("aria-disabled", "true");
     await expect(before).toContainText(
       "Held the Lady before. Can't be examined.",
     );
+    const [gPage, ePage] = watching;
+
+    if (g && e && gPage && ePage) {
+      await expectSamePages(gPage, ePage, [g.name, e.name]);
+    }
+
     await examineOnPage(page, next);
+
+    if (g && e && gPage && ePage) {
+      for (const watcher of watching) {
+        await expect(watcher.locator("[data-lady-line]")).toBeVisible(
+          STAGE_TIMEOUT,
+        );
+      }
+
+      await expectSamePages(gPage, ePage, [g.name, e.name]);
+      compared += 1;
+
+      for (const watcher of watching) {
+        await watcher.close();
+      }
+    }
+
     await finishAnswer(page);
 
     return { holder, page, next };
@@ -239,6 +321,7 @@ test("the Lady examines three times through the screens, and only the holder lea
   }
 
   expect((await t.now()).ladyLog).toHaveLength(3);
+  expect(compared).toBeGreaterThan(0);
 
   await t.quest(4, 0);
   await t.phase("assassination");

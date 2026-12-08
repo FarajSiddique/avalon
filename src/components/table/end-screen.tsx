@@ -21,7 +21,12 @@ import { turnLine, turnTitle, waitingLine } from "./game-words";
 import { GameOverPanel } from "./game-over-panel";
 import { HoldConfirmButton } from "./hold-confirm-button";
 import { LadyPickList } from "./lady-pick-list";
-import { examineLabel, ladyTurnWords } from "./lady-words";
+import {
+  examineLabel,
+  ladyProblemLine,
+  ladyRows,
+  ladyTurnWords,
+} from "./lady-words";
 import { LockedNote } from "./locked-note";
 import { cardsFromKey, cardsKey } from "./quest-cards";
 import { QuestRevealCard } from "./quest-reveal-card";
@@ -175,6 +180,12 @@ export function EndScreen({
     ],
   );
 
+  const ladyBlocked = new Map(
+    lady.holder && !card
+      ? ladyRows(view, lady.holder).map((row) => [row.id, row.reason])
+      : [],
+  );
+
   const marks: Record<string, SeatMark> = Object.fromEntries(
     view.players.map((p): [string, SeatMark] => [
       p.id,
@@ -182,9 +193,13 @@ export function EndScreen({
         status:
           !card && assassin && p.id === pickId
             ? "named"
-            : p.connected
-              ? undefined
-              : "away",
+            : !card && lady.holder && p.id === lady.pickId
+              ? "chosen"
+              : p.connected
+                ? undefined
+                : "away",
+        chosen: !card && lady.holder !== null && p.id === lady.pickId,
+        blocked: ladyBlocked.get(p.id) ?? undefined,
         role: !card && over && turned ? over.roles[p.id] : undefined,
         lady:
           !over && p.id === view.ladyHolderId
@@ -338,9 +353,9 @@ export function EndScreen({
               {label}
             </button>
           )}
-          {lady.refused ? (
+          {lady.problem ? (
             <p role="alert" className="text-fail text-center text-base">
-              You cannot examine that player.
+              {ladyProblemLine(lady.problem)}
             </p>
           ) : null}
         </>

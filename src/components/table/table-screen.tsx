@@ -27,7 +27,6 @@ import { QuestRevealCard } from "./quest-reveal-card";
 import { useQuestHand } from "./use-quest-hand";
 import { LadyAnswerCard } from "./lady-answer-card";
 import { LadyLineCard } from "./lady-line-card";
-import { ladyJustPassed } from "./lady-words";
 import type { CardReveal, TableReveal } from "./use-table-reveal";
 import { VoteRevealCard } from "./vote-reveal-card";
 import { tallyOf } from "./vote-history";
@@ -57,9 +56,8 @@ function marksFor(
   shown: { leaderId: PlayerId; team: ReadonlyArray<PlayerId> },
   playedIds: ReadonlyArray<PlayerId>,
   reveal: CardReveal | null,
+  passed: boolean,
 ): Record<PlayerId, SeatMark> {
-  const passed = ladyJustPassed(view);
-
   return Object.fromEntries(
     view.players.map((p): [PlayerId, SeatMark] => {
       let status: SeatMark["status"];
@@ -303,6 +301,7 @@ export function TableScreen({
     { leaderId: shownLeader, team: shownTeam },
     playedIds,
     card,
+    line !== null,
   );
   const words = stepWords(view, phase, draft);
 

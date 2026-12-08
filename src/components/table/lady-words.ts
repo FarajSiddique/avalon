@@ -82,6 +82,12 @@ export function ladyTurnWords(view: GameView, phase: LadyPhase): LadyTurnWords {
   };
 }
 
+export function ladyProblemLine(problem: "refused" | "offline"): string {
+  return problem === "refused"
+    ? "You cannot examine that player."
+    : "The table did not hear you. Hold again when you are back online.";
+}
+
 export function examineLabel(view: GameView, pickId: PlayerId | null): string {
   return pickId ? `Examine ${nameOf(view, pickId)}` : "Choose a player";
 }
@@ -186,13 +192,4 @@ export function findingRows(view: GameView): ReadonlyArray<FindingRow> {
     name: nameOf(view, result.playerId),
     alignment: result.alignment,
   }));
-}
-
-export function ladyJustPassed(view: GameView): boolean {
-  return (
-    view.phase.name === "team_building" &&
-    view.ladyLog.length > 0 &&
-    view.ladyLog.length + FIRST_QUEST - 1 === questsDone(view) &&
-    !view.proposals.some((p) => p.questIndex === view.questIndex)
-  );
 }

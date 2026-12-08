@@ -47,6 +47,11 @@
     border-color: var(--line-strong);
   }
 
+  .sl-name-tag.sl-seat-tag--pick[aria-disabled="true"] {
+    cursor: not-allowed;
+    border-color: var(--line);
+  }
+
   .sl-name-tag.sl-seat-tag--pick[aria-pressed="true"]:hover {
     border-color: var(--accent-strong);
   }

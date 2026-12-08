@@ -3,6 +3,7 @@ import type { Avatar } from "@/shared/avatar";
 import type {
   GameAction,
   ProtocolError,
+  Result,
   RoomClosedReason,
   RoomEvent,
   RoomRequests,
@@ -20,6 +21,8 @@ import {
 } from "./session";
 import { play } from "./sound";
 import { loadSavedAvatar } from "./use-avatar";
+
+export type ActOutcome = "ok" | "refused" | "offline";
 
 export type RoomStatus = "connecting" | "needs_name" | "seated" | "closed";
 
@@ -144,6 +147,15 @@ export class RoomClient {
   readonly act = (action: GameAction): Promise<boolean> =>
     this.send("game:action", action);
 
+  readonly attempt = (action: GameAction): Promise<ActOutcome> =>
+    this.request("game:action", action).then((result) => {
+      if (result.ok) {
+        return "ok";
+      }
+
+      return result.error.code === "OFFLINE" ? "offline" : "refused";
+    });
+
   readonly leave = (): void => {
     this.set({ error: null });
     void this.connection.request("room:leave", null).then((result) => {
@@ -161,6 +173,13 @@ export class RoomClient {
     event: E,
     payload: RoomRequests[E]["input"],
   ): Promise<boolean> {
+    return this.request(event, payload).then((result) => result.ok);
+  }
+
+  private request<E extends RoomEvent>(
+    event: E,
+    payload: RoomRequests[E]["input"],
+  ): Promise<Result<RoomRequests[E]["output"]>> {
     this.set({ error: null });
 
     return this.connection.request(event, payload).then((result) => {
@@ -168,7 +187,7 @@ export class RoomClient {
         this.set({ error: result.error });
       }
 
-      return result.ok;
+      return result;
     });
   }
 

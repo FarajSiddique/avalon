@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { GameView, PhaseView } from "@/shared/views";
-import { PLAYER_IDS as ids, tableViews, voteReveal } from "./table-fixtures";
+import { PLAYER_IDS as ids, tableViews } from "./table-fixtures";
 import {
   answerSentence,
   answerWords,
   examineLabel,
   findingRows,
   findingsSummary,
-  ladyJustPassed,
   ladyLineWords,
   ladyRows,
   ladyTurnWords,
@@ -147,29 +146,5 @@ describe("the record and your findings", () => {
     expect(findingRows(view)).toEqual([
       { id: ids.mira, name: "Mira", alignment: "evil" },
     ]);
-  });
-});
-
-describe("the Lady passing", () => {
-  const passed = at(base.phase, {
-    ladyLog: [{ holderId: ids.kay, targetId: ids.mira }],
-    proposals: base.proposals.filter((p) => p.questIndex < base.questIndex),
-  });
-
-  it("is fresh until the next team is proposed", () => {
-    expect(ladyJustPassed(passed)).toBe(true);
-    expect(
-      ladyJustPassed({
-        ...passed,
-        proposals: [
-          ...passed.proposals,
-          { ...voteReveal, questIndex: base.questIndex },
-        ],
-      }),
-    ).toBe(false);
-  });
-
-  it("is not fresh before the Lady is used", () => {
-    expect(ladyJustPassed(base)).toBe(false);
   });
 });

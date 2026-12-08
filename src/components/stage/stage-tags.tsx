@@ -49,6 +49,7 @@ export interface SeatMark {
   chosen?: boolean;
   role?: Role;
   lady?: "still" | "glow" | "pass";
+  blocked?: string;
 }
 
 function roleLabel(role: Role): string {
@@ -76,6 +77,10 @@ function tagLabel(player: TablePlayer, mark?: SeatMark): string {
 
   if (mark?.role) {
     parts.push(roleLabel(mark.role));
+  }
+
+  if (mark?.blocked) {
+    parts.push(mark.blocked);
   }
 
   return parts.join(", ");
@@ -174,9 +179,14 @@ export function StageTags({
             key={player.id}
             type="button"
             data-tag={player.id}
-            aria-pressed={mark?.chosen ?? false}
+            aria-pressed={mark?.blocked ? undefined : (mark?.chosen ?? false)}
+            aria-disabled={mark?.blocked ? true : undefined}
             aria-label={tagLabel(player, mark)}
-            onClick={() => onPick?.(player.id)}
+            onClick={() => {
+              if (!mark?.blocked) {
+                onPick?.(player.id);
+              }
+            }}
             className={`${className} sl-seat-tag--pick`}
           >
             <TagBody player={player} mark={mark} />

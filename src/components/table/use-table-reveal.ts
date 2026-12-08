@@ -175,7 +175,7 @@ type Opened =
       holderId: PlayerId;
       targetId: PlayerId;
       uses: number;
-      draft: string | null;
+      draft: string;
     };
 
 type Open = Opened & {
@@ -218,15 +218,9 @@ function settled(held: Held, view: GameView): Held {
     }
   }
 
-  if (open?.kind === "lady") {
-    const key = draftKey(view);
-
-    if (open.draft === null) {
-      open = { ...open, draft: key };
-    } else if (open.draft !== key) {
-      open = queue[0] ?? null;
-      queue = queue.slice(1);
-    }
+  if (open?.kind === "lady" && open.draft !== draftKey(view)) {
+    open = queue[0] ?? null;
+    queue = queue.slice(1);
   }
 
   return open === held.open && queue === held.queue
@@ -297,7 +291,7 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
       holderId: entry.holderId,
       targetId: entry.targetId,
       uses: view.ladyLog.length,
-      draft: null,
+      draft: draftKey(view),
       before,
       clock: QUIET,
       skipped: false,

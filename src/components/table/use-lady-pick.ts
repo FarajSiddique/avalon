@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { RoomClient } from "@/client/room-client";
+import type { ActOutcome, RoomClient } from "@/client/room-client";
 import type { GameView, PlayerId } from "@/shared/views";
 import type { LadyPhase } from "./lady-words";
 
@@ -7,7 +7,7 @@ export interface LadyPick {
   holder: LadyPhase | null;
   pickId: PlayerId | null;
   sent: boolean;
-  refused: boolean;
+  problem: Exclude<ActOutcome, "ok"> | null;
   pick: (id: PlayerId) => void;
   confirm: () => void;
 }
@@ -19,7 +19,7 @@ export function useLadyPick(
 ): LadyPick {
   const [pickId, setPickId] = useState<PlayerId | null>(null);
   const [sent, setSent] = useState(false);
-  const [refused, setRefused] = useState(false);
+  const [problem, setProblem] = useState<LadyPick["problem"]>(null);
   const holder = phase?.holderId === view.you.id ? phase : null;
 
   const pick = (id: PlayerId) => {
@@ -27,7 +27,7 @@ export function useLadyPick(
       return;
     }
 
-    setRefused(false);
+    setProblem(null);
     setPickId(id);
   };
 
@@ -37,20 +37,28 @@ export function useLadyPick(
     }
 
     setSent(true);
-    void client.act({ type: "lady_examine", targetId: pickId }).then((ok) => {
-      if (!ok) {
+    setProblem(null);
+    void client
+      .attempt({ type: "lady_examine", targetId: pickId })
+      .then((outcome) => {
+        if (outcome === "ok") {
+          return;
+        }
+
         setSent(false);
-        setPickId(null);
-        setRefused(true);
-      }
-    });
+        setProblem(outcome);
+
+        if (outcome === "refused") {
+          setPickId(null);
+        }
+      });
   };
 
   return {
     holder,
     pickId: holder ? pickId : null,
     sent,
-    refused,
+    problem,
     pick,
     confirm,
   };

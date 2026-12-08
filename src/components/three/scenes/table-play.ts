@@ -59,8 +59,11 @@ const CARD_STEP = (() => {
 /** Seconds for a card to land, and between one landing and the next. */
 const CARD_LAND = 0.55;
 const CARD_STAGGER = 0.16;
-/** Seconds for a card to turn over. */
-const CARD_FLIP = 0.7;
+/**
+ * Seconds for a card to turn over. The last card turns 350ms before the
+ * outcome is said (RESULT_TIMELINE), so it is face up by then.
+ */
+const CARD_FLIP = 0.35;
 /** Seconds for a glow to come or go. */
 const GLOW_FADE = 0.35;
 /** Seconds for the crown to fly to the next leader, and how high it goes. */
@@ -547,12 +550,14 @@ export class TablePlayView {
 
   private updateCards(dt: number, snap: boolean): void {
     const shown = this.play?.cardsShown ?? 0;
+    // Skipped on this phone: every card lies where it ends, at once.
+    const settled = snap || (this.play?.skipped ?? false);
     let any = false;
 
     this.cards.forEach((card, i) => {
       const want = card.face ? 1 : 0;
 
-      if (snap) {
+      if (settled) {
         card.delay = 0;
         card.land = want;
         card.flip = want && i < shown ? 1 : 0;
@@ -593,6 +598,7 @@ export class TablePlayView {
     const group = new Group();
     const flipper = new Group();
 
+    flipper.name = "quest-card";
     group.add(flipper);
     const front = new Mesh(this.cardGeo, this.faceMat("success"));
 

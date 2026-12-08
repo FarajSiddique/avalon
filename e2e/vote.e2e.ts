@@ -15,7 +15,7 @@ import {
 test.afterEach(closePlayers);
 
 // One five-player game at a time: two at once on a CI runner, beside the
-// other files' games, starve the pages (see e2e/game.shots.ts).
+// other files' games, starve the pages (see e2e/game-capture.ts).
 test.describe.configure({ mode: "serial" });
 
 const NAMES = ["Wren", "Ansel", "Bram", "Cora", "Dov"];

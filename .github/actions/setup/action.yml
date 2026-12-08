@@ -5,9 +5,6 @@ inputs:
   browser:
     description: Also install Playwright's headless Chromium, cached by Playwright version
     default: "false"
-  fonts:
-    description: Also install the system fonts Playwright installs, so screenshots match; other browser jobs skip that apt download unless the browser is missing a library
-    default: "false"
 
 runs:
   using: composite
@@ -33,11 +30,9 @@ runs:
       run: pnpm exec playwright install --with-deps --only-shell chromium
       shell: bash
     - if: inputs.browser == 'true' && steps.cache.outputs.cache-hit == 'true'
-      env:
-        FONTS: ${{ inputs.fonts }}
       run: |
         missing=$(ldd ~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell 2>&1 | grep "not found\|No such file" || true)
-        if [ "$FONTS" = "true" ] || [ -n "$missing" ]; then
+        if [ -n "$missing" ]; then
           echo "$missing"
           pnpm exec playwright install-deps chromium-headless-shell
         else

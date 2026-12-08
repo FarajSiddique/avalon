@@ -1,4 +1,5 @@
 import type { RoomClient } from "@/client/room-client";
+import { useChangeCue } from "@/client/use-change-cue";
 import type { ProtocolError } from "@/shared/protocol";
 import type { GameView } from "@/shared/views";
 import { RoleScreen } from "@/components/role/role-screen";
@@ -19,6 +20,8 @@ export function GameScreen({
 }) {
   const { phase } = view;
   const reveal = useTableReveal(view, link);
+
+  useChangeCue(String(view.ladyLog.length), "crown-pass");
 
   switch (phase.name) {
     case "role_reveal":

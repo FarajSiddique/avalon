@@ -25,7 +25,10 @@ import { cardsFromKey, cardsKey } from "./quest-cards";
 import { QuestHandPanel } from "./quest-hand-panel";
 import { QuestRevealCard } from "./quest-reveal-card";
 import { useQuestHand } from "./use-quest-hand";
-import type { TableReveal } from "./use-table-reveal";
+import { LadyAnswerCard } from "./lady-answer-card";
+import { LadyLineCard } from "./lady-line-card";
+import { ladyJustPassed } from "./lady-words";
+import type { CardReveal, TableReveal } from "./use-table-reveal";
 import { VoteRevealCard } from "./vote-reveal-card";
 import { tallyOf } from "./vote-history";
 
@@ -53,8 +56,10 @@ function marksFor(
   team: ReadonlyArray<PlayerId>,
   shown: { leaderId: PlayerId; team: ReadonlyArray<PlayerId> },
   playedIds: ReadonlyArray<PlayerId>,
-  reveal: TableReveal | null,
+  reveal: CardReveal | null,
 ): Record<PlayerId, SeatMark> {
+  const passed = ladyJustPassed(view);
+
   return Object.fromEntries(
     view.players.map((p): [PlayerId, SeatMark] => {
       let status: SeatMark["status"];
@@ -89,6 +94,12 @@ function marksFor(
           leader: p.id === shown.leaderId,
           chosen: shown.team.includes(p.id),
           status,
+          lady:
+            p.id === view.ladyHolderId
+              ? passed
+                ? "pass"
+                : "still"
+              : undefined,
         },
       ];
     }),
@@ -209,10 +220,7 @@ function YourVote({ vote }: { vote: Vote }) {
   );
 }
 
-function stepCue(
-  phase: TablePhase,
-  reveal: TableReveal | null,
-): CueName | null {
+function stepCue(phase: TablePhase, reveal: CardReveal | null): CueName | null {
   switch (phase.name) {
     case "team_building":
       return reveal ? null : "crown";
@@ -234,6 +242,11 @@ export function TableScreen({
   client: RoomClient;
   reveal: TableReveal | null;
 }) {
+  const card =
+    reveal?.kind === "vote" || reveal?.kind === "quest" ? reveal : null;
+  const answer = reveal?.kind === "answer" ? reveal : null;
+  const line = reveal?.kind === "lady" ? reveal : null;
+  const layer = card ?? answer;
   const players = useTablePlayers(view);
 
   useStagePlayers(players);
@@ -256,7 +269,7 @@ export function TableScreen({
   const shot =
     reveal?.kind === "quest"
       ? "cards"
-      : phase.name === "quest" && !reveal
+      : phase.name === "quest" && !card
         ? "team"
         : "table";
   const voteHeld =
@@ -270,7 +283,7 @@ export function TableScreen({
       ? (questHeld.team ?? [])
       : team;
   const teamKey = shownTeam.join(",");
-  const skipped = reveal?.skipped ?? false;
+  const skipped = card?.skipped ?? false;
   const scene = useMemo<TablePlay>(
     () => ({
       shot,
@@ -289,7 +302,7 @@ export function TableScreen({
     team,
     { leaderId: shownLeader, team: shownTeam },
     playedIds,
-    reveal,
+    card,
   );
   const words = stepWords(view, phase, draft);
 
@@ -329,8 +342,8 @@ export function TableScreen({
   const othersPlayed = playedIds.filter((id) => id !== view.you.id).length;
 
   useChangeCue(
-    `${phase.name}:${round}${phase.name === "quest" && reveal ? ":reveal" : ""}`,
-    stepCue(phase, reveal),
+    `${phase.name}:${round}${phase.name === "quest" && card ? ":reveal" : ""}`,
+    stepCue(phase, card),
   );
   useCountCues(othersVoted, "vote-in");
   useCountCues(othersPlayed, "card-in");
@@ -433,23 +446,25 @@ export function TableScreen({
     </>
   );
 
-  const revealActions = reveal ? (
+  const revealActions = layer ? (
     <>
-      {reveal.moving ? (
+      {layer.moving ? (
         <button
           type="button"
           className="sl-btn sl-btn--ghost w-full"
-          onClick={reveal.skip}
+          onClick={layer.skip}
         >
           Skip
         </button>
       ) : null}
-      <PrimaryButton onClick={reveal.close}>Continue</PrimaryButton>
+      <PrimaryButton onClick={layer.close}>Continue</PrimaryButton>
     </>
   ) : null;
   let quests: Pick<GameView, "score" | "questIndex" | "quests" | "rejections"> =
     view;
-  let revealPeek: { title: string; state: string } | null = null;
+  let revealPeek: { title: string; state: string } | null = answer
+    ? { title: "The Lady’s answer", state: "For your eyes only" }
+    : null;
 
   if (reveal?.kind === "vote") {
     const tally = tallyOf(reveal.record).text;
@@ -504,7 +519,7 @@ export function TableScreen({
       proposals={
         reveal?.kind === "vote" && !reveal.turned
           ? reveal.before.proposals
-          : (reveal?.after ?? view).proposals
+          : (card?.after ?? view).proposals
       }
       spun={reveal?.kind === "vote" && !reveal.record.approved && reveal.pipped}
       settled={
@@ -518,19 +533,19 @@ export function TableScreen({
           : undefined
       }
       rootProps={
-        reveal
+        layer
           ? {
-              onPointerDown: reveal.moving ? reveal.skip : undefined,
-              "data-skip": !reveal.moving,
+              onPointerDown: layer.moving ? layer.skip : undefined,
+              "data-skip": !layer.moving,
             }
           : undefined
       }
       peek={
-        reveal && revealPeek
+        layer && revealPeek
           ? {
               ...revealPeek,
               action: (
-                <PrimaryButton onClick={reveal.close}>Continue</PrimaryButton>
+                <PrimaryButton onClick={layer.close}>Continue</PrimaryButton>
               ),
             }
           : {
@@ -544,12 +559,21 @@ export function TableScreen({
           <VoteRevealCard view={view} reveal={reveal} />
         ) : reveal?.kind === "quest" ? (
           <QuestRevealCard view={view} reveal={reveal} />
+        ) : answer ? (
+          <LadyAnswerCard
+            view={view}
+            targetId={answer.targetId}
+            alignment={answer.alignment}
+          />
         ) : (
-          stepPanel
+          <>
+            {line ? <LadyLineCard view={view} reveal={line} /> : null}
+            {stepPanel}
+          </>
         )
       }
       actions={
-        reveal ? (
+        layer ? (
           revealActions
         ) : (
           <>

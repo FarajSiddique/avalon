@@ -470,6 +470,10 @@ export class TablePlayView {
 
     const solid = mark?.solid ?? false;
 
+    if (mark) {
+      this.markMat.color.copy(mark.tone === "lady" ? this.p.lady : this.p.mark);
+    }
+
     if (solid && this.markSolid.visible === false) {
       this.markStrike = snap || this.play?.skipped ? 1 : 0;
     }

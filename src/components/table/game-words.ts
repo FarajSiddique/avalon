@@ -97,7 +97,7 @@ export function turnTitle(view: GameView): string | null {
         ? "Your quest card · Avalon"
         : null;
     case "lady":
-      return null;
+      return "The Lady of the Lake · Avalon";
     case "assassination":
       return "The Assassin is choosing · Avalon";
     case "game_over":

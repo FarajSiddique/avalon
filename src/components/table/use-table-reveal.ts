@@ -5,6 +5,7 @@ import { useReducedMotion } from "@/client/use-reduced-motion";
 import type { Alignment } from "@/shared/roles";
 import type {
   GameView,
+  PlayerId,
   ProposalRecord,
   QuestCard,
   QuestView,
@@ -167,6 +168,14 @@ type Opened =
       winner: Alignment;
       strike: boolean;
       marks: EndingMarks;
+    }
+  | { kind: "answer"; targetId: PlayerId; alignment: Alignment }
+  | {
+      kind: "lady";
+      holderId: PlayerId;
+      targetId: PlayerId;
+      uses: number;
+      draft: string | null;
     };
 
 type Open = Opened & {
@@ -180,6 +189,49 @@ interface Held {
   link: number;
   open: Open | null;
   queue: ReadonlyArray<Open>;
+}
+
+const QUIET = new RevealClock([], []);
+
+function isLady(open: Open | null): boolean {
+  return open?.kind === "answer" || open?.kind === "lady";
+}
+
+function draftKey(view: GameView): string {
+  const { phase } = view;
+
+  return phase.name === "team_building"
+    ? `${view.questIndex}:${view.proposals.length}:${phase.draftIds.join(",")}`
+    : phase.name;
+}
+
+function settled(held: Held, view: GameView): Held {
+  let { open, queue } = held;
+  const quiet = view.phase.name === "lady" || view.phase.name === "game_over";
+
+  if (quiet && (isLady(open) || queue.some(isLady))) {
+    queue = queue.filter((o) => !isLady(o));
+
+    if (isLady(open)) {
+      open = queue[0] ?? null;
+      queue = queue.slice(1);
+    }
+  }
+
+  if (open?.kind === "lady") {
+    const key = draftKey(view);
+
+    if (open.draft === null) {
+      open = { ...open, draft: key };
+    } else if (open.draft !== key) {
+      open = queue[0] ?? null;
+      queue = queue.slice(1);
+    }
+  }
+
+  return open === held.open && queue === held.queue
+    ? held
+    : { ...held, open, queue };
 }
 
 function finished(view: Pick<GameView, "quests">): number {
@@ -220,6 +272,34 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
       record,
       before,
       clock: voteClock(record.approved),
+      skipped: false,
+    });
+  }
+
+  const result = view.you.ladyResults.at(-1);
+
+  if (view.you.ladyResults.length > seen.you.ladyResults.length && result) {
+    news.push({
+      kind: "answer",
+      targetId: result.playerId,
+      alignment: result.alignment,
+      before,
+      clock: QUIET,
+      skipped: false,
+    });
+  }
+
+  const entry = view.ladyLog.at(-1);
+
+  if (view.ladyLog.length > seen.ladyLog.length && entry) {
+    news.push({
+      kind: "lady",
+      holderId: entry.holderId,
+      targetId: entry.targetId,
+      uses: view.ladyLog.length,
+      draft: null,
+      before,
+      clock: QUIET,
       skipped: false,
     });
   }
@@ -272,7 +352,22 @@ export interface QuestReveal extends RevealBase {
   scored: boolean;
 }
 
-export type TableReveal = VoteReveal | QuestReveal;
+export interface AnswerReveal extends RevealBase {
+  kind: "answer";
+  targetId: PlayerId;
+  alignment: Alignment;
+}
+
+export interface LadyLineReveal extends RevealBase {
+  kind: "lady";
+  holderId: PlayerId;
+  targetId: PlayerId;
+  uses: number;
+}
+
+export type CardReveal = VoteReveal | QuestReveal;
+
+export type TableReveal = CardReveal | AnswerReveal | LadyLineReveal;
 
 export interface EndingReveal extends RevealBase {
   kind: "ending";
@@ -304,6 +399,7 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
   } else if (
     held.seen.proposals.length !== view.proposals.length ||
     finished(held.seen) !== finished(view) ||
+    held.seen.ladyLog.length !== view.ladyLog.length ||
     ended(held.seen, view)
   ) {
     const queue = [...held.queue, ...newsIn(held.seen, view)];
@@ -311,6 +407,13 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
 
     current = { ...held, seen: view, open, queue };
     setHeld(current);
+  }
+
+  const calm = settled(current, view);
+
+  if (calm !== current) {
+    current = calm;
+    setHeld(calm);
   }
 
   const { open, queue } = current;
@@ -342,6 +445,25 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
         queue: h.queue.slice(1),
       })),
   };
+
+  if (open.kind === "answer") {
+    return {
+      ...base,
+      kind: "answer",
+      targetId: open.targetId,
+      alignment: open.alignment,
+    };
+  }
+
+  if (open.kind === "lady") {
+    return {
+      ...base,
+      kind: "lady",
+      holderId: open.holderId,
+      targetId: open.targetId,
+      uses: open.uses,
+    };
+  }
 
   if (open.kind === "ending") {
     const { marks } = open;

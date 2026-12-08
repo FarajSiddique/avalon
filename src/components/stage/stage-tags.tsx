@@ -5,6 +5,7 @@ import {
   IconCheck,
   IconCrown,
   IconDagger,
+  IconMirror,
   IconMoon,
   IconReject,
   IconRing,
@@ -47,6 +48,7 @@ export interface SeatMark {
   leader?: boolean;
   chosen?: boolean;
   role?: Role;
+  lady?: "still" | "glow" | "pass";
 }
 
 function roleLabel(role: Role): string {
@@ -57,7 +59,8 @@ function roleLabel(role: Role): string {
 
 function tagLabel(player: TablePlayer, mark?: SeatMark): string {
   const status = statusOf(player, mark);
-  const parts = [player.isYou ? `${player.name} (you)` : player.name];
+  const name = player.isYou ? `${player.name} (you)` : player.name;
+  const parts = [mark?.lady ? `${name} holds the Lady of the Lake` : name];
 
   if (mark?.leader) {
     parts.push("leader");
@@ -99,6 +102,16 @@ function TagBody({ player, mark }: { player: TablePlayer; mark?: SeatMark }) {
       ) : null}
       <span className="min-w-0 truncate">{player.name}</span>
       {player.isYou ? <span className="sl-name-tag__you">You</span> : null}
+      {mark?.lady ? (
+        <span
+          className="sl-lady-tag"
+          data-lady-tag=""
+          data-motion={mark.lady === "still" ? undefined : mark.lady}
+        >
+          <IconMirror size={13} />
+          Lady
+        </span>
+      ) : null}
       {shown ? (
         <span
           key={status}

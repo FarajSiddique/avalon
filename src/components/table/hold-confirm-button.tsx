@@ -1,18 +1,23 @@
+import { useId, type ReactNode } from "react";
 import { useHoldConfirm } from "@/client/use-hold-confirm";
 import { cssVars } from "@/client/css-vars";
-import { IconTarget } from "@/components/ui/icons";
 
-export function NameMerlinButton({
+export function HoldConfirmButton({
   label,
+  icon,
   disabled,
+  tone = "fail",
   onConfirm,
 }: {
   label: string;
+  icon: ReactNode;
   disabled: boolean;
+  tone?: "fail" | "lady";
   onConfirm: () => void;
 }) {
   const hold = useHoldConfirm({ disabled, onConfirm });
   const percent = Math.round(hold.progress * 100);
+  const hint = useId();
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -21,7 +26,8 @@ export function NameMerlinButton({
         className="sl-btn sl-btn--primary sl-hold-confirm w-full"
         disabled={disabled}
         aria-label={label}
-        aria-describedby="name-merlin-hint"
+        aria-describedby={hint}
+        data-tone={tone}
         data-holding={hold.holding ? "" : undefined}
         {...hold.holdProps}
         style={{
@@ -29,7 +35,7 @@ export function NameMerlinButton({
           ...cssVars({ "--hold-progress": `${percent}%` }),
         }}
       >
-        <IconTarget size={18} />
+        {icon}
         <span className="sl-hold-confirm__label">{label}</span>
         {hold.holding ? (
           <span className="sl-hold-confirm__still" aria-live="polite">
@@ -37,10 +43,7 @@ export function NameMerlinButton({
           </span>
         ) : null}
       </button>
-      <p
-        id="name-merlin-hint"
-        className="text-ink-muted text-center text-sm leading-snug"
-      >
+      <p id={hint} className="text-ink-muted text-center text-sm leading-snug">
         Press and hold to confirm.
       </p>
     </div>

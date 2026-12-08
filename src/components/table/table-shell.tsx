@@ -26,6 +26,9 @@ import { QuestTrack } from "./quest-track";
 import { cssVars } from "@/client/css-vars";
 import { useWide } from "@/client/use-wide";
 import { Scoreboard } from "./scoreboard";
+import { LadyFindings } from "./lady-findings";
+import { LadyRecord } from "./lady-record";
+import { findingsSummary, recordSummary } from "./lady-words";
 import { historySummary, questsSummary } from "./summaries";
 import { useSheet, type SheetHandle } from "./use-sheet";
 import { VoteHistory } from "./vote-history";
@@ -183,7 +186,7 @@ function SheetPeekBar({
   );
 }
 
-type Section = "quests" | "history";
+type Section = "quests" | "history" | "lady" | "findings";
 
 export interface ShellHeading {
   eyebrow: string;
@@ -289,6 +292,8 @@ export function TableShell({
   const open: Record<Section, boolean> = {
     quests: chosen.quests ?? wide,
     history: chosen.history ?? false,
+    lady: chosen.lady ?? false,
+    findings: chosen.findings ?? false,
   };
   const toggle = (section: Section) => () =>
     setChosen((o) => ({ ...o, [section]: !open[section] }));
@@ -440,6 +445,29 @@ export function TableShell({
               view={proposals ? { ...view, proposals: [...proposals] } : view}
             />
           </Disclosure>
+          {view.settings.ladyOfTheLake ? (
+            <Disclosure
+              name="lady"
+              title="The Lady&rsquo;s record"
+              summary={recordSummary(view)}
+              open={open.lady}
+              onToggle={toggle("lady")}
+            >
+              <LadyRecord view={view} />
+            </Disclosure>
+          ) : null}
+          {view.you.ladyResults.length > 0 &&
+          view.phase.name !== "game_over" ? (
+            <Disclosure
+              name="findings"
+              title="Your findings"
+              summary={findingsSummary(view)}
+              open={open.findings}
+              onToggle={toggle("findings")}
+            >
+              <LadyFindings view={view} />
+            </Disclosure>
+          ) : null}
         </div>
 
         <div

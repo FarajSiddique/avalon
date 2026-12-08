@@ -246,3 +246,21 @@ export function IconSoundOff(props: IconProps) {
     </Icon>
   );
 }
+
+export function IconMirror(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <ellipse cx={12} cy={9} rx={5.6} ry={6.4} />
+      <path d="M12 15.4v5.4M9.2 20.8h5.6M9.6 6.4a3.4 3.4 0 0 1 2.4-1.2" />
+    </Icon>
+  );
+}
+
+export function IconEye(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.8 12s3.4-6.4 9.2-6.4 9.2 6.4 9.2 6.4-3.4 6.4-9.2 6.4S2.8 12 2.8 12z" />
+      <circle cx={12} cy={12} r={2.8} />
+    </Icon>
+  );
+}

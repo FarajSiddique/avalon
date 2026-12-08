@@ -1,0 +1,34 @@
+name: Set up
+description: pnpm, Node from .nvmrc, the locked dependencies and, when asked, Playwright's headless Chromium
+
+inputs:
+  browser:
+    description: Also install Playwright's headless Chromium, cached by Playwright version
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v6
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+    - run: pnpm install --frozen-lockfile --prefer-offline
+      shell: bash
+    - id: playwright
+      if: inputs.browser == 'true'
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      shell: bash
+    - id: cache
+      if: inputs.browser == 'true'
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-shell-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+    - if: inputs.browser == 'true' && steps.cache.outputs.cache-hit != 'true'
+      run: pnpm exec playwright install --with-deps --only-shell chromium
+      shell: bash
+    - if: inputs.browser == 'true' && steps.cache.outputs.cache-hit == 'true'
+      run: pnpm exec playwright install-deps chromium-headless-shell
+      shell: bash

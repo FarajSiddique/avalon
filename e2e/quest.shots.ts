@@ -120,10 +120,9 @@ for (const viewport of VIEWPORTS) {
 
       await reveal("success", "27-quest-final-reveal");
       await continueFrom(goodPage, "[data-quest-reveal]");
-      await expect(goodPage.locator("main[data-holding]")).toContainText(
-        "This part of the game",
-      );
-      await both(goodPage, "28-quest-holding-panel");
+      await expect(
+        goodPage.locator("main[data-step='assassination']"),
+      ).toBeVisible(STAGE_TIMEOUT);
     });
   });
 }

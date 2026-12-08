@@ -117,9 +117,9 @@ for (const viewport of VIEWPORTS) {
       await expect(page.locator("[data-role-peek-card]")).toHaveCount(0);
 
       await rejectFiveTeams(table.asTable());
-      await expect(page.locator("main[data-holding]")).toBeVisible(
-        STAGE_TIMEOUT,
-      );
+      const round = page.getByRole("region", { name: "The round" });
+
+      await expect(round).toBeVisible(STAGE_TIMEOUT);
 
       for (let count = 1; count <= MAX_REJECTIONS; count++) {
         await expect(page.locator("[data-tally]")).toContainText(
@@ -128,14 +128,17 @@ for (const viewport of VIEWPORTS) {
             : "Five teams rejected in a row.",
           STAGE_TIMEOUT,
         );
-        await page
-          .locator("main[data-holding]")
-          .getByRole("button", { name: "Continue" })
-          .click();
+        await round.getByRole("button", { name: "Continue" }).click();
       }
 
       await expect(page.locator("[data-vote-reveal]")).toHaveCount(0);
-      await capture(page, "08-holding-panel");
+      await expect(page.locator("[data-verdict]")).toHaveAttribute(
+        "data-reason",
+        "five_rejections",
+        STAGE_TIMEOUT,
+      );
+      await expect(page.locator("[data-roles] [data-side]")).toHaveCount(2);
+      await capture(page, "08-game-over-five-rejections");
     });
   });
 }

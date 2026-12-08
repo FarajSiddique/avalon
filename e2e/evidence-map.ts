@@ -27,7 +27,7 @@ export const ALL: ReadonlyArray<string> = [
 const TABLE = [
   "src/components/room/game-screen.tsx",
   "src/components/role/role-peek.tsx",
-  "src/components/table/{table-screen,table-shell,holding-panel,scoreboard,quest-track,team-list,vote-history,locked-note}.tsx",
+  "src/components/table/{table-screen,table-shell,scoreboard,quest-track,team-list,vote-history,locked-note}.tsx",
   "src/components/table/{game-words,summaries,timelines,use-table-players,use-sheet,use-table-reveal,use-leader-draft}.ts",
   "src/components/table/table-stage.css",
   "src/components/three/scenes/table-*.ts",
@@ -55,6 +55,8 @@ export const GROUPS = {
     "e2e/game-capture.ts",
     "src/components/role/**",
     ...TABLE,
+    "src/components/table/{end-screen,ending-sky,game-over-panel}.tsx",
+    "src/components/table/end-words.ts",
   ],
   "@3b-vote": ["e2e/vote.shots.ts", "e2e/game-capture.ts", ...TABLE, ...VOTE],
   "@3c-quest": [
@@ -65,6 +67,14 @@ export const GROUPS = {
     ...VOTE,
     "src/components/table/{quest-hand-panel,quest-reveal-card,played-cards}.tsx",
     "src/components/table/{quest-cards,use-quest-hand}.ts",
+  ],
+  "@4c-end": [
+    "e2e/end.shots.ts",
+    "e2e/quest-table.ts",
+    "e2e/game-capture.ts",
+    ...TABLE,
+    "src/components/table/{end-screen,candidate-list,name-merlin-button,ending-sky,game-over-panel,lady-fallback}.tsx",
+    "src/components/table/end-words.ts",
   ],
   "@design": [
     "e2e/design.shots.ts",

@@ -127,10 +127,6 @@ function ratchet() {
   );
 }
 
-function seed() {
-  writeFileSync(BASELINE_PATH, `${JSON.stringify(currentCounts(), null, 2)}\n`);
-}
-
 function removeRange(text, start, end) {
   const lineStart = text.lastIndexOf("\n", start - 1) + 1;
   const lineEndIndex = text.indexOf("\n", end);
@@ -254,7 +250,7 @@ function verify(ref = "main") {
   }
 }
 
-const commands = { inventory, check, ratchet, seed, strip, verify };
+const commands = { inventory, check, ratchet, strip, verify };
 const [command, ...args] = process.argv.slice(2);
 
 if (!(command in commands)) {

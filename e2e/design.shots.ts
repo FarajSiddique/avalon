@@ -4,12 +4,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { withoutWebGL } from "./no-webgl";
 import { TABLE_STEPS, designPaths } from "../src/design/directions";
 
-test.use({
-  launchOptions: {
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-  },
-});
-
 const OUT = path.join(
   import.meta.dirname,
   "..",

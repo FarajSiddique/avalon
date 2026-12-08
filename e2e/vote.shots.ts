@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { capturer, NAMES, SOFTWARE_WEBGL, VIEWPORTS } from "./game-capture";
+import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import {
   closePlayers,
   confirmAll,
@@ -11,8 +11,6 @@ import {
   startHeldGame,
   voteTeams,
 } from "./room-helpers";
-
-test.use(SOFTWARE_WEBGL);
 
 test.afterEach(closePlayers);
 

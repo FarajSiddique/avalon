@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { MAX_REJECTIONS } from "../src/shared/constants";
-import { capturer, NAMES, SOFTWARE_WEBGL, VIEWPORTS } from "./game-capture";
+import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import {
   closePlayers,
   confirmAll,
@@ -12,8 +12,6 @@ import {
   startHeldGame,
   type HeldPlayer,
 } from "./room-helpers";
-
-test.use(SOFTWARE_WEBGL);
 
 test.afterEach(closePlayers);
 

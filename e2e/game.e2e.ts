@@ -1,15 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { withoutWebGL } from "./no-webgl";
 
-test.use({
-  launchOptions: {
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-  },
-});
-
 test.use({ viewport: { width: 1440, height: 900 } });
-
-test.use({ reducedMotion: "no-preference" });
 
 const STAGE_TIMEOUT = { timeout: 60_000 };
 
@@ -194,7 +186,6 @@ test("the leader picks the team by tag and by the Team list", async ({
   test.setTimeout(180_000);
   const errors = watchErrors(page);
 
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/design/starlit/lobby");
   await page.evaluate(() => sessionStorage.clear());
   await openOnStage(page, "/design/starlit/table/propose", "table");
@@ -493,7 +484,6 @@ test("the lobby table seats everyone, takes newcomers and keeps your look", asyn
   const errors: Array<string> = [];
 
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/design/starlit/lobby");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
@@ -568,74 +558,84 @@ test("lobby sections open and close, and say their state when closed", async ({
   await expect(page.getByRole("button", { name: "I'm ready" })).toHaveCount(0);
 });
 
-test("creating a room flies the camera from the landing into a new lobby", async ({
-  page,
-}) => {
-  test.setTimeout(300_000);
-  const errors: Array<string> = [];
+test.describe("with full motion", () => {
+  test.use({ reducedMotion: "no-preference" });
 
-  page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto("/design/starlit");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  const stage = page.locator("[data-stage-host]");
+  test("creating a room flies the camera from the landing into a new lobby", async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    const errors: Array<string> = [];
 
-  await expect(stage).toHaveAttribute("data-stage", "hero", {
-    timeout: 60_000,
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto("/design/starlit");
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    const stage = page.locator("[data-stage-host]");
+
+    await expect(stage).toHaveAttribute("data-stage", "hero", {
+      timeout: 60_000,
+    });
+    await page.getByLabel("Your name").fill("Faraj");
+    await page.getByRole("link", { name: "Create a room" }).click();
+    await expect(stage).toHaveAttribute("data-stage", "flying");
+    await expect(
+      page.getByRole("heading", { name: "Gather at the fire" }),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(/via=create/);
+    await expect(stage).toHaveAttribute("data-stage", "lobby", {
+      timeout: 60_000,
+    });
+    await expect(page.locator('[data-tag="p-wren"]')).toContainText("Faraj");
+    await expect(page.getByText(/more players? (is|are) needed/)).toBeVisible();
+    await expect
+      .poll(() => page.locator("[data-tag]").count(), { timeout: 30_000 })
+      .toBeGreaterThanOrEqual(2);
+
+    await page.getByRole("link", { name: "Landing", exact: true }).click();
+    await expect(stage).toHaveAttribute("data-stage", "hero", {
+      timeout: 60_000,
+    });
+    await expect(
+      page.getByRole("link", { name: "Create a room" }),
+    ).toBeVisible();
+    expect(errors).toEqual([]);
   });
-  await page.getByLabel("Your name").fill("Faraj");
-  await page.getByRole("link", { name: "Create a room" }).click();
-  await expect(stage).toHaveAttribute("data-stage", "flying");
-  await expect(
-    page.getByRole("heading", { name: "Gather at the fire" }),
-  ).toBeVisible({ timeout: 30_000 });
-  await expect(page).toHaveURL(/via=create/);
-  await expect(stage).toHaveAttribute("data-stage", "lobby", {
-    timeout: 60_000,
-  });
-  await expect(page.locator('[data-tag="p-wren"]')).toContainText("Faraj");
-  await expect(page.getByText(/more players? (is|are) needed/)).toBeVisible();
-  await expect
-    .poll(() => page.locator("[data-tag]").count(), { timeout: 30_000 })
-    .toBeGreaterThanOrEqual(2);
 
-  await page.getByRole("link", { name: "Landing", exact: true }).click();
-  await expect(stage).toHaveAttribute("data-stage", "hero", {
-    timeout: 60_000,
-  });
-  await expect(page.getByRole("link", { name: "Create a room" })).toBeVisible();
-  expect(errors).toEqual([]);
-});
+  test("joining a room flies in to someone else's table as a guest", async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    const errors: Array<string> = [];
 
-test("joining a room flies in to someone else's table as a guest", async ({
-  page,
-}) => {
-  test.setTimeout(300_000);
-  const errors: Array<string> = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto("/design/starlit");
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    const stage = page.locator("[data-stage-host]");
 
-  page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto("/design/starlit");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  const stage = page.locator("[data-stage-host]");
-
-  await expect(stage).toHaveAttribute("data-stage", "hero", {
-    timeout: 60_000,
+    await expect(stage).toHaveAttribute("data-stage", "hero", {
+      timeout: 60_000,
+    });
+    await page.getByLabel("Room code").fill("rose");
+    await page.getByRole("link", { name: "Join" }).click();
+    await expect(page).toHaveURL(/via=join/, { timeout: 30_000 });
+    await expect(stage).toHaveAttribute("data-stage", "lobby", {
+      timeout: 60_000,
+    });
+    await expect(page.getByText("You joined")).toBeVisible();
+    await expect(page.getByLabel("R O S E").first()).toBeAttached();
+    await openSection(page, "settings");
+    await expect(page.getByRole("switch")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Start" })).toHaveCount(0);
+    await expect(
+      page.getByText("Ansel starts the game.").first(),
+    ).toBeVisible();
+    await expect(stage).toHaveAttribute("data-seated", "7", {
+      timeout: 60_000,
+    });
+    expect(errors).toEqual([]);
   });
-  await page.getByLabel("Room code").fill("rose");
-  await page.getByRole("link", { name: "Join" }).click();
-  await expect(page).toHaveURL(/via=join/, { timeout: 30_000 });
-  await expect(stage).toHaveAttribute("data-stage", "lobby", {
-    timeout: 60_000,
-  });
-  await expect(page.getByText("You joined")).toBeVisible();
-  await expect(page.getByLabel("R O S E").first()).toBeAttached();
-  await openSection(page, "settings");
-  await expect(page.getByRole("switch")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Start" })).toHaveCount(0);
-  await expect(page.getByText("Ansel starts the game.").first()).toBeVisible();
-  await expect(stage).toHaveAttribute("data-seated", "7", { timeout: 60_000 });
-  expect(errors).toEqual([]);
 });
 
 test("with reduced motion, the quest result shows every card at once", async ({
@@ -644,7 +644,6 @@ test("with reduced motion, the quest result shows every card at once", async ({
   test.setTimeout(180_000);
   const errors = watchErrors(page);
 
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
     const seen: Array<number> = [];
 

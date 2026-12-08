@@ -2,14 +2,6 @@ import { expect, test } from "@playwright/test";
 import { SOUND_STORAGE_KEY } from "../src/client/storage-keys";
 import { withoutWebGL } from "./no-webgl";
 
-test.use({
-  launchOptions: {
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-  },
-});
-
-test.use({ reducedMotion: "no-preference" });
-
 for (const path of ["/", "/design/starlit"]) {
   test(`the Worker sends ${path} without the sky or the stage`, async ({
     request,
@@ -27,13 +19,17 @@ for (const path of ["/", "/design/starlit"]) {
   });
 }
 
-test("the Worker sends a light, readable landing page", async ({ request }) => {
-  const html = await (await request.get("/")).text();
+test(
+  "the Worker sends a light, readable landing page",
+  { tag: "@smoke" },
+  async ({ request }) => {
+    const html = await (await request.get("/")).text();
 
-  expect(html).toContain('data-stage-slot="hero"');
-  expect(html).toContain("Create a room");
-  expect(html.length).toBeLessThan(30_000);
-});
+    expect(html).toContain('data-stage-slot="hero"');
+    expect(html).toContain("Create a room");
+    expect(html.length).toBeLessThan(30_000);
+  },
+);
 
 const STAGE = { timeout: 60_000 };
 

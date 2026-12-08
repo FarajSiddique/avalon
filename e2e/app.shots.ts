@@ -3,12 +3,6 @@ import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { withoutWebGL } from "./no-webgl";
 
-test.use({
-  launchOptions: {
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-  },
-});
-
 const OUT = path.join(
   import.meta.dirname,
   "..",

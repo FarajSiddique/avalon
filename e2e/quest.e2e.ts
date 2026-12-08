@@ -172,6 +172,14 @@ test("a five-player game to three quest results and the end of scope", async ({
   // Played Success and played Fail draw the very same thing.
   expect(await goodHand.innerHTML()).toBe(await evilHand.innerHTML());
 
+  // A new socket's first view shows no reveal, so a reconnect on Wren's
+  // phone would lose the cards this test waits for: say so if it happens.
+  let goodLinks = 0;
+
+  goodPage.on("websocket", () => {
+    goodLinks += 1;
+  });
+
   // Both phones in full motion for the reveal, each on a clock the test
   // holds (see vote.e2e.ts), so nothing runs on while the runner is busy.
   for (const phone of phones) {
@@ -211,17 +219,22 @@ test("a five-player game to three quest results and the end of scope", async ({
   // and the words come only with the outcome.
   await expect(goodCard).toContainText("The cards turn over");
   await expect(goodCard.locator("[data-face='down']")).toHaveCount(3);
-  await goodPage.clock.runFor(700);
+  // Jump the clock: each mark's timer fires once. runFor would also draw
+  // every animation frame on the way, the full-motion scene in software:
+  // 35 seconds for 1.1 on a CI runner, long enough for this phone's
+  // socket to drop and come back, and a new socket's first view shows no
+  // reveal (quest 3's card never came).
+  await goodPage.clock.fastForward(700);
   await expect(goodCard.locator("[data-face='up']")).toHaveCount(1);
   await expect(goodCard.locator("[data-outcome]")).toHaveCount(0);
-  await goodPage.clock.runFor(1100);
+  await goodPage.clock.fastForward(1100);
   await expect(goodCard.locator("[data-face='up']")).toHaveCount(3);
   await expect(goodCard.locator("[data-outcome]")).toHaveCount(0);
-  await goodPage.clock.runFor(400);
+  await goodPage.clock.fastForward(400);
   await expect(goodCard.locator("[data-outcome]")).toHaveText(
     "Quest failed.1 Fail card was played.Good 1, Evil 1",
   );
-  await goodPage.clock.runFor(1000);
+  await goodPage.clock.fastForward(1000);
   await expect(goodCard).toHaveAttribute("data-motion", "still");
   await goodPage.emulateMedia({ reducedMotion: "reduce" });
   await goodPage.clock.resume();
@@ -245,6 +258,7 @@ test("a five-player game to three quest results and the end of scope", async ({
   ).toContainText("Good 2, Evil 1");
 
   // The quest track after three results.
+  expect(goodLinks, "Wren's phone reconnected, so it shows no reveal").toBe(0);
   await continueFrom(goodPage, "[data-quest-reveal]");
   const quests = goodPage.locator('[data-section="quests"]');
   const summary = quests.locator("button.sl-disclosure__summary");

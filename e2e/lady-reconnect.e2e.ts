@@ -130,7 +130,7 @@ test("a holder who stays away until the next Lady turn gets the answer card afte
 
   await reconnect();
   await expect(page.locator("main[data-step='lady']")).toContainText(
-    second.name,
+    `${second.name} holds the Lady and is choosing who to examine. Only ${second.name} will see the answer.`,
     STAGE_TIMEOUT,
   );
   await page.waitForTimeout(800);

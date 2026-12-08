@@ -46,6 +46,7 @@ export function HoldingPanel({
   const noTags = useRef<HTMLDivElement>(null);
   const cards = cardsKey(reveal?.kind === "quest" ? reveal.cards : null);
   const cardsShown = reveal?.kind === "quest" ? reveal.shown : 0;
+  const cardsSettled = reveal?.kind === "quest" && reveal.settled;
   const skipped = reveal?.skipped ?? false;
   const scene = useMemo<TablePlay>(
     () =>
@@ -55,10 +56,11 @@ export function HoldingPanel({
             shot: "cards",
             cards: cardsFromKey(cards),
             cardsShown,
+            cardsSettled,
             skipped,
           }
         : QUIET_TABLE,
-    [cards, cardsShown, skipped],
+    [cards, cardsShown, cardsSettled, skipped],
   );
 
   useStagePlayers(useTablePlayers(view));

@@ -107,13 +107,17 @@ describe("the crown", () => {
   });
 });
 
-function withCards(cardsShown: number, skipped = false): TablePlay {
+function withCards(
+  cardsShown: number,
+  { skipped = false, cardsSettled = false } = {},
+): TablePlay {
   return {
     shot: "cards",
     leaderId: "a",
     teamIds: [],
     cards: ["success", "fail"],
     cardsShown,
+    cardsSettled,
     skipped,
   };
 }
@@ -167,12 +171,31 @@ describe("the quest cards", () => {
     }
   });
 
+  it("finishes a card still turning when the outcome is said", () => {
+    const { cards, parent } = cardsTable();
+
+    cards.set(withCards(0));
+    land(cards);
+    cards.set(withCards(2));
+
+    // A slow device: four capped frames, far less than the 350ms flip.
+    for (let i = 0; i < 4; i += 1) {
+      cards.update(0.05, i * 0.05, null);
+    }
+
+    expect(flips(parent).some((z) => Math.abs(z) > 0.1)).toBe(true);
+    cards.set(withCards(2, { cardsSettled: true }));
+    cards.update(0.05, 0.2, null);
+
+    expect(flips(parent)).toEqual([0, 0]);
+  });
+
   it("lays every card face up at once when the reveal was skipped", () => {
     const { cards, parent } = cardsTable();
 
     cards.set(withCards(0));
     land(cards);
-    cards.set(withCards(2, true));
+    cards.set(withCards(2, { skipped: true }));
     cards.update(1 / 60, 0, null);
 
     expect(flips(parent)).toEqual([0, 0]);

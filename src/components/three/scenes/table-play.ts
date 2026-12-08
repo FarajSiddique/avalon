@@ -550,8 +550,12 @@ export class TablePlayView {
 
   private updateCards(dt: number, snap: boolean): void {
     const shown = this.play?.cardsShown ?? 0;
-    // Skipped on this phone: every card lies where it ends, at once.
-    const settled = snap || (this.play?.skipped ?? false);
+    // Skipped on this phone, or the outcome is said: every card lies where
+    // it ends, at once.
+    const settled =
+      snap ||
+      (this.play?.skipped ?? false) ||
+      (this.play?.cardsSettled ?? false);
     let any = false;
 
     this.cards.forEach((card, i) => {

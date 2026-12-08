@@ -283,6 +283,7 @@ export function TableScreen({
   // turning, then the step (the quest draws in on the team).
   const cards = cardsKey(reveal?.kind === "quest" ? reveal.cards : null);
   const cardsShown = reveal?.kind === "quest" ? reveal.shown : 0;
+  const cardsSettled = reveal?.kind === "quest" && reveal.settled;
   const shot =
     reveal?.kind === "quest"
       ? "cards"
@@ -312,9 +313,10 @@ export function TableScreen({
       teamIds: teamKey ? teamKey.split(",") : [],
       cards: cardsFromKey(cards),
       cardsShown,
+      cardsSettled,
       skipped,
     }),
-    [shot, shownLeader, teamKey, cards, cardsShown, skipped],
+    [shot, shownLeader, teamKey, cards, cardsShown, cardsSettled, skipped],
   );
   const marks = marksFor(
     view,

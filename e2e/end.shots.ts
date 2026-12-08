@@ -1,34 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import { capturer, VIEWPORTS } from "./game-capture";
 import { questTableKeeping, roleOf, round, type Seat } from "./quest-table";
-import {
-  closePlayers,
-  openGamePage,
-  sendRequest,
-  STAGE_TIMEOUT,
-} from "./room-helpers";
+import { closePlayers, openGamePage, STAGE_TIMEOUT } from "./room-helpers";
 
 test.afterEach(closePlayers);
 
-test.describe.configure({ mode: "serial" });
-
-async function playAgain(code: string, host: Seat, seats: Array<Seat>) {
-  for (const seat of seats.filter((s) => s !== host)) {
-    const ready = await sendRequest(seat.held, code, "lobby:ready", {
-      ready: true,
-    });
-
-    expect(ready.result?.ok).toBe(true);
-  }
-
-  const started = await sendRequest(host.held, code, "lobby:start", null);
-
-  expect(started.result?.ok).toBe(true);
-
-  for (const seat of seats) {
-    await expect.poll(() => seat.views.at(-1)?.stage).toBe("game");
-  }
-}
+type Viewport = (typeof VIEWPORTS)[number];
 
 async function over(page: Page, reason: string): Promise<void> {
   const verdict = page.locator("[data-verdict]");
@@ -51,128 +28,137 @@ async function over(page: Page, reason: string): Promise<void> {
   await expect(page.locator("[data-tag] [data-role]")).toHaveCount(5);
 }
 
+async function endTable(browser: Browser, viewport: Viewport) {
+  const full = capturer(viewport.width, false);
+  const still = capturer(viewport.width, true);
+
+  const both = async (page: Page, name: string) => {
+    await still(page, name);
+    await full(page, name);
+  };
+
+  const table = await questTableKeeping(
+    browser,
+    { viewport, deviceScaleFactor: viewport.width < 600 ? 2 : 1 },
+    () => false,
+  );
+  const { code, seats, act, now, voteOn, confirmAll } = table;
+
+  const withRole = (role: string) => {
+    const seat = seats.find((s) => roleOf(s) === role);
+
+    if (!seat) {
+      throw new Error(`Nobody is ${role}`);
+    }
+
+    return seat;
+  };
+
+  const goods = () =>
+    seats.filter((s) => ["merlin", "servant"].includes(roleOf(s)));
+
+  const [host] = seats;
+  const guest = seats.find((s) => s.good && s.role !== "merlin" && s !== host);
+
+  if (!host || !guest) {
+    throw new Error("A host and a Good guest");
+  }
+
+  const open = async (seat: Seat, step: string) => {
+    const page = await openGamePage(seat, code);
+
+    await expect(page.locator(`main[data-step='${step}']`)).toBeVisible(
+      STAGE_TIMEOUT,
+    );
+
+    return page;
+  };
+
+  const phase = async (name: string) => {
+    await expect
+      .poll(async () => (await now()).phase?.name, STAGE_TIMEOUT)
+      .toBe(name);
+  };
+
+  const quests = async (teams: Array<Array<Seat>>) => {
+    for (const team of teams) {
+      await voteOn(team, "approve");
+
+      for (const seat of team) {
+        const evil = ["assassin", "minion"].includes(roleOf(seat));
+
+        await act(seat, {
+          type: "play_card",
+          card: evil ? "fail" : "success",
+        });
+      }
+    }
+  };
+
+  const goodTeams = () => {
+    const [g1, g2, g3] = goods();
+
+    if (!g1 || !g2 || !g3) {
+      throw new Error("Three Good players");
+    }
+
+    return [
+      [g1, g2],
+      [g1, g2, g3],
+      [g1, g2],
+    ];
+  };
+
+  const ending = async (reason: string, first: string, second: string) => {
+    await phase("game_over");
+    const hostPage = await open(host, "game_over");
+
+    await over(hostPage, reason);
+    await both(hostPage, first);
+    await hostPage.close();
+    const guestPage = await open(guest, "game_over");
+
+    await over(guestPage, reason);
+    await both(guestPage, second);
+
+    return guestPage;
+  };
+
+  return {
+    code,
+    host,
+    guest,
+    act,
+    now,
+    voteOn,
+    confirmAll,
+    withRole,
+    goods,
+    open,
+    phase,
+    quests,
+    goodTeams,
+    ending,
+    both,
+    still,
+    full,
+  };
+}
+
 for (const viewport of VIEWPORTS) {
   test.describe(`end ${viewport.width}`, { tag: "@4c-end" }, () => {
-    test("4c", async ({ browser }) => {
+    test("4c the assassination, Merlin survives, back to lobby", async ({
+      browser,
+    }) => {
       test.setTimeout(600_000);
+      const t = await endTable(browser, viewport);
+      const { code, host, guest, act, now, both, still, full } = t;
 
-      const full = capturer(viewport.width, false);
-      const still = capturer(viewport.width, true);
+      await t.confirmAll();
+      await t.quests(t.goodTeams());
+      await t.phase("assassination");
 
-      const both = async (page: Page, name: string) => {
-        await still(page, name);
-        await full(page, name);
-      };
-
-      const { code, seats, act, now, voteOn, confirmAll } =
-        await questTableKeeping(
-          browser,
-          { viewport, deviceScaleFactor: viewport.width < 600 ? 2 : 1 },
-          () => false,
-        );
-
-      const withRole = (role: string) => {
-        const seat = seats.find((s) => roleOf(s) === role);
-
-        if (!seat) {
-          throw new Error(`Nobody is ${role}`);
-        }
-
-        return seat;
-      };
-
-      const goods = () =>
-        seats.filter((s) => ["merlin", "servant"].includes(roleOf(s)));
-
-      const [host] = seats;
-      const guest = seats.find(
-        (s) => s.good && s.role !== "merlin" && s !== host,
-      );
-
-      if (!host || !guest) {
-        throw new Error("A host and a Good guest");
-      }
-
-      const open = async (seat: Seat, step: string) => {
-        const page = await openGamePage(seat, code);
-
-        await expect(page.locator(`main[data-step='${step}']`)).toBeVisible(
-          STAGE_TIMEOUT,
-        );
-
-        return page;
-      };
-
-      const quests = async (teams: Array<Array<Seat>>) => {
-        for (const team of teams) {
-          await voteOn(team, "approve");
-
-          for (const seat of team) {
-            const evil = ["assassin", "minion"].includes(roleOf(seat));
-
-            await act(seat, {
-              type: "play_card",
-              card: evil ? "fail" : "success",
-            });
-          }
-        }
-      };
-
-      const goodTeams = () => {
-        const [g1, g2, g3] = goods();
-
-        if (!g1 || !g2 || !g3) {
-          throw new Error("Three Good players");
-        }
-
-        return [
-          [g1, g2],
-          [g1, g2, g3],
-          [g1, g2],
-        ];
-      };
-
-      const reset = async () => {
-        const sent = await sendRequest(host.held, code, "room:reset", null);
-
-        expect(sent.result?.ok).toBe(true);
-
-        for (const seat of seats) {
-          await expect.poll(() => seat.views.at(-1)?.stage).toBe("lobby");
-        }
-      };
-
-      const ending = async (reason: string, first: string, second: string) => {
-        await expect
-          .poll(async () => (await now()).phase?.name, STAGE_TIMEOUT)
-          .toBe("game_over");
-
-        for (const [seat, name] of [
-          [host, first],
-          [guest, second],
-        ] as const) {
-          const page = await open(seat, "game_over");
-
-          await over(page, reason);
-          await both(page, name);
-
-          if (seat === host) {
-            await page.close();
-          } else {
-            return page;
-          }
-        }
-
-        throw new Error("No guest page");
-      };
-
-      await confirmAll();
-      await quests(goodTeams());
-      await expect
-        .poll(async () => (await now()).phase?.name, STAGE_TIMEOUT)
-        .toBe("assassination");
-
-      const killer = withRole("assassin");
+      const killer = t.withRole("assassin");
       const hit = await killer.context.newPage();
       let holdBack = false;
 
@@ -191,8 +177,8 @@ for (const viewport of VIEWPORTS) {
       );
 
       const candidates = round(hit).getByRole("list", { name: "Candidates" });
-      const merlin = withRole("merlin");
-      const wrong = goods().find((s) => s !== merlin);
+      const merlin = t.withRole("merlin");
+      const wrong = t.goods().find((s) => s !== merlin);
 
       if (!wrong) {
         throw new Error("A Good player who is not Merlin");
@@ -238,16 +224,16 @@ for (const viewport of VIEWPORTS) {
 
       expect((await now()).phase?.name).toBe("assassination");
 
-      const guestPage = await open(guest, "assassination");
+      const guestPage = await t.open(guest, "assassination");
 
       await both(guestPage, "32-end-assassination-good");
 
-      const allyPage = await open(withRole("minion"), "assassination");
+      const allyPage = await t.open(t.withRole("minion"), "assassination");
 
       await both(allyPage, "33-end-assassination-ally");
       await allyPage.close();
 
-      const hostPage = await open(host, "assassination");
+      const hostPage = await t.open(host, "assassination");
 
       await act(killer, { type: "assassinate", targetId: wrong.id });
       await over(hostPage, "merlin_survived");
@@ -273,62 +259,66 @@ for (const viewport of VIEWPORTS) {
 
       await both(hostPage, "37-end-lobby-reset-host");
       await both(guestPage, "38-end-lobby-reset-guest");
-      await hostPage.close();
-      await guestPage.close();
+    });
 
-      await playAgain(code, host, seats);
-      await confirmAll();
-      await quests(goodTeams());
-      await act(withRole("assassin"), {
+    test("4c the Assassin names Merlin", async ({ browser }) => {
+      test.setTimeout(600_000);
+      const t = await endTable(browser, viewport);
+
+      await t.confirmAll();
+      await t.quests(t.goodTeams());
+      await t.phase("assassination");
+      await t.act(t.withRole("assassin"), {
         type: "assassinate",
-        targetId: withRole("merlin").id,
+        targetId: t.withRole("merlin").id,
       });
-      await (
-        await ending(
-          "merlin_assassinated",
-          "39-end-merlin-assassinated-host",
-          "40-end-merlin-assassinated-guest",
-        )
-      ).close();
+      await t.ending(
+        "merlin_assassinated",
+        "39-end-merlin-assassinated-host",
+        "40-end-merlin-assassinated-guest",
+      );
+    });
 
-      await reset();
-      await playAgain(code, host, seats);
-      await confirmAll();
-      const evil = withRole("assassin");
-      const [g1, g2] = goods();
+    test("4c three quests fail", async ({ browser }) => {
+      test.setTimeout(600_000);
+      const t = await endTable(browser, viewport);
+      const evil = t.withRole("assassin");
+      const [g1, g2] = t.goods();
 
       if (!g1 || !g2) {
         throw new Error("Two Good players");
       }
 
-      await quests([
+      await t.confirmAll();
+      await t.quests([
         [evil, g1],
         [evil, g1, g2],
         [evil, g1],
       ]);
-      await (
-        await ending(
-          "three_quests_failed",
-          "41-end-three-fails-host",
-          "42-end-three-fails-guest",
-        )
-      ).close();
+      await t.ending(
+        "three_quests_failed",
+        "41-end-three-fails-host",
+        "42-end-three-fails-guest",
+      );
+    });
 
-      await reset();
-      await playAgain(code, host, seats);
-      await confirmAll();
+    test("4c five rejections, then the host leaves", async ({ browser }) => {
+      test.setTimeout(600_000);
+      const t = await endTable(browser, viewport);
+
+      await t.confirmAll();
 
       for (let count = 0; count < 5; count++) {
-        await voteOn(goodTeams()[0] ?? [], "reject");
+        await t.voteOn(t.goodTeams()[0] ?? [], "reject");
       }
 
-      const watcher = await ending(
+      const watcher = await t.ending(
         "five_rejections",
         "43-end-five-rejections-host",
         "44-end-five-rejections-guest",
       );
 
-      await host.held.close();
+      await t.host.held.close();
       const notice = watcher.getByTestId("notice");
 
       await expect(notice).toContainText(/now the host/, { timeout: 120_000 });
@@ -337,7 +327,7 @@ for (const viewport of VIEWPORTS) {
           animation.pause();
         }
       });
-      await both(watcher, "45-end-host-away");
+      await t.both(watcher, "45-end-host-away");
     });
   });
 }

@@ -11,6 +11,12 @@ codebase toward zero. Run it on the whole repo, or pass paths to scope it
 
 Everything below runs from the repo root on a branch off an up-to-date `main`.
 
+## 0. Commit first
+
+Commit or stash everything before step 1. Comment ids are `path:line`, so
+`strip` must run once, on exactly the tree the inventory came from. Note the
+commit (`BASE=$(git rev-parse HEAD)`): `verify` compares against it.
+
 ## 1. Inventory
 
 ```sh
@@ -34,7 +40,9 @@ Then review yourself:
 
 - **Every `excuse` and `decision`.** These create issues and ADRs. Downgrade a
   "decision" that carries no reason the code cannot show.
-- **A sample of `tautology`**, about one in ten. Look for a hidden decision.
+- **Every `tautology` that gives a reason** (because, never, must, instead,
+  otherwise, a browser or platform name). Classifiers that judge from the
+  comment text alone miss decisions here. Sample the rest.
 - **Every `stale`** has evidence (a grep, a missing doc section).
 
 ## 3. Record decisions
@@ -61,21 +69,29 @@ the fix lands) and gets an issue.
 ```sh
 node scripts/comments.mjs strip $SCRATCH/verdicts.json
 pnpm lint:fix && pnpm format
-node scripts/comments.mjs verify main
+node scripts/comments.mjs verify $BASE
 ```
 
 `strip` takes an array of `{ id, delete }`, removes the marked blocks (and the
 braces of a JSX `{/* */}`) and never touches directives. `verify` proves every
-changed file differs from `main` only in comments and whitespace (TypeScript
+changed file differs from `$BASE` only in comments and whitespace (TypeScript
 compares emitted JavaScript; other files compare text). If it fails, find out
 why before going on.
 
 Then run `pnpm lint`. Deleting a comment can leave code a rule now rejects,
-or a file whose only remaining comment was a block's whole body. Fix the code,
-never by adding a comment back. (`no-empty` already allows an empty `catch {}`
-for this reason.)
+such as a block whose whole body was a comment. Fix the code, never by adding
+a comment back. (`no-empty` already allows an empty `catch {}` for this
+reason.)
 
-The git hook file is not formatted by Prettier: check it by eye.
+Then `pnpm build`, and compare the built CSS and client JS in
+`dist/client/assets` with a build of `$BASE` (a worktree): they should be
+byte-identical, since the minifier drops comments. Tailwind scans every file's
+text, `docs/` included, so ADR prose can add utilities: reword a bullet that
+uses a bare utility name as an ordinary word.
+
+`verify` cannot check non-JS files independently, and the finder sees only
+full-line `#` comments. Read `git diff $BASE -- .github .githooks .gitignore
+wrangler.jsonc` line by line, and look for trailing `# ...` comments by hand.
 
 ## 6. Ratchet
 

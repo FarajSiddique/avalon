@@ -163,7 +163,7 @@ jobs:
           done
 
           has() { grep -qx "$1" <<< "$files"; }
-          shot() { # $1 file stem, $2 width, $3 caption
+          shot() {
             if has "$1--$2.jpg"; then
               echo "<img src=\"$raw/$1--$2.jpg\" width=\"$4\" alt=\"$3, ${2}px\">"
             fi

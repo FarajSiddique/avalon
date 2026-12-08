@@ -1,0 +1,132 @@
+import { ROLES } from "@/shared/roles";
+import type { Role } from "@/shared/roles";
+import type { GameView, PlayerId, WinReason } from "@/shared/views";
+import type { Alignment } from "@/shared/roles";
+import { joinNames } from "@/components/lobby/names";
+
+type GameOver = Extract<GameView["phase"], { name: "game_over" }>;
+
+function nameOf(view: GameView, id: PlayerId | null): string {
+  return view.players.find((p) => p.id === id)?.name ?? "Unknown";
+}
+
+export function verdictTitle(winner: Alignment): string {
+  return winner === "good" ? "Good wins" : "Evil wins";
+}
+
+function merlinId(phase: GameOver): PlayerId | null {
+  return (
+    Object.entries(phase.roles).find(([, role]) => role === "merlin")?.[0] ??
+    null
+  );
+}
+
+export function verdictLine(view: GameView, phase: GameOver): string {
+  const reasons: Record<WinReason, () => string> = {
+    merlin_survived: () =>
+      `The Assassin named ${nameOf(view, phase.assassinTargetId)}. Merlin was ${nameOf(view, merlinId(phase))}, and stays hidden.`,
+    merlin_assassinated: () => {
+      const named = nameOf(view, phase.assassinTargetId);
+
+      return `The Assassin named ${named}, and ${named} was Merlin.`;
+    },
+    three_quests_failed: () => "Three quests failed.",
+    five_rejections: () => "Five teams were rejected in a row.",
+  };
+
+  return reasons[phase.reason]();
+}
+
+function yourRole(role: Role): string {
+  switch (role) {
+    case "merlin":
+    case "percival":
+    case "mordred":
+    case "morgana":
+    case "oberon":
+      return ROLES[role].name;
+    case "assassin":
+      return "the Assassin";
+    case "servant":
+    case "minion":
+      return `a ${ROLES[role].name}`;
+  }
+}
+
+export function yourLine(view: GameView, phase: GameOver): string {
+  const role = phase.roles[view.you.id] ?? view.you.role;
+
+  return `You were ${yourRole(role)}. ${verdictTitle(phase.winner)}.`;
+}
+
+function named(role: Role): boolean {
+  return role !== "servant" && role !== "minion";
+}
+
+export interface RoleSide {
+  alignment: Alignment;
+  label: string;
+  players: Array<{ id: PlayerId; text: string }>;
+  line: string;
+}
+
+export function rolesBySide(view: GameView, phase: GameOver): Array<RoleSide> {
+  return (["good", "evil"] as const).map((alignment) => {
+    const label = alignment === "good" ? "Good" : "Evil";
+    const players = view.players.flatMap((p) => {
+      const role = phase.roles[p.id];
+
+      if (!role || ROLES[role].alignment !== alignment) {
+        return [];
+      }
+
+      return [
+        {
+          id: p.id,
+          text: named(role) ? `${p.name} (${ROLES[role].name})` : p.name,
+        },
+      ];
+    });
+
+    return {
+      alignment,
+      label,
+      players,
+      line: `${label}: ${joinNames(players.map((p) => p.text))}.`,
+    };
+  });
+}
+
+export function hostWaitLine(view: GameView): string {
+  const host = view.players.find((p) => p.isHost);
+
+  return `Waiting for ${host?.name ?? "the host"} to take everyone back to the lobby.`;
+}
+
+export function nameButton(view: GameView, pickId: PlayerId | null): string {
+  return pickId ? `Name ${nameOf(view, pickId)} as Merlin` : "Choose a player";
+}
+
+export function assassinationWords(assassin: boolean): {
+  eyebrow: string;
+  title: string;
+  lead: string;
+  rule: string;
+  note: string;
+} {
+  return assassin
+    ? {
+        eyebrow: "For your eyes only",
+        title: "Name Merlin",
+        lead: "Good completed three quests.",
+        rule: "Guess who Merlin is. Get it right and Evil wins.",
+        note: "Talk it over with your allies on the call first. You have the final say.",
+      }
+    : {
+        eyebrow: "The last chance",
+        title: "The Assassin is choosing",
+        lead: "Good completed three quests.",
+        rule: "Now the Assassin gets one guess at Merlin. Name him, and Evil wins.",
+        note: "Evil may now talk it over out loud. The Assassin has the final say. Good, keep a straight face.",
+      };
+}

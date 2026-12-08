@@ -12,13 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteRouteImport } from './routes/_app/route'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
-import { Route as DesignIndexRouteImport } from './routes/design/index'
-import { Route as DesignStarlitRouteRouteImport } from './routes/design/starlit/route'
 import { Route as AppRoomCodeRouteImport } from './routes/_app/room.$code'
-import { Route as DesignStarlitIndexRouteImport } from './routes/design/starlit/index'
-import { Route as DesignStarlitLobbyRouteImport } from './routes/design/starlit/lobby'
-import { Route as DesignStarlitRoleRoleRouteImport } from './routes/design/starlit/role.$role'
-import { Route as DesignStarlitTableStepRouteImport } from './routes/design/starlit/table.$step'
 
 const AppRouteRoute = AppRouteRouteImport.update({
   id: '/_app',
@@ -34,117 +28,40 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DesignIndexRoute = DesignIndexRouteImport.update({
-  id: '/design/',
-  path: '/design/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DesignStarlitRouteRoute = DesignStarlitRouteRouteImport.update({
-  id: '/design/starlit',
-  path: '/design/starlit',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AppRoomCodeRoute = AppRoomCodeRouteImport.update({
   id: '/room/$code',
   path: '/room/$code',
   getParentRoute: () => AppRouteRoute,
 } as any)
-const DesignStarlitIndexRoute = DesignStarlitIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => DesignStarlitRouteRoute,
-} as any)
-const DesignStarlitLobbyRoute = DesignStarlitLobbyRouteImport.update({
-  id: '/lobby',
-  path: '/lobby',
-  getParentRoute: () => DesignStarlitRouteRoute,
-} as any)
-const DesignStarlitRoleRoleRoute = DesignStarlitRoleRoleRouteImport.update({
-  id: '/role/$role',
-  path: '/role/$role',
-  getParentRoute: () => DesignStarlitRouteRoute,
-} as any)
-const DesignStarlitTableStepRoute = DesignStarlitTableStepRouteImport.update({
-  id: '/table/$step',
-  path: '/table/$step',
-  getParentRoute: () => DesignStarlitRouteRoute,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
-  '/design/starlit': typeof DesignStarlitRouteRouteWithChildren
   '/api/health': typeof ApiHealthRoute
-  '/design/': typeof DesignIndexRoute
   '/room/$code': typeof AppRoomCodeRoute
-  '/design/starlit/lobby': typeof DesignStarlitLobbyRoute
-  '/design/starlit/': typeof DesignStarlitIndexRoute
-  '/design/starlit/role/$role': typeof DesignStarlitRoleRoleRoute
-  '/design/starlit/table/$step': typeof DesignStarlitTableStepRoute
 }
 export interface FileRoutesByTo {
   '/api/health': typeof ApiHealthRoute
   '/': typeof AppIndexRoute
-  '/design': typeof DesignIndexRoute
   '/room/$code': typeof AppRoomCodeRoute
-  '/design/starlit/lobby': typeof DesignStarlitLobbyRoute
-  '/design/starlit': typeof DesignStarlitIndexRoute
-  '/design/starlit/role/$role': typeof DesignStarlitRoleRoleRoute
-  '/design/starlit/table/$step': typeof DesignStarlitTableStepRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteRouteWithChildren
-  '/design/starlit': typeof DesignStarlitRouteRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/_app/': typeof AppIndexRoute
-  '/design/': typeof DesignIndexRoute
   '/_app/room/$code': typeof AppRoomCodeRoute
-  '/design/starlit/lobby': typeof DesignStarlitLobbyRoute
-  '/design/starlit/': typeof DesignStarlitIndexRoute
-  '/design/starlit/role/$role': typeof DesignStarlitRoleRoleRoute
-  '/design/starlit/table/$step': typeof DesignStarlitTableStepRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    | '/'
-    | '/design/starlit'
-    | '/api/health'
-    | '/design/'
-    | '/room/$code'
-    | '/design/starlit/lobby'
-    | '/design/starlit/'
-    | '/design/starlit/role/$role'
-    | '/design/starlit/table/$step'
+  fullPaths: '/' | '/api/health' | '/room/$code'
   fileRoutesByTo: FileRoutesByTo
-  to:
-    | '/api/health'
-    | '/'
-    | '/design'
-    | '/room/$code'
-    | '/design/starlit/lobby'
-    | '/design/starlit'
-    | '/design/starlit/role/$role'
-    | '/design/starlit/table/$step'
-  id:
-    | '__root__'
-    | '/_app'
-    | '/design/starlit'
-    | '/api/health'
-    | '/_app/'
-    | '/design/'
-    | '/_app/room/$code'
-    | '/design/starlit/lobby'
-    | '/design/starlit/'
-    | '/design/starlit/role/$role'
-    | '/design/starlit/table/$step'
+  to: '/api/health' | '/' | '/room/$code'
+  id: '__root__' | '/_app' | '/api/health' | '/_app/' | '/_app/room/$code'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AppRouteRoute: typeof AppRouteRouteWithChildren
-  DesignStarlitRouteRoute: typeof DesignStarlitRouteRouteWithChildren
   ApiHealthRoute: typeof ApiHealthRoute
-  DesignIndexRoute: typeof DesignIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -170,54 +87,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/design/': {
-      id: '/design/'
-      path: '/design'
-      fullPath: '/design/'
-      preLoaderRoute: typeof DesignIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/design/starlit': {
-      id: '/design/starlit'
-      path: '/design/starlit'
-      fullPath: '/design/starlit'
-      preLoaderRoute: typeof DesignStarlitRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_app/room/$code': {
       id: '/_app/room/$code'
       path: '/room/$code'
       fullPath: '/room/$code'
       preLoaderRoute: typeof AppRoomCodeRouteImport
       parentRoute: typeof AppRouteRoute
-    }
-    '/design/starlit/': {
-      id: '/design/starlit/'
-      path: '/'
-      fullPath: '/design/starlit/'
-      preLoaderRoute: typeof DesignStarlitIndexRouteImport
-      parentRoute: typeof DesignStarlitRouteRoute
-    }
-    '/design/starlit/lobby': {
-      id: '/design/starlit/lobby'
-      path: '/lobby'
-      fullPath: '/design/starlit/lobby'
-      preLoaderRoute: typeof DesignStarlitLobbyRouteImport
-      parentRoute: typeof DesignStarlitRouteRoute
-    }
-    '/design/starlit/role/$role': {
-      id: '/design/starlit/role/$role'
-      path: '/role/$role'
-      fullPath: '/design/starlit/role/$role'
-      preLoaderRoute: typeof DesignStarlitRoleRoleRouteImport
-      parentRoute: typeof DesignStarlitRouteRoute
-    }
-    '/design/starlit/table/$step': {
-      id: '/design/starlit/table/$step'
-      path: '/table/$step'
-      fullPath: '/design/starlit/table/$step'
-      preLoaderRoute: typeof DesignStarlitTableStepRouteImport
-      parentRoute: typeof DesignStarlitRouteRoute
     }
   }
 }
@@ -236,28 +111,9 @@ const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
   AppRouteRouteChildren,
 )
 
-interface DesignStarlitRouteRouteChildren {
-  DesignStarlitLobbyRoute: typeof DesignStarlitLobbyRoute
-  DesignStarlitIndexRoute: typeof DesignStarlitIndexRoute
-  DesignStarlitRoleRoleRoute: typeof DesignStarlitRoleRoleRoute
-  DesignStarlitTableStepRoute: typeof DesignStarlitTableStepRoute
-}
-
-const DesignStarlitRouteRouteChildren: DesignStarlitRouteRouteChildren = {
-  DesignStarlitLobbyRoute: DesignStarlitLobbyRoute,
-  DesignStarlitIndexRoute: DesignStarlitIndexRoute,
-  DesignStarlitRoleRoleRoute: DesignStarlitRoleRoleRoute,
-  DesignStarlitTableStepRoute: DesignStarlitTableStepRoute,
-}
-
-const DesignStarlitRouteRouteWithChildren =
-  DesignStarlitRouteRoute._addFileChildren(DesignStarlitRouteRouteChildren)
-
 const rootRouteChildren: RootRouteChildren = {
   AppRouteRoute: AppRouteRouteWithChildren,
-  DesignStarlitRouteRoute: DesignStarlitRouteRouteWithChildren,
   ApiHealthRoute: ApiHealthRoute,
-  DesignIndexRoute: DesignIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

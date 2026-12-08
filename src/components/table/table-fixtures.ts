@@ -3,14 +3,14 @@ import { ROLES } from "@/shared/roles";
 import type {
   GameSettings,
   GameView,
-  LobbyView,
   PlayerId,
   ProposalRecord,
-  QuestCard,
   QuestView,
   SeatView,
 } from "@/shared/views";
-import type { RoleVariant, TableStep } from "./directions";
+
+type RoleVariant = "merlin" | "assassin";
+type TableStep = "propose" | "vote" | "reveal" | "quest" | "result";
 
 const ROOM_CODE = "KNGT";
 
@@ -56,26 +56,6 @@ const seatedPlayers: Array<SeatView> = [
   seat(ids.kay, "Kay"),
   seat(ids.bram, "Bram"),
 ];
-
-export const lobbyView: LobbyView = {
-  stage: "lobby",
-  code: ROOM_CODE,
-  players: [
-    seat(ids.wren, "Wren", { isHost: true, ready: false }),
-    seat(ids.ansel, "Ansel"),
-    seat(ids.mira, "Mira"),
-    seat(ids.tobias, "Tobias", { ready: false }),
-    seat(ids.isolde, "Isolde"),
-    seat(ids.kay, "Kay", { connected: false }),
-    seat(ids.bram, "Bram"),
-  ],
-  settings,
-  you: { id: ids.wren, isHost: true },
-  startBlockers: [
-    { kind: "disconnected", playerIds: [ids.kay] },
-    { kind: "not_ready", playerIds: [ids.tobias] },
-  ],
-};
 
 const quest1Team = [ids.wren, ids.mira];
 const quest2Team = [ids.ansel, ids.tobias, ids.isolde];
@@ -126,22 +106,6 @@ export const voteReveal: ProposalRecord = {
   team: quest3Team,
   votes: votes([ids.ansel, ids.isolde]),
   approved: true,
-};
-
-export interface MockQuestReveal {
-  questIndex: number;
-  team: Array<PlayerId>;
-  cards: Array<QuestCard>;
-  failCount: number;
-  outcome: "success" | "fail";
-}
-
-export const questReveal: MockQuestReveal = {
-  questIndex: 2,
-  team: quest3Team,
-  cards: ["success", "fail", "success"],
-  failCount: 1,
-  outcome: "fail",
 };
 
 const questsBefore: Array<QuestView> = [
@@ -304,5 +268,3 @@ export const roleViews: Record<RoleVariant, GameView> = {
     },
   },
 };
-
-export { playerName, playerNames } from "@/components/lobby/names";

@@ -50,7 +50,12 @@ function RoomSession({ code }: { code: RoomCode }) {
   if (seated && room.view?.stage === "game") {
     return (
       <>
-        <GameScreen view={room.view} link={room.link} client={room.client} />
+        <GameScreen
+          view={room.view}
+          link={room.link}
+          client={room.client}
+          error={room.error}
+        />
         {notice}
       </>
     );

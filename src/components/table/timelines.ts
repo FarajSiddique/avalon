@@ -31,6 +31,17 @@ export const REVEAL_TIMELINE = {
   end: 2300,
 } as const;
 
+export const ENDING_TIMELINE = {
+  strike: {
+    solid: 420,
+    after: 600,
+  },
+  good: { verdict: 1200 },
+  evil: { verdict: 1300 },
+  roles: 240,
+  end: 700,
+} as const;
+
 export function ms(value: number): string {
   return `${value}ms`;
 }

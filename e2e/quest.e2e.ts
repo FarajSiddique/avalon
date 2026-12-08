@@ -25,7 +25,7 @@ async function expectPlayedAndLocked(page: Page): Promise<void> {
   );
 }
 
-test("a five-player game to three quest results and the end of scope", async ({
+test("a five-player game to three quest results and the assassination", async ({
   browser,
 }) => {
   test.setTimeout(600_000);
@@ -261,19 +261,19 @@ test("a five-player game to three quest results and the end of scope", async ({
   await continueFrom(evilPage, "[data-vote-reveal]");
 
   for (const phone of phones) {
-    const holding = phone.scene.locator("main[data-holding]");
+    const card = phone.scene.locator("[data-quest-reveal]");
 
-    await expect(holding.locator("[data-quest-reveal]")).toHaveAttribute(
+    await expect(card).toHaveAttribute(
       "data-quest-reveal",
       "success",
       STAGE_TIMEOUT,
     );
-    await expect(holding.locator("[data-outcome]")).toHaveText(
+    await expect(card.locator("[data-outcome]")).toHaveText(
       "Quest succeeded.No Fail cards were played.Good 3, Evil 1",
     );
     await continueFrom(phone.scene, "[data-quest-reveal]");
-    await expect(holding).toHaveText(
-      "The game goes onThis part of the game isn’t ready yet. The next update finishes it.",
-    );
+    await expect(
+      phone.scene.locator("main[data-step='assassination']"),
+    ).toBeVisible(STAGE_TIMEOUT);
   }
 });

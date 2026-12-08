@@ -1,0 +1,351 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { capturer, VIEWPORTS } from "./game-capture";
+import { questTableKeeping, roleOf, round, type Seat } from "./quest-table";
+import { closePlayers, openGamePage, STAGE_TIMEOUT } from "./room-helpers";
+
+test.afterEach(closePlayers);
+
+type Viewport = (typeof VIEWPORTS)[number];
+
+async function over(page: Page, reason: string): Promise<void> {
+  const verdict = page.locator("[data-verdict]");
+
+  await expect(verdict).toHaveAttribute("data-reason", reason, STAGE_TIMEOUT);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            done();
+          });
+        });
+      }),
+  );
+  await expect(verdict).toHaveAttribute("data-motion", "still", STAGE_TIMEOUT);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator("[data-roles] [data-side]")).toHaveCount(2);
+  await expect(page.locator("[data-tag] [data-role]")).toHaveCount(5);
+}
+
+async function endTable(browser: Browser, viewport: Viewport) {
+  const full = capturer(viewport.width, false);
+  const still = capturer(viewport.width, true);
+
+  const both = async (page: Page, name: string) => {
+    await still(page, name);
+    await full(page, name);
+  };
+
+  const table = await questTableKeeping(
+    browser,
+    { viewport, deviceScaleFactor: viewport.width < 600 ? 2 : 1 },
+    () => false,
+  );
+  const { code, seats, act, now, voteOn, confirmAll } = table;
+
+  const withRole = (role: string) => {
+    const seat = seats.find((s) => roleOf(s) === role);
+
+    if (!seat) {
+      throw new Error(`Nobody is ${role}`);
+    }
+
+    return seat;
+  };
+
+  const goods = () =>
+    seats.filter((s) => ["merlin", "servant"].includes(roleOf(s)));
+
+  const [host] = seats;
+  const guest = seats.find((s) => s.good && s.role !== "merlin" && s !== host);
+
+  if (!host || !guest) {
+    throw new Error("A host and a Good guest");
+  }
+
+  const open = async (seat: Seat, step: string) => {
+    const page = await openGamePage(seat, code);
+
+    await expect(page.locator(`main[data-step='${step}']`)).toBeVisible(
+      STAGE_TIMEOUT,
+    );
+
+    return page;
+  };
+
+  const phase = async (name: string) => {
+    await expect
+      .poll(async () => (await now()).phase?.name, STAGE_TIMEOUT)
+      .toBe(name);
+  };
+
+  const quests = async (teams: Array<Array<Seat>>) => {
+    for (const team of teams) {
+      await voteOn(team, "approve");
+
+      for (const seat of team) {
+        const evil = ["assassin", "minion"].includes(roleOf(seat));
+
+        await act(seat, {
+          type: "play_card",
+          card: evil ? "fail" : "success",
+        });
+      }
+    }
+  };
+
+  const goodTeams = () => {
+    const [g1, g2, g3] = goods();
+
+    if (!g1 || !g2 || !g3) {
+      throw new Error("Three Good players");
+    }
+
+    return [
+      [g1, g2],
+      [g1, g2, g3],
+      [g1, g2],
+    ];
+  };
+
+  const ending = async (reason: string, first: string, second: string) => {
+    await phase("game_over");
+    const hostPage = await open(host, "game_over");
+
+    await over(hostPage, reason);
+    await both(hostPage, first);
+    await hostPage.close();
+    const guestPage = await open(guest, "game_over");
+
+    await over(guestPage, reason);
+    await both(guestPage, second);
+
+    return guestPage;
+  };
+
+  return {
+    code,
+    host,
+    guest,
+    act,
+    now,
+    voteOn,
+    confirmAll,
+    withRole,
+    goods,
+    open,
+    phase,
+    quests,
+    goodTeams,
+    ending,
+    both,
+    still,
+    full,
+  };
+}
+
+for (const viewport of VIEWPORTS) {
+  test.describe(`end ${viewport.width}`, { tag: "@4c-end" }, () => {
+    test("4c the Assassin chooses", async ({ browser }) => {
+      test.setTimeout(600_000);
+      const t = await endTable(browser, viewport);
+      const { code, guest, now, both, still, full } = t;
+
+      await t.confirmAll();
+      await t.quests(t.goodTeams());
+      await t.phase("assassination");
+
+      const killer = t.withRole("assassin");
+      const hit = await killer.context.newPage();
+      let holdBack = false;
+
+      await hit.routeWebSocket(/\/api\/socket\//, (socket) => {
+        const server = socket.connectToServer();
+
+        socket.onMessage((message) => {
+          if (!(holdBack && String(message).includes('"assassinate"'))) {
+            server.send(message);
+          }
+        });
+      });
+      await hit.goto(`/room/${code}`);
+      await expect(hit.locator("main[data-step='assassination']")).toBeVisible(
+        STAGE_TIMEOUT,
+      );
+
+      const candidates = round(hit).getByRole("list", { name: "Candidates" });
+      const merlin = t.withRole("merlin");
+      const wrong = t.goods().find((s) => s !== merlin);
+
+      if (!wrong) {
+        throw new Error("A Good player who is not Merlin");
+      }
+
+      await expect(candidates.getByRole("button")).toHaveCount(3);
+      await both(hit, "29-end-assassin-role-none");
+
+      await candidates.getByRole("button", { name: wrong.name }).click();
+      await expect(
+        candidates.getByRole("button", { name: wrong.name }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await both(hit, "30-end-assassin-role-picked");
+
+      const name = round(hit).getByRole("button", {
+        name: `Name ${wrong.name} as Merlin`,
+      });
+      const box = await name.boundingBox();
+
+      if (!box) {
+        throw new Error("No Name button");
+      }
+
+      holdBack = true;
+
+      for (const capture of [still, full]) {
+        if (capture === full) {
+          await hit.emulateMedia({ reducedMotion: "no-preference" });
+          await hit.waitForTimeout(1200);
+        }
+
+        await hit.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await hit.mouse.down();
+        await hit.waitForTimeout(400);
+        await capture(hit, "31-end-assassin-role-hold", async () => {});
+        await hit.mouse.up();
+        await expect(name).toBeVisible(STAGE_TIMEOUT);
+        await expect(name).not.toHaveAttribute("data-holding");
+      }
+
+      holdBack = false;
+      await hit.close();
+
+      expect((await now()).phase?.name).toBe("assassination");
+
+      const guestPage = await t.open(guest, "assassination");
+
+      await both(guestPage, "32-end-assassination-good");
+
+      const allyPage = await t.open(t.withRole("minion"), "assassination");
+
+      await both(allyPage, "33-end-assassination-ally");
+    });
+
+    test("4c Merlin survives, then back to lobby", async ({ browser }) => {
+      test.setTimeout(600_000);
+      const t = await endTable(browser, viewport);
+      const { host, guest, act, both } = t;
+
+      await t.confirmAll();
+      await t.quests(t.goodTeams());
+      await t.phase("assassination");
+
+      const merlin = t.withRole("merlin");
+      const wrong = t.goods().find((s) => s !== merlin);
+
+      if (!wrong) {
+        throw new Error("A Good player who is not Merlin");
+      }
+
+      const hostPage = await t.open(host, "assassination");
+      const guestPage = await t.open(guest, "assassination");
+
+      await act(t.withRole("assassin"), {
+        type: "assassinate",
+        targetId: wrong.id,
+      });
+      await over(hostPage, "merlin_survived");
+      await over(guestPage, "merlin_survived");
+      await both(hostPage, "34-end-merlin-survived-host");
+      await both(guestPage, "35-end-merlin-survived-guest");
+
+      await guestPage.reload();
+      await over(guestPage, "merlin_survived");
+      await both(guestPage, "36-end-reload");
+
+      await round(hostPage)
+        .getByRole("button", { name: "Back to lobby" })
+        .click();
+
+      for (const page of [hostPage, guestPage]) {
+        await expect(page.locator("[data-stage-host]")).toHaveAttribute(
+          "data-stage",
+          "lobby",
+          STAGE_TIMEOUT,
+        );
+      }
+
+      await both(hostPage, "37-end-lobby-reset-host");
+      await both(guestPage, "38-end-lobby-reset-guest");
+    });
+
+    test("4c the Assassin names Merlin", async ({ browser }) => {
+      test.setTimeout(600_000);
+      const t = await endTable(browser, viewport);
+
+      await t.confirmAll();
+      await t.quests(t.goodTeams());
+      await t.phase("assassination");
+      await t.act(t.withRole("assassin"), {
+        type: "assassinate",
+        targetId: t.withRole("merlin").id,
+      });
+      await t.ending(
+        "merlin_assassinated",
+        "39-end-merlin-assassinated-host",
+        "40-end-merlin-assassinated-guest",
+      );
+    });
+
+    test("4c three quests fail", async ({ browser }) => {
+      test.setTimeout(600_000);
+      const t = await endTable(browser, viewport);
+      const evil = t.withRole("assassin");
+      const [g1, g2] = t.goods();
+
+      if (!g1 || !g2) {
+        throw new Error("Two Good players");
+      }
+
+      await t.confirmAll();
+      await t.quests([
+        [evil, g1],
+        [evil, g1, g2],
+        [evil, g1],
+      ]);
+      await t.ending(
+        "three_quests_failed",
+        "41-end-three-fails-host",
+        "42-end-three-fails-guest",
+      );
+    });
+
+    test("4c five rejections, then the host leaves", async ({ browser }) => {
+      test.setTimeout(600_000);
+      const t = await endTable(browser, viewport);
+
+      await t.confirmAll();
+
+      for (let count = 0; count < 5; count++) {
+        await t.voteOn(t.goodTeams()[0] ?? [], "reject");
+      }
+
+      const watcher = await t.ending(
+        "five_rejections",
+        "43-end-five-rejections-host",
+        "44-end-five-rejections-guest",
+      );
+
+      await t.host.held.close();
+      const notice = watcher.getByTestId("notice");
+
+      await expect(notice).toContainText(/now the host/, { timeout: 120_000 });
+      await notice.evaluate((node) => {
+        for (const animation of node.getAnimations()) {
+          animation.pause();
+        }
+      });
+      await t.both(watcher, "45-end-host-away");
+    });
+  });
+}

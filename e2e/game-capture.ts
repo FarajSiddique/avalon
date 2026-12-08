@@ -21,7 +21,7 @@ export const NAMES = ["Wren", "Ansel", "Bram", "Cora", "Dov"];
 export function capturer(width: number, reduced: boolean) {
   const suffix = reduced ? "-reduced" : "";
 
-  return async (page: Page, name: string) => {
+  return async (page: Page, name: string, settle?: () => Promise<void>) => {
     const overflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -
@@ -35,7 +35,7 @@ export function capturer(width: number, reduced: boolean) {
       await page.emulateMedia({ reducedMotion: "no-preference" });
     }
 
-    await page.waitForTimeout(reduced ? 400 : 1200);
+    await (settle ? settle() : page.waitForTimeout(reduced ? 400 : 1200));
     mkdirSync(OUT, { recursive: true });
     await page.screenshot({
       path: path.join(OUT, `${name}${suffix}-${width}.jpg`),

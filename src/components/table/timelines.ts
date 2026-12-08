@@ -20,6 +20,27 @@ export const RESULT_TIMELINE = {
 } as const;
 
 /**
+ * When each of `count` cards turns: the first at the first turn, the rest
+ * a beat apart (closer together for a big team), and the last always after
+ * the held breath, so a team of any size reaches the outcome on time.
+ */
+export function cardTurns(count: number): Array<number> {
+  const [first = 600, second = 950, last = 1700] = RESULT_TIMELINE.turns;
+
+  if (count <= 1) {
+    return count === 1 ? [last] : [];
+  }
+
+  // Every card but the last, spread from the first turn, never past 1300.
+  const gap = count > 2 ? Math.min(second - first, 700 / (count - 2)) : 0;
+
+  return [
+    ...Array.from({ length: count - 1 }, (_, i) => Math.round(first + i * gap)),
+    last,
+  ];
+}
+
+/**
  * Votes revealed: a beat of suspense, then every vote turns at once, then
  * the tally. A rejected team then spins the next pip into a star and the
  * crown flies to the next leader. Under two and a half seconds; a tap

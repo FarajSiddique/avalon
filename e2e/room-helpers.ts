@@ -513,3 +513,27 @@ export async function voteTeams(
 
   return view;
 }
+
+/**
+ * Stop this page's installed clock a moment ahead of its own time: no
+ * timer fires until the test runs it on. `pauseAt` refuses a time the page
+ * has already passed, and a busy runner can take longer than any fixed
+ * margin between reading the time and pausing, so it tries again from a
+ * fresh reading. A short margin: a long jump would fire the heartbeat as
+ * if the socket had gone quiet.
+ */
+export async function holdClock(page: Page): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    const now = await page.evaluate(() => Date.now());
+
+    try {
+      await page.clock.pauseAt(now + 3000);
+
+      return;
+    } catch (error) {
+      if (attempt >= 9 || !String(error).includes("to the past")) {
+        throw error;
+      }
+    }
+  }
+}

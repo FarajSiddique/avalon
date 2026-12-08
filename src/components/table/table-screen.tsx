@@ -21,7 +21,11 @@ import { TableShell } from "./table-shell";
 import { TeamList } from "./team-list";
 import { useLeaderDraft, type LeaderDraft } from "./use-leader-draft";
 import { useTablePlayers } from "./use-table-players";
-import type { VoteReveal } from "./use-vote-reveal";
+import { cardsFromKey, cardsKey } from "./quest-cards";
+import { QuestHandPanel } from "./quest-hand-panel";
+import { QuestRevealCard } from "./quest-reveal-card";
+import { useQuestHand } from "./use-quest-hand";
+import type { TableReveal } from "./use-table-reveal";
 import { VoteRevealCard } from "./vote-reveal-card";
 import { tallyOf } from "./vote-history";
 
@@ -48,32 +52,32 @@ function teamOf(
 /**
  * Each tag's public state: the crown, the team star, Voted or Played.
  * While a vote reveal is open, every tag shows its vote once they turn
- * (all in the same render), and the crown and team stay with the vote's
- * until the crown has flown.
+ * (all in the same render). While a quest reveal plays, tags show only
+ * who is away.
  */
 function marksFor(
   view: GameView,
   phase: TablePhase,
   team: ReadonlyArray<PlayerId>,
-  reveal: VoteReveal | null,
+  shown: { leaderId: PlayerId; team: ReadonlyArray<PlayerId> },
+  playedIds: ReadonlyArray<PlayerId>,
+  reveal: TableReveal | null,
 ): Record<PlayerId, SeatMark> {
-  const held = reveal && !reveal.crowned ? reveal.record : null;
-  const leaderId = held ? held.leaderId : view.leaderId;
-  const shownTeam = held ? held.team : team;
-
   return Object.fromEntries(
     view.players.map((p): [PlayerId, SeatMark] => {
       let status: SeatMark["status"];
 
-      if (reveal) {
+      if (reveal?.kind === "vote") {
         status = reveal.turned
           ? (reveal.record.votes[p.id] ?? "voted")
           : "voted";
+      } else if (reveal?.kind === "quest" && !reveal.scored) {
+        status = p.connected ? undefined : "away";
       } else {
         if (phase.name === "team_vote") {
           status = phase.votedIds.includes(p.id) ? "voted" : "waiting";
         } else if (phase.name === "quest" && phase.teamIds.includes(p.id)) {
-          status = phase.playedIds.includes(p.id) ? "played" : "waiting";
+          status = playedIds.includes(p.id) ? "played" : "waiting";
         } else if (phase.name === "team_building") {
           status = team.includes(p.id)
             ? "chosen"
@@ -91,8 +95,8 @@ function marksFor(
       return [
         p.id,
         {
-          leader: p.id === leaderId,
-          chosen: shownTeam.includes(p.id),
+          leader: p.id === shown.leaderId,
+          chosen: shown.team.includes(p.id),
           status,
         },
       ];
@@ -136,7 +140,10 @@ function stepWords(
       };
     case "quest":
       return phase.onTeam
-        ? { title: "Play your card in secret", body: `On the quest: ${team}.` }
+        ? {
+            title: "Play your card in secret",
+            body: `On the quest: ${team}. The cards are shuffled before they turn, so nobody learns whose was whose.`,
+          }
         : { title: "The team is choosing", body: `On the quest: ${team}.` };
   }
 }
@@ -216,8 +223,15 @@ function YourVote({ vote }: { vote: Vote }) {
   );
 }
 
-/** The cue as a step opens: the crown for a new leader, `propose` for a vote. */
-function stepCue(phase: TablePhase, reveal: VoteReveal | null): CueName | null {
+/**
+ * The cue as a step opens: the crown for a new leader, `propose` for a
+ * vote, `deal` when your quest cards arrive (once the vote's reveal has
+ * closed, see stepKey).
+ */
+function stepCue(
+  phase: TablePhase,
+  reveal: TableReveal | null,
+): CueName | null {
   switch (phase.name) {
     case "team_building":
       // After a rejected vote the reveal flies the crown, with its own cue.
@@ -225,7 +239,7 @@ function stepCue(phase: TablePhase, reveal: VoteReveal | null): CueName | null {
     case "team_vote":
       return "propose";
     case "quest":
-      return null;
+      return phase.onTeam && !reveal ? "deal" : null;
   }
 }
 
@@ -233,8 +247,8 @@ function stepCue(phase: TablePhase, reveal: VoteReveal | null): CueName | null {
  * One table step in the shell: the tags and figures, the quest track and
  * score, Vote history, the turn line, and the step panel with the step's
  * controls: the leader's Team list and Propose, then Approve and Reject.
- * A finished vote shows as a reveal card over the step that follows, until
- * Continue. Quest cards come with Phase 3c.
+ * the quest hand. A finished vote or quest shows as a reveal card over the
+ * step that follows, until Continue.
  */
 export function TableScreen({
   view,
@@ -245,8 +259,8 @@ export function TableScreen({
   view: GameView;
   phase: TablePhase;
   client: RoomClient;
-  /** The vote reveal open on this phone, if any (see useVoteReveal). */
-  reveal: VoteReveal | null;
+  /** The reveal open on this phone, if any (see useTableReveal). */
+  reveal: TableReveal | null;
 }) {
   const players = useTablePlayers(view);
 
@@ -256,25 +270,62 @@ export function TableScreen({
   const youLead = view.leaderId === view.you.id;
   const team = teamOf(phase, draft);
 
-  // What the scene shows: the vote's crown and team until the crown flies.
-  const held = reveal && !reveal.crowned ? reveal.record : null;
-  const leaderId = held ? held.leaderId : view.leaderId;
-  // Keyed on the team's ids, not the array: each message is a new array,
-  // and a new play makes the scene draw again (see useTablePlayers).
-  const teamKey = (held ? held.team : team).join(",");
+  const hand = useQuestHand(view, client);
+  // Your own card counts as played at once, before the room says so.
+  const playedIds =
+    phase.name === "quest"
+      ? hand.played && !phase.playedIds.includes(view.you.id)
+        ? [...phase.playedIds, view.you.id]
+        : phase.playedIds
+      : [];
+
+  // What the scene shows: a vote's crown and team, a quest's cards
+  // turning, then the step (the quest draws in on the team).
+  const cards = cardsKey(reveal?.kind === "quest" ? reveal.cards : null);
+  const cardsShown = reveal?.kind === "quest" ? reveal.shown : 0;
+  const cardsSettled = reveal?.kind === "quest" && reveal.settled;
+  const shot =
+    reveal?.kind === "quest"
+      ? "cards"
+      : phase.name === "quest" && !reveal
+        ? "team"
+        : "table";
+  // A vote's leader and team until its crown has flown, a quest's team
+  // until the score has rolled, then the step's own.
+  const voteHeld =
+    reveal?.kind === "vote" && !reveal.crowned ? reveal.record : null;
+  const questHeld =
+    reveal?.kind === "quest" && !reveal.scored ? reveal.quest : null;
+  const shownLeader = voteHeld ? voteHeld.leaderId : view.leaderId;
+  const shownTeam = voteHeld
+    ? voteHeld.team
+    : questHeld
+      ? (questHeld.team ?? [])
+      : team;
+  // Keyed on the ids, not the arrays: each message is a new array, and a
+  // new play makes the scene draw again (see useTablePlayers).
+  const teamKey = shownTeam.join(",");
   const skipped = reveal?.skipped ?? false;
   const scene = useMemo<TablePlay>(
     () => ({
-      shot: "table",
-      leaderId,
+      shot,
+      leaderId: shownLeader,
       teamIds: teamKey ? teamKey.split(",") : [],
-      cards: null,
-      cardsShown: 0,
+      cards: cardsFromKey(cards),
+      cardsShown,
+      cardsSettled,
       skipped,
     }),
-    [leaderId, teamKey, skipped],
+    [shot, shownLeader, teamKey, cards, cardsShown, cardsSettled, skipped],
   );
-  const marks = marksFor(view, phase, team, reveal);
+  const marks = marksFor(
+    view,
+    phase,
+    team,
+    { leaderId: shownLeader, team: shownTeam },
+    playedIds,
+    reveal,
+  );
   const words = stepWords(view, phase, draft);
 
   // Sent and not yet answered: the button holds still meanwhile. Your vote
@@ -313,9 +364,16 @@ export function TableScreen({
     phase.name === "team_vote"
       ? phase.votedIds.filter((id) => id !== view.you.id).length
       : 0;
+  const othersPlayed = playedIds.filter((id) => id !== view.you.id).length;
 
-  useChangeCue(`${phase.name}:${round}`, stepCue(phase, reveal));
+  // A quest's step opens again when its vote's reveal closes, so the deal
+  // comes as your cards do.
+  useChangeCue(
+    `${phase.name}:${round}${phase.name === "quest" && reveal ? ":reveal" : ""}`,
+    stepCue(phase, reveal),
+  );
   useCountCues(othersVoted, "vote-in");
+  useCountCues(othersPlayed, "card-in");
   useCountCues(away, "away", "back");
   useTurnTitle(turnTitle(view));
 
@@ -342,7 +400,15 @@ export function TableScreen({
       .filter(Boolean)
       .join(" ");
   } else {
-    status = waitingLine(view, waitingIds(view));
+    status = [
+      `${playedIds.length} of ${phase.teamIds.length} have played.`,
+      waitingLine(
+        view,
+        phase.teamIds.filter((id) => !playedIds.includes(id)),
+      ),
+    ]
+      .filter(Boolean)
+      .join(" ");
   }
 
   const statusLine = (
@@ -381,6 +447,12 @@ export function TableScreen({
       <VoteChoices disabled={sent?.round === round} onVote={cast} />
     );
     peekAction = controls;
+  } else if (phase.name === "quest" && phase.onTeam) {
+    controls = (
+      <QuestHandPanel hand={hand} mustSucceed={view.you.alignment === "good"} />
+    );
+    // The cards are too big for the peek: the sheet opens to play them.
+    peekAction = hand.played ? controls : undefined;
   }
 
   const stepPanel = (
@@ -421,11 +493,45 @@ export function TableScreen({
       <PrimaryButton onClick={reveal.close}>Continue</PrimaryButton>
     </>
   ) : null;
-  const tally = reveal ? tallyOf(reveal.record).text : "";
-  const rejectionsShown =
-    reveal && !(reveal.record.approved ? reveal.tallied : reveal.pipped)
-      ? reveal.before.rejections
-      : view.rejections;
+  // The quest track and score say the news only as it lands.
+  let quests: Pick<GameView, "score" | "questIndex" | "quests" | "rejections"> =
+    view;
+  let revealPeek: { title: string; state: string } | null = null;
+
+  if (reveal?.kind === "vote") {
+    const tally = tallyOf(reveal.record).text;
+
+    quests = {
+      ...reveal.after,
+      rejections: !(reveal.record.approved ? reveal.tallied : reveal.pipped)
+        ? reveal.before.rejections
+        : reveal.after.rejections,
+    };
+    revealPeek = {
+      title: "The vote",
+      state: reveal.turned ? tally : "The votes turn over together",
+    };
+  } else if (reveal?.kind === "quest") {
+    const { after, before } = reveal;
+
+    quests = {
+      score: reveal.scored ? after.score : before.score,
+      quests: reveal.settled ? after.quests : before.quests,
+      questIndex: reveal.settled ? after.questIndex : before.questIndex,
+      rejections: after.rejections,
+    };
+    revealPeek = {
+      title: "The quest",
+      state: reveal.settled
+        ? `${reveal.quest.status === "fail" ? "Quest failed" : "Quest succeeded"}. Good ${quests.score.good}, Evil ${quests.score.evil}`
+        : "The cards turn over",
+    };
+  }
+
+  const peekState =
+    phase.name === "quest" && hand.toPlay
+      ? "Pull up to play yours"
+      : status || words.body;
 
   return (
     <TableShell
@@ -441,11 +547,25 @@ export function TableScreen({
       marks={marks}
       pickable={draft.toggle !== null}
       onPick={draft.toggle ?? undefined}
-      quests={{ ...view, rejections: rejectionsShown }}
+      quests={quests}
       proposals={
-        reveal && !reveal.turned ? reveal.before.proposals : view.proposals
+        reveal?.kind === "vote" && !reveal.turned
+          ? reveal.before.proposals
+          : (reveal?.after ?? view).proposals
       }
-      spun={reveal !== null && !reveal.record.approved && reveal.pipped}
+      spun={reveal?.kind === "vote" && !reveal.record.approved && reveal.pipped}
+      // The moon and the score take the outcome as it lands (the clock
+      // already waited, so their motion starts at once).
+      settled={
+        reveal?.kind === "quest" && reveal.settled ? reveal.index : undefined
+      }
+      bumped={
+        reveal?.kind === "quest" && reveal.scored
+          ? reveal.quest.status === "fail"
+            ? "evil"
+            : "good"
+          : undefined
+      }
       rootProps={
         reveal
           ? {
@@ -456,22 +576,27 @@ export function TableScreen({
           : undefined
       }
       peek={
-        reveal
+        reveal && revealPeek
           ? {
-              title: "The vote",
-              state: reveal.turned ? tally : "The votes turn over together",
+              ...revealPeek,
               action: (
                 <PrimaryButton onClick={reveal.close}>Continue</PrimaryButton>
               ),
             }
           : {
               title: words.title,
-              state: status || words.body,
+              state: peekState,
               action: peekAction,
             }
       }
       panel={
-        reveal ? <VoteRevealCard view={view} reveal={reveal} /> : stepPanel
+        reveal?.kind === "vote" ? (
+          <VoteRevealCard view={view} reveal={reveal} />
+        ) : reveal?.kind === "quest" ? (
+          <QuestRevealCard view={view} reveal={reveal} />
+        ) : (
+          stepPanel
+        )
       }
       actions={
         reveal ? (

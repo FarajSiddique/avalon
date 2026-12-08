@@ -66,6 +66,12 @@ export default defineConfig({
     ? undefined
     : {
         command: `pnpm exec vite preview --port ${port} --strictPort`,
+        // Every room deals with a fixed seed in a local run (a deploy deals
+        // at random): AVALON_SEED, read through the process environment.
+        env: {
+          CLOUDFLARE_INCLUDE_PROCESS_ENV: "true",
+          AVALON_SEED: process.env.AVALON_SEED ?? "7",
+        },
         url: `${baseURL}/api/health`,
         reuseExistingServer: !process.env.CI,
         timeout: 60_000,

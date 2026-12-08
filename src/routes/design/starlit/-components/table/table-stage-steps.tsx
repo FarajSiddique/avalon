@@ -27,11 +27,12 @@ import {
   RESULT_TIMELINE,
   ms,
 } from "@/components/table/timelines";
+import { CARD } from "@/components/table/quest-cards";
+import { QuestHandPanel } from "@/components/table/quest-hand-panel";
+import type { QuestHand } from "@/components/table/use-quest-hand";
 import {
-  CARD,
   ContinueLink,
   Count,
-  PlayedCards,
   pickWithSound,
   useOpeningCues,
   useTimeline,
@@ -457,14 +458,26 @@ function QuestStep({
   // Only that a card was played is kept, never which one.
   const [played, setPlayed] = useState(phase.yourCard !== null);
   const [justPlayed, setJustPlayed] = useState(false);
+  const [open, setOpen] = useState(false);
 
   useOpeningCues([{ cue: "deal", at: 80 }]);
 
-  const playCard = () => {
-    // One sound for both cards: a neighbour can hear the phone.
-    play("card-play");
-    setPlayed(true);
-    setJustPlayed(true);
+  // The real hand (QuestHandPanel), on local state: nothing is sent.
+  const hand: QuestHand = {
+    toPlay: phase.onTeam && !played,
+    open,
+    played,
+    fresh: justPlayed,
+    show: () => {
+      play("deal");
+      setOpen(true);
+    },
+    playCard: () => {
+      // One sound for both cards: a neighbour can hear the phone.
+      play("card-play");
+      setPlayed(true);
+      setJustPlayed(true);
+    },
   };
 
   const playedIds =
@@ -531,42 +544,12 @@ function QuestStep({
           <Count>
             {playedIds.length} of {phase.teamIds.length} have played
           </Count>
-          {!phase.onTeam ? null : played ? (
-            <>
-              <div className="relative">
-                <LockedNote at={justPlayed ? 520 : 0}>
-                  Your card is played and locked.
-                </LockedNote>
-                {justPlayed && <PlayedCards />}
-              </div>
-              <ContinueLink to="result">Continue</ContinueLink>
-            </>
-          ) : (
-            <div className="flex items-stretch gap-3">
-              <button
-                type="button"
-                className="sl-card sl-card--small sl-card--success sl-deal sl-seq"
-                onClick={playCard}
-              >
-                <IconSun size={30} />
-                <span className="sl-card__title">Success</span>
-              </button>
-              <button
-                type="button"
-                className="sl-card sl-card--small sl-card--fail sl-deal sl-deal--2 sl-seq"
-                disabled={mustSucceed}
-                onClick={playCard}
-              >
-                <IconCrackedMoon size={30} />
-                <span className="sl-card__title">Fail</span>
-                {mustSucceed && (
-                  <span className="text-[0.9375rem] leading-tight font-semibold">
-                    Good players can only play Success
-                  </span>
-                )}
-              </button>
-            </div>
-          )}
+          {phase.onTeam ? (
+            <QuestHandPanel hand={hand} mustSucceed={mustSucceed} />
+          ) : null}
+          {phase.onTeam && played ? (
+            <ContinueLink to="result">Continue</ContinueLink>
+          ) : null}
           {!phase.onTeam ? (
             <ContinueLink to="result">Continue</ContinueLink>
           ) : null}

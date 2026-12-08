@@ -61,6 +61,12 @@ export interface TablePlay {
   /** How many of `cards` are face up, from the first. */
   cardsShown: number;
   /**
+   * The outcome is said: the shown cards lie face up at once. The scene's
+   * clock is capped per frame and falls behind the wall clock on a slow
+   * device, so a card still turning then is finished here.
+   */
+  cardsSettled?: boolean;
+  /**
    * The player skipped the sequence on this phone: a crown that changes
    * hands lands at once rather than flying.
    */

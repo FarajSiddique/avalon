@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import type { GameView } from "@/shared/views";
 import {
   useStagePlay,
@@ -9,7 +9,9 @@ import {
 import type { TablePlay } from "@/components/three/types";
 import { IconArrowRight } from "@/components/ui/icons";
 import { useTablePlayers } from "./use-table-players";
-import type { VoteReveal } from "./use-vote-reveal";
+import { cardsFromKey, cardsKey } from "./quest-cards";
+import { QuestRevealCard } from "./quest-reveal-card";
+import type { TableReveal } from "./use-table-reveal";
 import { VoteRevealCard } from "./vote-reveal-card";
 
 const QUIET_TABLE: TablePlay = {
@@ -27,24 +29,44 @@ const QUIET_TABLE: TablePlay = {
  * The figures stay at the table. Its tag layer is empty, so the stage draws
  * no name over any head.
  *
- * A vote that ends the game (the fifth rejection) shows its reveal card
- * here first, until Continue.
+ * A vote or quest that ends the game (the fifth rejection, the third
+ * result) or hands it on (to the Lady) shows its reveal card here first,
+ * until Continue. A quest's cards turn on the table meanwhile, with no
+ * crown or team: nobody's seat is lit.
  */
 export function HoldingPanel({
   view,
   reveal = null,
 }: {
   view: GameView;
-  reveal?: VoteReveal | null;
+  reveal?: TableReveal | null;
 }) {
   const focus = useRef<HTMLDivElement>(null);
 
   const noTags = useRef<HTMLDivElement>(null);
+  const cards = cardsKey(reveal?.kind === "quest" ? reveal.cards : null);
+  const cardsShown = reveal?.kind === "quest" ? reveal.shown : 0;
+  const cardsSettled = reveal?.kind === "quest" && reveal.settled;
+  const skipped = reveal?.skipped ?? false;
+  const scene = useMemo<TablePlay>(
+    () =>
+      cards
+        ? {
+            ...QUIET_TABLE,
+            shot: "cards",
+            cards: cardsFromKey(cards),
+            cardsShown,
+            cardsSettled,
+            skipped,
+          }
+        : QUIET_TABLE,
+    [cards, cardsShown, cardsSettled, skipped],
+  );
 
   useStagePlayers(useTablePlayers(view));
   useTagLayer(noTags);
   useStageSlot({ mode: "table", reveal: "whole", fade: 0 }, focus);
-  useStagePlay(QUIET_TABLE);
+  useStagePlay(scene);
 
   return (
     <main
@@ -65,7 +87,11 @@ export function HoldingPanel({
       >
         {reveal ? (
           <>
-            <VoteRevealCard view={view} reveal={reveal} />
+            {reveal.kind === "vote" ? (
+              <VoteRevealCard view={view} reveal={reveal} />
+            ) : (
+              <QuestRevealCard view={view} reveal={reveal} />
+            )}
             <div className="mt-4 flex flex-col gap-2.5">
               {reveal.moving ? (
                 <button

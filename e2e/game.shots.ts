@@ -19,10 +19,6 @@ test.use(SOFTWARE_WEBGL);
 
 test.afterEach(closePlayers);
 
-// One game at a time in this file: more pages drawing the scene in
-// software starve the runner (see e2e/game-capture.ts).
-test.describe.configure({ mode: "serial" });
-
 async function pressOn(page: Page, target: Locator): Promise<void> {
   const box = await target.boundingBox();
 

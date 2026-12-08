@@ -60,6 +60,9 @@ export default defineConfig({
       // Videos go to test-results/, which CI uploads with the screenshots
       // as a pull request's visual evidence.
       use: { reducedMotion: "reduce", video: "on" },
+      // Two game runs at a time at most, on any machine (see
+      // e2e/game-capture.ts).
+      workers: 2,
     },
   ],
   webServer: remoteURL

@@ -4,6 +4,7 @@ import { capturer, NAMES, SOFTWARE_WEBGL, VIEWPORTS } from "./game-capture";
 import {
   closePlayers,
   confirmAll,
+  holdSeat,
   onStage,
   rejectFiveTeams,
   STAGE_TIMEOUT,
@@ -133,22 +134,34 @@ for (const viewport of VIEWPORTS) {
       ).toBeEnabled();
       await capture(page, "04-role-after-hold");
 
+      // Only Wren's phone draws the scene from here: Ansel, Bram and Dov
+      // hold on plain pages, and Cora's phone sleeps. Five pages drawing
+      // the table in software take the runner the evidence job needs.
+      const [anselHeld, bramHeld, dovHeld] = await Promise.all(
+        [ansel, bram, dov].map(
+          async (player) => (await holdSeat(player.context, table.code)).page,
+        ),
+      );
+
+      for (const player of [ansel, bram, cora, dov]) {
+        await player.page.close();
+      }
+
+      if (!anselHeld || !bramHeld || !dovHeld) {
+        throw new Error("Three held seats expected");
+      }
+
       // Confirmed, waiting on Dov, with Cora's phone asleep.
       await page.getByRole("button", { name: "Continue to the table" }).click();
-      await confirmAll(table, [ansel.page, bram.page]);
-      await cora.page.close();
+      await confirmAll(table, [anselHeld, bramHeld]);
       await expect(page.locator("#role-continue-why")).toHaveText(
         "You’re ready. Waiting for Cora (away) and Dov.",
       );
       await capture(page, "05-role-confirmed-away");
 
-      const back = await cora.context.newPage();
+      const back = (await holdSeat(cora.context, table.code)).page;
 
-      await back.goto(`/room/${table.code}`);
-      await expect(
-        back.getByRole("heading", { name: "Your role" }),
-      ).toBeVisible(STAGE_TIMEOUT);
-      await confirmAll(table, [back, dov.page]);
+      await confirmAll(table, [back, dovHeld]);
       await onStage(page, "table");
       await expect(page.locator("[data-turn-line]")).toBeVisible();
       await capture(page, "06-table-shell");

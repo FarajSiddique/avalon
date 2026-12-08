@@ -10,7 +10,6 @@ import {
   waitingLine,
 } from "./game-words";
 
-// Seats, clockwise: Wren (you), Ansel, Mira, Tobias, Isolde, Kay, Bram.
 const base = roleViews.merlin;
 
 function at(phase: PhaseView, overrides: Partial<GameView> = {}): GameView {

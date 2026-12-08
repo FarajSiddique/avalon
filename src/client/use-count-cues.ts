@@ -2,11 +2,6 @@ import { useCallback, useState, useSyncExternalStore } from "react";
 import { noSnapshot, noSubscription, noop } from "./no-subscription";
 import { play, type CueName } from "./sound";
 
-/**
- * Play `up` when `count` rises and `down` when it falls, once per change,
- * after the commit that shows it (others confirming, a phone going away).
- * The first value plays nothing: a page that loads late hears no news.
- */
 export function useCountCues(
   count: number,
   up: CueName | null,

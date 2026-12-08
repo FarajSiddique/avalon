@@ -7,12 +7,6 @@ import {
   newPlayer,
 } from "./room-helpers";
 
-/**
- * `holdSeat` (the test helper that keeps a seat on a plain page) must not
- * run ahead of the join. The room sends the joined lobby before it answers
- * the join, and the page stores the seat's token only on that answer.
- */
-
 test.afterEach(closePlayers);
 
 test("holding a seat waits for the join's answer, even a late one", async ({
@@ -24,8 +18,6 @@ test("holding a seat waits for the join's answer, even a late one", async ({
   const guest = await newPlayer(browser, motion);
   const lateAnswers: Array<() => void> = [];
 
-  // The guest's join is answered only when the test says so. Every other
-  // frame passes through as is.
   await guest.context.routeWebSocket(/\/api\/socket\//, (page) => {
     const server = page.connectToServer();
     let joinAnswer: string | null = null;
@@ -50,7 +42,6 @@ test("holding a seat waits for the join's answer, even a late one", async ({
     });
   });
 
-  // The seat shows before its token is stored.
   await joinRoom(guest.page, code, "Ansel");
   const holding = holdSeat(guest.context, code);
 

@@ -1,7 +1,6 @@
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from "@/shared/constants";
 import type { RoomCode } from "@/shared/views";
 
-/** A random room code. `randomInt(max)` returns a uniform integer in [0, max). */
 export function randomRoomCode(randomInt: (max: number) => number): RoomCode {
   let code = "";
 
@@ -12,7 +11,6 @@ export function randomRoomCode(randomInt: (max: number) => number): RoomCode {
   return code;
 }
 
-/** Uniform integer in [0, max) from the platform's secure random source. */
 export function secureRandomInt(max: number): number {
   const limit = Math.floor(0x1_00_00_00_00 / max) * max;
   const buffer = new Uint32Array(1);

@@ -1,12 +1,6 @@
 import type { GameView, PlayerId } from "@/shared/views";
 import { joinNames } from "@/components/lobby/names";
 
-/*
- * Words derived from `GameView` alone, the same on every phone except for
- * "you". Nothing here reads a role, a vote or a card.
- */
-
-/** A player as the table names them: "you" for the viewer. */
 export function nameFor(view: GameView, id: PlayerId): string {
   if (id === view.you.id) {
     return "you";
@@ -15,7 +9,6 @@ export function nameFor(view: GameView, id: PlayerId): string {
   return view.players.find((p) => p.id === id)?.name ?? "Unknown";
 }
 
-/** The next `count` seats after the leader, clockwise (seat order). */
 export function nextLeaderIds(view: GameView, count = 2): Array<PlayerId> {
   const at = view.players.findIndex((p) => p.id === view.leaderId);
 
@@ -36,7 +29,6 @@ export function nextLeaderIds(view: GameView, count = 2): Array<PlayerId> {
   return ids;
 }
 
-/** "Kay leads. Next: Mira, then Bram." or "You lead. Next: Mira, then Bram." */
 export function turnLine(view: GameView): string {
   const lead =
     view.leaderId === view.you.id
@@ -47,7 +39,6 @@ export function turnLine(view: GameView): string {
   return next.length > 0 ? `${lead} Next: ${next.join(", then ")}.` : lead;
 }
 
-/** Who this phase still waits on, in seat order. Empty: nobody. */
 export function waitingIds(view: GameView): Array<PlayerId> {
   const { phase } = view;
   const seats = view.players.map((p) => p.id);
@@ -70,10 +61,6 @@ export function waitingIds(view: GameView): Array<PlayerId> {
   }
 }
 
-/**
- * "Waiting for Kay and Mira (away)." with "(away)" after anyone whose phone
- * is asleep. `skipYou` leaves the viewer out (they know they are done).
- */
 export function waitingLine(
   view: GameView,
   ids: ReadonlyArray<PlayerId>,
@@ -93,10 +80,6 @@ export function waitingLine(
   return names.length > 0 ? `Waiting for ${joinNames(names)}.` : "";
 }
 
-/**
- * The tab's title while it is hidden and it is your turn, or null. Built
- * from public facts only (the phase, the leader, the team), never a role.
- */
 export function turnTitle(view: GameView): string | null {
   const { phase } = view;
 

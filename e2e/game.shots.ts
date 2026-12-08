@@ -11,17 +11,10 @@ import {
   startGame,
 } from "./room-helpers";
 
-/**
- * Phase 3a screens: the role card, the table shell and the holding panel
- * (see e2e/game-capture.ts).
- */
-
 test.use(SOFTWARE_WEBGL);
 
 test.afterEach(closePlayers);
 
-// One game at a time in this file: more pages drawing the scene in
-// software starve the runner (see e2e/game-capture.ts).
 test.describe.configure({ mode: "serial" });
 
 async function pressOn(page: Page, target: Locator): Promise<void> {
@@ -35,7 +28,6 @@ async function pressOn(page: Page, target: Locator): Promise<void> {
   await page.mouse.down();
 }
 
-/** Hold the role card, read the role's name, let go. */
 async function roleOf(page: Page): Promise<string> {
   const card = page.locator("main button.sl-skycard");
 
@@ -43,7 +35,6 @@ async function roleOf(page: Page): Promise<string> {
   const said = page.getByText(/^You are /);
 
   await expect(said).toBeVisible();
-  // The name follows the screen-reader-only "You are " in the same line.
   const line = ((await said.locator("..").textContent()) ?? "").replaceAll(
     /\s+/g,
     " ",
@@ -57,9 +48,6 @@ async function roleOf(page: Page): Promise<string> {
 
 for (const viewport of VIEWPORTS) {
   test.describe(`game ${viewport.width}`, () => {
-    // One run per width takes both captures of each screen, as 3b and 3c
-    // do: a still screen is the same either way. Full motion first: it
-    // leaves the page holding still.
     test("3a", async ({ browser }) => {
       test.setTimeout(360_000);
 
@@ -75,12 +63,6 @@ for (const viewport of VIEWPORTS) {
         viewport,
         deviceScaleFactor: viewport.width < 600 ? 2 : 1,
       };
-      // Scenes hold still between captures. A runner has no GPU: a scene
-      // animating in software takes the CPU the other pages need to draw
-      // a frame at all, and the run times out. Wren's phone turns
-      // full motion on just before Start, so the role screen's wait for
-      // the camera flight is tested; it holds still again after the
-      // first capture.
       const table = await startGame(
         browser,
         NAMES,
@@ -101,11 +83,8 @@ for (const viewport of VIEWPORTS) {
         "arrived",
         STAGE_TIMEOUT,
       );
-      // capture() leaves the page holding still from here on.
       await capture(page, "01-role-closed");
 
-      // Who holds Merlin and the Assassin (a deal is random). Each held
-      // card is its own capture.
       const roles = new Map<string, Page>();
 
       for (const player of table.players) {
@@ -128,15 +107,11 @@ for (const viewport of VIEWPORTS) {
         await holder.mouse.up();
       }
 
-      // Wren held the card above: Continue is open.
       await expect(
         page.getByRole("button", { name: "Continue to the table" }),
       ).toBeEnabled();
       await capture(page, "04-role-after-hold");
 
-      // Only Wren's phone draws the scene from here: Ansel, Bram and Dov
-      // hold on plain pages, and Cora's phone sleeps. Five pages drawing
-      // the table in software take the runner the evidence job needs.
       const [anselHeld, bramHeld, dovHeld] = await Promise.all(
         [ansel, bram, dov].map(
           async (player) => (await holdSeat(player.context, table.code)).page,
@@ -151,7 +126,6 @@ for (const viewport of VIEWPORTS) {
         throw new Error("Three held seats expected");
       }
 
-      // Confirmed, waiting on Dov, with Cora's phone asleep.
       await page.getByRole("button", { name: "Continue to the table" }).click();
       await confirmAll(table, [anselHeld, bramHeld]);
       await expect(page.locator("#role-continue-why")).toHaveText(
@@ -180,7 +154,6 @@ for (const viewport of VIEWPORTS) {
         STAGE_TIMEOUT,
       );
 
-      // Each of the five votes shows in turn, until its Continue.
       for (let count = 1; count <= MAX_REJECTIONS; count++) {
         await expect(page.locator("[data-tally]")).toContainText(
           count < MAX_REJECTIONS

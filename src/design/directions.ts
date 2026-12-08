@@ -1,8 +1,3 @@
-/**
- * The screens of the Starlit Vale prototype. Prototype-only: this folder is
- * removed once the real screens are built from it.
- */
-
 const ROLE_VARIANTS = ["merlin", "assassin"] as const;
 
 export type RoleVariant = (typeof ROLE_VARIANTS)[number];
@@ -11,7 +6,6 @@ export function isRoleVariant(value: string): value is RoleVariant {
   return (ROLE_VARIANTS as ReadonlyArray<string>).includes(value);
 }
 
-/** The in-game table is shown at five moments of one round. */
 export const TABLE_STEPS = [
   "propose",
   "vote",
@@ -33,7 +27,6 @@ export const TABLE_STEP_LABELS: Record<TableStep, string> = {
   result: "Quest result",
 };
 
-/** Every prototype URL. Use these instead of string paths. */
 export function designPaths() {
   const base = "/design/starlit" as const;
 

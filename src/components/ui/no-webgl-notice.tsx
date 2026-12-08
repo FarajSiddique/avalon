@@ -1,10 +1,3 @@
-/**
- * What the game screens show when the 3D stage cannot run (no WebGL, or
- * the GPU dropped it). The game is played at the 3D table, so there is no
- * flat version to fall back to. `bare` leaves out the page frame, for a
- * notice inside another screen's panel. `onReload` adds a Reload button,
- * for a context lost after the page had it.
- */
 export function NoWebGLNotice({
   bare = false,
   onReload,

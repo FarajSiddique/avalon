@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-/**
- * WCAG 2.x contrast checker for design tokens.
- *
- *   node scripts/contrast.mjs "#f1ecdf:#15131d" "ink-muted=#a8a2b8:#15131d"
- *
- * Each argument is `foreground:background`, optionally prefixed with a label
- * and `=`. Prints a Markdown table. Exits 1 if any pair is below 3:1.
- */
 
 function channel(value) {
   const c = value / 255;

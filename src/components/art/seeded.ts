@@ -1,7 +1,3 @@
-/**
- * A tiny seeded random number generator (mulberry32). The artwork uses it so
- * the server and the browser draw exactly the same stars, lights and grass.
- */
 export function seededRandom(seed: number): () => number {
   let state = seed >>> 0;
 
@@ -16,7 +12,6 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
-/** Round to two decimals so server and client print the same string. */
 export function round(value: number): number {
   return Math.round(value * 100) / 100;
 }
@@ -36,9 +31,7 @@ export interface Star {
   r: number;
   tone: StarTone;
   opacity: number;
-  /** Bright stars are drawn as a four-point sparkle instead of a dot. */
   sparkle: boolean;
-  /** Seconds. Null for the stars that hold still. */
   twinkle: { duration: number; delay: number } | null;
 }
 
@@ -47,9 +40,7 @@ interface StarFieldOptions {
   seed: number;
   width: number;
   height: number;
-  /** Above 1 crowds the stars toward the top of the field. */
   topBias?: number;
-  /** One star in this many twinkles. */
   twinkleEvery?: number;
 }
 
@@ -97,7 +88,6 @@ export function makeStars({
   return stars;
 }
 
-/** A four-point sparkle centred on 0,0 with the given reach. */
 export function sparklePath(reach: number): string {
   const r = round(reach);
   const w = round(reach * 0.16);

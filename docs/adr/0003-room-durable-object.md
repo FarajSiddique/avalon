@@ -1,0 +1,17 @@
+# The room Durable Object
+
+Each room is one Durable Object, the single authority for its state and sockets. It hibernates whenever it is idle and loses its memory, so everything that matters lives in storage, socket attachments or the alarm, and every wake-up must cope with data written by an older deploy.
+
+## Decisions
+
+- **Nothing lives only in a field.** The room is saved after every change (the `room` field is only a cache, rebuilt after each wake-up), each socket keeps its seat in its attachment, and later work is an alarm. See [The room object](../architecture.md#the-room-object). `src/server/room/room-object.ts` (`RoomObject`).
+- **Seat and budget share one attachment.** Both are read and written only through one pair of helpers, so binding a seat never resets the message budget. See [The room object](../architecture.md#the-room-object). `src/server/room/room-object.ts` (`SocketAttachment`, `readAttachment`, `writeAttachment`).
+- **Old attachments read as a full budget.** A socket can sleep through a deploy, so an attachment written before the budget existed (only `{ playerId }`, or anything that is not a budget) reads as a full budget instead of failing. `src/server/room/room-object.ts` (`readAttachment`), `src/server/room/budget.ts` (`readBudget`).
+- **Older rooms are upgraded on load.** `upgradeRoom` runs on every load and fills fields added since a room was saved, one independent check per field so a room that already has an earlier field still gets later ones. Only added fields with a safe default belong there; a field that changes meaning needs a version instead. `src/server/room/state.ts` (`upgradeRoom`).
+- **Heartbeats do not wake the object.** See [The room object](../architecture.md#the-room-object). `src/server/room/room-object.ts` (`RoomObject` constructor, `setWebSocketAutoResponse`), `src/shared/protocol.ts` (`PING`, `PONG`).
+- **One alarm for everything due.** A Durable Object has one alarm, so it is set for the earliest of expiry and host hand-over, and a passed hand-over deadline with nobody to take over stops counting so it never re-fires. `hostAwaySince` is stored so a pending hand-over survives a restart. See [Player identity and reconnection](../architecture.md#player-identity-and-reconnection) (Host hand-over). `src/server/room/room-object.ts` (`scheduleAlarm`), `src/server/room/state.ts` (`nextDue`, `RoomState.hostAwaySince`).
+- **Unbind before closing.** A removed seat's sockets are unbound before they are closed, so presence and `publish` no longer count them as connected. `src/server/room/room-object.ts` (`removeSeat`).
+- **Unseated sockets see the room end as `not_found`.** When the last seat leaves, sockets still on the join form had no seat, so to them the room has simply ended. `src/server/room/room-object.ts` (`end`).
+- **A failed send is swallowed.** The socket closed between the check and the send, and its close handler already cleans up. `src/server/room/room-object.ts` (`send`).
+- **Flood logging clears only on a full burst.** A socket counts as back under budget only once a whole burst is available again, so a steady flood is logged once and not every time a token trickles in. `src/server/room/budget.ts` (`spend`).
+- **`AVALON_SEED` stays empty.** Real games use the crypto `Rng`; only test runs set a seed. See [Phase 2: the engine](../architecture.md#phase-2-the-engine). `wrangler.jsonc` (`vars.AVALON_SEED`).

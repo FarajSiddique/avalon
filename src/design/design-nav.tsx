@@ -2,10 +2,6 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { designPaths } from "./directions";
 import { ProtoLink } from "./proto-link";
 
-/**
- * Prototype-only bar above every design screen. It is deliberately plain so
- * it is never mistaken for part of the design.
- */
 export function DesignNav() {
   const pathname = useLocation({ select: (location) => location.pathname });
   const paths = designPaths();

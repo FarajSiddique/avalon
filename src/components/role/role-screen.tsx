@@ -30,7 +30,6 @@ import { SkyCard } from "./sky-card";
 
 type RoleReveal = Extract<GameView["phase"], { name: "role_reveal" }>;
 
-/** When an overlay rises in, after the screen has arrived. */
 function at(ms: number) {
   return cssVars({ "--arrive-at": `${ms}ms` });
 }
@@ -43,15 +42,6 @@ const ROLE_PLAY: TablePlay = {
   cardsShown: 0,
 };
 
-/**
- * The role reveal: the camera sits low behind your seat and the face-down
- * sky card lies over the scene. Press and hold to read it; let go and it is
- * gone from the page. "Continue to the table" waits for one hold, then
- * sends `confirm_role`. The table opens when everyone has confirmed.
- *
- * Nothing here differs by role at rest: the card's words are rendered only
- * while it is held, and the look, sound and title are the same for all.
- */
 export function RoleScreen({
   view,
   phase,
@@ -92,7 +82,6 @@ export function RoleScreen({
     void client.act({ type: "confirm_role" }).then(() => setSending(false));
   };
 
-  // Hidden (not just transparent) until then, so nothing can be pressed.
   const shown = arrived ? "sl-overlay-in" : "invisible";
 
   return (
@@ -103,7 +92,6 @@ export function RoleScreen({
     >
       <StageTags players={players} />
 
-      {/* The table's place, fixed so a held card never reframes the scene. */}
       <div
         ref={focus}
         data-stage-slot="role"
@@ -115,7 +103,6 @@ export function RoleScreen({
         style={at(0)}
       >
         <div className="sl-over-scene">
-          {/* Clear of the sound toggle in the top corner on a phone. */}
           <p className="sl-eyebrow pr-32 lg:pr-0">For your eyes only</p>
           <h1 className="font-display mt-0.5 text-[1.75rem] leading-tight font-medium lg:text-5xl">
             Your role
@@ -171,7 +158,6 @@ export function RoleScreen({
               {heldOnce ? <IconArrowRight size={18} /> : null}
             </button>
           )}
-          {/* Swapped, not removed, so the bar keeps its height under a finger. */}
           <p
             id="role-continue-why"
             role="status"

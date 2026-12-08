@@ -1,17 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closePlayers, createRoom, newPlayer } from "./room-helpers";
 
-/**
- * The per-socket message budget (issue 20), through the real Worker and room
- * object: a burst of 20, then 5 a second. A flood is answered RATE_LIMITED and
- * the socket stays open.
- *
- * The flooding socket has no seat, so a request within budget is answered
- * NOT_IN_ROOM. That tells the two answers apart without changing the room.
- * Counts are ranges, not exact: against a preview or the live site some
- * budget refills while the messages travel.
- */
-
 test.afterEach(closePlayers);
 
 interface Flood {
@@ -20,11 +9,6 @@ interface Flood {
   later: string;
 }
 
-/**
- * From the page, open a second socket to the room, send `garbage` unreadable
- * strings and then `valid` `lobby:ready` requests in one go, and collect the
- * acks. Then wait `waitMs` and send one more request.
- */
 function flood(
   page: Page,
   code: string,
@@ -122,13 +106,10 @@ test("a flood is answered RATE_LIMITED and the socket stays open", async ({
   });
   const limited = result.codes.filter((c) => c === "RATE_LIMITED").length;
 
-  // The first burst is within budget: an unseated socket gets NOT_IN_ROOM.
   expect(result.codes.slice(0, 20)).toEqual(Array(20).fill("NOT_IN_ROOM"));
   expect(limited).toBeGreaterThanOrEqual(15);
   expect(result.openAfterFlood).toBe(true);
-  // The budget refills: a request a second later is handled again.
   expect(result.later).toBe("NOT_IN_ROOM");
-  // The room is untouched for everyone else.
   await expect(
     host.page.locator('[data-testid="connection"][data-online="true"]'),
   ).toBeVisible();
@@ -143,7 +124,6 @@ test("unreadable messages spend the budget too", async ({ browser }) => {
     waitMs: 0,
   });
 
-  // Twenty dropped messages, no ack for any of them, and the budget is gone.
   expect(result.codes).toEqual(["RATE_LIMITED"]);
   expect(result.openAfterFlood).toBe(true);
 });

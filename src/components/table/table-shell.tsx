@@ -31,33 +31,20 @@ import { useSheet, type SheetHandle } from "./use-sheet";
 import { VoteHistory } from "./vote-history";
 import "./table-stage.css";
 
-/** A press that moved further than this is a drag, not a tap. */
 const TAP_SLOP_PX = 8;
 
-/** The parts of the overlay whose heights frame the table. */
 type Inset = "head" | "pinned" | "peek";
 
-/** A ref callback that measures its element. */
 type MeasureRef = (node: HTMLElement | null) => (() => void) | undefined;
 
 interface OverlayInsets {
   head: MeasureRef;
   pinned: MeasureRef;
-  /** Measures the peek bar and fills `peekBar` (the sheet's drag reads it). */
   peek: MeasureRef;
   peekBar: RefObject<HTMLElement | null>;
   style: CSSProperties;
 }
 
-/**
- * The open space follows the phone's header and the sheet's fixed part (the
- * handle, the step and the action bar, plus the two closed sections), so the
- * table sits between them. Opening a section lets the sheet cover the table
- * instead of re-aiming the camera. Collapsed, the sheet is only its peek.
- *
- * Each part is measured by its ref callback, during the commit and before
- * paint, then whenever it resizes. Its clean-up stops observing.
- */
 function useOverlayInsets(): OverlayInsets {
   const peekBar = useRef<HTMLElement | null>(null);
   const [sizes, setSizes] = useState<Record<Inset, number>>({
@@ -119,7 +106,6 @@ function useOverlayInsets(): OverlayInsets {
   };
 }
 
-/** The sheet's grab bar: what the handle looks like. */
 function GrabBar() {
   return (
     <span
@@ -129,20 +115,12 @@ function GrabBar() {
   );
 }
 
-/** What the collapsed sheet says, and the step's main action if it fits. */
 export interface SheetPeek {
-  /** The step, as a short phrase: "Choose your team". */
   title: string;
-  /** Its state: "2 of 3 chosen". */
   state: string;
   action?: ReactNode;
 }
 
-/**
- * The collapsed sheet: the handle (a button that opens the sheet, and a
- * place to drag it up from), one line, and the main action when it fits.
- * It lies over the top of the slid-down sheet, which gives it its panel.
- */
 function SheetPeekBar({
   peek,
   sheetId,
@@ -207,22 +185,12 @@ function SheetPeekBar({
 
 type Section = "quests" | "history";
 
-/** The words over the table, top left: which quest, the step, one line. */
 export interface ShellHeading {
-  /** "Quest 1 · Choose a team". */
   eyebrow: string;
   title: string;
-  /** Under the title: the turn line, "Kay leads. Next: Mira, then Bram." */
   line: ReactNode;
 }
 
-/**
- * One step of the round over the 3D Star Table. The scene acts it out (the
- * shot, the glowing team, the cards); the tags over heads carry each
- * player's state; the header, the step panel and the action bar say the
- * rest in words. Same overlay layout as the lobby: a bottom sheet on a
- * phone, a 26rem rail on a wide screen.
- */
 export function TableShell({
   step,
   heading,
@@ -242,28 +210,21 @@ export function TableShell({
   peek,
   rootProps,
 }: {
-  /** The step, for tests (`data-step`). */
   step: string;
   heading: ShellHeading;
   view: GameView;
   players: ReadonlyArray<TablePlayer>;
-  /** Memoised by the step. */
   play: TablePlay;
   marks: Readonly<Record<string, SeatMark>>;
-  /** You lead: tags, figures and the Team list toggle picks. */
   pickable?: boolean;
   onPick?: (id: string) => void;
-  /** What the Quests section says (held back during a reveal). */
   quests?: Pick<GameView, "score" | "questIndex" | "quests" | "rejections">;
-  /** What the closed Vote history says (held back during a reveal). */
   proposals?: ReadonlyArray<ProposalRecord>;
   bumped?: "good" | "evil";
-  /** The newest rejected pip has just lit: it spins into its star. */
   spun?: boolean;
   settled?: number;
   panel: ReactNode;
   actions: ReactNode;
-  /** The collapsed sheet's line and action (a phone only). */
   peek: SheetPeek;
   rootProps?: {
     style?: CSSProperties;
@@ -276,8 +237,6 @@ export function TableShell({
 
   useStageSlot({ mode: "table", reveal: "whole", fade: 0 }, focus);
   useStagePlay(play);
-  // The panels rise in only when the table is new (from the role card),
-  // not on every step.
   const [arrive] = useState(() => stage.phase !== "table");
   const {
     head,
@@ -287,12 +246,8 @@ export function TableShell({
     style: insetStyle,
   } = useOverlayInsets();
 
-  // Quests opens on a wide screen; on a phone both stay closed so the
-  // table shows. A section you open or close stays that way.
   const wide = useWide();
 
-  // On a phone the sheet slides down to its peek, so the table gets the
-  // screen. The open space follows it, so the camera reframes the table.
   const main = useRef<HTMLElement>(null);
   const sheet = useRef<HTMLElement>(null);
   const sheetId = useId();
@@ -303,12 +258,9 @@ export function TableShell({
     handle,
     scopeStyle,
   } = useSheet({ enabled: !wide, scope: main, sheet, peek: peekBar });
-  // A press on one handle hides it (inert), so focus moves to the other.
   const hideButton = useRef<HTMLButtonElement>(null);
   const showButton = useRef<HTMLButtonElement>(null);
 
-  // Commit the toggle now, so the other handle is no longer inert, then
-  // move focus to it: before paint, as a layout effect did.
   const pressHandle = () => {
     const wasCollapsed = collapsed;
 
@@ -317,8 +269,6 @@ export function TableShell({
     }
   };
 
-  // The open space glides to a new size (and the camera with it), but not
-  // on the first layout: the next frame turns it on, and leaving cancels it.
   const [glide, setGlide] = useState(false);
   const mainRef = useCallback((node: HTMLElement | null) => {
     if (!node) {
@@ -341,7 +291,6 @@ export function TableShell({
   const toggle = (section: Section) => () =>
     setChosen((o) => ({ ...o, [section]: !open[section] }));
 
-  // A tap on a figure picks it; a press that moves (a drag) never does.
   const pickAt = usePickAt();
   const press = useRef<{ x: number; y: number; id: number } | null>(null);
 
@@ -393,7 +342,6 @@ export function TableShell({
       }}
       onPointerDown={rootProps?.onPointerDown}
     >
-      {/* The table's place: the stage frames it here. Lowest layer. */}
       <div
         ref={focus}
         data-stage-slot="table"
@@ -427,8 +375,6 @@ export function TableShell({
             {heading.title}
           </h1>
         </div>
-        {/* Under the line on every width: on a phone, beside it, the
-            button would sit under the sound switch. */}
         <div className="mt-1 flex flex-col items-start gap-2 lg:mt-2 lg:gap-4">
           <p className="sl-over-scene text-ink line-clamp-2 min-w-0 pr-28 text-base leading-snug lg:line-clamp-none lg:pr-0 lg:text-lg lg:leading-relaxed">
             {heading.line}
@@ -448,13 +394,11 @@ export function TableShell({
         className={`sl-panel sl-sheet ${inClass} absolute inset-x-0 bottom-0 z-20 flex max-h-[72%] flex-col rounded-b-none border-b-0 lg:inset-x-auto lg:top-6 lg:right-6 lg:bottom-6 lg:max-h-none lg:w-[26rem] lg:rounded-b-[var(--corner-lg)] lg:border-b`}
         style={cssVars({ "--arrive-at": "140ms" })}
       >
-        {/* The handle: drag the sheet down, or press to collapse it. */}
         <div
           className="sl-sheet-grip sl-sheet__fade relative flex h-4 flex-none justify-center pt-1.5 lg:hidden"
           {...handle}
         >
           <GrabBar />
-          {/* 44px tall: it reaches a little above the sheet's edge. */}
           <button
             ref={hideButton}
             type="button"

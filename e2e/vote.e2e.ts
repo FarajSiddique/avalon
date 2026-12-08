@@ -10,12 +10,8 @@ import {
   type Table,
 } from "./room-helpers";
 
-/** Phase 3b: team building, the vote and the vote reveal. */
-
 test.afterEach(closePlayers);
 
-// One five-player game at a time: two at once on a CI runner, beside the
-// other files' games, starve the pages (see e2e/game-capture.ts).
 test.describe.configure({ mode: "serial" });
 
 const NAMES = ["Wren", "Ansel", "Bram", "Cora", "Dov"];
@@ -26,7 +22,6 @@ interface Seat {
   page: Page;
 }
 
-/** Everyone at the table on the first table step, with their seat's id. */
 async function seatsAtTable(table: Table): Promise<Array<Seat>> {
   const seats: Array<Seat> = [];
 
@@ -58,12 +53,10 @@ async function leaderOf(table: Table, seats: Array<Seat>): Promise<Seat> {
   return leader;
 }
 
-/** Every word on this page's tags over heads. */
 async function tagWords(page: Page): Promise<string> {
   return (await page.locator("[data-tag]").allTextContents()).join(" | ");
 }
 
-/** No tag on this page shows a vote: only Voted or Waiting. */
 async function expectNoVotesOnTags(page: Page): Promise<void> {
   const words = await tagWords(page);
 
@@ -79,8 +72,6 @@ test("the leader picks, the table watches, the votes stay hidden, then all turn 
   browser,
 }) => {
   test.setTimeout(300_000);
-  // Reduced motion holds each scene on one frame (see game-start.e2e.ts).
-  // The full-motion reveal is the next test.
   const table = await startGame(browser, NAMES, { reducedMotion: "reduce" });
 
   await confirmAll(table);
@@ -96,7 +87,6 @@ test("the leader picks, the table watches, the votes stay hidden, then all turn 
   const lead = leader.page;
   const watch = watcher.page;
 
-  // The leader's Team list picks; everyone else's is read-only.
   await expect(lead.locator("[data-team-list='pick']")).toBeVisible();
   await expect(watch.locator("[data-team-list='watch']")).toBeVisible();
   await expect(watch.locator("[data-step-panel] h2")).toHaveText(
@@ -115,7 +105,6 @@ test("the leader picks, the table watches, the votes stay hidden, then all turn 
     lead.getByText("Tap a player or their name. You may choose yourself."),
   ).toBeVisible();
 
-  // Two picks: the leader and the watcher. The watcher sees each live.
   await team
     .getByRole("button", { name: new RegExp(`^${leader.name}`) })
     .click();
@@ -138,7 +127,6 @@ test("the leader picks, the table watches, the votes stay hidden, then all turn 
     watchedList.locator("[data-chosen='true']", { hasText: leader.name }),
   ).toBeVisible();
 
-  // A third pick is refused while the team is full; taking one off works.
   const third = others[1];
 
   if (!third) {
@@ -159,7 +147,6 @@ test("the leader picks, the table watches, the votes stay hidden, then all turn 
   await expect(propose).toBeEnabled();
   await propose.click();
 
-  // The vote: everyone sees the team in words, and who has voted.
   for (const seat of seats) {
     await expect(seat.page.locator("main[data-step='team_vote']")).toBeVisible(
       STAGE_TIMEOUT,
@@ -176,7 +163,6 @@ test("the leader picks, the table watches, the votes stay hidden, then all turn 
     /^0 of 5 have voted\. Waiting for /,
   );
 
-  // Four vote: three on their phones, one over the socket. Approve wins.
   const voters = seats.slice(0, 4);
   const last = seats[4];
 
@@ -217,7 +203,6 @@ test("the leader picks, the table watches, the votes stay hidden, then all turn 
     `4 of 5 have voted. Waiting for you.`,
   );
 
-  // Before the last vote, no page shows anyone else's vote on a tag.
   for (const seat of seats) {
     await expect(
       seat.page.locator('[data-tag][data-status="voted"]'),
@@ -227,7 +212,6 @@ test("the leader picks, the table watches, the votes stay hidden, then all turn 
 
   await last.page.getByRole("button", { name: "Approve", exact: true }).click();
 
-  // Every phone shows the reveal over the quest step, and every tag turns.
   for (const seat of seats) {
     const card = seat.page.locator("[data-vote-reveal]");
 
@@ -252,12 +236,10 @@ test("the leader picks, the table watches, the votes stay hidden, then all turn 
 
   await expect(card).toContainText(`Reject: ${seats[2]?.name ?? ""}`);
 
-  // Continue closes it on this phone only.
   await watch.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(watch.locator("[data-vote-reveal]")).toHaveCount(0);
   await expect(lead.locator("[data-vote-reveal]")).toBeVisible();
 
-  // Vote history: the row, then every vote by name when opened.
   const history = watch.locator('[data-section="history"]');
 
   await expect(history.locator("button.sl-disclosure__summary")).toContainText(
@@ -276,7 +258,6 @@ test("the leader picks, the table watches, the votes stay hidden, then all turn 
   await expect(named).toContainText(`${seats[2]?.name ?? ""}Reject`);
 });
 
-/** Every page drives a socket request of its own seat, in turn. */
 async function voteOver(
   table: Table,
   seats: ReadonlyArray<Seat>,
@@ -317,16 +298,12 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
     STAGE_TIMEOUT,
   );
 
-  // Four votes in, over the socket, before the clocks are installed: a
-  // request sent from a page on a held clock would wait on its timers.
   await voteOver(
     table,
     [skipper, watcher, reloader, ...rest].slice(0, 4),
     "reject",
   );
 
-  // Count every message the skipper's phone sends from here on (pings
-  // aside), on <html data-sent>, without reloading it.
   await skipper.page.evaluate(() => {
     const send = WebSocket.prototype.send;
     const root = document.documentElement;
@@ -345,11 +322,6 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
     });
   });
 
-  // Two phones in full motion for the reveal, each on a clock the test
-  // holds: both stop before the last vote, so neither sequence can run on
-  // (or end) on its own while a busy runner is slow to act.
-  // No reload: building the scene again in software costs minutes on a
-  // runner. The reveal's timers are set after this, so the clock has them.
   for (const phone of [skipper, watcher]) {
     await phone.page.clock.install();
     await phone.page.emulateMedia({ reducedMotion: "no-preference" });
@@ -380,7 +352,6 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
   );
   await expect(watchCard).toContainText("The votes turn over together.");
 
-  // Skip on one phone: the card jumps to its end there, and nothing is sent.
   const before = await skipper.page.locator("html").getAttribute("data-sent");
 
   await expect(skipCard).toHaveAttribute("data-motion", "running");
@@ -396,11 +367,9 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
     "data-sent",
     before ?? "0",
   );
-  // Held still again: a scene animating in software starves the others.
   await skipper.page.emulateMedia({ reducedMotion: "reduce" });
   await skipper.page.clock.resume();
 
-  // The other phone is still mid-sequence, then plays on to the end.
   await expect(watchCard).toHaveAttribute("data-motion", "running");
   await expect(watchCard).toContainText("The votes turn over together.");
   await watcher.page.clock.runFor(2500);
@@ -411,7 +380,6 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
   await watcher.page.emulateMedia({ reducedMotion: "reduce" });
   await watcher.page.clock.resume();
 
-  // A reload mid-reveal: no card, the end state (the latest vote, the pip).
   await expect(reloader.page.locator("[data-vote-reveal]")).toBeVisible();
   await reloader.page.reload();
   await expect(
@@ -426,12 +394,6 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
   await expect(reloader.page.locator("main")).toContainText("Rejected 1 of 5");
 });
 
-/**
- * Lets a test cut this window's room sockets and keep new ones from
- * opening, then let them open again, as a phone losing its signal does.
- * Each window has its own switch, so a request sent from another page of
- * the same browser still gets through.
- */
 function socketSwitch(): void {
   const Real = window.WebSocket;
   const sockets: Array<WebSocket> = [];
@@ -452,10 +414,8 @@ function socketSwitch(): void {
   });
   window.WebSocket = class extends Real {
     constructor(url: string | URL, protocols?: string | Array<string>) {
-      // Port 9 (discard): the socket fails, and the client retries.
       super(state.blocked ? "ws://127.0.0.1:9/" : url, protocols);
       sockets.push(this);
-      // How many are open, for the test to wait on: <html data-sockets>.
       this.addEventListener("open", () => count(1));
       this.addEventListener("close", (event) => {
         if (event.target === this && this.url.includes("/api/socket/")) {
@@ -503,7 +463,6 @@ test("an offline pick falls back to the room's draft, and a reconnect replays no
     ).toBeVisible(STAGE_TIMEOUT);
   }
 
-  // Offline, a pick shows and then falls back: the room never got it.
   const lead = leader.page;
   const team = lead.getByRole("list", { name: "Team" });
   const row = team.getByRole("button", { name: new RegExp(`^${leader.name}`) });
@@ -521,7 +480,6 @@ test("an offline pick falls back to the room's draft, and a reconnect replays no
   );
   await expect(row).toHaveAttribute("aria-pressed", "false");
 
-  // Back online, picks and Propose work.
   await row.click();
   await team
     .getByRole("button", { name: new RegExp(`^${sleeper.name}`) })
@@ -531,7 +489,6 @@ test("an offline pick falls back to the room's draft, and a reconnect replays no
     STAGE_TIMEOUT,
   );
 
-  // One phone votes, loses its signal, and the rest reject the team.
   await sleeper.page
     .getByRole("button", { name: "Reject", exact: true })
     .click();
@@ -552,7 +509,6 @@ test("an offline pick falls back to the room's draft, and a reconnect replays no
   );
   await expect(lead.locator("[data-vote-reveal]")).toBeVisible(STAGE_TIMEOUT);
 
-  // Its first view after reconnecting is the end state: no reveal card.
   await restore(sleeper.page);
   await expect(
     sleeper.page.locator("main[data-step='team_building']"),

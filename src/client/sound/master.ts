@@ -1,9 +1,3 @@
-/**
- * The output stage every cue goes through: a low master level, then a
- * compressor set up as a gentle limiter so overlapping cues cannot clip.
- * Works on any BaseAudioContext, so offline renders measure exactly what a
- * player would hear.
- */
 export const MASTER_LEVEL = 0.7;
 
 export function createMasterChain(

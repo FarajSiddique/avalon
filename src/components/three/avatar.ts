@@ -25,7 +25,6 @@ import { Bin } from "./kit";
 import { isArtToken, type ArtToken, type Palette } from "./palette";
 import { standard } from "./props";
 
-/** Emblem pictures, drawn once per scene and shared by every figure. */
 export class EmblemTextures {
   private cache = new Map<Emblem, Texture>();
   constructor(private bin: Bin) {}
@@ -114,14 +113,11 @@ function drawEmblem(emblem: Emblem): HTMLCanvasElement {
 
 export interface Figure {
   group: Group;
-  /** Grey the figure out while its player is away. */
   setAway(away: boolean): void;
-  /** Light the figure from within (the team), 0 off to 1 full. */
   setGlow(color: Color, level: number): void;
   dispose(): void;
 }
 
-/** The palette entry for an `--art-*` token name. */
 function artToken(token: string): ArtToken {
   const name = token.slice(6);
 
@@ -132,21 +128,16 @@ function artToken(token: string): ArtToken {
   return name;
 }
 
-/** How each body is cut: the cloak's profile and where things sit on it. */
 interface Build {
-  /** The cloak's lathe profile, [radius, height] from hem to neck. */
   profile: ReadonlyArray<readonly [number, number]>;
-  /** Side-to-side stretch of the cloak (shoulder breadth). */
   breadth: number;
   collar: number;
-  /** How far forward the emblem and hands sit (clear of the cloak). */
   emblemZ: number;
   handX: number;
   handZ: number;
 }
 
 const BUILDS: Record<Body, Build> = {
-  // Broad, square shoulders and a straight fall of cloak.
   male: {
     profile: [
       [0.01, 0],
@@ -164,7 +155,6 @@ const BUILDS: Record<Body, Build> = {
     handX: 0.19,
     handZ: 0.36,
   },
-  // Narrow shoulders, a cinched waist and a wide, flared hem.
   female: {
     profile: [
       [0.01, 0],
@@ -186,11 +176,6 @@ const BUILDS: Record<Body, Build> = {
   },
 };
 
-/**
- * A little low-poly figure about 1.5 units tall, facing +z, feet at 0: a
- * cloak cut for the body, a round face and hands in the chosen skin, headwear
- * and an emblem.
- */
 export function figure(
   p: Palette,
   avatar: Avatar,
@@ -203,8 +188,6 @@ export function figure(
   const cloak = standard(bin, cloakColor);
   const cloakDeep = standard(bin, cloakColor.clone().multiplyScalar(0.72));
   const skinColor = p[artToken(SKIN_TOKENS[avatar.skin])].clone();
-  // Dark skins glow a touch from within so they still read against the
-  // night; light ones (luminance past 0.25, linear) get none.
   const luminance =
     0.2126 * skinColor.r + 0.7152 * skinColor.g + 0.0722 * skinColor.b;
   const lift = Math.max(0, 1 - luminance / 0.25) * 1.1;
@@ -260,7 +243,6 @@ export function figure(
     group.add(h);
   }
 
-  // The emblem, glowing faintly on the chest.
   const emblemMat = bin.add(
     new MeshBasicMaterial({
       map: emblems.get(avatar.emblem),
@@ -277,7 +259,6 @@ export function figure(
 
   group.add(headwear(bin, p, avatar, cloakColor));
 
-  // Remember the colours so "away" can grey them and back.
   const tinted: Array<{
     material: MeshStandardMaterial | MeshBasicMaterial;
     color: Color;
@@ -295,7 +276,6 @@ export function figure(
     }
   });
   const grey = p["stone-shade"];
-  // The lit materials and their own glow, so the team glow can mix back.
   const lit: Array<{
     material: MeshStandardMaterial;
     emissive: Color;
@@ -356,14 +336,12 @@ function headwear(
   const y = 1.32;
   const long = avatar.body === "female";
 
-  /** Long hair falling behind the shoulders, for the long-haired body. */
   const fall = (mat: MeshStandardMaterial): void => {
     if (!long) {
       return;
     }
 
     mat.side = DoubleSide;
-    // The back half of a tapered tube, from the crown to below the shoulders.
     const hair = new Mesh(
       bin.add(
         new CylinderGeometry(

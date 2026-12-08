@@ -23,12 +23,10 @@ export function tallyOf(record: ProposalRecord): Tally {
     rejections,
     text: record.approved
       ? `Approved ${approvals} to ${rejections}`
-      : // Approvals first either way, as the spec writes it: "2 to 3".
-        `Rejected ${approvals} to ${rejections}`,
+      : `Rejected ${approvals} to ${rejections}`,
   };
 }
 
-/** Approved or Rejected with the count: a word, an icon and a colour. */
 function TallyChip({ record }: { record: ProposalRecord }) {
   const Shape = record.approved ? IconApprove : IconReject;
 
@@ -42,7 +40,6 @@ function TallyChip({ record }: { record: ProposalRecord }) {
   );
 }
 
-/** One vote in the list: the summary, and every vote by name when opened. */
 function VoteRow({
   view,
   record,
@@ -109,11 +106,6 @@ function VoteRow({
   );
 }
 
-/**
- * Every finished team vote, newest first: who led, the team and the tally.
- * A row opens to show how each player voted. Sits inside a disclosure,
- * which carries the heading.
- */
 export function VoteHistory({ view }: { view: GameView }) {
   const attempts = new Map<number, number>();
   const records = view.proposals.map((record) => {

@@ -70,6 +70,11 @@ changed file differs from `main` only in comments and whitespace (TypeScript
 compares emitted JavaScript; other files compare text). If it fails, find out
 why before going on.
 
+Then run `pnpm lint`. Deleting a comment can leave code a rule now rejects,
+or a file whose only remaining comment was a block's whole body. Fix the code,
+never by adding a comment back. (`no-empty` already allows an empty `catch {}`
+for this reason.)
+
 The git hook file is not formatted by Prettier: check it by eye.
 
 ## 6. Ratchet

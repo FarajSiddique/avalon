@@ -53,7 +53,6 @@ export function standard(
   );
 }
 
-/** Nudge every vertex by seeded noise, for a hand-cut, faceted look. */
 export function jitter(
   geometry: BufferGeometry,
   amount: number,
@@ -84,7 +83,6 @@ export function jitter(
   return geometry;
 }
 
-/** A low-poly fir: stacked cones on a short trunk. Base at 0,0,0. */
 export function pine(bin: Bin, p: Palette, height: number, seed = 1): Group {
   const group = new Group();
   const random = seededRandom(seed);
@@ -119,7 +117,6 @@ export function pine(bin: Bin, p: Palette, height: number, seed = 1): Group {
   return group;
 }
 
-/** Wave every plane named "pennant" under `root`. */
 export function wavePennants(root: Group, time: number): void {
   root.traverse((node) => {
     if (node.name !== "pennant") {
@@ -143,10 +140,6 @@ export function wavePennants(root: Group, time: number): void {
   });
 }
 
-/**
- * A castle: curtain wall, a tall keep and round towers with cone roofs, all
- * one stone tone so it reads as a silhouette, with glowing windows.
- */
 export function castle(bin: Bin, p: Palette, tone: Color, seed = 3): Group {
   const group = new Group();
   const random = seededRandom(seed);
@@ -187,7 +180,6 @@ export function castle(bin: Bin, p: Palette, tone: Color, seed = 3): Group {
 
     m.position.set(x, h / 2, z);
     group.add(m);
-    // Crenellations.
     const merlon = bin.add(new BoxGeometry(0.16, 0.18, 0.16));
 
     for (let i = -w / 2 + 0.1; i <= w / 2 - 0.1; i += 0.36) {
@@ -258,7 +250,6 @@ export function castle(bin: Bin, p: Palette, tone: Color, seed = 3): Group {
   tower(0.42, 2.0, 1.75, 0.6);
   tower(0.5, 3.6, -0.9, -0.5);
   tower(0.36, 4.2, 0.9, -0.6);
-  // The gate, lit.
   const gate = new Mesh(bin.add(new PlaneGeometry(0.4, 0.55)), lit);
 
   gate.position.set(0, 0.28, 0.81);
@@ -271,10 +262,6 @@ interface Campfire extends Animated {
   light: PointLight;
 }
 
-/**
- * A campfire: a ring of stones, crossed logs, the flame, a glow, embers and a
- * flickering warm light.
- */
 export function campfire(
   bin: Bin,
   p: Palette,
@@ -368,7 +355,6 @@ export function campfire(
   };
 }
 
-/** A faceted rock, roughly round, for floating stones and boulders. */
 export function rock(
   bin: Bin,
   mat: MeshStandardMaterial,

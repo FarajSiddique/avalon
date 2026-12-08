@@ -3,21 +3,12 @@ import { capturer, SOFTWARE_WEBGL, VIEWPORTS } from "./game-capture";
 import { continueFrom, questTable, round } from "./quest-table";
 import { closePlayers, holdSeat, STAGE_TIMEOUT } from "./room-helpers";
 
-/**
- * Phase 3c screens: the quest hand, played, off the team, the quest
- * reveals, the track after three results and the holding panel (see
- * e2e/game-capture.ts).
- */
-
 test.use(SOFTWARE_WEBGL);
 
 test.afterEach(closePlayers);
 
-// One game at a time in this file: more pages drawing the scene in
-// software starve the runner (see e2e/game-capture.ts).
 test.describe.configure({ mode: "serial" });
 
-/** This phone's quest reveal has played to its end. */
 async function revealed(page: Page, outcome: string): Promise<void> {
   const card = page.locator("[data-quest-reveal]");
 
@@ -26,16 +17,9 @@ async function revealed(page: Page, outcome: string): Promise<void> {
     outcome,
     STAGE_TIMEOUT,
   );
-  // About three seconds of reveal: a busy runner can take longer to end it.
   await expect(card).toHaveAttribute("data-motion", "still", STAGE_TIMEOUT);
 }
 
-// Phase 3c: the quest hand, played, off the team, the quest reveals, the
-// track after three results and the holding panel. Two phones draw the
-// scene (one Good, one Evil); the other seats hold on plain pages. One run
-// per width takes both captures of each screen: a still screen is the same
-// either way (a page holds still between captures), and each reveal plays
-// on both phones at once, in full motion on one and reduced on the other.
 for (const viewport of VIEWPORTS) {
   test.describe(`quest ${viewport.width}`, () => {
     test("3c", async ({ browser }) => {
@@ -59,11 +43,9 @@ for (const viewport of VIEWPORTS) {
       const goodHand = round(goodPage).locator("[data-hand]");
       const evilHand = round(evilPage).locator("[data-hand]");
 
-      /** The Good phone plays the next reveal in full motion. */
       const watch = () =>
         goodPage.emulateMedia({ reducedMotion: "no-preference" });
 
-      /** Each phone's capture of the reveal, once it has played. */
       const reveal = async (outcome: string, name: string) => {
         await revealed(goodPage, outcome);
         await revealed(evilPage, outcome);
@@ -73,7 +55,6 @@ for (const viewport of VIEWPORTS) {
 
       await confirmAll();
 
-      // Quest 1: two Good players.
       await voteOn([good, good2], "approve");
       await expect(goodHand).toHaveAttribute("data-hand", "closed");
       await both(goodPage, "19-quest-hand-closed");
@@ -88,7 +69,6 @@ for (const viewport of VIEWPORTS) {
       await expect(goodHand).toHaveAttribute("data-hand", "played");
       await both(goodPage, "21-quest-played");
 
-      // Off the team, with the other team member's phone asleep.
       await good2.held.close();
       await expect(round(evilPage).locator("[data-waiting]")).toContainText(
         `${good2.name} (away)`,
@@ -102,7 +82,6 @@ for (const viewport of VIEWPORTS) {
       await continueFrom(goodPage, "[data-quest-reveal]");
       await continueFrom(evilPage, "[data-quest-reveal]");
 
-      // Quest 2: the Evil player plays Fail.
       await voteOn([good, evil, good2], "approve");
       await evilHand.getByRole("button", { name: "Show my cards" }).click();
       await expect(evilHand).toHaveAttribute("data-hand", "open");
@@ -117,7 +96,6 @@ for (const viewport of VIEWPORTS) {
       await continueFrom(goodPage, "[data-quest-reveal]");
       await continueFrom(evilPage, "[data-quest-reveal]");
 
-      // Quest 3: three results, Good 2 to 1.
       await voteOn([good, good2], "approve");
       await act(good, { type: "play_card", card: "success" });
       await act(good2, { type: "play_card", card: "success" });
@@ -135,7 +113,6 @@ for (const viewport of VIEWPORTS) {
       );
       await both(goodPage, "26-quest-track-three");
 
-      // Quest 4: Good's third. The reveal plays, then the holding panel.
       await voteOn([good, good2, good3], "approve");
       await watch();
 

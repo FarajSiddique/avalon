@@ -3,12 +3,6 @@ import type { Avatar } from "@/shared/avatar";
 import { IconCheck } from "@/components/ui/icons";
 import { AvatarMaker } from "./avatar-maker";
 
-/**
- * The look picker, over the lobby while the camera is close on your
- * figure: a bottom sheet on a phone (at most half the screen, so the figure
- * stays in view), a side panel on a wide screen. Done, Escape and a tap
- * outside all close it; the lobby saves the look when it closes.
- */
 export function LookPicker({
   value,
   onChange,
@@ -18,14 +12,12 @@ export function LookPicker({
   onChange: (next: Avatar) => void;
   onClose: () => void;
 }) {
-  // Focus moves into the picker when it opens, so Escape reaches it.
   const sheet = useCallback((el: HTMLElement | null) => {
     el?.focus({ preventScroll: true });
   }, []);
 
   return (
     <>
-      {/* Tapping outside the picker closes it. The table shows through. */}
       <button
         type="button"
         aria-label="Close your look"

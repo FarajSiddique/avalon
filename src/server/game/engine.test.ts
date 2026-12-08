@@ -23,7 +23,6 @@ import type { GameState, Phase } from "./state";
 
 const NO_OPTIONS: GameSettings = { optionalRoles: [], ladyOfTheLake: false };
 
-/** A frozen copy all the way down, so any write to it throws. */
 function deepFreeze<T>(value: T): T {
   if (value && typeof value === "object") {
     for (const child of Object.values(value)) {
@@ -36,10 +35,6 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-/**
- * Five seats p1 to p5. p1 Merlin, p2 and p3 servants, p4 Assassin, p5 Minion.
- * p1 leads quest 1 (team of 2).
- */
 function game(phase: Phase, over: Partial<GameState> = {}): GameState {
   return deepFreeze({
     playerIds: ["p1", "p2", "p3", "p4", "p5"],
@@ -71,7 +66,6 @@ function expectOk(result: ActionResult): GameState {
   return result.state;
 }
 
-/** Each listed player casts their vote, in order. */
 function allVote(
   state: GameState,
   votes: Record<PlayerId, "approve" | "reject">,
@@ -425,7 +419,6 @@ describe("applyAction transitions", () => {
   it.each(cases)("$name", ({ from, actor, action, expected }) => {
     const state = expectOk(applyAction(deepFreeze(from), actor, action));
 
-    // Each listed field exactly (no stray keys such as leftover cards).
     expect({ ...state, ...expected }).toEqual(state);
 
     expect(state.playerIds).toEqual(from.playerIds);
@@ -469,7 +462,6 @@ describe("applyAction transitions", () => {
   );
 });
 
-/** Three successful quests and one failed: the assassination is next. */
 const goodWon = {
   questIndex: 3,
   quests: [
@@ -582,7 +574,6 @@ describe("the four endings", () => {
     const state = expectOk(applyAction(from, actor, action));
 
     expect(state.phase).toEqual(ending);
-    // Nothing else is lost on the way: the roles stay for the reveal.
     expect(state.roles).toEqual(from.roles);
     expect(state.playerIds).toEqual(from.playerIds);
   });
@@ -849,11 +840,6 @@ describe("a short game end to end", () => {
   });
 });
 
-/**
- * One seeded game played to game over: a random move by anyone (often
- * refused, which must change nothing), else a legal one. Also counts the
- * Lady of the Lake phases it went through.
- */
 function playSeeded(count: number, seed: number, lady: boolean) {
   const rng = seededRng(count * 100_000 + seed);
   const playerIds = Array.from({ length: count }, (_, i) => `s${seed}-p${i}`);
@@ -906,12 +892,9 @@ describe("seeded random games", () => {
       };
 
       for (let seed = 0; seed < GAMES; seed += 1) {
-        // The Lady of the Lake on in every other game.
         const lady = seed % 2 === 1;
         const { s, ladyPhases, ending } = playSeeded(count, seed, lady);
 
-        // The Lady: never without the rule, at most three uses, and every use
-        // after the 2nd, 3rd or 4th quest that did not end the game.
         const uses = s.lady?.pastHolderIds.length ?? 0;
 
         expect(s.lady === null).toBe(!lady);
@@ -925,9 +908,6 @@ describe("seeded random games", () => {
         expect(s.quests.length).toBeLessThanOrEqual(5);
       }
 
-      // Every game ended, and both assassination endings came up. Five
-      // rejections in a row is rare with many random voters, so the four
-      // endings are checked across every player count in their own test.
       expect(Object.values(reasons).reduce((a, b) => a + b)).toBe(GAMES);
       expect(reasons.merlin_assassinated).toBeGreaterThan(0);
       expect(reasons.merlin_survived).toBeGreaterThan(0);
@@ -935,9 +915,6 @@ describe("seeded random games", () => {
   }
 
   it("with the rule on, uses the Lady one to three times, and each count occurs", () => {
-    // Its own games, so it passes when run alone. Zero uses with the rule
-    // on needs five rejections before the second quest, which is rare; a
-    // game with the rule off never uses her (checked above).
     const uses: Array<number> = [];
 
     for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
@@ -954,7 +931,6 @@ describe("seeded random games", () => {
   });
 
   it("reaches each of the four endings", () => {
-    // Its own games, so it passes when run alone.
     const seen: Partial<Record<WinReason, number>> = {};
 
     for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
@@ -975,10 +951,6 @@ describe("seeded random games", () => {
   });
 });
 
-/**
- * An `Rng` that gives 0 for the role shuffle (one draw per seat), then
- * `leaderIndex` for the first leader.
- */
 function leaderAt(count: number, leaderIndex: number): Rng {
   let draws = 0;
 
@@ -1026,7 +998,6 @@ describe("the Lady of the Lake", () => {
     expect(s.lady).toBeNull();
   });
 
-  /** p1 Merlin leads; p5 (the Minion, to p1's right) holds the Lady. */
   const withLady = (phase: Phase, over: Partial<GameState> = {}) =>
     game(phase, {
       settings: { optionalRoles: [], ladyOfTheLake: true },
@@ -1037,7 +1008,6 @@ describe("the Lady of the Lake", () => {
   const success = { failCount: 0, outcome: "success" } as const;
   const fail = { failCount: 1, outcome: "fail" } as const;
 
-  /** The last card of a quest, after `done` earlier quests. */
   function lastCard(
     done: Array<typeof success | typeof fail>,
     card: "success" | "fail",
@@ -1102,7 +1072,6 @@ describe("the Lady of the Lake", () => {
       expect(s.ladyResults).toEqual({ p5: [{ playerId: target, alignment }] });
       expect(s.lady).toEqual({ holderId: target, pastHolderIds: ["p5"] });
       expect(s.phase).toEqual({ name: "team_building", draftIds: [] });
-      // Nothing about roles is written down.
       expect(JSON.stringify(s.ladyResults)).not.toMatch(
         /merlin|assassin|servant/,
       );
@@ -1139,7 +1108,6 @@ describe("the Lady of the Lake", () => {
     );
     const holders: Array<string> = [];
 
-    // Five quests that alternate so the game runs to the fifth.
     for (const [i, card] of (
       ["success", "fail", "success", "fail", "success"] as const
     ).entries()) {

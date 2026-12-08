@@ -1,6 +1,5 @@
 import { Color } from "three";
 
-/** The art tokens a 3D scene draws with. Same palette as the SVG artwork. */
 const ART_TOKENS = [
   "sky-top",
   "sky-mid",
@@ -65,7 +64,6 @@ const ART_TOKENS = [
 export type ArtToken = (typeof ART_TOKENS)[number];
 export type Palette = Record<ArtToken, Color>;
 
-/** True when `name` is one of the art tokens. */
 export function isArtToken(name: string): name is ArtToken {
   return ART_TOKENS.some((token) => token === name);
 }
@@ -74,7 +72,6 @@ function isComplete(colors: Partial<Palette>): colors is Palette {
   return ART_TOKENS.every((token) => colors[token] !== undefined);
 }
 
-/** Resolve every art token on `el` into a colour (linear, as three wants). */
 export function readPalette(el: Element): Palette {
   const style = getComputedStyle(el);
   const out: Partial<Palette> = {};
@@ -87,9 +84,7 @@ export function readPalette(el: Element): Palette {
       if (value) {
         color.setStyle(value);
       }
-    } catch {
-      // An unparseable value leaves the colour black rather than breaking.
-    }
+    } catch {}
 
     out[token] = color;
   }

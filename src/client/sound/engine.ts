@@ -3,22 +3,10 @@ import { startAmbience, type AmbienceHandle } from "./ambience";
 import { CUES, renderCue, type CueName, type CueOptions } from "./cues";
 import { createMasterChain } from "./master";
 
-/**
- * The live sound engine: one AudioContext for the page, created on demand.
- *
- * Sound is OFF until the player switches it on, and the choice is
- * remembered. Every function here is safe to call on the server, in a
- * browser without Web Audio, or before the player has touched the page:
- * it does nothing and never throws.
- */
-
-/** At most this many cues sound at once; the oldest is faded out. */
 const MAX_VOICES = 8;
-/** The same cue asked for twice within this many seconds plays once. */
 const DOUBLE_TRIGGER = 0.04;
 
 export interface CueHandle {
-  /** Fade the cue out now (or cancel it if it has not started). */
   stop: () => void;
 }
 
@@ -59,12 +47,9 @@ function readStored(): boolean {
 function writeStored(on: boolean): void {
   try {
     window.localStorage.setItem(SOUND_STORAGE_KEY, on ? "on" : "off");
-  } catch {
-    // Private mode or blocked storage: the choice lasts for this page only.
-  }
+  } catch {}
 }
 
-/** Browsers refuse to start audio before the first tap; do not even ask. */
 function hasGesture(): boolean {
   const activation = (navigator as ActivationNavigator).userActivation;
 
@@ -117,23 +102,18 @@ function release(voice: Voice, fade: number): void {
   try {
     voice.bus.gain.cancelScheduledValues(now);
     voice.bus.gain.setTargetAtTime(0, now, fade / 3);
-  } catch {
-    // The node may already be gone.
-  }
+  } catch {}
 
   window.setTimeout(
     () => {
       try {
         voice.bus.disconnect();
-      } catch {
-        // Already disconnected.
-      }
+      } catch {}
     },
     fade * 1000 + 60,
   );
 }
 
-/** Unlock the context on the first gesture, if the player wants sound. */
 function unlock(): void {
   if (isEnabled()) {
     audio();
@@ -191,14 +171,11 @@ export function setEnabled(on: boolean): void {
       voices = [];
       syncAmbience();
     }
-  } catch {
-    // Sound is a nicety; never let it break the page.
-  }
+  } catch {}
 
   listeners.forEach((listener) => listener());
 }
 
-/** Play a cue. Returns a handle to stop it early (a skipped animation). */
 export function play(cue: CueName, options: CueOptions = {}): CueHandle {
   if (!isEnabled()) {
     return SILENT_HANDLE;
@@ -248,9 +225,7 @@ export function play(cue: CueName, options: CueOptions = {}): CueHandle {
 
         try {
           bus.disconnect();
-        } catch {
-          // Already disconnected.
-        }
+        } catch {}
       },
       (voice.end - now) * 1000 + 200,
     );
@@ -260,7 +235,6 @@ export function play(cue: CueName, options: CueOptions = {}): CueHandle {
       delay === 0 &&
       typeof navigator.vibrate === "function"
     ) {
-      // Android only. iPhones have no Vibration API, so this does nothing there.
       navigator.vibrate([...spec.vibrate]);
     }
 
@@ -285,10 +259,6 @@ function syncAmbience(): void {
   }
 }
 
-/**
- * Ask for the fire and night bed. Counted, so two screens can both want it;
- * it plays while at least one does and sound is on.
- */
 export function startAmbienceLoop(): void {
   if (!inBrowser()) {
     return;
@@ -298,9 +268,7 @@ export function startAmbienceLoop(): void {
 
   try {
     syncAmbience();
-  } catch {
-    // Ignore: ambience is optional.
-  }
+  } catch {}
 }
 
 export function stopAmbienceLoop(): void {
@@ -312,7 +280,5 @@ export function stopAmbienceLoop(): void {
 
   try {
     syncAmbience();
-  } catch {
-    // Ignore: ambience is optional.
-  }
+  } catch {}
 }

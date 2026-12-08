@@ -137,11 +137,9 @@ describe("projectView (lobby)", () => {
       state = setReady(state, id, true);
     }
 
-    // The host never readied, and nothing stands in the way of Start.
     expect(state.players[0]?.ready).toBe(false);
     expect(blockers()).toEqual([]);
 
-    // Being away still blocks, the host included.
     const view = projectView(state, host.player.id, new Set(guests));
 
     expect(view.stage === "lobby" && view.startBlockers).toEqual([
@@ -163,7 +161,6 @@ describe("projectView (lobby)", () => {
       return view.stage === "lobby" ? view.startBlockers : [];
     };
 
-    // Below 5 seats there is no Evil count yet: only the seat count blocks.
     expect(blockers()).toEqual([{ kind: "too_few_players", needed: 4 }]);
 
     for (const name of ["Ansel", "Mira", "Tobias", "Isolde"]) {
@@ -172,7 +169,6 @@ describe("projectView (lobby)", () => {
       state = setReady(seated.state, seated.player.id, true);
     }
 
-    // Seat blockers first, then the settings.
     expect(blockers()).toEqual([{ kind: "too_many_evil_roles", allowed: 2 }]);
 
     state = setSettings(state, host.player.id, {
@@ -180,7 +176,6 @@ describe("projectView (lobby)", () => {
       ladyOfTheLake: true,
     });
 
-    // A lone Morgana and the Lady at 5 seats are hints, never blockers.
     expect(blockers()).toEqual([]);
   });
 });
@@ -190,7 +185,6 @@ interface Table {
   ids: Array<PlayerId>;
 }
 
-/** A lobby with `count` seats, Seat0 the host. */
 function room(count: number): Table {
   let state = createRoom("BCDF", "Seat0", undefined, deps).state;
 
@@ -201,10 +195,6 @@ function room(count: number): Table {
   return { state, ids: state.players.map((p) => p.id) };
 }
 
-/**
- * Seats holding `roles`, Seat0 leading quest 1, with the phase and any other
- * fields `setup` builds from the seat ids.
- */
 function inGame(
   roles: Array<Role>,
   setup: (ids: Array<PlayerId>) => { phase: Phase } & Partial<GameState>,
@@ -249,7 +239,6 @@ const BASIC: Array<Role> = [
   "minion",
 ];
 
-/** The item at index i; throws when there is none. */
 function at<T>(ids: Array<T>, i: number): T {
   const id = ids[i];
 
@@ -435,9 +424,7 @@ describe("projectView (game)", () => {
   });
 
   it.each<[string, Array<Role>, Array<number>]>([
-    // The Assassin knows the Minion, so the Minion is no candidate.
     ["a Minion", BASIC, [0, 1, 2]],
-    // The Assassin does not know Oberon, so Oberon stays a candidate.
     [
       "Oberon",
       ["merlin", "servant", "oberon", "assassin", "servant"],
@@ -456,7 +443,6 @@ describe("projectView (game)", () => {
         candidateIds: candidates.map((i) => at(ids, i)),
       });
 
-      // Everyone else is told nothing about seats.
       for (const id of ids.filter((_, i) => i !== 3)) {
         expect(gameViewOf(state, id).phase).toEqual({ name: "assassination" });
       }
@@ -464,8 +450,6 @@ describe("projectView (game)", () => {
   );
 
   it("shows the Lady's holder, who examined whom, and each holder only their own answer", () => {
-    // Seat 4 held her first and examined seat 0 (Merlin), who examined
-    // seat 3 (the Assassin) and holds her now.
     const { state, ids } = inGame(BASIC, (seats) => ({
       phase: { name: "lady" },
       settings: { optionalRoles: [], ladyOfTheLake: true },
@@ -546,7 +530,6 @@ const VOTES = new Set(["approve", "reject"]);
 const CARDS = new Set(["success", "fail"]);
 const ALIGNMENTS = new Set(["good", "evil"]);
 
-/** Every string in a value, with its dotted path. */
 function strings(value: unknown, path = ""): Array<[string, string]> {
   if (typeof value === "string") {
     return [[path, value]];
@@ -561,11 +544,6 @@ function strings(value: unknown, path = ""): Array<[string, string]> {
   return [];
 }
 
-/**
- * Everything in a view, as sent on the wire, that its viewer must not know: another
- * player's role before game over, a vote before the vote is finished, a
- * quest card that is not their own. Empty when the view is clean.
- */
 function leaks(
   json: string,
   game: GameState,
@@ -578,12 +556,9 @@ function leaks(
   const all = strings(parsed);
 
   for (const [path, value] of all) {
-    // An alignment only where the viewer may know it: their own, the
-    // winner at the end, and the Lady results they learned (checked below).
     if (
       ALIGNMENTS.has(value) &&
       !(path === "you.alignment" && own && value === ROLES[own].alignment) &&
-      // A knowledge kind, not an alignment: "evil" is the viewer's own.
       path !== "you.knowledge.kind" &&
       !(path === "phase.winner" && over) &&
       !/^you\.ladyResults\.\d+\.alignment$/.test(path)
@@ -591,7 +566,6 @@ function leaks(
       found.push(`alignment "${value}" at ${path}`);
     }
 
-    // Which roles are in the game is public; who holds them is not.
     const publicRoleField =
       /^settings\.optionalRoles\.\d$/.test(path) ||
       ((path === "you.role" || path === "you.knowledge.kind") && value === own);
@@ -617,7 +591,6 @@ function leaks(
     }
   }
 
-  // Lady results: exactly what this viewer learned as holder, no one else's.
   const sentResults = all.filter(([path]) =>
     path.startsWith("you.ladyResults."),
   );
@@ -669,7 +642,6 @@ describe("leak test", () => {
     const view = gameViewOf(state, viewer);
 
     expect(leaks(JSON.stringify(view), game, viewer)).toEqual([]);
-    // Another player's role, a vote in progress, a quest card.
     expect(
       leaks(
         JSON.stringify({
@@ -707,7 +679,6 @@ describe("leak test", () => {
         viewer,
       ),
     ).toHaveLength(1);
-    // Someone else's Lady result, in the viewer's results or anywhere else.
     const result = { playerId: at(ids, 3), alignment: "evil" };
 
     expect(
@@ -733,7 +704,6 @@ describe("leak test", () => {
   });
 
   const GAMES = 50;
-  // Tens of thousands of views per player count: CI runners are slower.
   const TIMEOUT_MS = 30_000;
 
   for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
@@ -748,7 +718,6 @@ describe("leak test", () => {
 
         for (let seed = 0; seed < GAMES; seed += 1) {
           const rng = seededRng(count * 1000 + seed);
-          // The Lady of the Lake on in every other game.
           let game = startGame(
             {
               playerIds: ids,
@@ -766,7 +735,6 @@ describe("leak test", () => {
                 view.stage === "game" ? view.you.ladyResults.length : 0;
               expect(leaks(JSON.stringify(view), game, viewer)).toEqual([]);
 
-              // Every role, to every viewer, at game over and only then.
               const shown =
                 view.stage === "game" && view.phase.name === "game_over"
                   ? view.phase.roles
@@ -794,10 +762,7 @@ describe("leak test", () => {
         }
 
         expect(views).toBeGreaterThan(GAMES * count * 10);
-        // Every game reached game over; some through the assassination, so
-        // its views and the reveal after it were checked too.
         expect(assassinated).toBeGreaterThan(0);
-        // Holders were sent their results, so those views were checked too.
         expect(ladyResultsSent).toBeGreaterThan(0);
       },
       TIMEOUT_MS,
@@ -805,7 +770,6 @@ describe("leak test", () => {
   }
 });
 
-/** The same game with every Lady result but `viewer`'s own answered the other way. */
 function flipOthersResults(game: GameState, viewer: PlayerId): GameState {
   return {
     ...game,
@@ -823,7 +787,6 @@ function flipOthersResults(game: GameState, viewer: PlayerId): GameState {
   };
 }
 
-/** The same game with the roles of seats `a` and `b` swapped. */
 function swapRoles(game: GameState, a: PlayerId, b: PlayerId): GameState {
   const roleA = game.roles[a];
   const roleB = game.roles[b];
@@ -838,12 +801,6 @@ function swapRoles(game: GameState, a: PlayerId, b: PlayerId): GameState {
 describe("a view depends only on what its viewer knows", () => {
   const GAMES = 15;
 
-  /**
-   * Swap two other players' roles. If the viewer's own role and knowledge
-   * stay the same, the viewer cannot tell the two games apart, so their view
-   * must be the same bytes. Checked once in each phase of seeded games, for
-   * every viewer and every such swap, until game over reveals all.
-   */
   for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
     it(`${count} players: swapping roles the viewer cannot tell apart changes nothing`, () => {
       const { state, ids } = room(count);
@@ -856,7 +813,6 @@ describe("a view depends only on what its viewer knows", () => {
 
       for (let seed = 0; seed < GAMES; seed += 1) {
         const rng = seededRng(count * 7919 + seed);
-        // The Lady of the Lake on in every other game.
         let game = startGame(
           {
             playerIds: ids,
@@ -867,7 +823,6 @@ describe("a view depends only on what its viewer knows", () => {
         const seen = new Set<string>();
 
         while (game.phase.name !== "game_over") {
-          // Once per phase, and again after each Lady examination.
           const step = `${game.phase.name}:${game.lady?.pastHolderIds.length ?? 0}`;
 
           if (!seen.has(step)) {
@@ -882,8 +837,6 @@ describe("a view depends only on what its viewer knows", () => {
                 (holder) => holder !== viewer,
               );
 
-              // Other holders' answers are hidden: flipping them changes
-              // nothing this viewer is sent.
               if (othersResults) {
                 flipped += 1;
                 expect(bytes(flipOthersResults(game, viewer), viewer)).toBe(
@@ -920,9 +873,7 @@ describe("a view depends only on what its viewer knows", () => {
       }
 
       expect(compared).toBeGreaterThan(0);
-      // The assassination was reached, so its views were compared too.
       expect(assassinations).toBeGreaterThan(0);
-      // And views after Lady examinations, with other holders' answers flipped.
       expect(flipped).toBeGreaterThan(0);
     }, 30_000);
   }

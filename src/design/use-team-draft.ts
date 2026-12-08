@@ -1,12 +1,10 @@
 import { useState } from "react";
 import type { PlayerId } from "@/shared/views";
 
-/** The leader's team picks: tap a seat to add it, tap again to remove it. */
 export interface TeamDraft {
   draftIds: Array<PlayerId>;
   toggle: (id: PlayerId) => void;
   isPicked: (id: PlayerId) => boolean;
-  /** True when the team is the exact size the quest needs. */
   complete: boolean;
   remaining: number;
 }

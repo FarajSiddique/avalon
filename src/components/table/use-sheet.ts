@@ -7,18 +7,9 @@ import {
 } from "react";
 import { cssVars } from "@/client/css-vars";
 
-/**
- * The phone's bottom sheet at the table: open (the whole round) or
- * collapsed to a peek (one line and the main action), so the table gets the
- * screen. Dragged by its handle, or toggled by the handle's button.
- */
-
-/** Kept between the table's steps (one module, one page load). */
 let remembered = false;
 
-/** A press that moved less than this is a tap on the handle, not a drag. */
 const DRAG_SLOP_PX = 6;
-/** A flick faster than this (px per ms) goes its way whatever the distance. */
 const FLICK_PX_PER_MS = 0.4;
 
 interface Drag {
@@ -43,18 +34,11 @@ export interface SheetHandle {
 export interface Sheet {
   collapsed: boolean;
   dragging: boolean;
-  /** True when it toggled (not the click that ends a drag). */
   toggle: () => boolean;
   handle: SheetHandle;
-  /**
-   * For the scope's style prop: `--sheet-p` at rest. A drag sets it on the
-   * element directly; React only writes it again when the resting place
-   * changes, and the drag has set that same value by then.
-   */
   scopeStyle: CSSProperties;
 }
 
-/** The element a press landed on, if it is one (not text or the window). */
 function isElement(target: EventTarget): target is Element {
   return "closest" in target && typeof target.closest === "function";
 }
@@ -65,9 +49,7 @@ export function useSheet({
   sheet,
   peek,
 }: {
-  /** False on a wide screen: the rail is always open. */
   enabled: boolean;
-  /** Carries `--sheet-p` (0 open, 1 collapsed) for the CSS. */
   scope: RefObject<HTMLElement | null>;
   sheet: RefObject<HTMLElement | null>;
   peek: RefObject<HTMLElement | null>;
@@ -84,9 +66,7 @@ export function useSheet({
     scope.current?.style.setProperty("--sheet-p", next && enabled ? "1" : "0");
   };
 
-  /** True when it toggled (not the click that ends a drag). */
   const toggle = (): boolean => {
-    // The click that ends a drag is not a toggle: the drag already settled.
     if (dragged.current) {
       dragged.current = false;
 
@@ -112,13 +92,11 @@ export function useSheet({
     }
 
     dragged.current = true;
-    // A click may not follow (the pointer left the button): forget it soon.
     window.setTimeout(() => {
       dragged.current = false;
     }, 0);
     setDragging(false);
     const start = d.startP >= 0.5;
-    // Held still before letting go: no flick.
     const vy = e.timeStamp - d.lastT > 100 ? 0 : d.vy;
     const next = cancelled
       ? start
@@ -131,7 +109,6 @@ export function useSheet({
 
   const handle: SheetHandle = {
     onPointerDown: (e) => {
-      // The result step skips its timeline on any press; not this one.
       e.stopPropagation();
 
       if (!enabled || e.button !== 0) {
@@ -158,9 +135,6 @@ export function useSheet({
         vy: 0,
         moved: false,
       };
-      // Hold the pointer from the start: a fast flick leaves the handle
-      // before it has moved far enough to count as a drag. A tap still
-      // clicks: the button pressed holds it, so the release lands there too.
       const held = isElement(e.target)
         ? (e.target.closest("button") ?? e.currentTarget)
         : e.currentTarget;
@@ -205,7 +179,6 @@ export function useSheet({
     dragging,
     toggle,
     handle,
-    // The resting place follows the state (a step mounting, a wide screen).
     scopeStyle: cssVars({ "--sheet-p": collapsed ? "1" : "0" }),
   };
 }

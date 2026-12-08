@@ -32,17 +32,11 @@ import { playersSummary, settingsSummary } from "@/components/lobby/summaries";
 
 const paths = designPaths();
 
-/** Seconds between friends arriving in a new room (prototype). */
 const ARRIVAL_MS = 1300;
-/** When the overlays rise in, if the camera is still flying here. */
 const AFTER_FLIGHT_MS = 1700;
 
 type Section = "players" | "look" | "settings";
 
-/**
- * While `filling`, the next friend arrives after a pause. Each arrival
- * changes `count`, which gives a new subscription and so the next timer.
- */
 function useArrivals(
   filling: boolean,
   count: number,
@@ -60,12 +54,6 @@ function useArrivals(
   useSyncExternalStore(filling ? wait : noSubscription, noSnapshot, noSnapshot);
 }
 
-/**
- * The lobby: the Star Table fills the screen, everyone who has joined stands
- * at it, and the room's information and settings sit over it in sections
- * that open and close. Arriving from the landing, the camera flies in: from
- * above when you create the room, in from the trees when you join one.
- */
 export function LobbyScreen({ via, name, code }: LobbySearch) {
   const lobby = useMockLobby({ via, name, code });
   const { view, canStart } = lobby;
@@ -73,7 +61,6 @@ export function LobbyScreen({ via, name, code }: LobbySearch) {
   const isHost = view.you.isHost;
   const hostName = view.players.find((p) => p.isHost)?.name ?? "The host";
 
-  // The table's open space, claimed from the shared stage.
   const stage = useStage();
   const focus = useRef<HTMLDivElement>(null);
 
@@ -81,8 +68,6 @@ export function LobbyScreen({ via, name, code }: LobbySearch) {
   const [arriveAt] = useState(() => (stage.pending ? AFTER_FLIGHT_MS : 0));
   const landed = stage.phase === "lobby";
 
-  // Your figure rises once the camera has landed; everyone else is already
-  // here (joining) or arrives one by one (a new room).
   const yours = useAvatar();
   const players = useMemo<Array<TablePlayer>>(
     () =>
@@ -95,8 +80,6 @@ export function LobbyScreen({ via, name, code }: LobbySearch) {
           isHost: p.isHost,
           isYou: p.id === view.you.id,
           connected: p.connected,
-          // The host has no ready, so the table lights the host's seat as
-          // set: nobody waits on the host to ready up.
           ready: p.isHost || p.ready,
         })),
     [view.players, view.you.id, yours, landed],
@@ -110,8 +93,6 @@ export function LobbyScreen({ via, name, code }: LobbySearch) {
 
   useArrivals(filling, count, arriveNext);
 
-  // Sections start closed so the table shows; a wide screen has room to
-  // open the player list. A section you open or close stays that way.
   const wide = useWide();
   const [chosen, setChosen] = useState<Partial<Record<Section, boolean>>>({});
   const open: Record<Section, boolean> = {
@@ -162,7 +143,6 @@ export function LobbyScreen({ via, name, code }: LobbySearch) {
         </div>
       </header>
 
-      {/* The table's place: the stage frames it here. */}
       <div
         ref={focus}
         data-stage-slot="lobby"
@@ -260,7 +240,6 @@ export function LobbyScreen({ via, name, code }: LobbySearch) {
             )}
           </div>
           <div className="flex gap-2.5">
-            {/* The host has no ready: pressing Start is the host's ready. */}
             {isHost ? null : (
               <button
                 type="button"

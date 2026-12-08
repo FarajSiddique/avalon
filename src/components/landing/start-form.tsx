@@ -20,20 +20,14 @@ import {
   normalizeRoomCode,
 } from "@/shared/constants";
 
-/** How long the landing takes to step aside before the room replaces it. */
 const LEAVE_MS = 420;
 
-/** The value of a named text field, read at submit time. */
 function field(form: HTMLFormElement, name: string): string {
   const value = new FormData(form).get(name);
 
   return typeof value === "string" ? value : "";
 }
 
-/**
- * Create a room, or go to one by code. The fields are read when the form is
- * submitted, so anything typed before the page finished loading still counts.
- */
 export function StartForm() {
   const navigate = useNavigate();
   const hydrated = useHydrated();
@@ -47,14 +41,8 @@ export function StartForm() {
   const stageFailed = useStageStatus() === "failed";
   const stage = useStageStore();
   const timer = useRef(0);
-  // The form owns the pending navigation: when it leaves the page, so does
-  // the timer. Stable, so React attaches it once.
   const owner = useCallback(() => () => window.clearTimeout(timer.current), []);
 
-  /**
-   * Set the camera off towards the room, then go there once the landing has
-   * stepped aside. Without a running stage, or with reduced motion, go now.
-   */
   function fly(path: FlightPath, code: string) {
     const { depart, status } = stage.getState();
     const still =
@@ -66,7 +54,6 @@ export function StartForm() {
     }
 
     window.scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
-    // A second submit (a double tap on Join) replaces the pending trip.
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(
       () => {
@@ -88,7 +75,6 @@ export function StartForm() {
     setCreateError(null);
 
     try {
-      // The host's saved look, if one was ever picked.
       const avatar = loadSavedAvatar();
       const result = await createRoom({
         data: avatar ? { name, avatar } : { name },
@@ -123,9 +109,6 @@ export function StartForm() {
     fly("join", code);
   }
 
-  // The game is played at the 3D table: without it there is nothing to
-  // create or join. The server's page keeps the form (its buttons wait for
-  // hydration), so the swap happens only once the browser has answered.
   if (gate === "none" || stageFailed) {
     return <NoWebGLNotice bare />;
   }

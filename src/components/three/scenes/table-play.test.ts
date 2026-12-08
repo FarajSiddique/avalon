@@ -6,10 +6,6 @@ import type { Seating, Standing } from "../seating";
 import type { TablePlay } from "../types";
 import { TablePlayView } from "./table-play";
 
-/**
- * The scene paints a few textures on a 2D canvas as it is built. Node has
- * no canvas: a stand-in takes the drawing and keeps nothing.
- */
 function fakeCanvas() {
   const ctx = new Proxy(
     {},
@@ -29,7 +25,6 @@ function fakeCanvas() {
 
 beforeAll(() => {
   vi.stubGlobal("document", { createElement: fakeCanvas });
-  // Card faces draw their icons as paths: a stand-in takes every call.
   vi.stubGlobal(
     "Path2D",
     class {
@@ -40,7 +35,6 @@ beforeAll(() => {
   );
 });
 
-/** Every art token as one colour: the test reads positions, not colours. */
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in palette: every token reads as white
 const palette = new Proxy({}, { get: () => new Color(1, 1, 1) }) as Palette;
 
@@ -146,7 +140,6 @@ function cardsTable() {
   return { cards, parent };
 }
 
-/** Two seconds of frames: every card has landed. */
 function land(view: TablePlayView) {
   for (let i = 0; i < 120; i += 1) {
     view.update(1 / 60, i / 60, null);
@@ -161,7 +154,6 @@ describe("the quest cards", () => {
     land(cards);
     cards.set(withCards(2));
 
-    // The last card turns 350ms before the outcome.
     for (let i = 0; i < 21; i += 1) {
       cards.update(1 / 60, i / 60, null);
     }
@@ -178,7 +170,6 @@ describe("the quest cards", () => {
     land(cards);
     cards.set(withCards(2));
 
-    // A slow device: four capped frames, far less than the 350ms flip.
     for (let i = 0; i < 4; i += 1) {
       cards.update(0.05, i * 0.05, null);
     }

@@ -1,22 +1,9 @@
-/**
- * The instruments. Each function schedules one sound on any BaseAudioContext
- * (live or offline), starting at `at` seconds on that context's clock, and
- * connects it to `out`. Everything is oscillators and filtered noise: there
- * are no audio files.
- *
- * Shared habits: a few milliseconds of attack so nothing clicks, an
- * exponential decay so notes ring out like a music box, and every source is
- * given a stop time so nodes are released.
- */
-
 const SILENT = 0.0001;
 
-/** Two detuned triangles are louder than one sine: this evens out harp and chime. */
 const HARP_LEVEL = 0.62;
 
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
-/** Two seconds of white noise, the same samples every time (seeded). */
 export function noiseBuffer(context: BaseAudioContext): AudioBuffer {
   const cached = noiseBuffers.get(context);
 
@@ -30,7 +17,6 @@ export function noiseBuffer(context: BaseAudioContext): AudioBuffer {
   let seed = 0x2_f6_e2_b1;
 
   for (let i = 0; i < length; i += 1) {
-    // xorshift32: cheap, deterministic, good enough for noise.
     seed ^= seed << 13;
     seed ^= seed >>> 17;
     seed ^= seed << 5;
@@ -79,16 +65,10 @@ function oscillator(
 
 export interface NoteOptions {
   gain?: number;
-  /** Seconds for the note to die away. */
   decay?: number;
-  /** Roll off the top, for Evil and "going away" cues. */
   dark?: boolean;
 }
 
-/**
- * Music box: a sine with two quieter, shorter partials above it (an octave
- * and a slightly sharp twelfth), which gives the small bright "ting".
- */
 export function chime(
   context: BaseAudioContext,
   out: AudioNode,
@@ -122,10 +102,6 @@ export function chime(
   }
 }
 
-/**
- * Harp: two triangles a few cents apart through a low-pass filter that
- * closes as the note rings, so the pluck is bright and the tail is soft.
- */
 export function harp(
   context: BaseAudioContext,
   out: AudioNode,
@@ -148,7 +124,6 @@ export function harp(
   filter.connect(env).connect(out);
   oscillator(context, "triangle", frequency, at, until, -4).connect(filter);
   oscillator(context, "triangle", frequency, at, until, 5).connect(filter);
-  // A quiet sine an octave down gives the string some body.
   const body = envelope(
     context,
     at,
@@ -164,11 +139,9 @@ export function harp(
 export interface PadOptions {
   gain?: number;
   dark?: boolean;
-  /** Fraction of the length spent fading in. A high value is a swell. */
   attack?: number;
 }
 
-/** A soft held chord: pairs of sines a few cents apart, slow in, slow out. */
 export function pad(
   context: BaseAudioContext,
   out: AudioNode,
@@ -195,7 +168,6 @@ export function pad(
     oscillator(context, "sine", frequency, at, until, 4).connect(filter);
 
     if (dark) {
-      // A touch of triangle makes low notes audible on phone speakers.
       const edge = context.createGain();
 
       edge.gain.setValueAtTime(0.35, at);
@@ -207,16 +179,13 @@ export function pad(
 }
 
 export interface NoiseOptions {
-  /** Band centre in Hz at the start and, if it sweeps, at the end. */
   from: number;
   to?: number;
   gain?: number;
   q?: number;
-  /** Where in the shared noise buffer to start, so layers differ. */
   offset?: number;
 }
 
-/** A breath of band-passed noise: cloud whooshes, card flicks, sparkle. */
 export function breath(
   context: BaseAudioContext,
   out: AudioNode,
@@ -245,7 +214,6 @@ export function breath(
   source.stop(at + seconds + 0.03);
 }
 
-/** A soft low knock (a lock closing, a card landing): a sine that drops. */
 export function thump(
   context: BaseAudioContext,
   out: AudioNode,
@@ -264,7 +232,6 @@ export function thump(
   osc.stop(at + 0.25);
 }
 
-/** A sine that slides from one pitch to another: the shooting star. */
 export function glide(
   context: BaseAudioContext,
   out: AudioNode,

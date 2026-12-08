@@ -1,11 +1,6 @@
 import type { GameView, PlayerId } from "@/shared/views";
 import { IconCheck } from "@/components/ui/icons";
 
-/**
- * The Team list: every player as a row with a check and "Chosen" when
- * picked. The leader's rows are buttons that pick, like the tags and the
- * figures; everyone else sees the same list read-only, updating live.
- */
 export function TeamList({
   view,
   picked,
@@ -13,7 +8,6 @@ export function TeamList({
 }: {
   view: GameView;
   picked: ReadonlyArray<PlayerId>;
-  /** Set when you lead: a row press toggles that player. */
   onPick?: (id: PlayerId) => void;
 }) {
   return (
@@ -31,7 +25,6 @@ export function TeamList({
             </span>
             <span className="min-w-0 flex-1 truncate">
               {p.name}
-              {/* The tags say YOU; two columns have no room for it. */}
               {p.id === view.you.id ? (
                 <span className="sr-only"> (you)</span>
               ) : null}

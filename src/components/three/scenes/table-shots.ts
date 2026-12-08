@@ -2,19 +2,12 @@ import { Vector3 } from "three";
 import { HEAD, type Standing, STAND } from "../seating";
 import type { Layout, Pointer, TableShot } from "../types";
 
-/**
- * Where the camera is, round the table's centre: its azimuth (x = sin,
- * z = cos), distance out and height, what it looks at, and its lens.
- * Moves interpolate these, so the camera swings round the table rather than
- * cutting through it.
- */
 export interface Pose {
   az: number;
   dist: number;
   height: number;
   look: Vector3;
   fov: number;
-  /** The lens on a portrait frame. */
   tallFov: number;
 }
 
@@ -40,7 +33,6 @@ export function copyPose(out: Pose, from: Pose): Pose {
   return out;
 }
 
-/** Between two poses, the short way round. */
 export function mixPose(out: Pose, a: Pose, b: Pose, t: number): Pose {
   const turn = wrap(b.az - a.az);
 
@@ -58,23 +50,15 @@ interface ShotInput {
   layout: Layout;
   standing: ReadonlyArray<Standing>;
   teamIds: ReadonlyArray<string>;
-  /** The camera's azimuth behind your seat. */
   youAz: number;
   cardCorners: ReadonlyArray<Vector3>;
   time: number;
   pointer: Pointer;
 }
 
-/** A tag is about this tall and (with a long name) half this wide, in px. */
 const TAG_H = 22;
 const TAG_HALF_W = 46;
 
-/**
- * The camera for each of the game's shots. Each is tuned for a phone (a
- * narrow open space) and a wide screen separately, as the lobby's lens is;
- * the table and team shots then fit their distance so every figure and its
- * tag lands inside the open space, whatever its shape.
- */
 export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
   const { layout, standing, youAz, time, pointer } = input;
   const phone = layout.width < 640;
@@ -82,8 +66,6 @@ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
 
   switch (shot) {
     case "role": {
-      // Low behind your seat and a little to one side, looking across the
-      // table: your shoulders in the foreground, everyone else facing you.
       const back = phone ? 5.4 : 5.6;
       const side = phone ? 1.2 : 1.9;
       const out_ = STAND + back;
@@ -121,8 +103,6 @@ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
         return shotPose(out, "table", input);
       }
 
-      // Look at the team from across the table, so they face the camera,
-      // unless they are spread all round it (then from your side).
       let cx = 0;
       let cz = 0;
 
@@ -155,14 +135,10 @@ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
         return shotPose(out, "table", input);
       }
 
-      // From across the table's edge, turned a little to one side (so the
-      // fire is not in the way), slightly low: your whole figure, facing
-      // the camera.
       const back = phone ? 7.2 : 6.4;
       const turn = 0.62 + pointer.x * 0.04;
       const ux = Math.cos(you.angle);
       const uz = Math.sin(you.angle);
-      // Inward from the figure, turned by `turn`.
       const ix = -ux * Math.cos(turn) + uz * Math.sin(turn);
       const iz = -uz * Math.cos(turn) - ux * Math.sin(turn);
       const cx = you.at.x + ix * back;
@@ -203,13 +179,11 @@ const TABLE_Y = 1.12;
 
 interface FitPoint {
   p: Vector3;
-  /** Room to leave above, below and to each side (px, or a fraction). */
   top: number;
   bottom: number;
   side: number;
 }
 
-/** The feet and the tag anchor of each figure, with room for its tag. */
 function figurePoints(
   standing: ReadonlyArray<Standing>,
   keep: (s: Standing) => boolean,
@@ -237,10 +211,6 @@ function figurePoints(
 
 const UP = new Vector3(0, 1, 0);
 
-/**
- * Point the camera along an azimuth and elevation, then find the look point
- * and distance that put every point inside the frame with its margin.
- */
 function fitPose(
   out: Pose,
   points: ReadonlyArray<FitPoint>,
@@ -250,9 +220,7 @@ function fitPose(
     elevation: number;
     fov: number;
     tallFov: number;
-    /** Height of the look point. */
     lift: number;
-    /** Margins are fractions of the frame, not pixels. */
     fraction?: boolean;
   },
 ): Pose {
@@ -282,7 +250,6 @@ function fitPose(
   const q = new Vector3();
   let distance = 10;
 
-  // Fit, re-centre on what was fitted, and fit again.
   for (let pass = 0; pass < 3; pass++) {
     distance = 4;
 
@@ -309,7 +276,6 @@ function fitPose(
       break;
     }
 
-    // Where the points land, in the frame, edges with margins included.
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;

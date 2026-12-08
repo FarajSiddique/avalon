@@ -4,38 +4,23 @@ import { LockedNote } from "./locked-note";
 import { PlayedCards } from "./played-cards";
 import type { QuestHand } from "./use-quest-hand";
 
-/** The lock closes after the cards have flown up (see PlayedCards). */
 const LOCK_AFTER_PLAY = 520;
 
-/**
- * The open hand takes focus as it appears, so the key that opened it never
- * lands on a card: a card needs a key press of its own.
- */
 function focusHand(node: HTMLDivElement | null): void {
   node?.focus({ preventScroll: true });
 }
 
-/** A held key repeats; a repeat never plays a card. */
 function ignoreRepeat(event: KeyboardEvent): void {
   if (event.repeat) {
     event.preventDefault();
   }
 }
 
-/**
- * Your quest cards, for a player on the team. Closed behind "Show my
- * cards", the same for every player. Open: Success and Fail, the same size
- * and dealt the same way; a Good player's Fail is disabled and says why.
- * Played: "Your card is played and locked." and no card, whichever it was.
- * Opening and playing are separate presses: the open hand is new elements,
- * focus moves to the hand itself, and a held key's repeats do nothing.
- */
 export function QuestHandPanel({
   hand,
   mustSucceed,
 }: {
   hand: QuestHand;
-  /** Good players can only play Success. */
   mustSucceed: boolean;
 }) {
   const hintId = useId();

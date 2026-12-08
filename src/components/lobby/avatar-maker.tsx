@@ -22,11 +22,6 @@ import {
 import { sparklePath } from "@/components/art/seeded";
 import { IconCheck, IconMoon, IconSun } from "@/components/ui/icons";
 
-/**
- * "Your look": pick a body, a skin, a cloak, headwear and an emblem. Your
- * figure at the table changes as you choose. Controlled: the screen holds
- * the look (a draft in the lobby) and decides when it is saved.
- */
 export function AvatarMaker({
   value: look,
   onChange,
@@ -125,7 +120,6 @@ export function AvatarMaker({
   );
 }
 
-/** One labelled row of skin swatches inside the Skin picker. */
 function SkinRow({
   label,
   skins,
@@ -161,10 +155,6 @@ function SkinRow({
   );
 }
 
-/**
- * The tick on a chosen swatch, on its own dark disc with a light ring so it
- * reads on pale swatches (ghost, porcelain) and dark ones (ebony, starborn).
- */
 function SwatchCheck() {
   return (
     <span className="sl-swatch__check" aria-hidden="true">

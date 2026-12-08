@@ -53,7 +53,6 @@ interface StepProps {
   players: ReadonlyArray<TablePlayer>;
 }
 
-/** Leader and team marks for everyone; `status` adds the step's state. */
 function marksFor(
   view: GameView,
   {
@@ -85,8 +84,6 @@ function StepTitle({ children }: { children: React.ReactNode }) {
     </h2>
   );
 }
-
-/* ---------------------------------------------------------------- propose */
 
 function ProposeStep({
   view,
@@ -215,8 +212,6 @@ function ProposeStep({
   );
 }
 
-/* ------------------------------------------------------------------- vote */
-
 function VoteStep({
   view,
   players,
@@ -227,7 +222,6 @@ function VoteStep({
     vote && !phase.votedIds.includes(view.you.id)
       ? [...phase.votedIds, view.you.id]
       : phase.votedIds;
-  // Only who has voted, never how.
   const marks = marksFor(view, {
     teamIds: phase.teamIds,
     status: (id) => (votedIds.includes(id) ? "voted" : "waiting"),
@@ -244,7 +238,6 @@ function VoteStep({
   );
 
   const cast = (choice: Vote) => {
-    // One sound for both votes: a neighbour can hear the phone.
     play("vote-lock");
     setVote(choice);
   };
@@ -328,17 +321,12 @@ function VoteStep({
   );
 }
 
-/* ----------------------------------------------------------------- reveal */
-
-/** The reveal's clock: when the votes turn. */
 const REVEAL_MARKS = [REVEAL_TIMELINE.turn];
 
-/** Before the turn, the table still reads as it did during the vote. */
 const BEFORE_REVEAL = tableViews.vote;
 
 function RevealStep({ view, players }: StepProps) {
   const still = useReducedMotion();
-  // One clock for every tag: they all turn in the same render.
   const timeUp = useTimeline(REVEAL_MARKS, !still) >= REVEAL_TIMELINE.turn;
   const turned = still || timeUp;
 
@@ -448,21 +436,17 @@ function RevealStep({ view, players }: StepProps) {
   );
 }
 
-/* ------------------------------------------------------------------ quest */
-
 function QuestStep({
   view,
   players,
   phase,
 }: StepProps & { phase: Phase<"quest"> }) {
-  // Only that a card was played is kept, never which one.
   const [played, setPlayed] = useState(phase.yourCard !== null);
   const [justPlayed, setJustPlayed] = useState(false);
   const [open, setOpen] = useState(false);
 
   useOpeningCues([{ cue: "deal", at: 80 }]);
 
-  // The real hand (QuestHandPanel), on local state: nothing is sent.
   const hand: QuestHand = {
     toPlay: phase.onTeam && !played,
     open,
@@ -473,7 +457,6 @@ function QuestStep({
       setOpen(true);
     },
     playCard: () => {
-      // One sound for both cards: a neighbour can hear the phone.
       play("card-play");
       setPlayed(true);
       setJustPlayed(true);
@@ -515,7 +498,6 @@ function QuestStep({
       marks={marks}
       peek={{
         title: phase.onTeam ? "Play your card" : "The team is choosing",
-        // The cards are too big for the peek: it asks to be pulled up.
         state:
           phase.onTeam && !played
             ? "Pull up to play yours"
@@ -559,13 +541,6 @@ function QuestStep({
   );
 }
 
-/* ----------------------------------------------------------------- result */
-
-/**
- * The quest's cards in the order they lie on the table: shuffled with a
- * fixed seed (so every render and the server's picture agree), and never
- * in seat order. The scene, the words and the sounds all use this order.
- */
 const RESULT_CARDS: ReadonlyArray<QuestCard> = (() => {
   const cards = [...questReveal.cards];
   const random = seededRandom(0x5e_ed + questReveal.questIndex);
@@ -584,7 +559,6 @@ const RESULT_CARDS: ReadonlyArray<QuestCard> = (() => {
   return cards;
 })();
 
-/** The result's clock: each card turning, the score, the crown. */
 const RESULT_TURNS = RESULT_CARDS.map(
   (_, index) => RESULT_TIMELINE.turns[index] ?? 0,
 );
@@ -594,7 +568,6 @@ const RESULT_MARKS = [
   RESULT_TIMELINE.crown,
 ];
 
-/** Before the score settles, the closed Quests line still says the old score. */
 const BEFORE_RESULT = tableViews.quest;
 
 function ResultStep({ view, players }: StepProps) {
@@ -617,7 +590,6 @@ function ResultStep({ view, players }: StepProps) {
     { cue: "crown-pass", at: timeline.crown },
   ]);
 
-  // The cards turn one at a time, on the same clock as the sounds.
   const reached = useTimeline(RESULT_MARKS, !done);
   const shown = RESULT_TURNS.filter((at) => at <= reached).length;
   const scored = reached >= timeline.score;
@@ -626,7 +598,6 @@ function ResultStep({ view, players }: StepProps) {
   const scoreIn = done || scored;
   const crownIn = done || crowned;
 
-  // A tap anywhere skips to the end.
   const skip = () => {
     if (done || crownIn) {
       return;
@@ -763,8 +734,6 @@ function ResultStep({ view, players }: StepProps) {
     />
   );
 }
-
-/* ------------------------------------------------------------------ steps */
 
 export function TableStageStep({
   step,

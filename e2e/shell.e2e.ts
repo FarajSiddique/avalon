@@ -2,23 +2,13 @@ import { expect, test } from "@playwright/test";
 import { SOUND_STORAGE_KEY } from "../src/client/storage-keys";
 import { withoutWebGL } from "./no-webgl";
 
-// Software WebGL, as in game.e2e.ts, so the scene runs headless. Playwright
-// allows launch options only at the top of a file.
 test.use({
   launchOptions: {
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   },
 });
 
-// The e2e project defaults to reduced motion (see playwright.config.ts).
-// This file tests the running scene, so it starts with full motion.
 test.use({ reducedMotion: "no-preference" });
-
-/*
- * What the Worker sends, and what appears once the page runs in the
- * browser. The sky and the stage are drawn in the browser only, so the
- * Worker's page stays light (see "Rendering" in docs/design-system.md).
- */
 
 for (const path of ["/", "/design/starlit"]) {
   test(`the Worker sends ${path} without the sky or the stage`, async ({
@@ -45,7 +35,6 @@ test("the Worker sends a light, readable landing page", async ({ request }) => {
   expect(html.length).toBeLessThan(30_000);
 });
 
-/** The scene draws in software WebGL, which is slow on a busy CI runner. */
 const STAGE = { timeout: 60_000 };
 
 test.describe("with the scene", () => {
@@ -57,11 +46,6 @@ test.describe("with the scene", () => {
     await expect(stage).toHaveAttribute("data-stage", "hero", STAGE);
   });
 
-  // On a phone the hero is a band in the flow between the title and the
-  // form (on a wide screen it is a backdrop and cannot push anything). The
-  // panel rises 8px into place as it appears; reduced motion skips that, so
-  // the boxes below measure layout only, and a jump means the band's space
-  // was not reserved.
   test.describe("measuring layout on a phone", () => {
     test.use({
       reducedMotion: "reduce",
@@ -69,9 +53,6 @@ test.describe("with the scene", () => {
     });
 
     test("the form does not move when the stage appears", async ({ page }) => {
-      // Hold back the three.js chunk, so the first box is measured before
-      // the scene can appear, however fast this machine is. The page is
-      // hydrated and its fonts are in by then.
       let release: (() => void) | undefined;
       const held = new Promise<void>((resolve) => {
         release = resolve;
@@ -153,7 +134,6 @@ test.describe("with the scene", () => {
   });
 });
 
-// BCDF is a well-formed code (ABCD is not: A is not in the alphabet).
 test("the room page is rendered in the browser only", async ({
   request,
   page,
@@ -165,24 +145,15 @@ test("the room page is rendered in the browser only", async ({
   expect(html.length).toBeLessThan(30_000);
   await page.goto("/room/BCDF");
   await expect(page.locator('[data-art="night-sky"]')).toBeAttached();
-  // BCDF has no room, so the closed notice shows (without the connection
-  // pill: a closed room has no socket).
   await expect(page.getByTestId("room-code")).toHaveText("BCDF");
-  // The table stands behind the room's own screens too.
   await expect(page.locator("[data-stage-host]")).toBeAttached();
 });
 
-// getAnimations() sees CSS animations only, not the scene's render loop, so
-// the scene is checked by what the engine writes on its host (`data-stage`,
-// which reads "flying" during a camera move): it must settle on its framing
-// (the hero on the landing, the lobby behind a room screen) without ever
-// flying.
 test.describe("with reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
   for (const path of ["/", "/room/BCDF"]) {
     test(`nothing is still animating on ${path}`, async ({ page }) => {
-      // Every phase the stage host passes through, kept on <html>.
       await page.addInitScript(() => {
         new MutationObserver(() => {
           const root = document.documentElement;
@@ -203,14 +174,9 @@ test.describe("with reduced motion", () => {
       await expect(page.locator('[data-art="night-sky"]')).toBeAttached();
 
       if (path === "/room/BCDF") {
-        // The room answers "not found" a moment after load.
         await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
       }
 
-      // Wait for the scene to settle before looking at animations. Building
-      // it in software WebGL freezes the page's main thread for seconds on a
-      // CI runner, and no animation can start or finish while it is frozen.
-      // The room's "not found" alert comes before the scene is built.
       const settled = path === "/" ? "hero" : "lobby";
       const stage = page.locator("[data-stage-host]");
 
@@ -228,8 +194,6 @@ test.describe("with reduced motion", () => {
         /flying/,
       );
 
-      // Under reduced motion every animation lasts 0.01 ms. One that is
-      // still running once the scene has settled never ends.
       await expect
         .poll(
           () =>
@@ -247,9 +211,6 @@ test.describe("with reduced motion", () => {
   }
 });
 
-// The sound switch draws a slim pill, but the button around it is the
-// touch target and must stay at least 44 by 44 (see CLAUDE.md). On a phone
-// it sits beside the eyebrow, so it must not cover the page's title.
 for (const viewport of [
   { width: 390, height: 844 },
   { width: 1440, height: 900 },
@@ -270,7 +231,6 @@ for (const viewport of [
 
         expect(box?.width).toBeGreaterThanOrEqual(44);
         expect(box?.height).toBeGreaterThanOrEqual(44);
-        // The title is a full-width block, so measure its text, not its box.
         const heading = await page
           .locator("h1")
           .first()

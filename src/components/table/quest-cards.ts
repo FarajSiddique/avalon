@@ -8,13 +8,11 @@ interface CardFace {
   className: string;
 }
 
-/** Each card's word, icon and colour: never the colour alone. */
 export const CARD = {
   success: { label: "Success", icon: IconSun, className: "sl-card--success" },
   fail: { label: "Fail", icon: IconCrackedMoon, className: "sl-card--fail" },
 } as const satisfies Record<QuestCard, CardFace>;
 
-/** A whole number from the room's code, the same on every phone. */
 function hashCode(code: RoomCode): number {
   let hash = 2_166_136_261;
 
@@ -25,13 +23,6 @@ function hashCode(code: RoomCode): number {
   return hash >>> 0;
 }
 
-/**
- * A finished quest's cards in the order they lie on the table. The room
- * keeps only the Fail count, so the cards are rebuilt from it and shuffled
- * with a seed from public facts (the room and the quest), so every phone
- * lays and turns them in the same order. The order says nothing about who
- * played what: nobody's card was ever sent.
- */
 export function questCards(
   code: RoomCode,
   index: number,
@@ -58,10 +49,6 @@ export function questCards(
   return cards;
 }
 
-/**
- * Cards as a short string ("sfs") and back. A scene's play is memoised on
- * plain values: each message brings new arrays.
- */
 export function cardsKey(cards: ReadonlyArray<QuestCard> | null): string {
   return cards
     ? cards.map((card) => (card === "fail" ? "f" : "s")).join("")
@@ -74,7 +61,6 @@ export function cardsFromKey(key: string): Array<QuestCard> | null {
     : null;
 }
 
-/** "No Fail cards were played.", "1 Fail card was played." or "2 Fail cards were played." */
 export function failLine(failCount: number): string {
   if (failCount === 0) {
     return "No Fail cards were played.";

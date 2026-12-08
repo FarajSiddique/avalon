@@ -12,21 +12,8 @@ import {
   round,
 } from "./quest-table";
 
-/**
- * Phase 3c: the quest hand, played and locked, the view off the team, the
- * quest reveal and the end of scope, in one five-player game at 390px. The
- * room deals with a fixed seed here (AVALON_SEED, see playwright.config.ts),
- * but the game reads every seat's role from its own view, so it holds for
- * any deal (a preview deploy deals at random). Two phones draw the scene,
- * one Good and one Evil (see questTable).
- */
-
 test.afterEach(closePlayers);
 
-/**
- * A played hand shows no card and no card's name: only the locked line.
- * The room sends your own card back (`yourCard`); no page may show it.
- */
 async function expectPlayedAndLocked(page: Page): Promise<void> {
   const hand = round(page).locator("[data-hand]");
 
@@ -55,7 +42,6 @@ test("a five-player game to three quest results and the end of scope", async ({
     confirmAll,
   } = await questTable(browser, { viewport: { width: 390, height: 844 } });
 
-  // The role card: your turn to look and confirm.
   for (const phone of phones) {
     await expectTurnTitle(phone.scene, "Your role");
   }
@@ -63,7 +49,6 @@ test("a five-player game to three quest results and the end of scope", async ({
   await confirmAll();
   expect((await now()).phase?.name).toBe("team_building");
 
-  // Quest 1. One team rejected, then two Good players go.
   await voteOn([good, good2], "reject", { titles: true });
   await voteOn([good, good2], "approve", { titles: true });
 
@@ -78,12 +63,10 @@ test("a five-player game to three quest results and the end of scope", async ({
   );
   await expectTurnTitle(goodPage, "Your quest card");
 
-  // Closed until "Show my cards", the same for every player.
   await expect(goodHand).toHaveAttribute("data-hand", "closed");
   await expect(goodHand).toContainText("Make sure no one can see your screen.");
   await expect(goodPage.locator(".sl-card")).toHaveCount(0);
 
-  // Open: a Good player's Fail is disabled and says why.
   await goodHand.getByRole("button", { name: "Show my cards" }).click();
   await expect(goodHand).toHaveAttribute("data-hand", "open");
   await expect(
@@ -92,11 +75,9 @@ test("a five-player game to three quest results and the end of scope", async ({
   await expect(goodHand.getByRole("button", { name: /^Fail/ })).toBeDisabled();
   await expect(goodHand).toContainText("Good players can only play Success.");
 
-  // Hiding the tab closes the hand.
   await expectTurnTitle(goodPage, "Your quest card");
   await expect(goodHand).toHaveAttribute("data-hand", "closed");
 
-  // Off the team: who is still to play.
   await expect(round(evilPage)).toContainText("The team is choosing");
   await expect(round(evilPage).locator("[data-hand]")).toHaveCount(0);
   await expect(round(evilPage).locator("[data-waiting]")).toHaveText(
@@ -104,8 +85,6 @@ test("a five-player game to three quest results and the end of scope", async ({
   );
   await expectTurnTitle(evilPage, null);
 
-  // Enter held down on "Show my cards" opens the hand and plays nothing:
-  // its repeats land on the open hand and are ignored.
   await goodHand.getByRole("button", { name: "Show my cards" }).focus();
   await goodPage.keyboard.down("Enter");
   await expect(goodHand).toHaveAttribute("data-hand", "open");
@@ -120,7 +99,6 @@ test("a five-player game to three quest results and the end of scope", async ({
   await expectPlayedAndLocked(goodPage);
   await expectTurnTitle(goodPage, null);
 
-  // The other team member's phone sleeps: the game waits for them.
   await good2.held.close();
   await expect(round(evilPage).locator("[data-waiting]")).toHaveText(
     `1 of 2 have played. Waiting for ${good2.name} (away).`,
@@ -149,7 +127,6 @@ test("a five-player game to three quest results and the end of scope", async ({
     await continueFrom(phone.scene, "[data-quest-reveal]");
   }
 
-  // Quest 2: the Evil player is on the team and plays Fail.
   await voteOn([good, evil, good2], "approve", { titles: true });
   const evilHand = round(evilPage).locator("[data-hand]");
 
@@ -169,11 +146,8 @@ test("a five-player game to three quest results and the end of scope", async ({
   await goodHand.getByRole("button", { name: "Success", exact: true }).click();
   await expectPlayedAndLocked(goodPage);
 
-  // Played Success and played Fail draw the very same thing.
   expect(await goodHand.innerHTML()).toBe(await evilHand.innerHTML());
 
-  // Both phones in full motion for the reveal, each on a clock the test
-  // holds (see vote.e2e.ts), so nothing runs on while the runner is busy.
   for (const phone of phones) {
     await phone.scene.clock.install();
     await phone.scene.emulateMedia({ reducedMotion: "no-preference" });
@@ -197,7 +171,6 @@ test("a five-player game to three quest results and the end of scope", async ({
     STAGE_TIMEOUT,
   );
 
-  // Skip on one phone: everything shows at once there.
   await evilPage.getByRole("button", { name: "Skip" }).click();
   await expect(evilCard).toHaveAttribute("data-motion", "still");
   await expect(evilCard.locator("[data-face='up']")).toHaveCount(3);
@@ -207,8 +180,6 @@ test("a five-player game to three quest results and the end of scope", async ({
   await evilPage.emulateMedia({ reducedMotion: "reduce" });
   await evilPage.clock.resume();
 
-  // The other phone is still at the start: the cards turn one at a time,
-  // and the words come only with the outcome.
   await expect(goodCard).toContainText("The cards turn over");
   await expect(goodCard.locator("[data-face='down']")).toHaveCount(3);
   await goodPage.clock.runFor(700);
@@ -230,7 +201,6 @@ test("a five-player game to three quest results and the end of scope", async ({
     await continueFrom(phone.scene, "[data-quest-reveal]");
   }
 
-  // Quest 3. A reload during the reveal lands on its end, with no card.
   await voteOn([good, good2], "approve", { titles: true });
   await act(good, { type: "play_card", card: "success" });
   await act(good2, { type: "play_card", card: "success" });
@@ -244,7 +214,6 @@ test("a five-player game to three quest results and the end of scope", async ({
     evilPage.locator('[data-section="quests"] button.sl-disclosure__summary'),
   ).toContainText("Good 2, Evil 1");
 
-  // The quest track after three results.
   await continueFrom(goodPage, "[data-quest-reveal]");
   const quests = goodPage.locator('[data-section="quests"]');
   const summary = quests.locator("button.sl-disclosure__summary");
@@ -260,11 +229,6 @@ test("a five-player game to three quest results and the end of scope", async ({
       .evaluateAll((moons) => moons.map((m) => m.getAttribute("data-status"))),
   ).toEqual(["success", "fail", "success", "current", "upcoming"]);
 
-  // Quest 4 succeeds: Good has three, and the game moves on to a phase not
-  // drawn yet. The reveal plays first, then the holding panel. The Evil
-  // phone leaves the vote's card open while the quest is played: that card
-  // stays until Continue, the table keeps the quest's news back, and the
-  // quest's reveal waits behind it.
   await voteOn([good, good2, good3], "approve", {
     titles: true,
     keepOpen: [evil],

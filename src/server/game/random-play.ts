@@ -1,8 +1,3 @@
-/**
- * Random play for tests: legal moves and settings picked with a seeded `Rng`.
- * The engine and leak tests drive whole games with it. Not used by the game.
- */
-
 import { TEAM_BALANCE, isPlayerCount } from "@/shared/constants";
 import type { GameAction } from "@/shared/protocol";
 import { OPTIONAL_ROLES, ROLES, type OptionalRole } from "@/shared/roles";
@@ -18,10 +13,6 @@ import {
 import { shuffle, type Rng } from "./rng";
 import type { GameState } from "./state";
 
-/**
- * Optional roles that fit this many seats, chosen at random, with the Lady
- * of the Lake on or off as asked.
- */
 export function randomSettings(
   count: number,
   rng: Rng,
@@ -62,7 +53,6 @@ export interface Move {
   action: GameAction;
 }
 
-/** One legal move for some player, picked at random. */
 export function legalMove(s: GameState, rng: Rng): Move {
   const { phase } = s;
 
@@ -141,7 +131,6 @@ export function legalMove(s: GameState, rng: Rng): Move {
   }
 }
 
-/** Any move by any seat (often illegal), to check refusals change nothing. */
 export function anyMove(s: GameState, rng: Rng): Move {
   const actor = pick([...s.playerIds, "stranger"], rng);
   const team = shuffle(s.playerIds, rng).slice(0, rng.int(6));

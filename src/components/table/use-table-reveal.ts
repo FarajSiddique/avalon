@@ -16,12 +16,6 @@ interface TimedCue {
   at: number;
 }
 
-/**
- * One reveal's clock on this phone: a timer per mark and the cues on the
- * audio clock, from when the reveal is shown. Held as a subscription, so
- * the timers start after the commit and stop (cues too) on a skip, on
- * Continue or when the screen goes, as an effect's clean-up would.
- */
 class RevealClock {
   reached = -1;
 
@@ -77,11 +71,6 @@ function voteClock(approved: boolean): RevealClock {
   );
 }
 
-/**
- * The quest's clock: the shuffle, each card turning (a sound for its face),
- * the outcome on the moon, the score. The lead already passed when the
- * team was approved (the room passes it at every vote), so no crown flies.
- */
 function questClock(
   cards: ReadonlyArray<QuestCard>,
   turns: ReadonlyArray<number>,
@@ -110,7 +99,6 @@ function questClock(
   );
 }
 
-/** What the table said before the news: held back until each part lands. */
 export type Before = Pick<
   GameView,
   "rejections" | "proposals" | "quests" | "questIndex" | "score" | "leaderId"
@@ -133,23 +121,18 @@ type Open = Opened & {
 };
 
 interface Held {
-  /** The view as of the last vote or quest result this phone saw. */
   seen: GameView;
-  /** The socket that sent it. */
   link: number;
   open: Open | null;
-  /** Newer news, waiting for the open card's Continue, oldest first. */
   queue: ReadonlyArray<Open>;
 }
 
-/** How many quests have finished. Quests only ever finish in order. */
 function finished(view: Pick<GameView, "quests">): number {
   return view.quests.filter(
     (q) => q.status === "success" || q.status === "fail",
   ).length;
 }
 
-/** The news in `view` since `seen`: a quest result first, then a vote. */
 function newsIn(seen: GameView, view: GameView): Open | null {
   const before: Before = seen;
   const done = finished(view);
@@ -190,70 +173,36 @@ function newsIn(seen: GameView, view: GameView): Open | null {
   return null;
 }
 
-/** What every open reveal has: where its sequence is, and its buttons. */
 interface RevealBase {
   before: Before;
-  /**
-   * What the table says once this news has landed: the view, or, while
-   * newer news waits behind this card, the table as it was before that.
-   */
   after: Before;
-  /** The sequence is still playing on this phone. */
   moving: boolean;
-  /** The player skipped it here: what is left shows at once. */
   skipped: boolean;
-  /** End the motion on this phone only. The card stays. */
   skip: () => void;
-  /** Close the card ("Continue"): the next news waiting, if any, opens. */
   close: () => void;
 }
 
-/** A team vote's reveal. */
 export interface VoteReveal extends RevealBase {
   kind: "vote";
   record: ProposalRecord;
-  /** Every vote has turned over. */
   turned: boolean;
-  /** The tally is up. */
   tallied: boolean;
-  /** Rejected: the next pip is lit. */
   pipped: boolean;
-  /** Rejected: the crown is with the next leader. */
   crowned: boolean;
 }
 
-/** A quest's reveal. */
 export interface QuestReveal extends RevealBase {
   kind: "quest";
-  /** Which quest (0 to 4). */
   index: number;
   quest: QuestView;
-  /** The cards as they lie, shuffled (see questCards). */
   cards: ReadonlyArray<QuestCard>;
-  /** How many have turned face up, from the first. */
   shown: number;
-  /** The outcome is on the moon, with its words. */
   settled: boolean;
-  /** The score has rolled. */
   scored: boolean;
 }
 
-/** The reveal open on this phone. */
 export type TableReveal = VoteReveal | QuestReveal;
 
-/**
- * The reveal layer. The room goes straight on to the next step, so when a
- * vote finishes (`proposals` grows) or a quest does (one more quest has an
- * outcome), the news is shown over that step until the player presses
- * Continue, even when it ends the game. A card stays until its Continue:
- * newer news waits behind it, and the table holds back what that news
- * would give away (`after`).
- *
- * A phone that loads after the news has nothing to compare with and shows
- * no reveal: the first view only sets what has been seen. So does the
- * first view on a new socket (`link`, a reconnect), which may come after
- * news the phone slept through. Skip and Continue stay on this phone.
- */
 export function useTableReveal(
   view: GameView,
   link: number,
@@ -271,9 +220,6 @@ export function useTableReveal(
     current = { ...held, seen: view, link };
     setHeld(current);
   } else if (
-    // Counts, not arrays: every message is a new array. Votes and quest
-    // results are only ever added, and the rest of `Before` changes only
-    // with them.
     held.seen.proposals.length !== view.proposals.length ||
     finished(held.seen) !== finished(view)
   ) {

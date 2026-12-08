@@ -9,7 +9,6 @@ permissions:
   contents: read
 
 env:
-  # Wrangler and the Cloudflare tooling must not phone home from CI.
   WRANGLER_SEND_METRICS: "false"
 
 jobs:

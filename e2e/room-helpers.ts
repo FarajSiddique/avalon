@@ -8,22 +8,13 @@ import {
 import { z } from "zod";
 import { seatKey } from "../src/client/session";
 
-/** Shared steps for the room's browser tests. */
-
 export const players = (page: Page) => page.getByTestId("player");
 
 export const field = (page: Page, name: string) =>
   page.getByRole("textbox", { name });
 
-/** Long enough for software WebGL to build the scene on a busy runner. */
 export const STAGE_TIMEOUT = { timeout: 60_000 };
 
-/**
- * Wait until the stage has settled on a framing. Building the scene in
- * software freezes the page for seconds on a CI runner, so a test waits for
- * this before its first click. The engine writes `data-stage` only once the
- * scene runs, which is also after hydration.
- */
 export async function onStage(page: Page, phase?: string): Promise<void> {
   await expect(page.locator("[data-stage-host]")).toHaveAttribute(
     "data-stage",
@@ -32,16 +23,13 @@ export async function onStage(page: Page, phase?: string): Promise<void> {
   );
 }
 
-/** Open the landing and wait for its stage. */
 export async function openLanding(page: Page): Promise<void> {
   await page.goto("/");
   await onStage(page, "hero");
 }
 
-/** Contexts made by `newPlayer`, closed by `closePlayers`. */
 const opened: Array<BrowserContext> = [];
 
-/** A new player: a separate browser context (storage), like a phone. */
 export async function newPlayer(
   browser: Browser,
   options?: BrowserContextOptions,
@@ -76,12 +64,10 @@ export async function joinRoom(page: Page, code: string, name: string) {
   );
 }
 
-/** Close every context `newPlayer` made. Call it from `afterEach`. */
 export async function closePlayers(): Promise<void> {
   await Promise.all(opened.splice(0).map((context) => context.close()));
 }
 
-/** The parts of a sent `RoomView` the browser tests read. */
 const sentViewSchema = z.object({
   stage: z.enum(["lobby", "game"]),
   players: z.array(
@@ -139,12 +125,6 @@ const frameSchema = z.union([
   z.object({ type: z.literal("closed") }),
 ]);
 
-/**
- * Open a second socket from this page, take the page's seat with its stored
- * token, then send one request. Returns its answer and the view in the state
- * that followed. This drives the protocol directly, to test the room's
- * answers (refusals included) apart from the page's controls.
- */
 export async function sendRequest(
   page: Page,
   code: string,
@@ -168,7 +148,6 @@ export async function sendRequest(
           frames.push(message.data);
         }
       });
-      // An ack is the only frame with this exact `"id":N` pair.
       const answered = (id: number) =>
         new Promise<number>((resolve) => {
           const check = () => {
@@ -215,11 +194,6 @@ export async function sendRequest(
   };
 }
 
-/**
- * Every view this page is sent, on any of its sockets to the room, in order.
- * Call it before the page opens the room. With `firstOnly`, only the views
- * sent on the first socket it opens.
- */
 export function watchViews(
   page: Page,
   { firstOnly = false } = {},
@@ -254,18 +228,10 @@ export function watchViews(
   return views;
 }
 
-/**
- * Hold this browser's seat on a plain page (no scene) with a socket that
- * stays open, so the seat stays connected after its game page is closed.
- * Returns the plain page, which `sendRequest` can drive, and every view sent
- * on the held socket. Throws unless the room took the seat back.
- */
 export async function holdSeat(context: BrowserContext, code: string) {
   const page = await context.newPage();
 
   await page.goto("/api/health");
-  // The join screen can show the seat before the join's answer stores its
-  // token: wait for the token, not for the screen.
   await page.waitForFunction(
     (key) => window.localStorage.getItem(key) !== null,
     seatKey(code),
@@ -313,7 +279,6 @@ export async function holdSeat(context: BrowserContext, code: string) {
   return { page, views };
 }
 
-/** The view the room sends this page's seat now, over a second socket. */
 export async function currentView(
   page: Page,
   code: string,
@@ -354,23 +319,16 @@ export async function currentView(
   return state?.type === "state" ? state.view : null;
 }
 
-/** A game's players: the host first, then the guests, in seat order. */
 export interface Table {
   code: string;
   players: Array<{ context: BrowserContext; page: Page; name: string }>;
 }
 
-/**
- * Open a room with these players (the first hosts), ready everyone up and
- * start, then wait until every phone shows its role card.
- */
 export async function startGame(
   browser: Browser,
   names: ReadonlyArray<string>,
   options?: BrowserContextOptions,
-  /** The guests' options, if not the host's. */
   guestOptions: BrowserContextOptions | undefined = options,
-  /** Runs on the host's page once everyone is ready, just before Start. */
   beforeStart?: (host: Page) => Promise<void>,
 ): Promise<Table> {
   const [hostName, ...guestNames] = names;
@@ -386,15 +344,11 @@ export async function startGame(
   for (const name of guestNames) {
     const guest = await newPlayer(browser, guestOptions);
 
-    // Not joinRoom: on a phone the player list starts closed.
     await guest.page.goto(`/room/${code}`);
     await onStage(guest.page, "lobby");
     await field(guest.page, "Your name").fill(name);
     const ready = guest.page.getByRole("button", { name: "I'm ready" });
 
-    // A join sent while a busy runner drops the socket fails as offline
-    // and is not resent, so press Join again until the lobby shows. With
-    // full motion the camera flies in first.
     await expect(async () => {
       const join = guest.page.getByRole("button", { name: "Join room" });
 
@@ -423,7 +377,6 @@ export async function startGame(
   return { code, players };
 }
 
-/** Every player confirms their role over the socket. */
 export async function confirmAll(
   table: Table,
   pages: ReadonlyArray<Page> = table.players.map((p) => p.page),
@@ -437,26 +390,14 @@ export async function confirmAll(
   }
 }
 
-/**
- * Five teams proposed and rejected in a row, over the socket: Evil wins and
- * the game is over. Returns the last view the last voter was sent.
- */
 export async function rejectFiveTeams(table: Table): Promise<SentView | null> {
   return voteTeams(table, ["reject", "reject", "reject", "reject", "reject"]);
 }
 
-/**
- * One team per vote, each proposed by its leader (the first seats, as many
- * as the quest needs) and voted on by everyone, over the socket. Returns
- * the last view the last leader was sent.
- */
 export async function voteTeams(
   table: Table,
   rounds: ReadonlyArray<"approve" | "reject">,
 ): Promise<SentView | null> {
-  // Each request runs in a plain page of the player's own browser (same
-  // storage, so the same seat), not on the game page: a page drawing the
-  // scene in software is too busy on a CI runner to send them quickly.
   const drivers = await Promise.all(
     table.players.map(async ({ context }) => {
       const page = await context.newPage();
@@ -492,7 +433,6 @@ export async function voteTeams(
     });
 
     expect(proposed.result?.ok).toBe(true);
-    // Votes are secret until all are in, so they may arrive in any order.
     const votes = await Promise.all(
       drivers.map((page) =>
         sendRequest(page, table.code, "game:action", {
@@ -514,14 +454,6 @@ export async function voteTeams(
   return view;
 }
 
-/**
- * Stop this page's installed clock a moment ahead of its own time: no
- * timer fires until the test runs it on. `pauseAt` refuses a time the page
- * has already passed, and a busy runner can take longer than any fixed
- * margin between reading the time and pausing, so it tries again from a
- * fresh reading. A short margin: a long jump would fire the heartbeat as
- * if the socket had gone quiet.
- */
 export async function holdClock(page: Page): Promise<void> {
   for (let attempt = 0; ; attempt += 1) {
     const now = await page.evaluate(() => Date.now());

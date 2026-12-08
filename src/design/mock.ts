@@ -1,15 +1,3 @@
-/**
- * Mock data for the design prototypes.
- *
- * Everything here is typed with the real view types from src/shared/views.ts,
- * so a prototype screen built on this data can be wired to the live server by
- * swapping the data source. One 7-player game, seen mostly by Wren (Merlin).
- *
- * The story so far: quest 1 succeeded, quest 2 failed, one team for quest 3
- * was rejected, and now Wren leads. Wren cannot see Mordred (Bram), puts him
- * on the team, and quest 3 fails.
- */
-
 import { avatarFor } from "@/shared/avatar";
 import { ROLES } from "@/shared/roles";
 import type {
@@ -59,7 +47,6 @@ function seat(
   };
 }
 
-/** Seat order is clockwise. Wren is the host and, in most views, "you". */
 const seatedPlayers: Array<SeatView> = [
   seat(ids.wren, "Wren", { isHost: true }),
   seat(ids.ansel, "Ansel"),
@@ -70,13 +57,10 @@ const seatedPlayers: Array<SeatView> = [
   seat(ids.bram, "Bram"),
 ];
 
-/* ------------------------------------------------------------------ lobby */
-
 export const lobbyView: LobbyView = {
   stage: "lobby",
   code: ROOM_CODE,
   players: [
-    // The host has no ready: pressing Start is the host's ready.
     seat(ids.wren, "Wren", { isHost: true, ready: false }),
     seat(ids.ansel, "Ansel"),
     seat(ids.mira, "Mira"),
@@ -92,8 +76,6 @@ export const lobbyView: LobbyView = {
     { kind: "not_ready", playerIds: [ids.tobias] },
   ],
 };
-
-/* ------------------------------------------------------------------- game */
 
 const quest1Team = [ids.wren, ids.mira];
 const quest2Team = [ids.ansel, ids.tobias, ids.isolde];
@@ -138,7 +120,6 @@ const pastProposals: Array<ProposalRecord> = [
   },
 ];
 
-/** The vote on Wren's team, shown at the "reveal" step. Approved 5 to 2. */
 export const voteReveal: ProposalRecord = {
   questIndex: 2,
   leaderId: ids.wren,
@@ -147,7 +128,6 @@ export const voteReveal: ProposalRecord = {
   approved: true,
 };
 
-/** Quest 3's cards, already shuffled, shown at the "result" step. */
 export interface MockQuestReveal {
   questIndex: number;
   team: Array<PlayerId>;
@@ -202,7 +182,6 @@ const asWren: GameView["you"] = {
   isHost: true,
   role: "merlin",
   alignment: ROLES.merlin.alignment,
-  // Merlin sees Tobias and Kay. Bram is Mordred, so he stays hidden.
   knowledge: { kind: "merlin", evilIds: [ids.tobias, ids.kay] },
   ladyResults: [],
 };
@@ -232,9 +211,7 @@ const quest3Base: Omit<GameView, "phase"> = {
   ladyLog: [],
 };
 
-/** The table at each step of the click-through. */
 export const tableViews: Record<TableStep, GameView> = {
-  // Wren is the leader and has picked two of three team members.
   propose: {
     ...quest3Base,
     phase: {
@@ -243,7 +220,6 @@ export const tableViews: Record<TableStep, GameView> = {
       draftIds: [ids.wren, ids.mira],
     },
   },
-  // The team is proposed. Three players have voted. Wren has not.
   vote: {
     ...quest3Base,
     phase: {
@@ -253,7 +229,6 @@ export const tableViews: Record<TableStep, GameView> = {
       yourVote: null,
     },
   },
-  // All votes are in and shown at once (see `voteReveal`). The quest begins.
   reveal: {
     ...quest3Base,
     rejections: 0,
@@ -266,7 +241,6 @@ export const tableViews: Record<TableStep, GameView> = {
       yourCard: null,
     },
   },
-  // Wren is on the team and must play a card. Mira has already played.
   quest: {
     ...quest3Base,
     rejections: 0,
@@ -279,7 +253,6 @@ export const tableViews: Record<TableStep, GameView> = {
       yourCard: null,
     },
   },
-  // Quest 3 failed (see `questReveal`). Ansel leads quest 4.
   result: {
     ...quest3Base,
     quests: questsAfter,
@@ -292,7 +265,6 @@ export const tableViews: Record<TableStep, GameView> = {
   },
 };
 
-/** The private role screen, for a Good role and an Evil role. */
 export const roleViews: Record<RoleVariant, GameView> = {
   merlin: {
     ...quest3Base,
@@ -332,7 +304,5 @@ export const roleViews: Record<RoleVariant, GameView> = {
     },
   },
 };
-
-/* ---------------------------------------------------------------- helpers */
 
 export { playerName, playerNames } from "@/components/lobby/names";

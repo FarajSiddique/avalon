@@ -12,17 +12,10 @@ import {
   type Table,
 } from "./room-helpers";
 
-/**
- * Phase 3b screens: team building, the vote, the reveals and Vote history
- * (see e2e/game-capture.ts).
- */
-
 test.use(SOFTWARE_WEBGL);
 
 test.afterEach(closePlayers);
 
-// One game at a time in this file: more pages drawing the scene in
-// software starve the runner (see e2e/game-capture.ts).
 test.describe.configure({ mode: "serial" });
 
 interface Seat {
@@ -59,10 +52,6 @@ async function leaderOf(table: Table, seats: Array<Seat>): Promise<Seat> {
   return leader;
 }
 
-/**
- * Close this phone's reveal cards, if any are up: each vote it has not
- * seen yet waits behind the one before.
- */
 async function dismissReveal(page: Page): Promise<void> {
   const card = page.locator("[data-vote-reveal]");
   const heading = card.getByRole("heading");
@@ -75,7 +64,6 @@ async function dismissReveal(page: Page): Promise<void> {
       .getByRole("region", { name: "The round" })
       .getByRole("button", { name: "Continue", exact: true })
       .click();
-    // The next card, or none.
     await expect
       .poll(async () =>
         (await card.count()) === 0
@@ -86,10 +74,6 @@ async function dismissReveal(page: Page): Promise<void> {
   }
 }
 
-// Phase 3b: team building, the vote, the reveals and Vote history. One
-// run per width takes both captures of each screen, as 3c does: a still
-// screen is the same either way, and each reveal plays on two phones at
-// once, in full motion on the watcher's and reduced on the leader's.
 for (const viewport of VIEWPORTS) {
   test.describe(`vote ${viewport.width}`, () => {
     test("3b", async ({ browser }) => {
@@ -107,7 +91,6 @@ for (const viewport of VIEWPORTS) {
         viewport,
         deviceScaleFactor: viewport.width < 600 ? 2 : 1,
       };
-      // Scenes hold still between captures, as in 3a.
       const table = await startGame(browser, NAMES, {
         ...size,
         reducedMotion: "reduce",
@@ -121,14 +104,10 @@ for (const viewport of VIEWPORTS) {
         ).toBeVisible(STAGE_TIMEOUT);
       }
 
-      // Three teams rejected over the socket, so the vote on the screens
-      // is the fourth: "Rejected 4 of 5".
       await voteTeams(table, ["reject", "reject", "reject"]);
       const seats = await seatsOf(table);
       const leader = await leaderOf(table, seats);
-      // The phone that watches: the next seat after the leader.
       const watcher = seats[(leader.index + 1) % seats.length];
-      // The phone that sleeps through the vote: the one after that.
       const sleeper = seats[(leader.index + 2) % seats.length];
 
       if (!watcher || !sleeper) {
@@ -137,9 +116,6 @@ for (const viewport of VIEWPORTS) {
 
       const lead = leader.page;
       const watch = watcher.page;
-      // Only the leader's, the watcher's and (until it sleeps) the
-      // sleeper's phones draw the scene from here: the other two seats hold
-      // on plain pages, as in 3c, so the runner can draw the reveals.
       const held = new Map<Seat, Page>();
 
       for (const seat of seats) {
@@ -202,7 +178,6 @@ for (const viewport of VIEWPORTS) {
       ).toBeVisible();
       await capture(watch, "15-vote-voted");
 
-      // The sleeper comes back; everyone else votes over the socket.
       const sleeperContext = table.players[sleeper.index]?.context;
 
       if (!sleeperContext) {
@@ -211,7 +186,6 @@ for (const viewport of VIEWPORTS) {
 
       const back = (await holdSeat(sleeperContext, table.code)).page;
 
-      // The watcher sees the reveal in full motion, start to end.
       await watch.emulateMedia({ reducedMotion: "no-preference" });
 
       for (const seat of seats) {
@@ -245,7 +219,6 @@ for (const viewport of VIEWPORTS) {
       await full(watch, "16-reveal-rejected");
       await still(lead, "16-reveal-rejected");
 
-      // The fifth team is approved.
       await dismissReveal(watch);
       await dismissReveal(lead);
       await voteTeams(
@@ -280,7 +253,6 @@ for (const viewport of VIEWPORTS) {
         await summary.click();
       }
 
-      // On a phone the round's sheet may be collapsed to its peek.
       await history.getByRole("button", { name: /Quest 1, vote 5/ }).click();
       await expect(
         history.getByRole("list", { name: "Votes on quest 1, vote 5" }),

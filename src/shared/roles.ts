@@ -1,9 +1,3 @@
-/**
- * Role catalogue. Source of truth for `.claude/rules/roles.md`.
- * Who knows whom is decided on the server (see docs/architecture.md); this
- * file only describes the roles.
- */
-
 export type Alignment = "good" | "evil";
 
 export type Role =
@@ -16,7 +10,6 @@ export type Role =
   | "morgana"
   | "oberon";
 
-/** Roles the host can switch on in the lobby. Merlin and Assassin are always in. */
 export const OPTIONAL_ROLES = [
   "percival",
   "morgana",
@@ -29,9 +22,7 @@ export type OptionalRole = (typeof OPTIONAL_ROLES)[number];
 export interface RoleInfo {
   readonly name: string;
   readonly alignment: Alignment;
-  /** One line shown on the role card. */
   readonly summary: string;
-  /** What this role learns on the first night. */
   readonly knowledge: string;
 }
 

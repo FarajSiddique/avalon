@@ -1,12 +1,3 @@
-/**
- * The game engine: a pure reducer. No sockets, no storage, no clock. The room
- * object calls it, then saves and publishes the result. Every action is
- * checked against the full state; a refused action changes nothing.
- *
- * Built here: role reveal, team building, the vote, the quest, the Lady of
- * the Lake, the assassination and every ending.
- */
-
 import {
   MAX_REJECTIONS,
   QUESTS_TO_WIN,
@@ -26,11 +17,6 @@ import type { GameState, Phase } from "./state";
 export type ActionResult =
   { ok: true; state: GameState } | { ok: false; error: ProtocolError };
 
-/**
- * A new game in `role_reveal`: roles shuffled onto the seats and a random
- * first leader. Throws on a bad player count, a repeated seat or a settings
- * blocker; the room checks its seats before it starts.
- */
 export function startGame(
   input: { playerIds: Array<PlayerId>; settings: GameSettings },
   rng: Rng,
@@ -41,15 +27,12 @@ export function startGame(
     throw new Error(`A game needs 5 to 10 players, not ${count}`);
   }
 
-  // A repeated seat would share one entry in `roles` and drop a role.
   if (new Set(input.playerIds).size !== count) {
     throw new Error("A seat appears twice in the game");
   }
 
   const roles = shuffle(rolesFor(count, input.settings), rng);
   const leaderIndex = rng.int(count);
-  // The player to the first leader's right. The lead passes clockwise, to
-  // the next seat in `playerIds`, so the right is the seat before.
   const firstHolder = input.playerIds[(leaderIndex + count - 1) % count] ?? "";
 
   return {
@@ -100,10 +83,6 @@ export function leaderId(state: GameState): PlayerId {
   return state.playerIds[state.leaderIndex] ?? "";
 }
 
-/**
- * Whom the Lady's holder may examine, in seat order: anyone but themselves
- * and the earlier holders. Empty when the rule is off.
- */
 export function ladyEligible(state: GameState): Array<PlayerId> {
   const { lady } = state;
 
@@ -116,16 +95,10 @@ export function ladyEligible(state: GameState): Array<PlayerId> {
   );
 }
 
-/** The seat holding the Assassin. Every game has one. */
 export function assassinId(state: GameState): PlayerId {
   return state.playerIds.find((id) => state.roles[id] === "assassin") ?? "";
 }
 
-/**
- * Whom the Assassin may name, in seat order: everyone but the Assassin and
- * the allies the Assassin knows. Oberon is unknown to them, so he stays in:
- * leaving him out would reveal him.
- */
 export function assassinationCandidates(state: GameState): Array<PlayerId> {
   const assassin = assassinId(state);
   const known = knowledgeFor(state, assassin);
@@ -136,10 +109,6 @@ export function assassinationCandidates(state: GameState): Array<PlayerId> {
   );
 }
 
-/**
- * The leader's team, checked: distinct seats in this game, and exactly the
- * quest's size for a proposal or at most that for a draft.
- */
 function checkTeam(
   state: GameState,
   actorId: PlayerId,
@@ -180,7 +149,6 @@ function checkTeam(
   return null;
 }
 
-/** Every seat's vote, or null while someone has not voted. */
 function allVotes(
   state: GameState,
   votes: Partial<Record<PlayerId, Vote>>,
@@ -200,7 +168,6 @@ function allVotes(
   return complete;
 }
 
-/** Apply one player's move. Refusals carry a code and leave the state alone. */
 export function applyAction(
   state: GameState,
   actorId: PlayerId,
@@ -374,7 +341,6 @@ export function applyAction(
   }
 }
 
-/** Every vote is in: record it, pass the lead on, then go on or end. */
 function finishVote(
   state: GameState,
   teamIds: Array<PlayerId>,
@@ -416,7 +382,6 @@ function finishVote(
   return moveTo(next, { name: "team_building", draftIds: [] });
 }
 
-/** Every card is in: keep only the Fail count, then go on or end. */
 function finishQuest(
   state: GameState,
   team: Array<PlayerId>,
@@ -444,9 +409,6 @@ function finishQuest(
     return moveTo(next, { name: "assassination" });
   }
 
-  // The game goes on. After the 2nd, 3rd and 4th quest the Lady examines
-  // first, so she is used at most three times (never after a quest that
-  // ended the game, which returned above).
   const ladyNow = next.lady !== null && LADY_AFTER_QUESTS.has(quests.length);
 
   return moveTo(
@@ -455,5 +417,4 @@ function finishQuest(
   );
 }
 
-/** The Lady of the Lake examines after these many quests are done. */
 const LADY_AFTER_QUESTS: ReadonlySet<number> = new Set([2, 3, 4]);

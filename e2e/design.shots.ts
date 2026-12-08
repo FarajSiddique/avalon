@@ -4,13 +4,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { withoutWebGL } from "./no-webgl";
 import { TABLE_STEPS, designPaths } from "../src/design/directions";
 
-/**
- * Regenerates docs/design/screenshots/starlit/<screen>-<width>.jpg for the
- * Starlit Vale screens on the 3D stage, at phone and desktop width, plus the
- * notice shown without WebGL. Run with `pnpm build && pnpm screenshots`.
- */
-
-// Software WebGL, so the 3D Star Table renders in headless runs.
 test.use({
   launchOptions: {
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
@@ -58,7 +51,6 @@ const SHOTS: Array<{
   })),
 ];
 
-/** Collect page and console errors, to assert none at the end. */
 function watchErrors(page: Page): Array<string> {
   const errors: Array<string> = [];
 
@@ -73,7 +65,6 @@ function watchErrors(page: Page): Array<string> {
 }
 
 async function capture(page: Page, name: string, width: number) {
-  // No page may scroll sideways.
   const overflow = await page.evaluate(
     () =>
       document.documentElement.scrollWidth -
@@ -126,7 +117,6 @@ for (const viewport of VIEWPORTS) {
           await expect(card).toHaveAttribute("aria-pressed", "true");
         }
 
-        // Let entrance motion settle so captures are comparable.
         await page.waitForTimeout(1500);
         await capture(page, shot.name, viewport.width);
         expect(errors, "console errors").toEqual([]);

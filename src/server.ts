@@ -1,10 +1,3 @@
-/**
- * The Worker. One deployment serves the app and the rooms:
- *
- * - `/api/socket/CODE` WebSocket upgrades go to that room's Durable Object.
- * - Everything else goes to TanStack Start.
- */
-
 import handler from "@tanstack/react-start/server-entry";
 import { ROOM_CODE_PATTERN } from "@/shared/constants";
 import { SOCKET_PATH } from "@/shared/protocol";

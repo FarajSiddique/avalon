@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 import { MESSAGE_BURST } from "@/shared/constants";
 import { fullBudget, readBudget, spend } from "./budget";
 
-/** `count` messages at time `at`. */
 const at = (time: number, count = 1): Array<number> =>
   Array.from({ length: count }, () => time);
 
-/** Runs of `true` (allowed) and `false` (refused), as "20y 1n" and so on. */
 function pattern(results: Array<boolean>): string {
   const runs: Array<string> = [];
   let run = 0;
@@ -23,7 +21,6 @@ function pattern(results: Array<boolean>): string {
   return runs.join(" ");
 }
 
-/** Spends from a full bucket at time 0 for each message time. */
 function run(times: Array<number>) {
   let budget = fullBudget(0);
   const allowed: Array<boolean> = [];

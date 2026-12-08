@@ -4,13 +4,6 @@ import { joinNames, playerNames } from "@/components/lobby/names";
 import { CARD, failLine } from "./quest-cards";
 import type { QuestReveal } from "./use-table-reveal";
 
-/**
- * The quest reveal, over the step that has already begun: the team, the
- * cards face down in their shuffled order, turning one at a time, then the
- * outcome and the new score. The words come with the moon, never before
- * the cards turn. It stays until Continue. Everything here is public: the
- * room sent only the Fail count.
- */
 export function QuestRevealCard({
   view,
   reveal,
@@ -41,7 +34,6 @@ export function QuestRevealCard({
 
           return (
             <li
-              // The cards never move: a card is its place in the row.
               key={index}
               className={`sl-card-chip ${up ? face.className : ""}`}
               data-face={up ? "up" : "down"}

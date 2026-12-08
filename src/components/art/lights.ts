@@ -7,7 +7,6 @@ interface ValleyLight {
   warm: boolean;
 }
 
-/** Tiny village lights, gathered into clusters like hamlets seen from a hill. */
 export function makeValleyLights(
   clusters: ReadonlyArray<readonly [x: number, y: number, count: number]>,
   seed: number,

@@ -13,13 +13,7 @@ import { HostNotice } from "./host-notice";
 import { closedMessage } from "@/shared/copy";
 import type { RoomCode } from "@/shared/views";
 
-/**
- * The room at /room/CODE: the join form, the closed states, and once seated
- * the lobby or the game on the Star Table. It renders in the browser only.
- */
 export function RoomScreen({ code }: { code: RoomCode }) {
-  // Checked before the socket opens: a browser that cannot draw the table
-  // must not join, or it would take a seat it cannot play from.
   const gate = useWebGLGate();
 
   if (gate !== "ok") {
@@ -29,14 +23,10 @@ export function RoomScreen({ code }: { code: RoomCode }) {
   return <RoomSession code={code} />;
 }
 
-/** The room once the browser can draw it: the socket is open while mounted. */
 function RoomSession({ code }: { code: RoomCode }) {
   const room = useRoom(code);
   const stageFailed = useStageStatus() === "failed";
   const seated = room.status === "seated" && room.view !== null;
-  // The table stands behind the join form and the closed states too, so a
-  // flight from the landing always lands (and its pending flight clears).
-  // Seated, the lobby or the game claims the stage itself.
   const behind = useRef<HTMLDivElement>(null);
 
   useStageSlot(
@@ -49,9 +39,6 @@ function RoomSession({ code }: { code: RoomCode }) {
     return <Navigate to="/" />;
   }
 
-  // The GPU dropped the table after the page had it. The socket and the
-  // seat stay as they are (this component stays mounted); a reload brings
-  // the table back.
   if (stageFailed) {
     return <NoWebGLNotice onReload={() => window.location.reload()} />;
   }
@@ -118,8 +105,6 @@ function RoomSession({ code }: { code: RoomCode }) {
           role="alert"
         >
           <p className="text-lg">{closedMessage(room.closedReason)}</p>
-          {/* No way back in from here: the host removed this browser on
-              purpose (issue 78). */}
           <Link to="/" className="sl-btn sl-btn--primary w-full">
             <IconStar size={18} />
             {room.closedReason === "kicked"
@@ -170,9 +155,6 @@ function RoomSession({ code }: { code: RoomCode }) {
         </form>
       )}
 
-      {/* On a panel: at the bottom of the page the hills and clouds behind
-          it are too light for muted text. */}
-      {/* A closed room has no socket to reconnect. */}
       {room.status !== "closed" && (
         <ConnectionStatus online={room.online} className="mt-auto self-start" />
       )}

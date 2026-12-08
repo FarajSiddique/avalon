@@ -1,24 +1,4 @@
 #!/usr/bin/env node
-/**
- * Measures how much CPU the deployed Worker spends per request.
- *
- *   node scripts/cpu-check.mjs --url https://example.workers.dev --worker avalon \
- *     --paths /,/room/ZZZZ [--requests 30] [--warmup 5] [--budget-ms 10] [--min-samples 10] \
- *     [--interval-ms 1000]
- *
- * It starts `wrangler tail`, warms each path up (fresh isolates run slower),
- * sends the measured requests one at a time, then reads each request's
- * `cpuTime` from the tail and prints a table.
- *
- * Requests are spaced --interval-ms apart. The tail stream drops events when
- * they come faster than about one a second (a burst of roughly ten gets
- * through, then it goes quiet), so sending them back to back loses samples.
- *
- * Exit codes: 0 when every path's 90th percentile is within the budget. 1 when
- * any path is over it, or any request ran out of CPU (`exceededCpu`). 2 when
- * any path got fewer than --min-samples events, or the tail could not start.
- * Too little data is a failure, never a pass.
- */
 
 import { spawn } from "node:child_process";
 import { parseArgs } from "node:util";
@@ -40,21 +20,11 @@ const { values } = parseArgs({
   },
 });
 
-/**
- * @param {string} reason
- * @param {number} code
- * @returns {never}
- */
 function fail(reason, code) {
   console.error(reason);
   process.exit(code);
 }
 
-/**
- * @param {string} name
- * @param {string} raw
- * @returns {number}
- */
 function toNumber(name, raw) {
   const value = Number(raw);
 
@@ -84,19 +54,12 @@ const budgetMs = toNumber("budget-ms", values["budget-ms"]);
 const minSamples = toNumber("min-samples", values["min-samples"]);
 const intervalMs = toNumber("interval-ms", values["interval-ms"]);
 
-/** @param {number} ms */
 function sleep(ms) {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
 }
 
-/**
- * Requests a path once and reads the whole body, so the Worker finishes its
- * work before the next request starts.
- *
- * @param {string} path
- */
 async function hit(path) {
   try {
     const response = await fetch(`${base}${path}`, {
@@ -109,9 +72,6 @@ async function hit(path) {
   }
 }
 
-/**
- * @param {number} count
- */
 async function hitEach(count) {
   for (const path of paths) {
     for (let i = 0; i < count; i += 1) {
@@ -131,12 +91,10 @@ const tail = spawn(
   {
     env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
     stdio: ["ignore", "pipe", "pipe"],
-    // Its own process group, so stopping it also stops wrangler under pnpm.
     detached: true,
   },
 );
 
-/** @param {NodeJS.Signals} signal */
 function stopTail(signal) {
   if (tail.pid === undefined) {
     return;
@@ -144,9 +102,7 @@ function stopTail(signal) {
 
   try {
     process.kill(-tail.pid, signal);
-  } catch {
-    // Already gone.
-  }
+  } catch {}
 }
 
 tail.stdout.setEncoding("utf8");

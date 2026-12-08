@@ -9,8 +9,14 @@ types and tests. A hack gets a GitHub issue, not a comment.
 The only comments allowed are tool directives: `oxlint-disable` (which names
 the rule and gives a reason after `--`), `@ts-expect-error`, `/// <reference>`,
 `@__PURE__`, `@vite-ignore`, `@vitest-environment`, `prettier-ignore`,
-shellcheck and YAML language server hints. The full list is `isDirective` in
+shellcheck and YAML language server hints, and template-literal language tags
+such as `/* glsl */`. The full list is `isDirective` in
 `scripts/lib/comments.mjs`.
+
+`no-empty` allows an empty `catch {}`. Its default wants a comment inside, which
+the ban forbids. An empty catch means the failure is deliberately ignored
+(storage blocked, audio unavailable, a server not up yet); where the reason is
+not obvious, it is in the area's ADR.
 
 ## Enforcement
 

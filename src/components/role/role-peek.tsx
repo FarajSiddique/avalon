@@ -6,13 +6,6 @@ import { IconHold } from "@/components/ui/icons";
 import { RoleFace } from "./role-face";
 import { closeClouds, openClouds, useCardStars } from "./sky-card";
 
-/**
- * "Your role" on every table step: a small button you press and hold to see
- * your role card over the scene; let go and it closes. The same hold as the
- * role card (`useHoldToReveal`, Space or Enter on a keyboard) and the same
- * words. At rest the page holds nothing secret: the card is drawn only while
- * the button is held, and the button carries no role or alignment.
- */
 export function RolePeek({ view }: { view: GameView }) {
   const hold = useHoldToReveal({
     onReveal: openClouds,
@@ -22,12 +15,7 @@ export function RolePeek({ view }: { view: GameView }) {
 
   useCardStars(revealed);
   const id = useId();
-  // The card opens over the whole scene, inside the app shell
-  // but outside any header or panel that could clip or move it.
   const [host, setHost] = useState<HTMLElement | null>(null);
-  // Find that host once the button is in the page, and wire the hold's own
-  // hiding (blur, a locked phone) to the same button. Stable, so React
-  // attaches it once and runs the hold's clean-up when the button goes.
   const holdRef = hold.holdProps.ref;
   const button = useCallback(
     (node: HTMLButtonElement | null) => {

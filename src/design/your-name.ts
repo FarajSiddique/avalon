@@ -1,11 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { createDevStore } from "@/client/dev-store";
 
-/**
- * The name you typed on the landing, kept for the rest of the visit so the
- * role card and the table can seat you under it (the prototype's game is a
- * fixed seven, and you take Wren's seat). Null: none typed, you are Wren.
- */
 const KEY = "avalon:starlit-name:v1";
 
 function load(): string | null {
@@ -29,16 +24,13 @@ export function setYourName(name: string | null | undefined): void {
     } else {
       sessionStorage.removeItem(KEY);
     }
-  } catch {
-    // Storage blocked: the name lasts until the page closes.
-  }
+  } catch {}
 
   store.setState(value, true);
 }
 
 const serverSnapshot = (): null => null;
 
-/** Your typed name, or null. The server render (and first paint) uses null. */
 export function useYourName(): string | null {
   return useSyncExternalStore(store.subscribe, store.getState, serverSnapshot);
 }

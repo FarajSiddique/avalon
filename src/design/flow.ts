@@ -1,10 +1,5 @@
 import { TABLE_STEPS, isTableStep } from "./directions";
 
-/**
- * Is going from one prototype screen to the other the game's next step
- * (lobby, role card, then the table's steps in order, round again)? Then
- * the camera moves; any other jump cuts.
- */
 export function isPrototypeNextInFlow(from: string, to: string): boolean {
   const a = screenOf(from);
   const b = screenOf(to);
@@ -17,8 +12,6 @@ export function isPrototypeNextInFlow(from: string, to: string): boolean {
     return b.startsWith("role/");
   }
 
-  // Your own card continues to the table. The Assassin's card is another
-  // seat (a prototype detour), so its Continue cuts.
   if (a === "role/merlin") {
     return b === "table/propose";
   }

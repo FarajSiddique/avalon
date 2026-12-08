@@ -1,4 +1,3 @@
-# Tells Merlin (OpenBot) when a PR is merged, so it starts the next queued task.
 name: Notify Merlin on merge
 
 on:

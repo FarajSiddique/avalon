@@ -6,16 +6,12 @@ import { sparklePath } from "./seeded";
 type Point = readonly [x: number, y: number];
 
 interface Figure {
-  /** What the stars draw, for the caption. */
   name: string;
   stars: ReadonlyArray<Point>;
-  /** Pairs of star indexes joined by a line. */
   lines: ReadonlyArray<readonly [number, number]>;
-  /** Index of the brightest star. */
   bright: number;
 }
 
-/** The Sage's Hat: a tall, bent point over a wide brim. */
 const HAT: Figure = {
   name: "The Sage's Hat",
   stars: [
@@ -39,7 +35,6 @@ const HAT: Figure = {
   bright: 3,
 };
 
-/** The Dagger: pommel, crossguard and a long blade. */
 const DAGGER: Figure = {
   name: "The Dagger",
   stars: [
@@ -60,7 +55,6 @@ const DAGGER: Figure = {
   bright: 5,
 };
 
-/** The Shield and The Thorn stand in for roles without a figure of their own. */
 const SHIELD: Figure = {
   name: "The Shield",
   stars: [
@@ -109,21 +103,12 @@ export function constellationFor(role: Role, alignment: Alignment): Figure {
   return FIGURES[role] ?? (alignment === "good" ? SHIELD : THORN);
 }
 
-/** Milliseconds: when the drawing starts, and the gap between lines. */
 const DRAW_START = 160;
 const LINE_GAP = 120;
 const LINE_DRAW = 240;
 
-/**
- * When each line starts and each star lights. The lines draw one after
- * another in the figure's order, and a star lights as the first line
- * reaches it, so the figure is traced star by star. The brightest star
- * lights last, as the full stop.
- */
 interface Timeline {
-  /** When each line starts drawing, in the figure's order. */
   lines: Array<number>;
-  /** When each star lights, by index. */
   stars: Array<number>;
 }
 
@@ -151,11 +136,6 @@ function delay(ms: number | undefined): CSSProperties {
   return cssVars({ "--at": `${ms ?? 0}ms` });
 }
 
-/**
- * A role's constellation. It draws itself when it appears: each line in
- * turn (each path has pathLength 1, so one dash is the whole line), each
- * star lighting as a line reaches it, the brightest last with its glow.
- */
 export function Constellation({
   figure,
   color,

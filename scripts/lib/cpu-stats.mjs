@@ -1,28 +1,9 @@
-/**
- * Pure helpers for scripts/cpu-check.mjs: summarise CPU samples and read the
- * output of `wrangler tail --format json`.
- */
-
-/**
- * The value at a nearest-rank percentile of a sorted list.
- *
- * @param {number[]} sorted
- * @param {number} percent
- * @returns {number}
- */
 function nearestRank(sorted, percent) {
   const rank = Math.ceil((percent / 100) * sorted.length);
 
   return sorted[Math.max(rank, 1) - 1];
 }
 
-/**
- * Count, median, 90th percentile and maximum of a list of samples, using
- * nearest-rank percentiles. An empty list gives all zeros.
- *
- * @param {number[]} samples
- * @returns {{ count: number; median: number; p90: number; max: number }}
- */
 export function summarise(samples) {
   if (samples.length === 0) {
     return { count: 0, median: 0, p90: 0, max: 0 };
@@ -38,13 +19,6 @@ export function summarise(samples) {
   };
 }
 
-/**
- * Splits text into the top-level JSON objects printed back to back in it.
- * Braces inside strings do not count. A cut-off object at the end is dropped.
- *
- * @param {string} text
- * @returns {string[]}
- */
 function topLevelObjects(text) {
   const objects = [];
   let depth = 0;
@@ -87,13 +61,6 @@ function topLevelObjects(text) {
   return objects;
 }
 
-/**
- * Reads the request events from `wrangler tail --format json` output. Events
- * without `event.request.url` (alarms, RPC calls, ...) are skipped.
- *
- * @param {string} text
- * @returns {{ path: string; cpuTime: number; outcome: string }[]}
- */
 export function parseTailEvents(text) {
   const events = [];
 

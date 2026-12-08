@@ -22,18 +22,6 @@ const QUIET_TABLE: TablePlay = {
   cardsShown: 0,
 };
 
-/**
- * The phases Phase 3 does not draw yet (the Lady of the Lake, the
- * assassination and the end of the game). The same words for every viewer,
- * with no seat, role or name, so it gives nothing away while it stands in.
- * The figures stay at the table. Its tag layer is empty, so the stage draws
- * no name over any head.
- *
- * A vote or quest that ends the game (the fifth rejection, the third
- * result) or hands it on (to the Lady) shows its reveal card here first,
- * until Continue. A quest's cards turn on the table meanwhile, with no
- * crown or team: nobody's seat is lit.
- */
 export function HoldingPanel({
   view,
   reveal = null,

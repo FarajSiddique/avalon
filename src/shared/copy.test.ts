@@ -27,7 +27,6 @@ function lobby(host: string, viewer: string): LobbyView {
   };
 }
 
-/** Only the fields the notice reads matter; the rest is a plain game. */
 function game(host: string, viewer: string): GameView {
   return {
     stage: "game",

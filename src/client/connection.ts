@@ -1,11 +1,3 @@
-/**
- * The browser's connection to one room: a WebSocket that reconnects by
- * itself, with request and answer on top.
- *
- * Nothing above this file knows it is a WebSocket. Screens use `request` and
- * the callbacks, so the transport can change without touching them.
- */
-
 import {
   CLOSE_ROOM_GONE,
   PING,
@@ -21,12 +13,9 @@ import {
 import type { RoomCode, RoomView } from "@/shared/views";
 
 export interface ConnectionEvents {
-  /** The socket is open. Runs on the first connect and on every reconnect. */
   onOpen: () => void;
-  /** The socket dropped. A reconnect is already scheduled. */
   onDrop: () => void;
   onState: (view: RoomView) => void;
-  /** The room is gone for good. No reconnect follows. */
   onClosed: (reason: RoomClosedReason) => void;
 }
 
@@ -45,7 +34,6 @@ const SERVER_MESSAGE_TYPES: ReadonlySet<unknown> = new Set<
   ServerMessage["type"]
 >(["ack", "state", "closed"]);
 
-/** Drops anything that is not one of the room's messages. */
 function isServerMessage(value: unknown): value is ServerMessage {
   return (
     typeof value === "object" &&
@@ -99,7 +87,6 @@ export class RoomConnection {
     this.teardown();
   }
 
-  /** Send a request to the room and wait for its answer. Never rejects. */
   request<E extends RoomEvent>(
     event: E,
     payload: RoomRequests[E]["input"],
@@ -121,8 +108,6 @@ export class RoomConnection {
       }, REQUEST_TIMEOUT_MS);
 
       this.pending.set(id, {
-        // The room answers each event with that event's output type (see
-        // RoomRequests). The browser does not ship zod, so this is trusted.
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- protocol boundary, typed by RoomRequests
         resolve: resolve as (result: Result<unknown>) => void,
         timer,
@@ -223,7 +208,6 @@ export class RoomConnection {
     }
   }
 
-  /** Drop the socket and answer everything still waiting. */
   private teardown(): void {
     if (this.heartbeat) {
       clearInterval(this.heartbeat);
@@ -259,7 +243,6 @@ export class RoomConnection {
     }, wait);
   }
 
-  /** A phone that slept can hold a dead socket. Ping finds out. */
   private readonly beat = (): void => {
     const socket = this.socket;
 
@@ -276,7 +259,6 @@ export class RoomConnection {
     socket.send(PING);
   };
 
-  /** Coming back to the tab or the network: do not wait out the backoff. */
   private readonly onVisible = (): void => {
     if (this.stopped || document.hidden || this.socket) {
       return;

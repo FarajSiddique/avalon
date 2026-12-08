@@ -16,11 +16,6 @@ const STARS = makeStars({
   twinkleEvery: 4,
 });
 
-/**
- * One bank of cloud, drawn for the left side: three layers that each billow
- * a little less far toward the middle, like stage curtains. The right bank
- * is the same drawing mirrored.
- */
 function bank(
   x: number,
   radius: number,
@@ -99,14 +94,6 @@ function CloudBank({ side }: { side: "left" | "right" }) {
   );
 }
 
-/**
- * Sound for the card. Opening plays the clouds and the constellation (the
- * same for every role, so a neighbour learns nothing); letting go stops the
- * constellation and plays the clouds closing.
- *
- * The clouds are one-shots, played from the hold's own handlers
- * (`onReveal` and `onHide`), so each opening and closing sounds once.
- */
 export function openClouds(): void {
   play("clouds-part");
 }
@@ -115,12 +102,6 @@ export function closeClouds(): void {
   play("clouds-close");
 }
 
-/**
- * The constellation rings for as long as the card is open. Holding it is a
- * subscription: it starts after the commit that opens the card and stops
- * when the card closes or goes (unmounting while held stays quiet, with no
- * clouds closing).
- */
 export function useCardStars(open: boolean): void {
   useSyncExternalStore(
     open ? holdStars : noSubscription,
@@ -135,13 +116,6 @@ function holdStars(): () => void {
   return () => stars.stop();
 }
 
-/**
- * The private card: a patch of sky under cloud. Press and hold and the
- * clouds part; let go and they close again. The secret content is not in
- * the page at all until the card is held.
- *
- * `onHold` is told each time a hold opens the card.
- */
 export function SkyCard({
   children,
   onHold,
@@ -149,7 +123,6 @@ export function SkyCard({
   children: ReactNode;
   onHold?: () => void;
 }) {
-  // Told from the press itself, each time it opens or closes the card.
   const hold = useHoldToReveal({
     onReveal: () => {
       openClouds();

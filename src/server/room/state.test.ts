@@ -141,7 +141,6 @@ describe("room state", () => {
       deps,
     );
 
-    // The point is a JSON round trip, not a deep copy.
     // oxlint-disable-next-line unicorn/prefer-structured-clone -- proves the state survives JSON
     expect(JSON.parse(JSON.stringify(state))).toEqual(state);
   });
@@ -252,7 +251,6 @@ describe("ready (issue 16)", () => {
   });
 });
 
-/** A lobby of the given names, in seat order. The first is host. */
 function lobby(names: Array<string>) {
   const { deps } = fixedDeps();
   const [first = "Wren", ...rest] = names;
@@ -450,7 +448,6 @@ describe("settings (issue 18)", () => {
   });
 });
 
-/** A, B and C in seat order, A the host, the host away since `T`. */
 const T = 50_000;
 
 function awayHost(overrides: Partial<RoomState> = {}) {
@@ -713,7 +710,6 @@ describe("saved rooms (upgradeRoom)", () => {
       throw new Error("no game");
     }
 
-    // What an older deploy stored: the setting on, no Lady fields.
     const { lady: _l, ladyResults: _r, ...oldGame } = started.game;
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
     const old = { ...started, game: oldGame } as RoomState;
@@ -725,9 +721,7 @@ describe("saved rooms (upgradeRoom)", () => {
       lady: null,
       ladyResults: {},
     });
-    // The lobby's own setting is left alone for the next game.
     expect(upgraded.settings.ladyOfTheLake).toBe(true);
-    // And the game goes on: a move is accepted.
     expect(
       applyRoomAction(upgraded, t.id("Bram"), { type: "confirm_role" }).game
         ?.phase.name,
@@ -823,7 +817,6 @@ describe("looks (issue 21)", () => {
     [
       "anyone during a game",
       (state: RoomState) =>
-        // The cast goes once the game engine gives `game` a type (Phase 2).
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for a started game
         setAvatar({ ...state, game: {} as never }, "p2", look),
       "ROOM_IN_PROGRESS",
@@ -883,7 +876,6 @@ describe("looks (issue 21)", () => {
   });
 });
 
-/** Five seats, every guest ready, all connected. */
 function readyTable() {
   const names = ["Wren", "Ansel", "Bram", "Cora", "Dov"];
   const { state: seated, id } = lobby(names);
@@ -1009,7 +1001,6 @@ describe("moves in the game (game:action)", () => {
   });
 });
 
-/** Play the table's game on to game over with legal random moves. */
 function playToEnd(state: RoomState, seed = 3): RoomState {
   const rng = seededRng(seed);
   let room = state;
@@ -1023,7 +1014,6 @@ function playToEnd(state: RoomState, seed = 3): RoomState {
   return room;
 }
 
-/** A ready table with a look and settings changed, played to game over. */
 function finished() {
   const t = readyTable();
   let state = setSettings(t.state, t.id("Wren"), {
@@ -1045,7 +1035,6 @@ describe("back to lobby (room:reset)", () => {
     expect(over.game?.phase.name).toBe("game_over");
     const reset = resetRoom(over, t.id("Wren"));
 
-    // Ids, seat secrets, names, looks and order: everything but ready.
     expect(reset.players).toEqual(
       lobbyBefore.players.map((p) => ({ ...p, ready: false })),
     );

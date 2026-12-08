@@ -2,10 +2,6 @@ import { MAX_REJECTIONS, QUESTS_TO_WIN } from "@/shared/constants";
 import type { GameView } from "@/shared/views";
 import { IconDagger, IconShield } from "@/components/ui/icons";
 
-/**
- * A score that has just gone up: the old number rolls up and away and the
- * new one rolls in under it (at `--score-at` on a parent).
- */
 function Score({ value, bumped }: { value: number; bumped: boolean }) {
   if (!bumped) {
     return <>{value}</>;
@@ -21,10 +17,6 @@ function Score({ value, bumped }: { value: number; bumped: boolean }) {
   );
 }
 
-/**
- * Quests won by each side, and how many teams in a row have been rejected.
- * `spun`: the newest lit pip has just been added, and spins into its star.
- */
 export function Scoreboard({
   view,
   bumped,

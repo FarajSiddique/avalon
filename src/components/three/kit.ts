@@ -29,15 +29,12 @@ import type { Layout } from "./types";
 
 export { seededRandom };
 
-/* ---------- noise ---------- */
-
 function hash2(x: number, y: number): number {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43_758.5453;
 
   return s - Math.floor(s);
 }
 
-/** Smooth value noise in 0..1. */
 export function noise2(x: number, y: number): number {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
@@ -53,7 +50,6 @@ export function noise2(x: number, y: number): number {
   return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
 }
 
-/** Fractal noise in roughly 0..1. */
 export function fbm2(x: number, y: number, octaves = 4): number {
   let sum = 0;
   let amp = 0.5;
@@ -68,7 +64,6 @@ export function fbm2(x: number, y: number, octaves = 4): number {
   return sum / (1 - 0.5 ** octaves);
 }
 
-/** The same noise in GLSL, for shaders. */
 const GLSL_NOISE = /* glsl */ `
 float hash21(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -95,7 +90,6 @@ float fbm(vec2 p) {
 }
 `;
 
-/** A firelight flicker around 1. */
 export function flicker(t: number, seed = 0): number {
   return (
     1 +
@@ -104,8 +98,6 @@ export function flicker(t: number, seed = 0): number {
     0.05 * Math.sin(t * 23.3 + seed * 3)
   );
 }
-
-/* ---------- resources ---------- */
 
 function isDisposable(value: unknown): value is { dispose(): void } {
   return (
@@ -116,7 +108,6 @@ function isDisposable(value: unknown): value is { dispose(): void } {
   );
 }
 
-/** Collects disposables so a scene can free everything in one call. */
 export class Bin {
   private items: Array<{ dispose(): void }> = [];
   add<T extends { dispose(): void }>(item: T): T {
@@ -125,7 +116,6 @@ export class Bin {
     return item;
   }
 
-  /** Track the geometry and material(s) of every mesh under `root`. */
   addTree(root: Object3D): void {
     root.traverse((node) => {
       const geometry: unknown = "geometry" in node ? node.geometry : undefined;
@@ -155,7 +145,6 @@ export class Bin {
   }
 }
 
-/** A soft round white spot, for glows tinted by a sprite's colour. */
 export function glowTexture(bin: Bin, falloff = 2.2): Texture {
   const size = 128;
   const canvas = document.createElement("canvas");
@@ -209,9 +198,6 @@ export function glowSprite(
   return sprite;
 }
 
-/* ---------- sky ---------- */
-
-/** A gradient dome: top, middle and horizon colours, with a faint glow. */
 export function skyDome(
   bin: Bin,
   p: Palette,
@@ -270,7 +256,6 @@ interface Twinkling {
   update(time: number): void;
 }
 
-/** A dome of twinkling stars, in the palette's four star colours. */
 export function starField(
   bin: Bin,
   p: Palette,
@@ -297,7 +282,6 @@ export function starField(
   ];
 
   for (let i = 0; i < options.count; i++) {
-    // Denser towards the top, none below `minY`.
     const y =
       (options.minY ?? 0.02) +
       Math.pow(random(), 0.8) * (1 - (options.minY ?? 0.02));
@@ -381,17 +365,11 @@ export function starField(
   };
 }
 
-/* ---------- fire ---------- */
-
 export interface Animated {
   object: Object3D;
   update(time: number, dt: number, camera: Camera): void;
 }
 
-/**
- * A stylised flame: three nested tongues of noise-driven fire on camera-facing
- * planes, additive, in the palette's fire colours.
- */
 export function flame(bin: Bin, p: Palette, height = 1): Animated {
   const group = new Group();
   const geometry = bin.add(new PlaneGeometry(1, 1.6, 1, 1));
@@ -469,7 +447,6 @@ export function flame(bin: Bin, p: Palette, height = 1): Animated {
       camera.getWorldPosition(eye);
       tongues.forEach(({ mesh, time: tongueTime }, i) => {
         tongueTime.value = time + i * 3.7;
-        // Face the camera, turning about the vertical only.
         mesh.getWorldPosition(world);
         mesh.lookAt(eye.x, world.y, eye.z);
       });
@@ -477,7 +454,6 @@ export function flame(bin: Bin, p: Palette, height = 1): Animated {
   };
 }
 
-/** Embers or fireflies: points that rise (or wander) and fade, recycled. */
 export function motes(
   bin: Bin,
   options: {
@@ -485,10 +461,8 @@ export function motes(
     seed: number;
     color: Color;
     altColor?: Color;
-    /** Where they start: centre and half-size of a box. */
     origin: Vector3;
     spread: Vector3;
-    /** Upward speed; 0 for fireflies that wander in place. */
     rise: number;
     life: number;
     size: number;
@@ -583,7 +557,6 @@ export function motes(
   };
 }
 
-/** A soft cumulus puff (several overlapping round lobes), white on clear. */
 export function puffTexture(bin: Bin, seed = 5): Texture {
   const size = 256;
   const canvas = document.createElement("canvas");
@@ -614,10 +587,6 @@ export function puffTexture(bin: Bin, seed = 5): Texture {
   return texture;
 }
 
-/**
- * Fit the camera to the canvas. On a wide backdrop the view slides so the
- * subject sits `shift` of the width right of centre, clear of the title.
- */
 export function frameCamera(
   camera: PerspectiveCamera,
   layout: Layout,

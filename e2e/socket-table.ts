@@ -8,25 +8,10 @@ import {
   type SentView,
 } from "./room-helpers";
 
-/**
- * Five players at a started game, driven over raw sockets. Each seat is a
- * browser context that joined through the page. Then a second, plain page of
- * the same browser (same storage, so the same seat) holds the seat on its
- * own socket, and the page that joined is closed. Every view the seat is
- * sent, and every move, goes through the plain page.
- *
- * Nothing here tests the scene. A page drawing it in software freezes for
- * seconds on a CI runner each time the screen changes, and its socket's
- * frames reach the test only when it wakes up: five such pages fell more
- * than 15 seconds behind the room.
- */
-
 export interface Seat {
-  /** The seat's plain page: the key for `ask`, `act` and `move`. */
   page: Page;
   id: string;
   role: string;
-  /** Every view this seat was sent on its held socket, in order. */
   views: Array<SentView>;
 }
 
@@ -34,7 +19,6 @@ export async function startFiveSeatGame(
   browser: Browser,
   settings?: { optionalRoles: Array<string>; ladyOfTheLake: boolean },
 ) {
-  // The scene each page builds while joining holds one frame.
   const motion = { reducedMotion: "reduce" } as const;
   const joined = await newPlayer(browser, motion);
   const code = await createRoom(joined.page, "Wren");
@@ -56,10 +40,8 @@ export async function startFiveSeatGame(
 
   const ask = (page: Page, event: string, payload: unknown) =>
     sendRequest(page, code, event, payload);
-  // A refused move brings no view back.
   const act = (page: Page, action: unknown) => ask(page, "game:action", action);
 
-  // The mover's own view after a move that must succeed.
   const move = async (page: Page, action: unknown): Promise<SentView> => {
     const answer = await act(page, action);
 
@@ -84,8 +66,6 @@ export async function startFiveSeatGame(
 
   expect((await ask(host.page, "lobby:start", null)).result?.ok).toBe(true);
 
-  // Each player confirms their role. The test learns every seat's role from
-  // that seat's own view.
   const seats: Array<Seat> = [];
   let view: SentView | null = null;
 
@@ -115,11 +95,6 @@ export async function startFiveSeatGame(
 
   const good = seats.filter((s) => ["merlin", "servant"].includes(s.role));
 
-  /**
-   * One quest that Good wins: the leader proposes Good players only,
-   * everyone approves, and the team plays Success. Takes the view before,
-   * in team building; returns the last mover's view after.
-   */
   async function winQuest(before: SentView): Promise<SentView> {
     expect(before.phase?.name).toBe("team_building");
     const team = good.slice(0, before.phase?.teamSize ?? 0).map((s) => s.id);
@@ -152,7 +127,6 @@ export async function startFiveSeatGame(
     act,
     move,
     winQuest,
-    /** The first seat's view once every role is confirmed. */
     started: view,
   };
 }

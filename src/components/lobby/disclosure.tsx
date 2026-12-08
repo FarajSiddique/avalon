@@ -1,11 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { IconChevronDown } from "@/components/ui/icons";
 
-/**
- * A collapsible lobby section. The whole summary row is the button (at
- * least 52px tall), and it says the section's state in words even when
- * closed. A closed body is inert, so focus never lands in hidden controls.
- */
 export function Disclosure({
   title,
   summary,
@@ -18,7 +13,6 @@ export function Disclosure({
   summary: string;
   open: boolean;
   onToggle: () => void;
-  /** For tests and the prototype's own links: `data-section`. */
   name: string;
   children: ReactNode;
 }) {

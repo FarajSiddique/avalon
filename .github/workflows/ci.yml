@@ -89,6 +89,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           browser: "true"
+          fonts: "true"
       - run: pnpm build
       - run: sudo apt-get install -y --no-install-recommends ffmpeg
       - env:

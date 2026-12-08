@@ -34,7 +34,11 @@ function describeBlocker(
     case "disconnected": {
       const names = blocker.playerIds.map(nameOf);
 
-      return `${listNames(names)} ${names.length === 1 ? "is" : "are"} away.`;
+      const away = `${listNames(names)} ${names.length === 1 ? "is" : "are"} away.`;
+
+      return view.you.isHost
+        ? `${away} Wait for them, or remove them to start.`
+        : away;
     }
 
     case "too_many_evil_roles": {

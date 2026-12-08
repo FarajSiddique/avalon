@@ -67,6 +67,7 @@ export default defineConfig({
   jsPlugins: [
     ...(cloudflare.jsPlugins ?? []),
     { name: "@stylistic", specifier: "@stylistic/eslint-plugin" },
+    { name: "comments", specifier: "./scripts/lint/comments-plugin.mjs" },
   ],
   ignorePatterns: [
     ...(cloudflare.ignorePatterns ?? []),
@@ -81,6 +82,7 @@ export default defineConfig({
   rules: {
     ...cloudflare.rules,
 
+    "comments/no-comments": "error",
     "typescript/no-explicit-any": "error",
     "typescript/consistent-type-imports": [
       "error",
@@ -177,7 +179,12 @@ export default defineConfig({
     },
     {
       // Tools that load these files expect a default export.
-      files: ["*.config.ts", "*.config.mts", "src/server.ts"],
+      files: [
+        "*.config.ts",
+        "*.config.mts",
+        "src/server.ts",
+        "scripts/lint/*.mjs",
+      ],
       rules: { "import/no-default-export": "off" },
     },
     {

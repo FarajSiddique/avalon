@@ -1,0 +1,198 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import {
+  closePlayers,
+  confirmAll,
+  currentView,
+  openGamePage,
+  sendRequest,
+  STAGE_TIMEOUT,
+  startHeldGame,
+  type HeldPlayer,
+} from "./room-helpers";
+
+test.afterEach(closePlayers);
+
+const NAMES = [
+  "Wren",
+  "Ansel",
+  "Bram",
+  "Cora",
+  "Dov",
+  "Elsie",
+  "Finch",
+  "Greer",
+  "Hale",
+  "Ivo",
+];
+
+const SIZES = [
+  { width: 390, height: 844 },
+  { width: 390, height: 667 },
+  { width: 1440, height: 900 },
+  { width: 1440, height: 720 },
+];
+
+const PHONE = { width: 390, height: 667 };
+
+async function expectReachable(page: Page, button: Locator): Promise<void> {
+  await expect(button).toBeVisible();
+  await expect
+    .poll(async () => {
+      const box = await button.boundingBox();
+      const viewport = page.viewportSize();
+
+      if (!box || !viewport) {
+        return "no box";
+      }
+
+      const inside =
+        box.x >= 0 &&
+        box.y >= 0 &&
+        box.x + box.width <= viewport.width &&
+        box.y + box.height <= viewport.height;
+
+      if (!inside) {
+        return `outside: ${JSON.stringify(box)} in ${viewport.width}x${viewport.height}`;
+      }
+
+      const onTop = await button.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        );
+
+        if (hit !== null && (hit === el || el.contains(hit))) {
+          return null;
+        }
+
+        return hit ? `${hit.tagName} ${hit.className}` : "nothing";
+      });
+
+      return onTop === null
+        ? "reachable"
+        : `covered at ${viewport.width}x${viewport.height} by ${onTop}`;
+    })
+    .toBe("reachable");
+  expect(
+    await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0),
+  ).toBe(0);
+}
+
+function idOf(player: HeldPlayer): string {
+  return player.views.at(-1)?.you.id ?? "";
+}
+
+test("with ten players, every sheet keeps its button on screen", async ({
+  browser,
+}) => {
+  test.setTimeout(420_000);
+  const table = await startHeldGame(browser, NAMES, {
+    reducedMotion: "reduce",
+    viewport: PHONE,
+  });
+  const { code, players } = table;
+
+  await table.hostPage.close();
+  await confirmAll(table.asTable());
+  const first = players[0];
+  const view = first ? await currentView(first.held, code) : null;
+  const leader = players.find((p) => idOf(p) === view?.leaderId);
+  const size = view?.phase?.teamSize;
+
+  if (!view || !leader || !size) {
+    throw new Error("No leader to propose");
+  }
+
+  const team = [
+    leader,
+    ...players.filter((p) => p !== leader).slice(-(size - 1)),
+  ];
+  const lead = await openGamePage(leader, code);
+
+  await expect(lead.locator("main[data-step='team_building']")).toBeVisible(
+    STAGE_TIMEOUT,
+  );
+  const list = lead.getByRole("list", { name: "Team" });
+
+  await expect(list.getByRole("button")).toHaveCount(NAMES.length);
+
+  for (const member of team) {
+    await list
+      .getByRole("button", { name: new RegExp(`^${member.name}`) })
+      .click();
+  }
+
+  const propose = lead.getByRole("button", { name: "Propose this team" });
+
+  await expect(propose).toBeEnabled();
+
+  for (const viewport of SIZES) {
+    await lead.setViewportSize(viewport);
+    await expectReachable(lead, propose);
+  }
+
+  await lead.setViewportSize(PHONE);
+  await expectReachable(lead, propose);
+  await propose.click();
+  await expect(lead.locator("main[data-step='team_vote']")).toBeVisible(
+    STAGE_TIMEOUT,
+  );
+
+  const voter = players.find((p) => !team.includes(p));
+
+  if (!voter) {
+    throw new Error("No one off the team");
+  }
+
+  const voting = await openGamePage(voter, code);
+  const approve = voting.getByRole("button", { name: "Approve", exact: true });
+
+  await expect(voting.locator("main[data-step='team_vote']")).toBeVisible(
+    STAGE_TIMEOUT,
+  );
+
+  for (const viewport of SIZES) {
+    await voting.setViewportSize(viewport);
+    await expectReachable(voting, approve);
+  }
+
+  await voting.setViewportSize(PHONE);
+  await approve.click();
+
+  for (const player of players.filter((p) => p !== voter)) {
+    const sent = await sendRequest(player.held, code, "game:action", {
+      type: "vote",
+      vote: "approve",
+    });
+
+    expect(sent.result?.ok, JSON.stringify(sent.result)).toBe(true);
+  }
+
+  const member = team.at(-1);
+
+  if (!member) {
+    throw new Error("No team member");
+  }
+
+  const questing = await openGamePage(member, code);
+  const show = questing.getByRole("button", { name: "Show my cards" });
+
+  await expect(questing.locator("main[data-step='quest']")).toBeVisible(
+    STAGE_TIMEOUT,
+  );
+
+  for (const viewport of SIZES) {
+    await questing.setViewportSize(viewport);
+    await expectReachable(questing, show);
+  }
+
+  await questing.setViewportSize(PHONE);
+  await show.focus();
+  await questing.keyboard.down("Enter");
+  await expectReachable(
+    questing,
+    questing.getByRole("button", { name: "Success", exact: true }),
+  );
+  await questing.keyboard.up("Enter");
+});

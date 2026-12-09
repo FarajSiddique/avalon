@@ -68,6 +68,10 @@ export const GROUPS = {
     "src/components/table/{quest-hand-panel,quest-reveal-card,played-cards}.tsx",
     "src/components/table/{quest-cards,use-quest-hand}.ts",
   ],
+  "@3d-ten": [
+    "e2e/ten-seats.shots.ts",
+    "src/components/table/{table-shell,team-list,quest-hand-panel}.tsx",
+  ],
   "@4c-end": [
     "e2e/end.shots.ts",
     "e2e/quest-table.ts",

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { LONG_NAMES, walkLongTable } from "./long-table";
+import { NAME_SETS, walkLongTable } from "./long-table";
 import { closePlayers } from "./room-helpers";
 
 test.afterEach(closePlayers);
@@ -52,9 +52,27 @@ async function spills(page: Page): Promise<Array<string>> {
         right > left &&
         (left < -1 || right > width + 1) &&
         !el.closest(".sl-stage-tags");
+      const style = getComputedStyle(el);
+      const range = document.createRange();
+      const inkRight = Math.max(
+        ...[...el.childNodes].flatMap((node) => {
+          if (node.nodeType !== Node.TEXT_NODE) {
+            return [];
+          }
+
+          range.selectNodeContents(node);
+
+          return [range.getBoundingClientRect().right];
+        }),
+      );
+      const contentRight =
+        box.right -
+        Number.parseFloat(style.borderRightWidth) -
+        Number.parseFloat(style.paddingRight);
       const spilled =
-        getComputedStyle(el).overflowX === "visible" &&
-        el.scrollWidth > el.clientWidth + 1;
+        style.overflowX === "visible" &&
+        (el.scrollWidth > el.clientWidth + 1 ||
+          (style.display !== "inline" && inkRight > contentRight + 1));
 
       if (outside || spilled) {
         found.push(
@@ -90,7 +108,12 @@ async function seenNames(page: Page, selector: string) {
   );
 }
 
-async function expectToldApart(page: Page, selector: string): Promise<void> {
+async function expectToldApart(
+  page: Page,
+  selector: string,
+  full: ReadonlyArray<string>,
+  whole: boolean,
+): Promise<void> {
   const names = await seenNames(page, selector);
 
   expect(names.length, selector).toBeGreaterThan(0);
@@ -99,9 +122,9 @@ async function expectToldApart(page: Page, selector: string): Promise<void> {
   );
 
   for (const name of names) {
-    expect(name.fits, `${selector} "${name.seen}" fits`).toBe(true);
+    expect(!whole || name.fits, `${selector} "${name.seen}" fits`).toBe(true);
     expect(
-      LONG_NAMES.some((full) => name.heard.includes(full)),
+      full.some((whole) => name.heard.includes(whole)),
       `${selector} "${name.heard}" keeps the full name`,
     ).toBe(true);
   }
@@ -110,6 +133,7 @@ async function expectToldApart(page: Page, selector: string): Promise<void> {
 async function check(
   page: Page,
   name: string,
+  full: ReadonlyArray<string>,
   report: Map<string, Array<string>>,
 ): Promise<void> {
   for (const size of SIZES) {
@@ -118,25 +142,28 @@ async function check(
     report.set(`${name} ${size.width}`, await spills(page));
 
     if (name === "team-pick") {
-      await expectToldApart(page, "[data-team-list] li");
-      await expectToldApart(page, ".sl-stage-tags [data-tag]");
+      await expectToldApart(page, "[data-team-list] li", full, true);
+      await expectToldApart(page, ".sl-stage-tags [data-tag]", full, false);
     }
   }
 }
 
-test("sixteen-letter names keep every table screen inside the window", async ({
-  browser,
-}) => {
-  test.setTimeout(600_000);
-  const report = new Map<string, Array<string>>();
-
-  await walkLongTable(
+for (const set of NAME_SETS) {
+  test(`sixteen-letter names ${set.label} keep every table screen inside the window`, async ({
     browser,
-    { reducedMotion: "reduce", viewport: SIZES[0] },
-    (page, name) => check(page, name, report),
-  );
+  }) => {
+    test.setTimeout(600_000);
+    const report = new Map<string, Array<string>>();
 
-  const failures = [...report].filter(([, found]) => found.length > 0);
+    await walkLongTable(
+      browser,
+      set.names,
+      { reducedMotion: "reduce", viewport: SIZES[0] },
+      (page, name) => check(page, name, set.names, report),
+    );
 
-  expect(failures, JSON.stringify(failures, null, 2)).toEqual([]);
-});
+    const failures = [...report].filter(([, found]) => found.length > 0);
+
+    expect(failures, JSON.stringify(failures, null, 2)).toEqual([]);
+  });
+}

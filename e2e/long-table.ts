@@ -12,9 +12,20 @@ import {
   type HeldPlayer,
 } from "./room-helpers";
 
-export const LONG_NAMES = "ABCDEFGHIJ"
-  .split("")
-  .map((letter) => `${"W".repeat(15)}${letter}`);
+const LETTERS = "ABCDEFGHIJ".split("");
+
+export const NAME_SETS = [
+  {
+    label: "sharing a long start",
+    key: "shared",
+    names: LETTERS.map((letter) => `${"W".repeat(15)}${letter}`),
+  },
+  {
+    label: "sharing no start",
+    key: "plain",
+    names: LETTERS.map((letter) => `${letter}ONSTANTINOPOLIS`),
+  },
+] as const;
 
 async function dismissReveal(page: Page): Promise<void> {
   for (let step = 0; step < 4; step += 1) {
@@ -36,10 +47,11 @@ async function dismissReveal(page: Page): Promise<void> {
 
 export async function walkLongTable(
   browser: Browser,
+  names: ReadonlyArray<string>,
   options: BrowserContextOptions,
   at: (page: Page, name: string) => Promise<void>,
 ): Promise<void> {
-  const table = await startHeldGame(browser, LONG_NAMES, options);
+  const table = await startHeldGame(browser, [...names], options);
   const { code, players } = table;
 
   await table.hostPage.close();

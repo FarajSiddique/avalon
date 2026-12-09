@@ -394,12 +394,12 @@ export function TableShell({
       >
         <div className="sl-over-scene min-w-0">
           <p className="sl-eyebrow pr-28 lg:pr-0">{heading.eyebrow}</p>
-          <h1 className="font-display mt-0.5 pr-28 text-[1.625rem] leading-tight font-medium lg:pr-0 lg:text-5xl">
+          <h1 className="font-display mt-0.5 pr-28 text-[1.625rem] leading-tight font-medium wrap-anywhere lg:pr-0 lg:text-5xl">
             <CutText view={view} text={heading.title} />
           </h1>
         </div>
         <div className="mt-1 flex flex-col items-start gap-2 lg:mt-2 lg:gap-4">
-          <p className="sl-over-scene text-ink line-clamp-2 min-w-0 pr-28 text-base leading-snug lg:line-clamp-none lg:pr-0 lg:text-lg lg:leading-relaxed">
+          <p className="sl-over-scene text-ink line-clamp-2 min-w-0 pr-28 text-base leading-snug wrap-anywhere lg:line-clamp-none lg:pr-0 lg:text-lg lg:leading-relaxed">
             {heading.line}
           </p>
           <div className="flex-none">

@@ -1,43 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
-import { closePlayers, createRoom, newPlayer, players } from "./room-helpers";
+import { expect, test } from "@playwright/test";
+import {
+  closePlayers,
+  createRoom,
+  joinOnRawSocket,
+  newPlayer,
+  players,
+} from "./room-helpers";
 
 test.afterEach(closePlayers);
-
-function joinOnRawSocket(page: Page, code: string, name: string) {
-  return page.evaluate(
-    async ({ code, name }) => {
-      const url = new URL(`/api/socket/${code}`, window.location.href);
-
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      const socket = new WebSocket(url);
-
-      await new Promise((resolve) => {
-        socket.addEventListener("open", resolve);
-      });
-      const ack = new Promise<{ ok: boolean; error?: { code: string } }>(
-        (resolve) => {
-          socket.addEventListener("message", (message) => {
-            const data = String(message.data);
-
-            if (data.includes('"type":"ack"')) {
-              resolve(JSON.parse(data).result);
-            }
-          });
-        },
-      );
-
-      socket.send(
-        JSON.stringify({ id: 1, event: "room:join", payload: { name } }),
-      );
-      const result = await ack;
-
-      socket.close();
-
-      return { ok: result.ok, code: result.error?.code ?? null };
-    },
-    { code, name },
-  );
-}
 
 const HANGUL_FILLER = String.fromCodePoint(0x31_64);
 

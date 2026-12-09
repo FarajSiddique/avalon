@@ -38,7 +38,9 @@ function RoomSession({ code }: { code: RoomCode }) {
   const nameErrorId = useId();
   const [nameError, setNameError] = useState<string | null>(null);
   const [seenError, setSeenError] = useState<typeof room.error>(null);
-  const serverError = room.error === seenError ? null : room.error;
+  const [editedSinceJoin, setEditedSinceJoin] = useState(false);
+  const serverError =
+    editedSinceJoin || room.error === seenError ? null : room.error;
   const nameMessage = nameError ?? serverError?.message ?? null;
 
   if (room.status === "closed" && room.closedReason === "left") {
@@ -138,6 +140,7 @@ function RoomSession({ code }: { code: RoomCode }) {
             const problem = nameProblem(name);
 
             setSeenError(room.error);
+            setEditedSinceJoin(false);
             setNameError(problem);
 
             if (problem) {
@@ -169,7 +172,7 @@ function RoomSession({ code }: { code: RoomCode }) {
               aria-describedby={nameErrorId}
               onInput={() => {
                 setNameError(null);
-                setSeenError(room.error);
+                setEditedSinceJoin(true);
               }}
             />
           </div>

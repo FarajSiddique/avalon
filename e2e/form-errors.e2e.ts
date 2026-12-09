@@ -142,3 +142,44 @@ test("on Join room a malformed or taken name is marked, and editing clears it fo
     1,
   );
 });
+
+test("a taken-name reply that lands after the name was edited stays hidden", async ({
+  page,
+  browser,
+}) => {
+  const code = await createRoom(page, "Arthur");
+  const guest = (await newPlayer(browser)).page;
+  const held: Array<() => void> = [];
+
+  await guest.routeWebSocket(/\/api\/socket\//, (client) => {
+    const server = client.connectToServer();
+
+    server.onMessage((frame) => {
+      if (
+        typeof frame === "string" &&
+        frame.includes("Someone in the room has that name.")
+      ) {
+        held.push(() => client.send(frame));
+
+        return;
+      }
+
+      client.send(frame);
+    });
+  });
+  await guest.goto(`/room/${code}`);
+  await onStage(guest, "lobby");
+  const name = field(guest, "Your name");
+  const taken = alert(guest, "Someone in the room has that name.");
+
+  await name.fill("Arthur");
+  await guest.getByRole("button", { name: "Join room" }).click();
+  await expect.poll(() => held.length).toBe(1);
+  await name.fill("Gawain");
+  held[0]?.();
+  await expect(taken).toHaveCount(0);
+  await expect(name).toHaveAttribute("aria-invalid", "false");
+  await guest.waitForTimeout(500);
+  await expect(taken).toHaveCount(0);
+  await expect(name).toHaveAttribute("aria-invalid", "false");
+});

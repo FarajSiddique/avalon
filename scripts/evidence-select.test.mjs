@@ -60,7 +60,7 @@ describe("selectGroups", () => {
     ).toEqual([]);
   });
 
-  test("the table's stylesheet runs every game group, the ten-seat group and the timer group", () => {
+  test("the table's stylesheet runs every game group, the ten-seat group and the timer groups", () => {
     expect(
       selectGroups(["src/components/table/table-stage.css"]).groups,
     ).toEqual([
@@ -71,6 +71,7 @@ describe("selectGroups", () => {
       "@4c-end",
       "@5c-lady",
       "@7-timer",
+      "@7-timeout",
     ]);
   });
 
@@ -179,6 +180,8 @@ describe("runnersFor", () => {
       "5c-lady-1440",
       "7-timer-390",
       "7-timer-1440",
+      "7-timeout-390",
+      "7-timeout-1440",
     ]);
   });
 

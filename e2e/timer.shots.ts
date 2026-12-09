@@ -35,6 +35,7 @@ const [PHONE] = VIEWPORTS;
 
 const TIMEOUT_WAIT = { timeout: 150_000 };
 const SETTLE_MS = 750;
+const PAUSE_LEAD_MS = 250;
 const TURN_SECONDS = 120;
 const QUEST_SECONDS = 18;
 const NOTICE_SECONDS = 60;
@@ -71,9 +72,25 @@ async function shownSeconds(page: Page): Promise<number> {
   );
 }
 
+async function pauseSoon(page: Page): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    const now = await page.evaluate(() => Date.now());
+
+    try {
+      await page.clock.pauseAt(now + PAUSE_LEAD_MS);
+
+      return;
+    } catch (error) {
+      if (attempt >= 3 || !String(error).includes("to the past")) {
+        throw error;
+      }
+    }
+  }
+}
+
 async function pin(page: Page, seconds: number): Promise<void> {
   await expect(page.getByRole("timer")).toBeVisible();
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+  await pauseSoon(page);
   await page.clock.fastForward(250);
   const shown = await shownSeconds(page);
 
@@ -127,7 +144,7 @@ async function hold(
   }
 
   for (const page of pages) {
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+    await pauseSoon(page);
   }
 }
 
@@ -255,8 +272,8 @@ async function dismissRevealOn(page: Page): Promise<void> {
 }
 
 for (const viewport of VIEWPORTS) {
-  test.describe(`timer ${viewport.width}`, { tag: "@7-timer" }, () => {
-    test("lobby", async ({ browser }) => {
+  test.describe(`timer ${viewport.width}`, () => {
+    test("lobby", { tag: "@7-timer" }, async ({ browser }) => {
       test.setTimeout(240_000);
       const capture = capturesFor(viewport);
       const host = await newPlayer(browser, sizeFor(viewport));
@@ -293,7 +310,7 @@ for (const viewport of VIEWPORTS) {
       await capture(guest.page, "timer-lobby-guest-60");
     });
 
-    test("turns", async ({ browser }) => {
+    test("turns", { tag: "@7-timer" }, async ({ browser }) => {
       test.setTimeout(900_000);
       const capture = capturesFor(viewport);
       const game = await timedGame(browser, TURN_SECONDS, viewport);
@@ -378,7 +395,7 @@ for (const viewport of VIEWPORTS) {
       await pinnedShot(capture, watch, QUEST_SECONDS, "timer-quest-other");
     });
 
-    test("timeouts", async ({ browser }) => {
+    test("timeouts", { tag: "@7-timeout" }, async ({ browser }) => {
       test.setTimeout(600_000);
       const capture = capturesFor(viewport);
       const game = await timedGame(browser, NOTICE_SECONDS, viewport);

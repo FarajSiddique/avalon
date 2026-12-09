@@ -38,6 +38,19 @@ const VOTE = [
   "src/components/table/use-vote-reveal.ts",
 ];
 
+const TIMER = [
+  "e2e/timer.shots.ts",
+  "e2e/lady-table.ts",
+  "e2e/game-capture.ts",
+  ...TABLE,
+  ...VOTE,
+  "src/components/lobby/{lobby-screen,host-settings,turn-timer-setting}.tsx",
+  "src/components/lobby/summaries.ts",
+  "src/components/table/{quest-hand-panel,quest-reveal-card,turn-timer,timeout-notice,timed-out-mark}.tsx",
+  "src/components/table/{timer-words,history-rows,use-quest-hand}.ts",
+  "src/components/table/turn-timer.css",
+];
+
 export const GROUPS = {
   "@landing": [
     "e2e/app.shots.ts",
@@ -94,18 +107,8 @@ export const GROUPS = {
     "src/components/table/lady-*.{ts,tsx}",
     "src/components/table/use-lady-pick.ts",
   ],
-  "@7-timer": [
-    "e2e/timer.shots.ts",
-    "e2e/lady-table.ts",
-    "e2e/game-capture.ts",
-    ...TABLE,
-    ...VOTE,
-    "src/components/lobby/{lobby-screen,host-settings,turn-timer-setting}.tsx",
-    "src/components/lobby/summaries.ts",
-    "src/components/table/{quest-hand-panel,quest-reveal-card,turn-timer,timeout-notice,timed-out-mark}.tsx",
-    "src/components/table/{timer-words,history-rows,use-quest-hand}.ts",
-    "src/components/table/turn-timer.css",
-  ],
+  "@7-timer": TIMER,
+  "@7-timeout": TIMER,
 } satisfies Record<string, ReadonlyArray<string>>;
 
 export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
@@ -115,6 +118,7 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@4c-end",
   "@5c-lady",
   "@7-timer",
+  "@7-timeout",
 ];
 
 export const WIDTHS = [390, 1440] as const;

@@ -89,6 +89,11 @@ export const GROUPS = {
     "src/components/table/quest-hand-panel.tsx",
     "src/components/table/use-quest-hand.ts",
   ],
+  "@3e-long-names": [
+    "e2e/long-names.shots.ts",
+    "e2e/game-capture.ts",
+    "src/components/role/**",
+  ],
   "@4c-end": [
     "e2e/end.shots.ts",
     "e2e/quest-table.ts",

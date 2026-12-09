@@ -5,11 +5,12 @@ import {
   Constellation,
   constellationFor,
 } from "@/components/art/constellation";
-import { joinNames, playerNames } from "@/components/lobby/names";
+import { playerNames } from "@/components/lobby/names";
+import { knownNames, nameSeparator } from "./known-names";
 
 interface KnowledgeText {
   title: string;
-  names: string | null;
+  names: Array<string> | null;
   nameTone: string;
   note: string | null;
 }
@@ -22,7 +23,7 @@ function describeKnowledge(view: GameView): KnowledgeText {
     case "merlin":
       return {
         title: "These players are Evil",
-        names: joinNames(playerNames(view, knowledge.evilIds)),
+        names: playerNames(view, knowledge.evilIds),
         nameTone: "var(--evil)",
         note: inPlay.includes("mordred")
           ? "Mordred is in this game and stays hidden from you."
@@ -31,7 +32,7 @@ function describeKnowledge(view: GameView): KnowledgeText {
     case "evil":
       return {
         title: "Your fellow Evil players",
-        names: joinNames(playerNames(view, knowledge.allyIds)),
+        names: playerNames(view, knowledge.allyIds),
         nameTone: "var(--evil)",
         note: inPlay.includes("oberon")
           ? "Oberon is in this game. You do not know who he is."
@@ -40,7 +41,7 @@ function describeKnowledge(view: GameView): KnowledgeText {
     case "percival":
       return {
         title: "One of these is Merlin",
-        names: joinNames(playerNames(view, knowledge.merlinCandidateIds)),
+        names: playerNames(view, knowledge.merlinCandidateIds),
         nameTone: "var(--ink)",
         note: "The other is Morgana. You cannot tell them apart.",
       };
@@ -72,9 +73,7 @@ export function RoleFace({
       <Constellation
         figure={figure}
         color={tone}
-        className={
-          compact ? "h-[4rem] w-auto" : "h-[5.25rem] w-auto lg:h-[10rem]"
-        }
+        className={compact ? "h-[4rem] w-auto" : "h-[4rem] w-auto lg:h-[10rem]"}
       />
       <span className="text-ink-muted block text-[0.8125rem] font-extrabold tracking-[0.14em] uppercase">
         {figure.name}
@@ -83,7 +82,7 @@ export function RoleFace({
         className={
           compact
             ? "font-display text-ink mt-1 block text-[2rem] leading-none font-medium"
-            : "font-display text-ink mt-1.5 block text-[2.5rem] leading-none font-medium lg:mt-3 lg:text-[3.25rem]"
+            : "font-display text-ink mt-1 block text-[2.5rem] leading-none font-medium lg:mt-3 lg:text-[3.25rem]"
         }
       >
         <span className="sr-only">You are </span>
@@ -96,7 +95,7 @@ export function RoleFace({
         className={
           compact
             ? "text-ink mt-2 mb-3 block text-base leading-snug"
-            : "text-ink mt-2.5 mb-3 block text-base leading-snug lg:text-[1.0625rem]"
+            : "text-ink mt-2 mb-3 block text-base leading-snug lg:mt-2.5 lg:text-[1.0625rem]"
         }
       >
         {role.summary}
@@ -105,18 +104,37 @@ export function RoleFace({
         <span className="text-ink-muted block text-base font-bold">
           {knowledge.title}
         </span>
-        {knowledge.names && (
+        {knowledge.names && knowledge.names.length > 0 ? (
           <span
             className={
               compact
                 ? "font-display block text-[1.375rem] leading-tight font-medium"
-                : "font-display block text-[1.625rem] leading-tight font-medium"
+                : "font-display block text-[1.375rem] leading-[1.15] font-medium lg:text-[1.625rem] lg:leading-tight"
             }
             style={{ color: knowledge.nameTone }}
           >
-            {knowledge.names}
+            {knownNames(knowledge.names).map((name, index, all) => (
+              <span
+                key={name.full}
+                data-known-name=""
+                title={name.full}
+                className="block truncate"
+              >
+                {name.shown === name.full ? (
+                  name.full
+                ) : (
+                  <>
+                    <span aria-hidden="true">{name.shown}</span>
+                    <span className="sr-only">{name.full}</span>
+                  </>
+                )}
+                <span className="sr-only">
+                  {nameSeparator(index, all.length)}
+                </span>
+              </span>
+            ))}
           </span>
-        )}
+        ) : null}
         <span className="text-ink mt-1 block text-base leading-snug">
           {knowledge.note ?? role.knowledge}
         </span>

@@ -81,13 +81,13 @@ describe("selectGroups", () => {
     ).toContain("@3a-role");
   });
 
-  test("files for two screens run both, in the map's order", () => {
+  test("files for two screens run every group that shows them, in the map's order", () => {
     expect(
       selectGroups([
         "src/components/role/role-screen.tsx",
         "src/routes/_app/index.tsx",
       ]).groups,
-    ).toEqual(["@landing", "@3a-role"]);
+    ).toEqual(["@landing", "@3a-role", "@3e-long-names"]);
   });
 });
 

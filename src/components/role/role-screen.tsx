@@ -122,16 +122,16 @@ export function RoleScreen({
 
       <section
         aria-label="Your role card"
-        className={`${shown} absolute inset-x-0 bottom-0 flex flex-col [--skycard-height:260px] lg:inset-x-auto lg:top-6 lg:right-6 lg:bottom-6 lg:w-[26rem] lg:justify-end lg:[--skycard-height:480px]`}
+        className={`${shown} relative mt-auto flex min-h-0 flex-col [--skycard-height:260px] lg:absolute lg:inset-x-auto lg:top-6 lg:right-6 lg:bottom-6 lg:mt-0 lg:w-[26rem] lg:justify-end lg:[--skycard-height:480px]`}
         style={at(140)}
       >
-        <div className="px-4 pb-3 lg:px-0">
+        <div className="min-h-0 overflow-y-auto px-4 pt-2 pb-3 lg:px-0 lg:pt-0">
           <SkyCard onHold={onHold}>
             <RoleFace view={view} />
           </SkyCard>
         </div>
 
-        <div className="sl-panel flex flex-col gap-2.5 rounded-b-none border-b-0 px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] lg:rounded-b-[var(--corner-lg)] lg:border-b lg:px-5 lg:pb-5">
+        <div className="sl-panel flex flex-none flex-col gap-2.5 rounded-b-none border-b-0 px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] lg:rounded-b-[var(--corner-lg)] lg:border-b lg:px-5 lg:pb-5">
           <p className="flex items-center justify-between gap-3 text-base font-bold">
             <span>
               {confirmedIds.length} of {view.players.length} have confirmed

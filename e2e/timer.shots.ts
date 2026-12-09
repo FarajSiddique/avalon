@@ -244,7 +244,9 @@ async function dismissRevealOn(page: Page): Promise<void> {
       return;
     }
 
-    await round.getByRole("button", { name: "Continue", exact: true }).click();
+    await round
+      .getByRole("button", { name: "Continue", exact: true })
+      .click(STAGE_TIMEOUT);
     await page.waitForTimeout(300);
   }
 }

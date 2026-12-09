@@ -2,6 +2,20 @@ import { test, type Page } from "@playwright/test";
 
 export const SCENE_PAGE_BUDGET = { e2e: 5, screenshots: 3 } as const;
 
+export function sceneBudget(project: string): number {
+  const budget = Object.entries(SCENE_PAGE_BUDGET).find(
+    ([name]) => name === project,
+  )?.[1];
+
+  if (budget === undefined) {
+    throw new Error(
+      `The Playwright project "${project}" has no scene page budget. Add it to SCENE_PAGE_BUDGET in e2e/scene-budget.ts.`,
+    );
+  }
+
+  return budget;
+}
+
 export async function scenePageCount(page: Page): Promise<number> {
   const browser = page.context().browser();
   const pages = browser
@@ -20,10 +34,7 @@ export async function scenePageCount(page: Page): Promise<number> {
 
 export async function expectSceneBudget(page: Page): Promise<void> {
   const project = test.info().project.name;
-  const budget =
-    project === "screenshots"
-      ? SCENE_PAGE_BUDGET.screenshots
-      : SCENE_PAGE_BUDGET.e2e;
+  const budget = sceneBudget(project);
   const count = await scenePageCount(page);
 
   if (count > budget) {

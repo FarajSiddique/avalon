@@ -63,7 +63,7 @@ describe("the Lady's answer while covered", () => {
     expect(findings("good")).not.toMatch(/Good|Evil/);
   });
 
-  it("plays no sound for either answer", () => {
+  it("plays no sound for either answer @5c-check-8", () => {
     card("good");
     card("evil");
     expect(sound.play).not.toHaveBeenCalled();
@@ -84,13 +84,13 @@ describe("the Lady's answer when held", () => {
     );
   });
 
-  it("differs only in the icon, the word and the tint", () => {
+  it("differs only in the icon, the word and the tint @5c-check-8", () => {
     expect(withoutAnswer(card("good", true))).toBe(
       withoutAnswer(card("evil", true)),
     );
   });
 
-  it("plays no sound for either answer", () => {
+  it("plays no sound for either answer @5c-check-8", () => {
     sound.play.mockClear();
     card("good", true);
     card("evil", true);

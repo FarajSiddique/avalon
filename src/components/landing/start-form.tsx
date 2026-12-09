@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useId, useRef, useState } from "react";
-import { focusField, NAME_MISSING } from "@/client/form-field";
+import { focusField, nameProblem } from "@/client/form-field";
 import { saveToken } from "@/client/session";
 import { loadSavedAvatar } from "@/client/use-avatar";
 import { useHydrated } from "@/client/use-hydrated";
@@ -40,7 +40,7 @@ export function StartForm() {
   const [busy, setBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
-  const [nameMissing, setNameMissing] = useState(false);
+  const [nameInvalid, setNameInvalid] = useState(false);
   const gate = useWebGLGate();
   const stageFailed = useStageStatus() === "failed";
   const stage = useStageStore();
@@ -76,9 +76,11 @@ export function StartForm() {
       return;
     }
 
-    if (!name) {
-      setNameMissing(true);
-      setCreateError(NAME_MISSING);
+    const problem = nameProblem(name);
+
+    if (problem) {
+      setNameInvalid(true);
+      setCreateError(problem);
       focusField(form, "table-name");
 
       return;
@@ -151,13 +153,11 @@ export function StartForm() {
             spellCheck={false}
             enterKeyHint="go"
             required
-            aria-invalid={nameMissing}
+            aria-invalid={nameInvalid}
             aria-describedby={createErrorId}
             onInput={() => {
-              if (nameMissing) {
-                setNameMissing(false);
-                setCreateError(null);
-              }
+              setNameInvalid(false);
+              setCreateError(null);
             }}
           />
         </div>

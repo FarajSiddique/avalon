@@ -1,6 +1,6 @@
 import { Link, Navigate } from "@tanstack/react-router";
 import { useId, useRef, useState } from "react";
-import { focusField, NAME_MISSING } from "@/client/form-field";
+import { focusField, nameProblem } from "@/client/form-field";
 import { useRoom } from "@/client/use-room";
 import { useWebGLGate } from "@/client/use-webgl-gate";
 import { useStageSlot, useStageStatus } from "@/components/stage/stage-context";
@@ -36,7 +36,12 @@ function RoomSession({ code }: { code: RoomCode }) {
   );
   const nameId = useId();
   const nameErrorId = useId();
-  const [nameMissing, setNameMissing] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [seenError, setSeenError] = useState<typeof room.error>(null);
+  const [editedSinceJoin, setEditedSinceJoin] = useState(false);
+  const serverError =
+    editedSinceJoin || room.error === seenError ? null : room.error;
+  const nameMessage = nameError ?? serverError?.message ?? null;
 
   if (room.status === "closed" && room.closedReason === "left") {
     return <Navigate to="/" />;
@@ -132,8 +137,13 @@ function RoomSession({ code }: { code: RoomCode }) {
             const value = new FormData(form).get("table-name");
             const name = normalizeName(typeof value === "string" ? value : "");
 
-            if (!name) {
-              setNameMissing(true);
+            const problem = nameProblem(name);
+
+            setSeenError(room.error);
+            setEditedSinceJoin(false);
+            setNameError(problem);
+
+            if (problem) {
               focusField(form, "table-name");
 
               return;
@@ -158,9 +168,12 @@ function RoomSession({ code }: { code: RoomCode }) {
               spellCheck={false}
               enterKeyHint="go"
               required
-              aria-invalid={nameMissing}
+              aria-invalid={nameMessage !== null}
               aria-describedby={nameErrorId}
-              onInput={() => setNameMissing(false)}
+              onInput={() => {
+                setNameError(null);
+                setEditedSinceJoin(true);
+              }}
             />
           </div>
           <button type="submit" className="sl-btn sl-btn--primary w-full">
@@ -172,7 +185,7 @@ function RoomSession({ code }: { code: RoomCode }) {
             role="alert"
             className="text-fail -mt-2 min-h-5 text-sm"
           >
-            {nameMissing ? NAME_MISSING : room.error?.message}
+            {nameMessage}
           </p>
         </form>
       )}

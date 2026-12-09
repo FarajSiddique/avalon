@@ -35,6 +35,7 @@ const [PHONE] = VIEWPORTS;
 const TIMEOUT_WAIT = { timeout: 150_000 };
 const SETTLE_MS = 750;
 const TURN_SECONDS = 120;
+const QUEST_SECONDS = 18;
 
 type Viewport = (typeof VIEWPORTS)[number];
 
@@ -362,12 +363,6 @@ for (const viewport of VIEWPORTS) {
       await expect(lead.locator("[data-timeout-notice='vote']")).toBeVisible(
         TIMEOUT_WAIT,
       );
-      await expect(
-        lead.locator("[data-vote-reveal] [data-timed-out]"),
-      ).toBeVisible();
-      await expect(lead.locator("[data-tally]")).toBeVisible();
-      await capture(lead, "timer-notice-vote");
-
       await phase("quest");
       await act(partner, { type: "play_card", card: "success" });
 
@@ -378,9 +373,14 @@ for (const viewport of VIEWPORTS) {
       await expect(watch.locator("[data-cards-played]")).toHaveText(
         "1 of 2 cards played",
       );
-      await hold([watch, mate], 24, TURN_SECONDS);
-      await pinnedShot(capture, watch, 24, "timer-quest-other");
-      await pinnedShot(capture, mate, 24, "timer-quest-you");
+      await hold([watch, mate], QUEST_SECONDS, TURN_SECONDS);
+      await pinnedShot(capture, mate, QUEST_SECONDS, "timer-quest-you");
+      await pinnedShot(capture, watch, QUEST_SECONDS, "timer-quest-other");
+      await expect(
+        lead.locator("[data-vote-reveal] [data-timed-out]"),
+      ).toBeVisible();
+      await expect(lead.locator("[data-tally]")).toBeVisible();
+      await capture(lead, "timer-notice-vote");
 
       for (const page of [mate, watch]) {
         await page.clock.resume();

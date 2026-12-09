@@ -60,6 +60,31 @@ describe("input cleanup", () => {
     }
   });
 
+  it.each([
+    ["Hangul filler", [0x31_64]],
+    ["halfwidth Hangul filler", [0xff_a0]],
+    ["Hangul choseong and jungseong fillers", [0x11_5f, 0x11_60]],
+    ["fillers around a hyphen", [0x31_64, 0x2d, 0x31_64]],
+    ["fillers around a space", [0x31_64, 0x20, 0xff_a0]],
+  ])("refuses a name of only %s, which shows as blank", (_, codePoints) => {
+    expect(NAME_PATTERN.test(String.fromCodePoint(...codePoints))).toBe(false);
+  });
+
+  it.each([
+    "Wren",
+    "José",
+    "Zoë",
+    "李雷",
+    "Анна",
+    "Νίκος",
+    "けんじ",
+    "한별",
+    "ดา",
+    "7",
+  ])("still accepts %s", (name) => {
+    expect(NAME_PATTERN.test(name)).toBe(true);
+  });
+
   it("normalizes typed room codes", () => {
     expect(normalizeRoomCode(" bc-dq ")).toBe("BCDQ");
   });

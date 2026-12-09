@@ -51,7 +51,8 @@ export const ROOM_CODE_PATTERN = new RegExp(
 );
 
 export const NAME_MAX_LENGTH = 16;
-export const NAME_PATTERN = /^[\p{L}\p{N}](?:[\p{L}\p{N} _'-]*[\p{L}\p{N}])?$/u;
+export const NAME_PATTERN =
+  /^(?=.*?(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}])[\p{L}\p{N}](?:[\p{L}\p{N} _'-]*[\p{L}\p{N}])?$/u;
 
 export function normalizeName(raw: string): string {
   return raw.trim().replaceAll(/\s+/g, " ");

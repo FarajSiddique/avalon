@@ -68,6 +68,14 @@ describe("lobby:avatar", () => {
     expect(avatarInputSchema.parse({ avatar: look })).toEqual({ avatar: look });
   });
 
+  it("accepts the white cloak", () => {
+    const white: Avatar = { ...look, cloak: "white" };
+
+    expect(avatarInputSchema.parse({ avatar: white })).toEqual({
+      avatar: white,
+    });
+  });
+
   it.each(invalidLooks)("refuses %s", (_case, avatar) => {
     expect(avatarInputSchema.safeParse({ avatar }).success).toBe(false);
   });

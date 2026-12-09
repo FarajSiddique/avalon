@@ -73,6 +73,37 @@ describe("avatarFor", () => {
     expect(avatarFor("p-merlin")).toEqual(avatarFor("p-merlin"));
   });
 
+  it("gives the same default looks as before the white cloak", () => {
+    const before = {
+      "seat-1": "female/bronze/river/hood/sun",
+      "seat-2": "male/honey/slate/bare/sun",
+      wren: "female/porcelain/slate/hood/key",
+      ansel: "male/peach/canvas/hood/leaf",
+      briar: "female/starborn/slate/cap/moon",
+      cora: "male/moss/river/helm/key",
+      "0f3c9a": "female/bronze/moss/cap/leaf",
+      a1b2c3d4: "male/gilded/amber/circlet/leaf",
+      "player-7": "female/lilac/rose/hood/star",
+      x: "female/ebony/slate/bare/sun",
+      "guest-42": "female/moss/rose/hood/sun",
+      "4c2e8f1a-9b": "female/starborn/slate/circlet/sun",
+    };
+    const now = Object.fromEntries(
+      Object.keys(before).map((id) => [id, avatarKey(avatarFor(id))]),
+    );
+
+    expect(now).toEqual(before);
+  });
+
+  it("never deals the white cloak by default", () => {
+    const cloaks = new Set(
+      Array.from({ length: 2000 }, (_, i) => avatarFor(`id-${i}`).cloak),
+    );
+
+    expect(cloaks).not.toContain("white");
+    expect(cloaks.size).toBe(CLOAKS.length - 1);
+  });
+
   it("always gives a valid look", () => {
     for (const id of ["", "a", ...ids]) {
       expect(isValid(avatarFor(id))).toBe(true);

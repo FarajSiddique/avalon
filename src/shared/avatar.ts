@@ -1,4 +1,4 @@
-export const CLOAKS = [
+const STARTER_CLOAKS = [
   "rose",
   "indigo",
   "river",
@@ -8,6 +8,8 @@ export const CLOAKS = [
   "canvas",
   "slate",
 ] as const;
+
+export const CLOAKS = [...STARTER_CLOAKS, "white"] as const;
 export const HEADWEAR = ["bare", "hood", "helm", "circlet", "cap"] as const;
 export const BODIES = ["male", "female"] as const;
 export const SKINS = [
@@ -102,7 +104,7 @@ export function avatarFor(id: string): Avatar {
   return {
     body: at(BODIES, 0, h2),
     skin: at(SKINS, 8, h2),
-    cloak: at(CLOAKS, 0),
+    cloak: at(STARTER_CLOAKS, 0),
     headwear: at(HEADWEAR, 8),
     emblem: at(EMBLEMS, 16),
   };

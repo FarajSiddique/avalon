@@ -180,3 +180,23 @@ test("lobby:avatar changes a seated guest's look; an invalid one is refused", as
   expect(codes).toEqual(["NOT_IN_ROOM", "OK", "OK", "INVALID_PAYLOAD"]);
   await expect.poll(() => lastLookOf(seen, "Ansel")).toEqual(changed);
 });
+
+test("lobby:avatar takes the white cloak and still refuses an unknown one", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const seen = watchSeats(host.page);
+  const code = await createRoom(host.page, "Wren");
+  const white: Avatar = { ...look, cloak: "white" };
+  const codes = await rawRequests(host.page, code, [
+    { event: "room:join", payload: { name: "Ansel", avatar: look } },
+    { event: "lobby:avatar", payload: { avatar: white } },
+    {
+      event: "lobby:avatar",
+      payload: { avatar: { ...look, cloak: "crimson" } },
+    },
+  ]);
+
+  expect(codes).toEqual(["OK", "OK", "INVALID_PAYLOAD"]);
+  await expect.poll(() => lastLookOf(seen, "Ansel")).toEqual(white);
+});

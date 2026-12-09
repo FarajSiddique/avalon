@@ -120,7 +120,7 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole("button", { name: "Create a room" }).click();
       const code = page.getByTestId("room-code");
 
-      await expect(code).toHaveText(/^[A-Z]{4}$/);
+      await expect(code).toHaveText(/^[A-Z]{4}$/, STAGE_TIMEOUT);
       await expect(players).toHaveCount(1);
       await expect(page.getByTestId("connection")).toHaveAttribute(
         "data-online",

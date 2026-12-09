@@ -5,6 +5,7 @@ import type { GameView } from "@/shared/views";
 import { RoleScreen } from "@/components/role/role-screen";
 import { EndScreen } from "@/components/table/end-screen";
 import { TableScreen } from "@/components/table/table-screen";
+import { useFinalLead } from "@/components/table/use-final-lead";
 import { useTableReveal } from "@/components/table/use-table-reveal";
 
 export function GameScreen({
@@ -20,6 +21,7 @@ export function GameScreen({
 }) {
   const { phase } = view;
   const reveal = useTableReveal(view, link);
+  const finalLead = useFinalLead(view);
 
   useChangeCue(String(view.ladyLog.length), "crown-pass");
 
@@ -47,6 +49,7 @@ export function GameScreen({
           client={client}
           reveal={reveal}
           error={error}
+          finalLead={finalLead}
         />
       );
   }

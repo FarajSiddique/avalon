@@ -97,6 +97,7 @@ const sentViewSchema = z.object({
     .array(z.object({ kind: z.string(), allowed: z.number().optional() }))
     .optional(),
   leaderId: z.string().optional(),
+  rejections: z.number().optional(),
   turn: z
     .object({ endsAt: z.number(), serverNow: z.number() })
     .nullable()

@@ -3,6 +3,7 @@ import type { RoomClient } from "@/client/room-client";
 import { play } from "@/client/sound";
 import { useCountCues } from "@/client/use-count-cues";
 import { useTurnTitle } from "@/client/use-turn-title";
+import { MAX_REJECTIONS } from "@/shared/constants";
 import type { ProtocolError } from "@/shared/protocol";
 import type { GameView, PlayerId } from "@/shared/views";
 import { IconArrowRight, IconEye, IconTarget } from "@/components/ui/icons";
@@ -32,6 +33,9 @@ import { cardsFromKey, cardsKey } from "./quest-cards";
 import { QuestRevealCard } from "./quest-reveal-card";
 import { TableShell } from "./table-shell";
 import { ENDING_TIMELINE } from "./timelines";
+import { TimeoutNotice } from "./timeout-notice";
+import { leadNotice } from "./timer-words";
+import type { FinalLead } from "./use-final-lead";
 import { useTablePlayers } from "./use-table-players";
 import { useLadyPick } from "./use-lady-pick";
 import type { Reveal } from "./use-table-reveal";
@@ -70,6 +74,16 @@ function PrimaryButton({
   );
 }
 
+function FinalLeadNotice({ view, lead }: { view: GameView; lead: FinalLead }) {
+  const words = leadNotice(view, lead, MAX_REJECTIONS);
+
+  return (
+    <div className="mb-3">
+      <TimeoutNotice kind="lead" line={words.line} detail={words.rejection} />
+    </div>
+  );
+}
+
 function StatusLine({ children }: { children: string }) {
   return (
     <p
@@ -89,12 +103,14 @@ export function EndScreen({
   client,
   reveal,
   error,
+  finalLead = null,
 }: {
   view: GameView;
   phase: EndPhase;
   client: RoomClient;
   reveal: Reveal | null;
   error: ProtocolError | null;
+  finalLead?: FinalLead | null;
 }) {
   const players = useTablePlayers(view);
 
@@ -397,13 +413,16 @@ export function EndScreen({
       title,
       line: verdict ? "Every role is shown. Talk it over together." : "",
       panel: (
-        <GameOverPanel
-          view={view}
-          phase={phase}
-          verdict={verdict}
-          turned={turned}
-          moving={ending?.moving ?? false}
-        />
+        <>
+          {finalLead ? <FinalLeadNotice view={view} lead={finalLead} /> : null}
+          <GameOverPanel
+            view={view}
+            phase={phase}
+            verdict={verdict}
+            turned={turned}
+            moving={ending?.moving ?? false}
+          />
+        </>
       ),
       actions: (
         <>

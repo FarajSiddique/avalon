@@ -479,6 +479,45 @@ for (const viewport of VIEWPORTS) {
       await section.scrollIntoViewIfNeeded();
       await capture(watch, "timer-history");
     });
+
+    test("fifth rejection", { tag: "@7-timer" }, async ({ browser }) => {
+      test.setTimeout(300_000);
+      const capture = capturesFor(viewport);
+      const game = await timedGame(browser, 30, viewport);
+      const { code, players, playerAt, seat, act, phase } = game;
+
+      await confirmAll(
+        game.table.asTable(),
+        players.map((p) => p.held),
+      );
+
+      for (let round = 0; round < 4; round += 1) {
+        await phase("team_building");
+        await act(playerAt(round), {
+          type: "propose_team",
+          playerIds: [seat(round), seat(round + 1)],
+        });
+        await phase("team_vote");
+
+        for (const player of players) {
+          await act(player, { type: "vote", vote: "reject" });
+        }
+      }
+
+      await phase("team_building");
+      const slow = await openClocked(playerAt(4), code);
+      const watch = await openClocked(playerAt(1), code);
+
+      for (const page of [slow, watch]) {
+        await expect(page.locator("[data-timeout-notice='lead']")).toBeVisible(
+          TIMEOUT_WAIT,
+        );
+        await expect(page.locator("[data-verdict-line]")).toBeVisible();
+      }
+
+      await capture(slow, "timer-fifth-rejection-you");
+      await capture(watch, "timer-fifth-rejection");
+    });
   });
 }
 

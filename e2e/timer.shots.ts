@@ -36,6 +36,7 @@ const TIMEOUT_WAIT = { timeout: 150_000 };
 const SETTLE_MS = 750;
 const TURN_SECONDS = 120;
 const QUEST_SECONDS = 18;
+const NOTICE_SECONDS = 60;
 
 type Viewport = (typeof VIEWPORTS)[number];
 
@@ -360,9 +361,7 @@ for (const viewport of VIEWPORTS) {
         await page.clock.resume();
       }
 
-      await expect(lead.locator("[data-timeout-notice='vote']")).toBeVisible(
-        TIMEOUT_WAIT,
-      );
+      await act(absent, { type: "vote", vote: "approve" });
       await phase("quest");
       await act(partner, { type: "play_card", card: "success" });
 
@@ -376,15 +375,57 @@ for (const viewport of VIEWPORTS) {
       await hold([watch, mate], QUEST_SECONDS, TURN_SECONDS);
       await pinnedShot(capture, mate, QUEST_SECONDS, "timer-quest-you");
       await pinnedShot(capture, watch, QUEST_SECONDS, "timer-quest-other");
+    });
+
+    test("timeouts", async ({ browser }) => {
+      test.setTimeout(600_000);
+      const capture = capturesFor(viewport);
+      const game = await timedGame(browser, NOTICE_SECONDS, viewport);
+      const { code, playerAt, seat, act, phase } = game;
+      const leader = playerAt(0);
+      const nextLeader = playerAt(1);
+      const partner = playerAt(2);
+      const absent = playerAt(3);
+
+      const lead = await openClocked(leader, code);
+      const mate = await openClocked(nextLeader, code);
+      const watch = await openClocked(absent, code);
+
+      await confirmAll(
+        game.table.asTable(),
+        game.players.map((p) => p.held),
+      );
+
+      for (const page of [lead, mate, watch]) {
+        await expect(
+          page.locator("main[data-step='team_building']"),
+        ).toBeVisible(STAGE_TIMEOUT);
+      }
+
+      await act(leader, {
+        type: "propose_team",
+        playerIds: [seat(1), seat(2)],
+      });
+
+      for (const player of [leader, nextLeader, partner, playerAt(4)]) {
+        await act(player, { type: "vote", vote: "approve" });
+      }
+
+      await expect(lead.locator("[data-timeout-notice='vote']")).toBeVisible(
+        TIMEOUT_WAIT,
+      );
+      await phase("quest");
+      await act(partner, { type: "play_card", card: "success" });
+
+      for (const page of [mate, watch]) {
+        await dismissRevealOn(page);
+      }
+
       await expect(
         lead.locator("[data-vote-reveal] [data-timed-out]"),
       ).toBeVisible();
       await expect(lead.locator("[data-tally]")).toBeVisible();
       await capture(lead, "timer-notice-vote");
-
-      for (const page of [mate, watch]) {
-        await page.clock.resume();
-      }
 
       await expect(watch.locator("[data-timeout-notice='quest']")).toBeVisible(
         TIMEOUT_WAIT,

@@ -32,8 +32,9 @@ const CLIPS = path.join(
 
 const [PHONE] = VIEWPORTS;
 
-const TIMEOUT_WAIT = { timeout: 90_000 };
+const TIMEOUT_WAIT = { timeout: 150_000 };
 const SETTLE_MS = 750;
+const TURN_SECONDS = 120;
 
 type Viewport = (typeof VIEWPORTS)[number];
 
@@ -288,9 +289,9 @@ for (const viewport of VIEWPORTS) {
     });
 
     test("turns", async ({ browser }) => {
-      test.setTimeout(600_000);
+      test.setTimeout(900_000);
       const capture = capturesFor(viewport);
-      const game = await timedGame(browser, 60, viewport);
+      const game = await timedGame(browser, TURN_SECONDS, viewport);
       const { code, playerAt, seat, act, phase } = game;
       const leader = playerAt(0);
       const nextLeader = playerAt(1);
@@ -313,7 +314,7 @@ for (const viewport of VIEWPORTS) {
         ).toBeVisible(STAGE_TIMEOUT);
       }
 
-      await hold([lead, watch], 42);
+      await hold([lead, watch], 42, TURN_SECONDS);
       await pinnedShot(capture, lead, 42, "timer-lead-you");
       await pinnedShot(capture, watch, 42, "timer-lead-other");
 
@@ -334,10 +335,10 @@ for (const viewport of VIEWPORTS) {
       }
 
       await expect(lead.getByRole("timer")).toBeVisible();
-      await hold([watch, lead], 37);
+      await hold([watch, lead], 37, TURN_SECONDS);
       await pinnedShot(capture, watch, 37, "timer-vote-you");
       await pinnedShot(capture, lead, 37, "timer-vote-done");
-      await hold([watch, lead], 8, 60);
+      await hold([watch, lead], 8, TURN_SECONDS);
       await pinnedShot(capture, watch, 8, "timer-last10-vote-you");
       await expect(
         watch.locator("[data-turn-timer='last']").first(),
@@ -375,7 +376,7 @@ for (const viewport of VIEWPORTS) {
       await expect(watch.locator("[data-cards-played]")).toHaveText(
         "1 of 2 cards played",
       );
-      await hold([watch, mate], 24);
+      await hold([watch, mate], 24, TURN_SECONDS);
       await pinnedShot(capture, watch, 24, "timer-quest-other");
       await pinnedShot(capture, mate, 24, "timer-quest-you");
 
@@ -408,7 +409,9 @@ for (const viewport of VIEWPORTS) {
       await openSection(watch, /^Vote history/);
       const section = watch.locator("section[aria-label='Vote history']");
 
-      await expect(section.locator("[data-timed-out]").first()).toBeVisible();
+      await expect(section.locator("[data-timed-out]").first()).toBeVisible(
+        STAGE_TIMEOUT,
+      );
       await expect(section).toContainText("ran out of time");
       await section.scrollIntoViewIfNeeded();
       await capture(watch, "timer-history");

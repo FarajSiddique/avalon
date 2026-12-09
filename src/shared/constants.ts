@@ -63,6 +63,7 @@ export function normalizeRoomCode(raw: string): string {
 
 export const EMPTY_ROOM_TTL_MS = 10 * 60_000;
 export const ROOM_MAX_AGE_MS = 12 * 60 * 60_000;
+export const LOBBY_IDLE_TTL_MS = 30 * 60_000;
 
 export const HOST_AWAY_MS = 60_000;
 

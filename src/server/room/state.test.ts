@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_ROOM_TTL_MS,
   HOST_AWAY_MS,
+  LOBBY_IDLE_TTL_MS,
   MAX_PLAYERS,
   ROOM_MAX_AGE_MS,
 } from "@/shared/constants";
@@ -19,6 +20,7 @@ import {
   nextDue,
   pickConnectedHost,
   pickNextHost,
+  recordActivity,
   setAvatar,
   setReady,
   setSettings,
@@ -182,13 +184,13 @@ describe("room expiry", () => {
     expect(nextDue(state, 1000 + EMPTY_ROOM_TTL_MS)).toBe("expired");
   });
 
-  it("keeps an occupied room until the age cap", () => {
+  it("keeps an occupied lobby until the idle-lobby cap", () => {
     const { deps } = fixedDeps();
     const created = createRoom("BCDF", "Wren", undefined, deps).state;
     const occupied = withPresence(created, new Set([created.hostId]), 1000);
 
-    expect(nextDue(occupied, 2000)).toBe(1000 + ROOM_MAX_AGE_MS);
-    expect(nextDue(occupied, 1000 + ROOM_MAX_AGE_MS)).toBe("expired");
+    expect(nextDue(occupied, 2000)).toBe(1000 + LOBBY_IDLE_TTL_MS);
+    expect(nextDue(occupied, 1000 + LOBBY_IDLE_TTL_MS)).toBe("expired");
   });
 });
 
@@ -633,10 +635,10 @@ describe("next due", () => {
 
   it.each<[string, Partial<RoomState>, number, number | "expired"]>([
     [
-      "an occupied room with its host is due at the age cap",
+      "an occupied lobby with its host is due at the idle-lobby cap",
       { emptySince: null, hostAwaySince: null },
       created,
-      created + ROOM_MAX_AGE_MS,
+      created + LOBBY_IDLE_TTL_MS,
     ],
     [
       "an empty room is due when it would expire",
@@ -1216,5 +1218,79 @@ describe("the turn timer (issue 143)", () => {
 
     expect(upgraded).toEqual(room);
     expect(upgradeRoom(room)).toBe(room);
+  });
+});
+
+function idleCapRooms() {
+  const t = readyTable();
+  const lobbyRoom = recordActivity(
+    { ...t.state, emptySince: null, hostAwaySince: null },
+    NOW,
+  );
+  const playing = applyRoomAction(
+    startAs(t, "Wren", lobbyRoom),
+    t.id("Wren"),
+    { type: "confirm_role" },
+    NOW,
+  );
+  const over = playToEnd(playing);
+
+  return { t, lobbyRoom, playing, over };
+}
+
+describe("the idle-lobby cap (issue 152)", () => {
+  const capAt = NOW + LOBBY_IDLE_TTL_MS;
+
+  it("expires a lobby with a connected player once nobody has acted for the cap", () => {
+    const { lobbyRoom, t } = idleCapRooms();
+    const connected = withPresence(lobbyRoom, t.everyone, capAt - 1);
+
+    expect(connected.emptySince).toBeNull();
+    expect(nextDue(connected, capAt - 1)).toBe(capAt);
+    expect(nextDue(connected, capAt)).toBe("expired");
+  });
+
+  it("does not apply while a game is in progress", () => {
+    const { playing } = idleCapRooms();
+
+    expect(playing.game?.phase.name).toBe("role_reveal");
+    expect(nextDue(playing, capAt)).toBe(playing.createdAt + ROOM_MAX_AGE_MS);
+  });
+
+  it("applies again once the game is over", () => {
+    const { over } = idleCapRooms();
+
+    expect(over.game?.phase.name).toBe("game_over");
+    expect(nextDue(over, capAt)).toBe("expired");
+  });
+
+  it("is pushed back by activity", () => {
+    const { lobbyRoom } = idleCapRooms();
+    const later = NOW + 20 * 60_000;
+    const active = recordActivity(lobbyRoom, later);
+
+    expect(active.lastActivityAt).toBe(later);
+    expect(nextDue(active, capAt)).toBe(later + LOBBY_IDLE_TTL_MS);
+    expect(recordActivity(active, later)).toBe(active);
+  });
+
+  it("stamps a new room with its creation time", () => {
+    const { deps } = fixedDeps(4321);
+
+    expect(
+      createRoom("BCDF", "Wren", undefined, deps).state.lastActivityAt,
+    ).toBe(4321);
+  });
+
+  it("gives a room saved before the cap its creation time, so an old idle lobby expires", () => {
+    const { lobbyRoom } = idleCapRooms();
+    const { lastActivityAt: _, ...old } = lobbyRoom;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
+    const upgraded = upgradeRoom(old as RoomState);
+
+    expect(upgraded.lastActivityAt).toBe(lobbyRoom.createdAt);
+    expect(nextDue(upgraded, lobbyRoom.createdAt + LOBBY_IDLE_TTL_MS)).toBe(
+      "expired",
+    );
   });
 });

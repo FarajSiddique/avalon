@@ -70,7 +70,11 @@ export const GROUPS = {
   ],
   "@3d-ten": [
     "e2e/ten-seats.shots.ts",
-    "src/components/table/{table-shell,team-list,quest-hand-panel}.tsx",
+    "e2e/game-capture.ts",
+    ...TABLE,
+    ...VOTE,
+    "src/components/table/quest-hand-panel.tsx",
+    "src/components/table/use-quest-hand.ts",
   ],
   "@4c-end": [
     "e2e/end.shots.ts",

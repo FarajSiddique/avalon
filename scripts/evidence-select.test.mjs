@@ -60,10 +60,17 @@ describe("selectGroups", () => {
     ).toEqual([]);
   });
 
-  test("the table's stylesheet runs every game group", () => {
+  test("the table's stylesheet runs every game group and the ten-seat group", () => {
     expect(
       selectGroups(["src/components/table/table-stage.css"]).groups,
-    ).toEqual(["@3a-role", "@3b-vote", "@3c-quest", "@4c-end", "@5c-lady"]);
+    ).toEqual([
+      "@3a-role",
+      "@3b-vote",
+      "@3c-quest",
+      "@3d-ten",
+      "@4c-end",
+      "@5c-lady",
+    ]);
   });
 
   test("the team list runs the role group too: 3a's first table shows it", () => {

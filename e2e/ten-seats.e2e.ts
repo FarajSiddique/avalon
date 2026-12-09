@@ -57,16 +57,26 @@ async function expectReachable(page: Page, button: Locator): Promise<void> {
 
       const onTop = await button.evaluate((el) => {
         const rect = el.getBoundingClientRect();
-        const hit = document.elementFromPoint(
-          rect.left + rect.width / 2,
-          rect.top + rect.height / 2,
-        );
+        const inset = 3;
+        const midX = rect.left + rect.width / 2;
+        const midY = rect.top + rect.height / 2;
+        const points = [
+          [midX, midY],
+          [midX, rect.top + inset],
+          [midX, rect.bottom - inset],
+          [rect.left + inset, midY],
+          [rect.right - inset, midY],
+        ];
 
-        if (hit !== null && (hit === el || el.contains(hit))) {
-          return null;
+        for (const [x = 0, y = 0] of points) {
+          const hit = document.elementFromPoint(x, y);
+
+          if (hit === null || (hit !== el && !el.contains(hit))) {
+            return `${Math.round(x)},${Math.round(y)} ${hit ? `${hit.tagName} ${hit.className}` : "nothing"}`;
+          }
         }
 
-        return hit ? `${hit.tagName} ${hit.className}` : "nothing";
+        return null;
       });
 
       return onTop === null
@@ -77,6 +87,26 @@ async function expectReachable(page: Page, button: Locator): Promise<void> {
   expect(
     await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0),
   ).toBe(0);
+}
+
+async function settledBox(button: Locator) {
+  let last: Awaited<ReturnType<Locator["boundingBox"]>> | undefined;
+
+  await expect
+    .poll(
+      async () => {
+        const box = await button.boundingBox();
+        const same = JSON.stringify(box) === JSON.stringify(last);
+
+        last = box;
+
+        return same;
+      },
+      { intervals: [1000] },
+    )
+    .toBe(true);
+
+  return last;
 }
 
 function idOf(player: HeldPlayer): string {
@@ -131,6 +161,37 @@ test("with ten players, every sheet keeps its button on screen", async ({
     await lead.setViewportSize(viewport);
     await expectReachable(lead, propose);
   }
+
+  await lead.setViewportSize({ width: 1440, height: 720 });
+  await lead.reload();
+  await expect(list.locator("[aria-pressed='true']")).toHaveCount(size);
+  const panel = lead.locator("[data-step-panel]");
+
+  await expect
+    .poll(() => panel.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeGreaterThan(0);
+  await expectReachable(lead, propose);
+  const before = await settledBox(propose);
+
+  await panel.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  const area = await panel.boundingBox();
+
+  if (!area) {
+    throw new Error("No step panel");
+  }
+
+  await lead.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+  await lead.mouse.wheel(0, 600);
+  await expect
+    .poll(() => panel.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
+  expect(await settledBox(propose)).toEqual(before);
+  await expectReachable(lead, propose);
+  await expect(
+    list.getByRole("button", { name: new RegExp(`^${NAMES.at(-1) ?? ""}`) }),
+  ).toBeInViewport({ ratio: 1 });
 
   await lead.setViewportSize(PHONE);
   await expectReachable(lead, propose);

@@ -1,5 +1,6 @@
 import type { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import type { Avatar } from "@/shared/avatar";
+import type { Alignment } from "@/shared/roles";
 import type { QuestCard } from "@/shared/views";
 import type { Palette } from "./palette";
 
@@ -27,6 +28,10 @@ export interface Flight {
 
 export type TableShot = "role" | "table" | "team" | "cards" | "portrait";
 
+export type MarkTone = "fail" | "lady" | "neutral";
+
+export type StrikeLook = "fail" | "fading" | "neutral";
+
 export interface TablePlay {
   shot: TableShot;
   leaderId: string | null;
@@ -35,8 +40,9 @@ export interface TablePlay {
   cardsShown: number;
   cardsSettled?: boolean;
   skipped?: boolean;
-  mark?: { id: string; solid: boolean; tone?: "fail" | "lady" } | null;
+  mark?: { id: string; solid: boolean; tone?: MarkTone } | null;
   waiting?: boolean;
+  evil?: { ids: ReadonlyArray<string>; winner: Alignment } | null;
 }
 
 interface Frame {
@@ -79,6 +85,7 @@ export interface ConceptScene {
   setPlayers?(players: ReadonlyArray<TablePlayer>): void;
   anchors?(): ReadonlyMap<string, Vector3>;
   seated?(): number;
+  strike?(): StrikeLook | null;
   settle?(): void;
   setPlay?(play: TablePlay | null): void;
   pick?(x: number, y: number): string | null;

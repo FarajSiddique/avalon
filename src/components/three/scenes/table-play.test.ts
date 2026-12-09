@@ -4,7 +4,7 @@ import { Bin } from "../kit";
 import type { Palette } from "../palette";
 import type { Seating, Standing } from "../seating";
 import type { TablePlay } from "../types";
-import { TablePlayView } from "./table-play";
+import { EVIL_POOL_OPACITY, TablePlayView } from "./table-play";
 
 function fakeCanvas() {
   const ctx = new Proxy(
@@ -62,7 +62,7 @@ function table() {
   const view = new TablePlayView(palette, new Bin(), parent, seating);
   const crown = () => parent.getObjectByName("crown");
 
-  return { view, crown };
+  return { view, crown, parent };
 }
 
 function play(leaderId: string, skipped = false): TablePlay {
@@ -190,5 +190,138 @@ describe("the quest cards", () => {
     cards.update(1 / 60, 0, null);
 
     expect(flips(parent)).toEqual([0, 0]);
+  });
+});
+
+function pools(parent: Group): Array<{ x: number; opacity: number }> {
+  const out: Array<{ x: number; opacity: number }> = [];
+
+  parent.traverse((node) => {
+    const material: unknown = "material" in node ? node.material : null;
+
+    if (node.name === "evil-pool" && node.visible) {
+      out.push({
+        x: node.position.x,
+        opacity:
+          typeof material === "object" &&
+          material !== null &&
+          "opacity" in material &&
+          typeof material.opacity === "number"
+            ? material.opacity
+            : 0,
+      });
+    }
+  });
+
+  return out;
+}
+
+function ending(ids: Array<string>, winner: "good" | "evil"): TablePlay {
+  return { ...play("a"), leaderId: null, evil: { ids, winner } };
+}
+
+describe("the Evil ground pools", () => {
+  it("lies under each Evil seat only, at the strength for the winner", () => {
+    const { view, parent } = table();
+
+    view.set(ending(["b"], "evil"));
+    view.settle();
+
+    expect(pools(parent)).toEqual([{ x: 4, opacity: EVIL_POOL_OPACITY.evil }]);
+
+    view.set(ending(["b"], "good"));
+    view.settle();
+
+    expect(pools(parent)).toEqual([{ x: 4, opacity: EVIL_POOL_OPACITY.good }]);
+  });
+
+  it("is absent before the roles turn over", () => {
+    const { view, parent } = table();
+
+    view.set({ ...play("a"), leaderId: null, evil: null });
+    view.settle();
+
+    expect(pools(parent)).toEqual([]);
+  });
+
+  it("grows in over frames and fades when the room leaves the ending", () => {
+    const { view, parent } = table();
+
+    view.set(ending(["a", "b"], "evil"));
+    view.update(0.1, 0, null);
+    const rising = pools(parent);
+
+    expect(rising).toHaveLength(2);
+    expect(rising[0]?.opacity).toBeGreaterThan(0);
+    expect(rising[0]?.opacity).toBeLessThan(EVIL_POOL_OPACITY.evil);
+
+    view.settle();
+    view.set(null);
+    view.update(0.05, 0, null);
+
+    expect(pools(parent)[0]?.opacity).toBeLessThan(EVIL_POOL_OPACITY.evil);
+
+    view.settle();
+
+    expect(pools(parent)).toEqual([]);
+  });
+});
+
+function struck(tone: "fail" | "neutral"): TablePlay {
+  return {
+    ...play("a"),
+    leaderId: null,
+    mark: { id: "b", solid: true, tone },
+  };
+}
+
+describe("the Assassin's strike ring", () => {
+  it("stays red until the roles turn over, then fades to neutral over frames", () => {
+    const { view } = table();
+
+    view.set(struck("fail"));
+    view.settle();
+
+    expect(view.strike()).toBe("fail");
+
+    view.set(struck("neutral"));
+    view.update(0.1, 0, null);
+
+    expect(view.strike()).toBe("fading");
+
+    view.update(1, 0, null);
+
+    expect(view.strike()).toBe("neutral");
+  });
+
+  it("turns neutral at once when motion is reduced", () => {
+    const { view } = table();
+
+    view.set(struck("fail"));
+    view.settle();
+    view.set(struck("neutral"));
+    view.update(1 / 60, 0, null, true);
+
+    expect(view.strike()).toBe("neutral");
+  });
+
+  it("is no strike while the ring is still dashed or marks the Lady's pick", () => {
+    const { view } = table();
+
+    view.set({
+      ...struck("fail"),
+      mark: { id: "b", solid: false, tone: "fail" },
+    });
+    view.settle();
+
+    expect(view.strike()).toBeNull();
+
+    view.set({
+      ...struck("fail"),
+      mark: { id: "b", solid: true, tone: "lady" },
+    });
+    view.settle();
+
+    expect(view.strike()).toBeNull();
   });
 });

@@ -8,8 +8,14 @@ import {
   type Phone,
   type Seat,
 } from "./quest-table";
-import { closePlayers, sendRequest, STAGE_TIMEOUT } from "./room-helpers";
+import {
+  closePlayers,
+  holdClock,
+  sendRequest,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
 import { cut, restore, socketSwitch } from "./socket-switch";
+import { ENDING_TIMELINE } from "../src/components/table/timelines";
 
 test.afterEach(closePlayers);
 
@@ -47,6 +53,47 @@ async function sharedDom(page: Page): Promise<Array<string>> {
         ),
       )),
   ];
+}
+
+interface Edges {
+  coral: Array<string>;
+  good: number;
+}
+
+async function edges(page: Page): Promise<Edges> {
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+
+    probe.style.border = "1px solid";
+    probe.style.borderColor =
+      "color-mix(in srgb, var(--evil) 75%, var(--line))";
+    document.body.insertAdjacentElement("beforeend", probe);
+    const coral = getComputedStyle(probe).borderTopColor;
+
+    probe.remove();
+    const tags = [...document.querySelectorAll<HTMLElement>("[data-tag]")];
+    const isCoral = (tag: HTMLElement) =>
+      getComputedStyle(tag).borderTopColor === coral;
+
+    return {
+      coral: tags
+        .flatMap((tag) =>
+          isCoral(tag) ? [tag.getAttribute("data-tag") ?? ""] : [],
+        )
+        .sort(),
+      good: tags.filter(
+        (tag) => isCoral(tag) && tag.querySelector("[data-role='good']"),
+      ).length,
+    };
+  });
+}
+
+async function evilTagIds(page: Page): Promise<Array<string>> {
+  return (
+    await page
+      .locator("[data-tag]:has([data-role='evil'])")
+      .evaluateAll((tags) => tags.map((t) => t.getAttribute("data-tag") ?? ""))
+  ).sort();
 }
 
 test("the assassination, both endings and back to the lobby", async ({
@@ -213,7 +260,32 @@ test("the assassination, both endings and back to the lobby", async ({
   await hit.waitForTimeout(1300);
   await hit.mouse.up();
   expect((await now()).phase?.name).toBe("assassination");
+  await watcher.scene.emulateMedia({ reducedMotion: "no-preference" });
+  await watcher.scene.clock.install();
+  await holdClock(watcher.scene);
   await holdOn(hit, label, 1300);
+
+  const early = watcher.scene.locator("[data-verdict]");
+
+  await expect(early).toHaveAttribute("data-verdict", "pending", STAGE_TIMEOUT);
+  await watcher.scene.clock.fastForward(
+    ENDING_TIMELINE.strike.after + ENDING_TIMELINE.good.verdict + 20,
+  );
+  await expect(early).toHaveAttribute("data-verdict", "good");
+  await expect(watcher.scene.locator("[data-tag] [data-role]")).toHaveCount(0);
+  expect((await edges(watcher.scene)).coral).toEqual([]);
+  await watcher.scene.clock.fastForward(ENDING_TIMELINE.roles + 400);
+  await expect(watcher.scene.locator("[data-tag] [data-role]")).toHaveCount(5);
+  await expect
+    .poll(async () => (await edges(watcher.scene)).coral)
+    .toEqual([withRole("assassin").id, withRole("minion").id].sort());
+  await watcher.scene.clock.resume();
+  await expect(watcher.scene.locator("[data-stage-host]")).toHaveAttribute(
+    "data-strike",
+    "neutral",
+    STAGE_TIMEOUT,
+  );
+  await watcher.scene.emulateMedia({ reducedMotion: "reduce" });
 
   for (const phone of phones) {
     const page = phone.scene;
@@ -231,6 +303,11 @@ test("the assassination, both endings and back to the lobby", async ({
     await expect(page.locator("[data-roles] [data-side]")).toHaveCount(2);
     await expect(page.locator("[data-tag] [data-role]")).toHaveCount(5);
     await expectTurnTitle(page, "Good wins");
+    const shown = await edges(page);
+
+    expect(shown.coral).toEqual(await evilTagIds(page));
+    expect(shown.coral).toHaveLength(2);
+    expect(shown.good).toBe(0);
 
     if (phone === host) {
       await expect(
@@ -295,6 +372,10 @@ test("the assassination, both endings and back to the lobby", async ({
 
   await watcher.scene.emulateMedia({ reducedMotion: "reduce" });
 
+  for (const phone of phones) {
+    expect((await edges(phone.scene)).coral).toEqual([]);
+  }
+
   for (const seat of seats) {
     await expect.poll(() => seat.views.at(-1)?.stage).toBe("lobby");
     const lobby = seat.views.at(-1);
@@ -341,6 +422,15 @@ test("the assassination, both endings and back to the lobby", async ({
   const assassin2 = withRole("assassin");
   const merlin2 = withRole("merlin");
 
+  const moving = phones.find((phone) => phone !== watcher)?.scene;
+
+  if (!moving) {
+    throw new Error("No second phone");
+  }
+
+  await moving.emulateMedia({ reducedMotion: "no-preference" });
+  await recordStrikes(moving);
+  await recordStrikes(watcher.scene);
   await act(assassin2, { type: "assassinate", targetId: merlin2.id });
 
   await restore(watcher.scene);
@@ -364,5 +454,50 @@ test("the assassination, both endings and back to the lobby", async ({
       `The Assassin named ${merlin2.name}, and ${merlin2.name} was Merlin.`,
     );
     await expectTurnTitle(phone.scene, "Evil wins");
+    await expect(phone.scene.locator("[data-tag] [data-role]")).toHaveCount(5);
+    await expect
+      .poll(async () => (await edges(phone.scene)).coral)
+      .toEqual([withRole("assassin").id, withRole("minion").id].sort());
+    const shown = await edges(phone.scene);
+
+    expect(shown.coral).toEqual(await evilTagIds(phone.scene));
+    expect(shown.good).toBe(0);
   }
+
+  for (const page of [moving, watcher.scene]) {
+    await expect(page.locator("[data-stage-host]")).toHaveAttribute(
+      "data-strike",
+      "neutral",
+    );
+  }
+
+  expect(await strikes(moving)).toEqual(["fail", "fading", "neutral"]);
+  expect(await strikes(watcher.scene)).not.toContain("fading");
 });
+
+async function recordStrikes(page: Page) {
+  await page.evaluate(() => {
+    const host = document.querySelector<HTMLElement>("[data-stage-host]");
+
+    if (!host) {
+      throw new Error("No stage host");
+    }
+
+    document.body.dataset.strikes = host.dataset.strike ?? "";
+    new MutationObserver(() => {
+      const seen =
+        document.body.dataset.strikes?.split(" ").filter(Boolean) ?? [];
+      const now = host.dataset.strike;
+
+      if (now && seen.at(-1) !== now) {
+        document.body.dataset.strikes = [...seen, now].join(" ");
+      }
+    }).observe(host, { attributeFilter: ["data-strike"] });
+  });
+}
+
+async function strikes(page: Page): Promise<Array<string>> {
+  const seen = await page.locator("body").getAttribute("data-strikes");
+
+  return (seen ?? "").split(" ").filter(Boolean);
+}

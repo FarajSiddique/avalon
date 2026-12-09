@@ -1,6 +1,7 @@
 import {
   AdditiveBlending,
   CanvasTexture,
+  CircleGeometry,
   Color,
   CylinderGeometry,
   DoubleSide,
@@ -16,6 +17,7 @@ import {
   ShaderMaterial,
   type Sprite,
   SRGBColorSpace,
+  type Texture,
   Vector3,
 } from "three";
 import { Line2 } from "three/addons/lines/Line2.js";
@@ -33,13 +35,20 @@ import {
   drawCard,
   hitCylinder,
 } from "./table-play-art";
-import type { Layout, TablePlay } from "../types";
+import type { Layout, StrikeLook, TablePlay } from "../types";
 
 const MARK_MOVE = 0.32;
 const MARK_STRIKE = 0.42;
+const MARK_CALM = 0.6;
 const MARK_DASHES = 12;
 const WAIT_RADIUS = 1.25;
 const WAIT_BREATH = 4;
+const POOL_RADIUS = 2.1;
+const POOL_LIFT = 0.24;
+const POOL_GROW = 0.42;
+const POOL_FADE = 0.2;
+
+export const EVIL_POOL_OPACITY = { good: 0.6, evil: 0.7 } as const;
 
 const TABLE_TOP = 1.12;
 const CARD_ARC = 2.05;
@@ -115,10 +124,18 @@ export class TablePlayView {
   private markLevel = 0;
   private markMove = 1;
   private markStrike = 1;
+  private markCalm = 0;
   private markFrom = new Vector3();
   private waitRing: Mesh;
   private waitMat: MeshBasicMaterial;
   private waitLevel = 0;
+  private poolGeo: CircleGeometry | null = null;
+  private poolMat: MeshBasicMaterial | null = null;
+  private poolTexture: Texture | null = null;
+  private pools = new Map<string, Mesh>();
+  private poolIds: ReadonlyArray<string> = [];
+  private poolLevel = 0;
+  private poolPeak: number = EVIL_POOL_OPACITY.good;
   private youAngle = Math.PI * 1.5;
   private yourId: string | null = null;
 
@@ -447,6 +464,90 @@ export class TablePlayView {
     this.updateCards(dt, snap);
     this.updateMark(standing, dt, snap);
     this.updateWaiting(dt, time, snap);
+    this.updatePools(standing, dt, snap);
+  }
+
+  private updatePools(
+    standing: ReadonlyArray<Standing>,
+    dt: number,
+    snap: boolean,
+  ): void {
+    const evil = this.play?.evil ?? null;
+
+    if (evil && evil.ids.length > 0) {
+      this.poolIds = evil.ids;
+      this.poolPeak = EVIL_POOL_OPACITY[evil.winner];
+    }
+
+    const want = evil && evil.ids.length > 0 ? 1 : 0;
+
+    this.poolLevel = toward(
+      this.poolLevel,
+      want,
+      snap ? 1 : dt / (want ? POOL_GROW : POOL_FADE),
+    );
+
+    if (this.poolLevel <= 0.01 && this.pools.size === 0) {
+      return;
+    }
+
+    const mat = this.poolMaterial();
+    const shown = new Set(this.poolLevel > 0.01 ? this.poolIds : []);
+
+    mat.opacity = easeOut(this.poolLevel) * this.poolPeak;
+
+    for (const [id, pool] of this.pools) {
+      if (!shown.has(id)) {
+        pool.visible = false;
+      }
+    }
+
+    for (const id of shown) {
+      const seat = standing.find((s) => s.id === id);
+      let pool = this.pools.get(id);
+
+      if (!seat) {
+        if (pool) {
+          pool.visible = false;
+        }
+
+        continue;
+      }
+
+      if (!pool) {
+        pool = new Mesh(this.poolGeometry(), mat);
+        pool.rotation.x = -Math.PI / 2;
+        pool.name = "evil-pool";
+        this.pools.set(id, pool);
+        this.group.add(pool);
+      }
+
+      pool.visible = true;
+      pool.position.set(seat.at.x, seat.at.y + POOL_LIFT, seat.at.z);
+      pool.scale.setScalar(want ? 0.85 + 0.15 * easeOut(this.poolLevel) : 1);
+    }
+  }
+
+  private poolGeometry(): CircleGeometry {
+    this.poolGeo ??= this.bin.add(new CircleGeometry(POOL_RADIUS, 48));
+
+    return this.poolGeo;
+  }
+
+  private poolMaterial(): MeshBasicMaterial {
+    this.poolTexture ??= glowTexture(this.bin, 1.3);
+    this.poolMat ??= this.bin.add(
+      new MeshBasicMaterial({
+        map: this.poolTexture,
+        color: this.p.evil,
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        opacity: 0,
+      }),
+    );
+
+    return this.poolMat;
   }
 
   private updateMark(
@@ -470,8 +571,16 @@ export class TablePlayView {
 
     const solid = mark?.solid ?? false;
 
+    const calm = mark?.tone === "neutral" ? 1 : 0;
+
+    this.markCalm = snap ? calm : toward(this.markCalm, calm, dt / MARK_CALM);
+
     if (mark) {
-      this.markMat.color.copy(mark.tone === "lady" ? this.p.lady : this.p.mark);
+      this.markMat.color.lerpColors(
+        mark.tone === "lady" ? this.p.lady : this.p.mark,
+        this.p.steel,
+        easeInOut(this.markCalm),
+      );
     }
 
     if (solid && this.markSolid.visible === false) {
@@ -502,6 +611,20 @@ export class TablePlayView {
       solid ? 1 + 0.35 * (1 - easeOutBack(this.markStrike)) : 1,
     );
     this.markMat.opacity = this.markLevel * (solid ? 1 : 0.9);
+  }
+
+  strike(): StrikeLook | null {
+    const mark = this.play?.mark;
+
+    if (!mark?.solid || mark.tone === "lady" || !this.mark.visible) {
+      return null;
+    }
+
+    return this.markCalm <= 0
+      ? "fail"
+      : this.markCalm >= 1
+        ? "neutral"
+        : "fading";
   }
 
   private updateWaiting(dt: number, time: number, snap: boolean): void {
@@ -826,6 +949,10 @@ function toward(value: number, target: number, step: number): number {
   return value < target
     ? Math.min(target, value + step)
     : Math.max(target, value - step);
+}
+
+function easeOut(t: number): number {
+  return 1 - (1 - t) ** 3;
 }
 
 function easeInOut(t: number): number {

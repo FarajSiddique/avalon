@@ -449,6 +449,8 @@ for (const viewport of VIEWPORTS) {
       await expect(watch.locator("[data-timeout-notice='lead']")).toBeVisible();
       await capture(mate, "timer-notice-lead-you");
       await capture(watch, "timer-notice-lead");
+      await lead.close();
+      await mate.close();
 
       await openSection(watch, /^Vote history/);
       const section = watch.locator("section[aria-label='Vote history']");

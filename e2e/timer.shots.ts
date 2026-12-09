@@ -33,6 +33,7 @@ const CLIPS = path.join(
 const [PHONE] = VIEWPORTS;
 
 const TIMEOUT_WAIT = { timeout: 90_000 };
+const SETTLE_MS = 750;
 
 type Viewport = (typeof VIEWPORTS)[number];
 
@@ -80,22 +81,24 @@ async function pin(page: Page, seconds: number): Promise<void> {
     await page.clock.fastForward((shown - seconds - 1) * 1000);
   }
 
-  let last = await shownSeconds(page);
+  for (let step = 0; ; step += 1) {
+    await page.waitForTimeout(SETTLE_MS);
+    const last = await shownSeconds(page);
 
-  for (let step = 0; last > seconds; step += 1) {
-    if (step > 40) {
+    if (last === seconds) {
+      return;
+    }
+
+    if (last < seconds || step > 40) {
       throw new Error(
-        `The timer never reached ${seconds}s: it shows ${last}s after ${shown}s`,
+        `The timer never settled on ${seconds}s: it shows ${last}s after ${shown}s`,
       );
     }
 
     await page.clock.fastForward(
       last - seconds > 1 ? (last - seconds - 1) * 1000 : 250,
     );
-    last = await shownSeconds(page);
   }
-
-  expect(await shownSeconds(page)).toBe(seconds);
 }
 
 async function hold(

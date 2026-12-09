@@ -338,6 +338,7 @@ for (const viewport of VIEWPORTS) {
       }
 
       await expect(lead.getByRole("timer")).toBeVisible();
+      await mate.clock.pauseAt(await mate.evaluate(() => Date.now() + 100));
       await hold([watch, lead], 37, TURN_SECONDS);
       await pinnedShot(capture, watch, 37, "timer-vote-you");
       await pinnedShot(capture, lead, 37, "timer-vote-done");
@@ -355,7 +356,7 @@ for (const viewport of VIEWPORTS) {
         await expect(choice).toBeDisabled();
       }
 
-      for (const page of [lead, watch]) {
+      for (const page of [lead, mate, watch]) {
         await page.clock.resume();
       }
 

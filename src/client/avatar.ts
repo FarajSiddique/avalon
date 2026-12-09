@@ -34,6 +34,7 @@ export const CLOAK_LABELS: Record<Cloak, string> = {
   amber: "Amber",
   canvas: "Linen",
   slate: "Slate",
+  white: "White",
 };
 export const HEADWEAR_LABELS: Record<Headwear, string> = {
   bare: "Bare head",
@@ -83,4 +84,5 @@ export const CLOAK_TOKENS: Record<Cloak, string> = {
   amber: "--art-fire-outer",
   canvas: "--art-tent-shade",
   slate: "--art-stone",
+  white: "--art-cloak-white",
 };

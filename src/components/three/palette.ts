@@ -39,6 +39,7 @@ const ART_TOKENS = [
   "log-end",
   "stone",
   "stone-shade",
+  "cloak-white",
   "steel",
   "gold",
   "banner",

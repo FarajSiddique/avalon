@@ -7,6 +7,7 @@ import {
   MIN_PLAYERS,
   ROOM_MAX_AGE_MS,
 } from "@/shared/constants";
+import { sameName } from "@/shared/name-skeleton";
 import type { ErrorCode, GameAction, SettingsInput } from "@/shared/protocol";
 import type {
   GameSettings,
@@ -146,9 +147,7 @@ export function joinRoom(
     throw new RoomError("ROOM_FULL", "That room is full.");
   }
 
-  const wanted = name.toLocaleLowerCase();
-
-  if (state.players.some((p) => p.name.toLocaleLowerCase() === wanted)) {
+  if (state.players.some((p) => sameName(p.name, name))) {
     throw new RoomError("NAME_TAKEN", "Someone in the room has that name.");
   }
 

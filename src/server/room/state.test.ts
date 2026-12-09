@@ -92,6 +92,30 @@ describe("room state", () => {
     expect(created.state.players).toHaveLength(1);
   });
 
+  it.each([
+    ["Alice ", "alice"],
+    ["White Cloak", "White Cl\u043Eak"],
+    ["White Cloak", "white clo\u03B1k"],
+    ["Jos\u00E9", "Jose"],
+    ["\u0410\u043D\u043D\u0430", "Anna"],
+    ["\u041D\u0438\u043D\u0430", "\u043D\u0438\u043D\u0430"],
+  ])("with %j seated, refuses %j as the same name", (seated, joining) => {
+    const { deps } = fixedDeps();
+    const state = createRoom("BCDF", seated, undefined, deps).state;
+
+    expect(errorCode(() => joinRoom(state, joining, undefined, deps))).toBe(
+      "NAME_TAKEN",
+    );
+  });
+
+  it("seats Иван and Ivan side by side, and keeps each name as typed", () => {
+    const { deps } = fixedDeps();
+    const ivan = createRoom("BCDF", "Иван", undefined, deps).state;
+    const both = joinRoom(ivan, "Ivan", undefined, deps).state;
+
+    expect(both.players.map((p) => p.name)).toEqual(["Иван", "Ivan"]);
+  });
+
   it("rejects a taken name and a full room", () => {
     const { deps } = fixedDeps();
     let state = createRoom("BCDF", "P1", undefined, deps).state;

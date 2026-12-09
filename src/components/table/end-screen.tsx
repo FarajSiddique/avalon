@@ -467,6 +467,7 @@ export function EndScreen({
       onPick={
         card ? undefined : assassin ? pick : lady.holder ? lady.pick : undefined
       }
+      listed={assassin !== null}
       quests={cardQuests}
       proposals={
         card?.kind === "vote" && !card.turned

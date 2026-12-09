@@ -158,11 +158,13 @@ export function StageTags({
   marks,
   pickable = false,
   onPick,
+  listed = false,
 }: {
   players: ReadonlyArray<TablePlayer>;
   marks?: Readonly<Record<string, SeatMark>>;
   pickable?: boolean;
   onPick?: (id: string) => void;
+  listed?: boolean;
 }) {
   const layer = useRef<HTMLDivElement>(null);
 
@@ -182,6 +184,8 @@ export function StageTags({
             aria-pressed={mark?.blocked ? undefined : (mark?.chosen ?? false)}
             aria-disabled={mark?.blocked ? true : undefined}
             aria-label={tagLabel(player, mark)}
+            aria-hidden={listed ? true : undefined}
+            tabIndex={listed ? -1 : undefined}
             onClick={() => {
               if (!mark?.blocked) {
                 onPick?.(player.id);

@@ -1,4 +1,21 @@
 const LOOK_ALIKES: ReadonlyMap<string, string> = new Map([
+  ["А", "A"],
+  ["В", "B"],
+  ["Е", "E"],
+  ["Н", "H"],
+  ["І", "I"],
+  ["Ј", "J"],
+  ["К", "K"],
+  ["М", "M"],
+  ["О", "O"],
+  ["Р", "P"],
+  ["Ԛ", "Q"],
+  ["Ѕ", "S"],
+  ["С", "C"],
+  ["Т", "T"],
+  ["У", "Y"],
+  ["Ԝ", "W"],
+  ["Х", "X"],
   ["а", "a"],
   ["в", "b"],
   ["е", "e"],
@@ -19,6 +36,20 @@ const LOOK_ALIKES: ReadonlyMap<string, string> = new Map([
   ["ԝ", "w"],
   ["х", "x"],
   ["ԁ", "d"],
+  ["Α", "A"],
+  ["Β", "B"],
+  ["Ε", "E"],
+  ["Ζ", "Z"],
+  ["Η", "H"],
+  ["Ι", "I"],
+  ["Κ", "K"],
+  ["Μ", "M"],
+  ["Ν", "N"],
+  ["Ο", "O"],
+  ["Ρ", "P"],
+  ["Τ", "T"],
+  ["Υ", "Y"],
+  ["Χ", "X"],
   ["α", "a"],
   ["β", "b"],
   ["ε", "e"],
@@ -32,16 +63,29 @@ const LOOK_ALIKES: ReadonlyMap<string, string> = new Map([
   ["υ", "u"],
   ["χ", "x"],
   ["ω", "w"],
+  ["ς", "c"],
+  ["ɑ", "a"],
+  ["ɡ", "g"],
+  ["օ", "o"],
+  ["Ꮃ", "W"],
+  ["0", "o"],
 ]);
 
-export function nameSkeleton(name: string): string {
-  const plain = name
-    .normalize("NFKC")
-    .toLowerCase()
-    .normalize("NFD")
-    .replaceAll(/\p{M}/gu, "");
+function toLookAlikes(text: string): string {
+  return Array.from(text, (letter) => LOOK_ALIKES.get(letter) ?? letter).join(
+    "",
+  );
+}
 
-  return Array.from(plain, (letter) => LOOK_ALIKES.get(letter) ?? letter)
-    .join("")
-    .replaceAll(/\s/gu, "");
+export function nameSkeleton(name: string): string {
+  const latinWithoutAccents = toLookAlikes(
+    name.normalize("NFKC").normalize("NFD"),
+  )
+    .replaceAll(/(\p{Script=Latin})\p{M}+/gu, "$1")
+    .normalize("NFC");
+
+  return toLookAlikes(latinWithoutAccents.toLowerCase()).replaceAll(
+    /[\s\p{Default_Ignorable_Code_Point}]/gu,
+    "",
+  );
 }

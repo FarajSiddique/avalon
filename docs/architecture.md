@@ -577,10 +577,12 @@ interface PlayerRecord {
   holds a room it tries another code.
 - **Names** are 1 to 16 characters, letters and digits in any script plus
   space, hyphen, apostrophe and underscore, unique in the room by their
-  skeleton (`nameSkeleton` in `src/shared/name-skeleton.ts`): NFKC, lower
-  case, no accents, common Greek and Cyrillic look-alikes read as Latin, no
-  spaces. So "White Cloak", "white cloαk" (Greek α) and "José"/"Jose" clash,
-  while "Иван" and "Ivan" do not. Names are shown as typed.
+  skeleton (`nameSkeleton` in `src/shared/name-skeleton.ts`): NFKC, common
+  look-alikes from other scripts read as Latin (capitals by their capital
+  shape), accents dropped from Latin letters only, lower case, no spaces or
+  invisible fillers. So "White Cloak", "white cloαk" (Greek α), "Нal"/"Hal"
+  and "José"/"Jose" clash, while "Иван"/"Ivan", "シン"/"ジン" and
+  "Андрей"/"Андреи" do not. Names are shown as typed.
 - **Expiry.** A room with nobody connected for 10 minutes is deleted, and any
   room is deleted after 12 hours. An alarm does this.
 - **Storage.** One key per room in the room object's own storage. There is no

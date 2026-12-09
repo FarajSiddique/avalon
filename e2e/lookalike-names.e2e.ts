@@ -39,6 +39,8 @@ function joinOnRawSocket(page: Page, code: string, name: string) {
   );
 }
 
+const HANGUL_FILLER = String.fromCodePoint(0x31_64);
+
 test("a look-alike of a seated name is refused on room:join, and a different name in another script is seated", async ({
   browser,
 }) => {
@@ -53,6 +55,16 @@ test("a look-alike of a seated name is refused on room:join, and a different nam
     code: "NAME_TAKEN",
   });
   expect(await joinOnRawSocket(guest.page, code, "White Clоak")).toEqual({
+    ok: false,
+    code: "NAME_TAKEN",
+  });
+  expect(await joinOnRawSocket(guest.page, code, "WΗITE CLOAK")).toEqual({
+    ok: false,
+    code: "NAME_TAKEN",
+  });
+  expect(
+    await joinOnRawSocket(guest.page, code, `White Cloak${HANGUL_FILLER}`),
+  ).toEqual({
     ok: false,
     code: "NAME_TAKEN",
   });

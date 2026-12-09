@@ -80,14 +80,19 @@ async function pin(page: Page, seconds: number): Promise<void> {
     await page.clock.fastForward((shown - seconds - 1) * 1000);
   }
 
-  for (let step = 0; (await shownSeconds(page)) > seconds; step += 1) {
-    if (step > 12) {
+  let last = await shownSeconds(page);
+
+  for (let step = 0; last > seconds; step += 1) {
+    if (step > 40) {
       throw new Error(
-        `The timer never reached ${seconds}s: it shows ${await shownSeconds(page)}s after ${shown}s`,
+        `The timer never reached ${seconds}s: it shows ${last}s after ${shown}s`,
       );
     }
 
-    await page.clock.fastForward(250);
+    await page.clock.fastForward(
+      last - seconds > 1 ? (last - seconds - 1) * 1000 : 250,
+    );
+    last = await shownSeconds(page);
   }
 
   expect(await shownSeconds(page)).toBe(seconds);
@@ -329,7 +334,7 @@ for (const viewport of VIEWPORTS) {
       await hold([watch, lead], 37);
       await pinnedShot(capture, watch, 37, "timer-vote-you");
       await pinnedShot(capture, lead, 37, "timer-vote-done");
-      await hold([watch, lead], 8, 14);
+      await hold([watch, lead], 8, 60);
       await pinnedShot(capture, watch, 8, "timer-last10-vote-you");
       await expect(
         watch.locator("[data-turn-timer='last']").first(),

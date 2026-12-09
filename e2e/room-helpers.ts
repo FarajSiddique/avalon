@@ -90,16 +90,34 @@ const sentViewSchema = z.object({
     .object({
       optionalRoles: z.array(z.string()),
       ladyOfTheLake: z.boolean(),
+      turnTimer: z.number().nullable().optional(),
     })
     .optional(),
   startBlockers: z
     .array(z.object({ kind: z.string(), allowed: z.number().optional() }))
     .optional(),
   leaderId: z.string().optional(),
+  turn: z
+    .object({ endsAt: z.number(), serverNow: z.number() })
+    .nullable()
+    .optional(),
+  timeouts: z
+    .array(
+      z.object({
+        kind: z.string(),
+        playerIds: z.array(z.string()).optional(),
+        fromId: z.string().optional(),
+        toId: z.string().optional(),
+      }),
+    )
+    .optional(),
   phase: z
     .object({
       name: z.string(),
       teamSize: z.number().optional(),
+      playedCount: z.number().optional(),
+      playedIds: z.array(z.string()).optional(),
+      teamIds: z.array(z.string()).optional(),
       candidateIds: z.array(z.string()).optional(),
       holderId: z.string().optional(),
       eligibleIds: z.array(z.string()).optional(),

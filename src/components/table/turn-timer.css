@@ -1,0 +1,141 @@
+@layer components {
+  .sl-turn-timer {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.5rem 0.75rem 0.875rem;
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--corner-md);
+    background: var(--well);
+    color: var(--ink);
+    animation: sl-fade-in 200ms var(--ease-out) both;
+  }
+
+  .sl-turn-timer__glass {
+    color: var(--ink-muted);
+  }
+
+  .sl-turn-timer__clock {
+    min-width: 3.5rem;
+    font-family: var(--display-font);
+    font-size: 1.625rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  .sl-turn-timer__label {
+    flex: 1;
+    min-width: 0;
+    color: var(--ink-muted);
+    font-size: 0.9375rem;
+    line-height: 1.25;
+  }
+
+  .sl-turn-timer__track {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0.375rem;
+    left: 0.75rem;
+    height: 0.25rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--line);
+  }
+
+  .sl-turn-timer__left {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--ink-muted);
+    transform: scaleX(var(--timer-left, 1));
+    transform-origin: left;
+    transition: transform 250ms linear;
+  }
+
+  .sl-turn-timer[data-stepped] .sl-turn-timer__left {
+    transition: none;
+  }
+
+  .sl-turn-timer[data-turn-timer="last"] {
+    padding: calc(0.5rem - 1px) calc(0.75rem - 1px) calc(0.875rem - 1px);
+    border: 2px solid var(--warning);
+    animation: sl-timer-pulse 1s var(--ease-out) infinite;
+  }
+
+  .sl-turn-timer[data-turn-timer="last"] .sl-turn-timer__glass {
+    color: var(--warning);
+  }
+
+  .sl-turn-timer[data-turn-timer="last"] .sl-turn-timer__left {
+    background: var(--warning);
+  }
+
+  .sl-turn-timer[data-turn-timer="last"] .sl-turn-timer__clock {
+    font-weight: 800;
+  }
+
+  .sl-turn-timer[data-turn-timer="last"] .sl-turn-timer__label {
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  .sl-turn-timer[data-turn-timer="zero"] .sl-turn-timer__clock {
+    color: var(--ink-muted);
+  }
+
+  .sl-timeout-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.75rem;
+    border: 1px solid var(--warning);
+    border-radius: var(--corner-md);
+    background: color-mix(in oklab, var(--warning) 10%, var(--surface));
+    color: var(--ink);
+  }
+
+  .sl-timeout-notice__glass {
+    margin-top: 0.125rem;
+    color: var(--warning);
+  }
+
+  .sl-timed-out {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.1875rem;
+    color: var(--warning);
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+
+  .sl-seat-hurry {
+    flex-shrink: 0;
+    color: var(--warning);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sl-turn-timer,
+    .sl-turn-timer[data-turn-timer="last"] {
+      animation: none;
+    }
+
+    .sl-turn-timer__left {
+      transition: none;
+    }
+  }
+
+  @keyframes sl-timer-pulse {
+    0% {
+      box-shadow: 0 0 0 0 color-mix(in oklab, var(--warning) 45%, transparent);
+    }
+
+    60%,
+    100% {
+      box-shadow: 0 0 0 0.5rem transparent;
+    }
+  }
+}

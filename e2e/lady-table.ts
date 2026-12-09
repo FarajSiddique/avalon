@@ -5,6 +5,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
+import type { TurnTimer } from "../src/shared/constants";
 import { ROLES } from "../src/shared/roles";
 import {
   continueFrom,
@@ -89,6 +90,7 @@ export async function ladyTable(
   browser: Browser,
   options: BrowserContextOptions,
   keep: (seat: Seat, seats: ReadonlyArray<Seat>) => boolean = () => false,
+  settings: { turnTimer?: TurnTimer } = {},
 ) {
   const table = await questTableKeeping(browser, options, keep, {
     names: SEVEN,
@@ -97,6 +99,7 @@ export async function ladyTable(
       const sent = await sendRequest(host, code, "lobby:settings", {
         optionalRoles: [],
         ladyOfTheLake: true,
+        ...settings,
       });
 
       expect(sent.result?.ok, JSON.stringify(sent.result)).toBe(true);

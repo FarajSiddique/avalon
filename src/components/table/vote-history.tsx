@@ -1,11 +1,15 @@
 import { useId, useState } from "react";
-import type { GameView, ProposalRecord } from "@/shared/views";
+import type { GameView, PlayerId, ProposalRecord } from "@/shared/views";
 import {
   IconApprove,
   IconChevronDown,
+  IconHourglass,
   IconReject,
 } from "@/components/ui/icons";
 import { joinNames, playerName, playerNames } from "@/components/lobby/names";
+import { historyRows, type HistoryRow } from "./history-rows";
+import { TimedOutMark } from "./timed-out-mark";
+import { leadHistoryLine, timedOutNames } from "./timer-words";
 
 export interface Tally {
   approvals: number;
@@ -44,10 +48,12 @@ function VoteRow({
   view,
   record,
   attempt,
+  timedOut,
 }: {
   view: GameView;
   record: ProposalRecord;
   attempt: number;
+  timedOut: ReadonlyArray<PlayerId>;
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -75,6 +81,12 @@ function VoteRow({
           {playerName(view, record.leaderId)} proposed{" "}
           {joinNames(playerNames(view, record.team))}.
         </span>
+        {timedOut.length > 0 ? (
+          <span className="text-ink-muted flex flex-wrap items-center gap-x-1.5 text-base leading-snug">
+            <TimedOutMark />
+            {timedOutNames(view, timedOut)} (counted as Approve)
+          </span>
+        ) : null}
       </button>
       <ul
         id={id}
@@ -98,6 +110,7 @@ function VoteRow({
               <span className="text-ink-muted">
                 {approved ? "Approve" : "Reject"}
               </span>
+              {timedOut.includes(player.id) ? <TimedOutMark /> : null}
             </li>
           );
         })}
@@ -106,30 +119,60 @@ function VoteRow({
   );
 }
 
+function LeadRow({
+  view,
+  row,
+}: {
+  view: GameView;
+  row: Extract<HistoryRow, { kind: "lead" }>;
+}) {
+  return (
+    <li
+      className="border-line border-t border-dashed py-2 first:border-t-0"
+      data-history-lead=""
+    >
+      <span className="flex min-h-11 flex-col justify-center gap-1 py-1">
+        <span className="text-base font-extrabold">
+          Quest {row.timeout.questIndex + 1} ·{" "}
+          {playerName(view, row.timeout.fromId)}
+        </span>
+        <span className="text-ink-muted flex items-center gap-1.5 text-base leading-snug">
+          <IconHourglass size={16} className="text-warning flex-none" />
+          {leadHistoryLine(view, row.timeout.fromId)}
+        </span>
+      </span>
+    </li>
+  );
+}
+
 export function VoteHistory({ view }: { view: GameView }) {
-  const attempts = new Map<number, number>();
-  const records = view.proposals.map((record) => {
-    const attempt = (attempts.get(record.questIndex) ?? 0) + 1;
-
-    attempts.set(record.questIndex, attempt);
-
-    return { record, attempt };
-  });
+  const rows = historyRows(view);
 
   return (
     <section aria-label="Vote history">
-      {records.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="text-ink-muted text-base">No votes yet.</p>
       ) : (
         <ol className="mt-1" reversed>
-          {[...records].reverse().map(({ record, attempt }) => (
-            <VoteRow
-              key={`${record.questIndex}-${attempt}`}
-              view={view}
-              record={record}
-              attempt={attempt}
-            />
-          ))}
+          {[...rows]
+            .reverse()
+            .map((row) =>
+              row.kind === "vote" ? (
+                <VoteRow
+                  key={`${row.record.questIndex}-${row.attempt}`}
+                  view={view}
+                  record={row.record}
+                  attempt={row.attempt}
+                  timedOut={row.timedOut}
+                />
+              ) : (
+                <LeadRow
+                  key={`lead-${row.timeout.questIndex}-${row.timeout.fromId}`}
+                  view={view}
+                  row={row}
+                />
+              ),
+            )}
         </ol>
       )}
     </section>

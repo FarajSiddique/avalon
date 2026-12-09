@@ -264,3 +264,32 @@ export function IconEye(props: IconProps) {
     </Icon>
   );
 }
+
+export function IconHourglass(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 2.8h12M6 21.2h12M7 2.8c0 5.6 10 5.6 10 9.2s-10 3.6-10 9.2M17 2.8c0 5.6-10 5.6-10 9.2s10 3.6 10 9.2" />
+    </Icon>
+  );
+}
+
+export function IconHourglassFilled(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 2.8h12M6 21.2h12" />
+      <path
+        d="M7 2.8c0 5.6 10 5.6 10 9.2s-10 3.6-10 9.2h10c0-5.6-10-5.6-10-9.2s10-3.6 10-9.2z"
+        fill="currentColor"
+      />
+    </Icon>
+  );
+}
+
+export function IconClock(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx={12} cy={12} r={8.6} />
+      <path d="M12 7v5l3.2 2" />
+    </Icon>
+  );
+}

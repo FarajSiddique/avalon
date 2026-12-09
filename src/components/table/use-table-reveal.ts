@@ -155,13 +155,14 @@ export type Before = Pick<
 >;
 
 type Opened =
-  | { kind: "vote"; record: ProposalRecord }
+  | { kind: "vote"; record: ProposalRecord; timedOut: ReadonlyArray<PlayerId> }
   | {
       kind: "quest";
       index: number;
       quest: QuestView;
       cards: ReadonlyArray<QuestCard>;
       turns: ReadonlyArray<number>;
+      timedOut: boolean;
     }
   | {
       kind: "ending";
@@ -274,6 +275,7 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
   const news: Array<Open> = [];
   const record = view.proposals.at(-1);
   const quest = done > finished(seen) ? view.quests[done - 1] : undefined;
+  const fresh = view.timeouts.slice(seen.timeouts.length);
 
   if (quest) {
     const index = done - 1;
@@ -286,6 +288,7 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
       quest,
       cards,
       turns,
+      timedOut: fresh.some((t) => t.kind === "quest"),
       before,
       clock: questClock(cards, turns, quest.status === "fail"),
       skipped: false,
@@ -294,6 +297,7 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
     news.push({
       kind: "vote",
       record,
+      timedOut: fresh.flatMap((t) => (t.kind === "vote" ? t.playerIds : [])),
       before,
       clock: voteClock(record.approved),
       skipped: false,
@@ -348,6 +352,7 @@ interface RevealBase {
 export interface VoteReveal extends RevealBase {
   kind: "vote";
   record: ProposalRecord;
+  timedOut: ReadonlyArray<PlayerId>;
   turned: boolean;
   tallied: boolean;
   pipped: boolean;
@@ -359,6 +364,7 @@ export interface QuestReveal extends RevealBase {
   index: number;
   quest: QuestView;
   cards: ReadonlyArray<QuestCard>;
+  timedOut: boolean;
   shown: number;
   settled: boolean;
   scored: boolean;
@@ -503,6 +509,7 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
       ...base,
       kind: "vote",
       record: open.record,
+      timedOut: open.timedOut,
       turned: at(REVEAL_TIMELINE.turn),
       tallied: at(REVEAL_TIMELINE.tally),
       pipped: at(REVEAL_TIMELINE.pip),
@@ -517,6 +524,7 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
     index: open.index,
     quest: open.quest,
     cards: open.cards,
+    timedOut: open.timedOut,
     shown: done
       ? open.cards.length
       : open.turns.filter((turn) => turn <= reached).length,

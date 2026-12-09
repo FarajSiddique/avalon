@@ -3,8 +3,10 @@ import type { RoomClient } from "@/client/room-client";
 import { play, type CueName } from "@/client/sound";
 import { useChangeCue } from "@/client/use-change-cue";
 import { useCountCues } from "@/client/use-count-cues";
+import { useReducedMotion } from "@/client/use-reduced-motion";
+import { useTurnClock } from "@/client/use-turn-clock";
 import { useTurnTitle } from "@/client/use-turn-title";
-import type { GameView, PlayerId, Vote } from "@/shared/views";
+import type { GameView, PlayerId, TurnTimeout, Vote } from "@/shared/views";
 import { IconApprove, IconArrowRight, IconReject } from "@/components/ui/icons";
 import {
   joinNames,
@@ -30,6 +32,24 @@ import { LadyLineCard } from "./lady-line-card";
 import type { CardReveal, TableReveal } from "./use-table-reveal";
 import { VoteRevealCard } from "./vote-reveal-card";
 import { tallyOf } from "./vote-history";
+import { TimeoutNotice } from "./timeout-notice";
+import { TurnTimer } from "./turn-timer";
+import {
+  TIMES_UP_HINT,
+  announceLine,
+  cardsPlayedLine,
+  cardsWaitingLine,
+  countdownTitle,
+  leadNotice,
+  timerLabel,
+  timerStage,
+} from "./timer-words";
+
+type LeadTimeout = Extract<TurnTimeout, { kind: "lead" }>;
+
+function isLead(timeout: TurnTimeout): timeout is LeadTimeout {
+  return timeout.kind === "lead";
+}
 
 export type TablePhase = Extract<
   GameView["phase"],
@@ -57,6 +77,7 @@ function marksFor(
   playedIds: ReadonlyArray<PlayerId>,
   reveal: CardReveal | null,
   passed: boolean,
+  hurry: ReadonlySet<PlayerId>,
 ): Record<PlayerId, SeatMark> {
   return Object.fromEntries(
     view.players.map((p): [PlayerId, SeatMark] => {
@@ -71,7 +92,11 @@ function marksFor(
       } else {
         if (phase.name === "team_vote") {
           status = phase.votedIds.includes(p.id) ? "voted" : "waiting";
-        } else if (phase.name === "quest" && phase.teamIds.includes(p.id)) {
+        } else if (
+          phase.name === "quest" &&
+          phase.playedIds !== undefined &&
+          phase.teamIds.includes(p.id)
+        ) {
           status = playedIds.includes(p.id) ? "played" : "waiting";
         } else if (phase.name === "team_building") {
           status = team.includes(p.id)
@@ -92,6 +117,7 @@ function marksFor(
           leader: p.id === shown.leaderId,
           chosen: shown.team.includes(p.id),
           status,
+          hurry: hurry.has(p.id),
           lady:
             p.id === view.ladyHolderId
               ? passed
@@ -254,7 +280,60 @@ export function TableScreen({
   const team = teamOf(phase, draft);
 
   const hand = useQuestHand(view, client);
-  const shown = phase.name === "quest" ? (phase.playedIds ?? []) : [];
+  const [proposing, setProposing] = useState<string | null>(null);
+  const [sent, setSent] = useState<{ round: string; vote: Vote } | null>(null);
+  const yourVote =
+    phase.name === "team_vote"
+      ? (phase.yourVote ?? (sent?.round === round ? sent.vote : null))
+      : null;
+  const acting =
+    phase.name === "team_building"
+      ? youLead
+      : phase.name === "team_vote"
+        ? yourVote === null
+        : phase.onTeam && !hand.played;
+  const remaining = useTurnClock(view.turn);
+  const reduced = useReducedMotion();
+  const seconds = remaining === null ? null : remaining / 1000;
+  const stage = seconds === null ? null : timerStage(seconds);
+  const timesUp = stage === "zero";
+  const counted = phase.name === "quest" && phase.playedIds === undefined;
+  const turnKey = view.turn ? String(view.turn.endsAt) : null;
+  const [said, setSaid] = useState<{ key: string; line: string } | null>(null);
+
+  if (
+    turnKey !== null &&
+    stage !== null &&
+    stage !== "running" &&
+    said?.key !== turnKey
+  ) {
+    setSaid({ key: turnKey, line: announceLine(phase.name, acting) });
+  }
+
+  const announce = said !== null && said.key === turnKey ? said.line : "";
+  const phaseKey = `${phase.name}:${round}:${view.leaderId}`;
+  const [knownTimeouts, setKnownTimeouts] = useState(view.timeouts.length);
+  const [notice, setNotice] = useState<{
+    key: string;
+    timeout: LeadTimeout;
+    rejections: number;
+  } | null>(null);
+
+  if (view.timeouts.length !== knownTimeouts) {
+    const lead = view.timeouts.slice(knownTimeouts).findLast(isLead);
+
+    setKnownTimeouts(view.timeouts.length);
+
+    if (lead && view.timeouts.length > knownTimeouts) {
+      setNotice({ key: phaseKey, timeout: lead, rejections: view.rejections });
+    }
+  }
+
+  const leadShown = notice !== null && notice.key === phaseKey ? notice : null;
+  const shown =
+    phase.name === "quest" && phase.playedIds !== undefined
+      ? phase.playedIds
+      : [];
   const playedIds =
     hand.played && !shown.includes(view.you.id)
       ? [...shown, view.you.id]
@@ -293,6 +372,23 @@ export function TableScreen({
     }),
     [shot, shownLeader, teamKey, cards, cardsShown, cardsSettled, skipped],
   );
+  const hurry = new Set<PlayerId>(
+    stage === "last" && !card
+      ? phase.name === "team_building"
+        ? [view.leaderId]
+        : phase.name === "team_vote"
+          ? view.players
+              .map((p) => p.id)
+              .filter(
+                (id) =>
+                  !phase.votedIds.includes(id) &&
+                  !(id === view.you.id && yourVote),
+              )
+          : counted
+            ? []
+            : phase.teamIds.filter((id) => !playedIds.includes(id))
+      : [],
+  );
   const marks = marksFor(
     view,
     phase,
@@ -301,15 +397,9 @@ export function TableScreen({
     playedIds,
     card,
     line !== null,
+    hurry,
   );
   const words = stepWords(view, phase, draft);
-
-  const [proposing, setProposing] = useState<string | null>(null);
-  const [sent, setSent] = useState<{ round: string; vote: Vote } | null>(null);
-  const yourVote =
-    phase.name === "team_vote"
-      ? (phase.yourVote ?? (sent?.round === round ? sent.vote : null))
-      : null;
 
   const propose = () => {
     setProposing(round);
@@ -337,7 +427,18 @@ export function TableScreen({
     phase.name === "team_vote"
       ? phase.votedIds.filter((id) => id !== view.you.id).length
       : 0;
-  const othersPlayed = playedIds.filter((id) => id !== view.you.id).length;
+  const cardsIn =
+    phase.name === "quest"
+      ? Math.min(
+          phase.teamIds.length,
+          phase.playedCount + (hand.played && phase.yourCard === null ? 1 : 0),
+        )
+      : 0;
+  const othersPlayed = counted
+    ? phase.name === "quest"
+      ? phase.playedCount - (phase.yourCard === null ? 0 : 1)
+      : 0
+    : playedIds.filter((id) => id !== view.you.id).length;
 
   useChangeCue(
     `${phase.name}:${round}${phase.name === "quest" && card ? ":reveal" : ""}`,
@@ -346,7 +447,9 @@ export function TableScreen({
   useCountCues(othersVoted, "vote-in");
   useCountCues(othersPlayed, "card-in");
   useCountCues(away, "away", "back");
-  useTurnTitle(turnTitle(view));
+  useTurnTitle(
+    countdownTitle(turnTitle(view), acting && !card ? seconds : null),
+  );
 
   let status: string;
 
@@ -369,6 +472,8 @@ export function TableScreen({
     ]
       .filter(Boolean)
       .join(" ");
+  } else if (counted) {
+    status = cardsWaitingLine(phase.teamIds.length - cardsIn);
   } else {
     status = [
       `${playedIds.length} of ${phase.teamIds.length} have played.`,
@@ -399,7 +504,7 @@ export function TableScreen({
     const button = (
       <PrimaryButton
         key={draft.complete ? "complete" : "picking"}
-        disabled={!draft.complete || proposing === round}
+        disabled={!draft.complete || proposing === round || timesUp}
         wake={draft.complete}
         onClick={propose}
       >
@@ -413,18 +518,60 @@ export function TableScreen({
     controls = yourVote ? (
       <YourVote vote={yourVote} />
     ) : (
-      <VoteChoices disabled={sent?.round === round} onVote={cast} />
+      <VoteChoices disabled={sent?.round === round || timesUp} onVote={cast} />
     );
     peekAction = controls;
   } else if (phase.name === "quest" && phase.onTeam) {
     controls = (
-      <QuestHandPanel hand={hand} mustSucceed={view.you.alignment === "good"} />
+      <QuestHandPanel
+        hand={hand}
+        mustSucceed={view.you.alignment === "good"}
+        disabled={timesUp}
+      />
     );
     peekAction = hand.played ? controls : undefined;
   }
 
+  const timesUpHint =
+    timesUp && acting && controls ? (
+      <p className="text-ink-muted text-center text-base" data-times-up="">
+        {TIMES_UP_HINT}
+      </p>
+    ) : null;
+  const total = (view.settings.turnTimer ?? 0) * 1000;
+  const timer =
+    remaining !== null && seconds !== null && total > 0 ? (
+      <TurnTimer
+        remaining={remaining}
+        total={total}
+        label={timerLabel(view, phase.name, acting, seconds)}
+        stepped={reduced}
+      />
+    ) : null;
+  const leadWords = leadShown
+    ? leadNotice(view, leadShown.timeout, leadShown.rejections)
+    : null;
+  const leadCard = leadWords ? (
+    <div className="mb-3">
+      <TimeoutNotice
+        kind="lead"
+        line={leadWords.line}
+        detail={leadWords.rejection}
+      >
+        <button
+          type="button"
+          className="sl-btn sl-btn--ghost mt-2 min-h-11 w-full"
+          onClick={() => setNotice(null)}
+        >
+          Continue
+        </button>
+      </TimeoutNotice>
+    </div>
+  ) : null;
+
   const stepPanel = (
     <>
+      {leadCard}
       <h2 className="font-display text-xl leading-tight font-medium">
         {words.title}
       </h2>
@@ -432,6 +579,14 @@ export function TableScreen({
       {phase.name === "team_vote" ? (
         <p className="text-ink-muted mt-1 text-base leading-snug">
           Votes stay hidden until everyone has voted, then all show at once.
+        </p>
+      ) : null}
+      {counted && phase.name === "quest" ? (
+        <p
+          className="mt-1 text-base leading-snug font-bold"
+          data-cards-played=""
+        >
+          {cardsPlayedLine(cardsIn, phase.teamIds.length)}
         </p>
       ) : null}
       {phase.name === "team_building" ? (
@@ -538,6 +693,8 @@ export function TableScreen({
             }
           : undefined
       }
+      timer={timer}
+      announce={announce}
       peek={
         layer && revealPeek
           ? {
@@ -545,11 +702,13 @@ export function TableScreen({
               action: (
                 <PrimaryButton onClick={layer.close}>Continue</PrimaryButton>
               ),
+              timer,
             }
           : {
               title: words.title,
               state: peekState,
               action: peekAction,
+              timer,
             }
       }
       panel={
@@ -577,6 +736,7 @@ export function TableScreen({
           <>
             {statusLine}
             {controls}
+            {timesUpHint}
           </>
         )
       }

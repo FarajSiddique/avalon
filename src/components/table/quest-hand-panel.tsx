@@ -19,9 +19,11 @@ function ignoreRepeat(event: KeyboardEvent): void {
 export function QuestHandPanel({
   hand,
   mustSucceed,
+  disabled = false,
 }: {
   hand: QuestHand;
   mustSucceed: boolean;
+  disabled?: boolean;
 }) {
   const hintId = useId();
 
@@ -43,6 +45,7 @@ export function QuestHandPanel({
           type="button"
           className="sl-btn sl-btn--primary w-full"
           aria-describedby={hintId}
+          disabled={disabled}
           onClick={hand.show}
         >
           Show my cards
@@ -67,6 +70,7 @@ export function QuestHandPanel({
       <button
         type="button"
         className="sl-card sl-card--small sl-card--success sl-deal sl-seq"
+        disabled={disabled}
         onKeyDown={ignoreRepeat}
         onClick={() => hand.playCard("success")}
       >
@@ -76,7 +80,7 @@ export function QuestHandPanel({
       <button
         type="button"
         className="sl-card sl-card--small sl-card--fail sl-deal sl-deal--2 sl-seq"
-        disabled={mustSucceed}
+        disabled={mustSucceed || disabled}
         onKeyDown={ignoreRepeat}
         onClick={() => hand.playCard("fail")}
       >

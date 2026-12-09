@@ -343,6 +343,7 @@ for (const viewport of VIEWPORTS) {
       await pinnedShot(capture, lead, 37, "timer-vote-done");
       await hold([watch, lead], 8, TURN_SECONDS);
       await pinnedShot(capture, watch, 8, "timer-last10-vote-you");
+      await pinnedShot(capture, lead, 8, "timer-last10-other");
       await expect(
         watch.locator("[data-turn-timer='last']").first(),
       ).toBeAttached();
@@ -353,8 +354,6 @@ for (const viewport of VIEWPORTS) {
         .all()) {
         await expect(choice).toBeDisabled();
       }
-
-      await pinnedShot(capture, lead, 8, "timer-last10-other");
 
       for (const page of [lead, watch]) {
         await page.clock.resume();

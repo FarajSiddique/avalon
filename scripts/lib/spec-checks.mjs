@@ -3,12 +3,18 @@ import path from "node:path";
 
 export const LEGACY_SPECS = new Set(["3", "4"]);
 
-const TEST_FILE = /\.(test\.tsx?|test\.mjs|e2e\.ts)$/;
-const SPEC_TITLE = /^# Phase (\S+) spec\b/m;
+const TEST_FILE = /\.(test\.tsx?|test\.mjs|e2e\.ts|shots\.ts)$/;
+const SELF_TEST = path.join("scripts", "lib", "spec-checks.test.mjs");
+const SPEC_TITLE = /^# Phase (\w[\w.]*)\W+spec\b/i;
+const SPEC_LIKE_TITLE = /^# Phase\b.*\bspec\b/i;
 const CHECK_ITEM = /^(\d+)\. /;
 
+function title(markdown) {
+  return markdown.split("\n").find((line) => line.startsWith("# ")) ?? "";
+}
+
 export function specId(markdown) {
-  return SPEC_TITLE.exec(markdown)?.[1] ?? null;
+  return SPEC_TITLE.exec(title(markdown))?.[1] ?? null;
 }
 
 export function numberedChecks(markdown) {
@@ -48,7 +54,17 @@ export function problems(specs, tests) {
   for (const spec of specs) {
     const id = specId(spec.text);
 
-    if (id === null || LEGACY_SPECS.has(id)) {
+    if (id === null) {
+      if (SPEC_LIKE_TITLE.test(title(spec.text))) {
+        found.push(
+          `${spec.path} looks like a phase spec, but its title does not read "# Phase <id> spec: ...", so its checks are not traced.`,
+        );
+      }
+
+      continue;
+    }
+
+    if (LEGACY_SPECS.has(id)) {
       continue;
     }
 
@@ -57,6 +73,15 @@ export function problems(specs, tests) {
     if (checks.length === 0) {
       found.push(
         `${spec.path} is the Phase ${id} spec but has no numbered **Checks** list. Number each check ("1. **Name**: ...") so a test can name it with @${id}-check-N.`,
+      );
+      continue;
+    }
+
+    const expected = checks.map((_, index) => index + 1);
+
+    if (checks.join() !== expected.join()) {
+      found.push(
+        `${spec.path} numbers its checks ${checks.join(", ")}. Number them 1 to ${checks.length} in order, so each tag names one check.`,
       );
       continue;
     }
@@ -111,7 +136,9 @@ export function readRepo(root) {
   );
   const tests = ["src", "e2e", "scripts"]
     .flatMap((dir) => walk(path.join(root, dir)))
-    .flatMap((file) => (TEST_FILE.test(file) ? [read(file)] : []));
+    .flatMap((file) =>
+      TEST_FILE.test(file) && !file.endsWith(SELF_TEST) ? [read(file)] : [],
+    );
 
   return { specs, tests };
 }

@@ -25,8 +25,14 @@ test.afterEach(closePlayers);
 const VIEWPORT = { viewport: { width: 390, height: 844 } };
 const ANSWER = /is (Good|Evil)\./;
 
-async function bodyText(page: Page): Promise<string> {
-  return page.locator("body").innerText();
+async function domText(page: Page): Promise<string> {
+  return page.evaluate(() => document.body.textContent ?? "");
+}
+
+async function expectNoAnswer(pages: ReadonlyArray<Page>): Promise<void> {
+  for (const page of pages) {
+    expect(await domText(page)).not.toMatch(ANSWER);
+  }
 }
 
 async function pageHtml(page: Page, names: ReadonlyArray<string>) {
@@ -136,6 +142,7 @@ test(
     const holderPage = await open(first, "lady");
     const goodPage = await open(good, "lady");
     const evilPage = await open(evil, "lady");
+    const targetPage = await open(target, "lady");
 
     for (const page of [holderPage, goodPage, evilPage]) {
       await expect.poll(() => hiddenTitle(page)).toBe(LADY_TITLE);
@@ -230,14 +237,14 @@ test(
     expect(sent(holderPage)).toBe(0);
     expect((await t.now()).phase?.name).toBe("lady");
 
-    expect(await bodyText(holderPage)).not.toMatch(ANSWER);
+    await expectNoAnswer([holderPage]);
     await holdFor(holderPage, examineButton(holderPage), 1300);
     await expect(holderPage.locator("[data-lady-layer]")).toBeVisible(
       STAGE_TIMEOUT,
     );
     await expect.poll(() => sent(holderPage)).toBe(1);
 
-    expect(await bodyText(holderPage)).not.toMatch(ANSWER);
+    await expectNoAnswer([holderPage]);
     const cover = holderPage.locator("[data-lady-layer] .sl-lady-reveal");
 
     await expectTarget(holderPage, "[data-lady-layer] .sl-lady-reveal");
@@ -254,23 +261,31 @@ test(
     );
     await holderPage.mouse.up();
     await expect(holderPage.locator("[data-lady-answer]")).toHaveCount(0);
-    expect(await bodyText(holderPage)).not.toMatch(ANSWER);
+    await expectNoAnswer([holderPage]);
+
+    await expect(targetPage.locator("[data-lady-line]")).toBeVisible(
+      STAGE_TIMEOUT,
+    );
 
     for (const page of [goodPage, evilPage]) {
       await expect(page.locator("[data-lady-line]")).toContainText(
         `${first.name} examined ${target.name}.`,
         STAGE_TIMEOUT,
       );
-      expect(await bodyText(page)).not.toMatch(ANSWER);
       await expect(page.locator("[data-lady-findings]")).toHaveCount(0);
     }
 
+    await expectNoAnswer([goodPage, evilPage, targetPage]);
+    await targetPage.close();
+    await expectTarget(goodPage, "[data-lady-line] button");
     await expectSamePages(goodPage, evilPage, masked);
 
     await continueFrom(holderPage, "[data-lady-layer]");
     await expect(holderPage.locator("[data-lady-line]")).toContainText(
       `You examined ${target.name}.`,
     );
+    await expectTarget(holderPage, "[data-lady-line] button");
+    await expectNoAnswer([holderPage]);
     await continueFrom(holderPage, "[data-lady-line]");
 
     const { leaderId } = await t.now();
@@ -326,15 +341,21 @@ test(
         await expectSamePages(gPage, ePage, [g.name, e.name]);
       }
 
+      const examined = await open(next, "lady");
+
       await examineOnPage(page, next);
+      await expectNoAnswer([page]);
+
+      for (const watcher of [...watching, examined]) {
+        await expect(watcher.locator("[data-lady-line]")).toBeVisible(
+          STAGE_TIMEOUT,
+        );
+      }
+
+      await expectNoAnswer([...watching, examined]);
+      await examined.close();
 
       if (g && e && gPage && ePage) {
-        for (const watcher of watching) {
-          await expect(watcher.locator("[data-lady-line]")).toBeVisible(
-            STAGE_TIMEOUT,
-          );
-        }
-
         await expectSamePages(gPage, ePage, [g.name, e.name]);
         compared += 1;
 
@@ -389,7 +410,14 @@ test(
     for (const page of [third.page, watcher]) {
       await openSection(page, /^The Lady.s record/);
       await expect(page.locator("[data-lady-record] li")).toHaveCount(3);
+      expect(await page.locator("[data-lady-record]").innerText()).not.toMatch(
+        ANSWER,
+      );
+      await expectTarget(page, "[data-section='lady'] h2 button");
     }
+
+    await expectTarget(third.page, "[data-section='findings'] h2 button");
+    await expectNoAnswer([watcher]);
 
     expect((await t.now()).ladyLog).toHaveLength(3);
     expect(compared).toBeGreaterThan(0);
@@ -409,6 +437,32 @@ test(
     await expect(after.locator("[data-tag]").first()).toBeVisible();
     await expect(after.locator("[data-lady-tag]")).toHaveCount(0);
     expect((await t.now()).ladyLog).toHaveLength(3);
+  },
+);
+
+test(
+  "the holder's seat tags are at least 44×44",
+  {
+    tag: "@5c-check-9",
+    annotation: {
+      type: "issue",
+      description: "https://github.com/FarajSiddique/avalon/issues/137",
+    },
+  },
+  async ({ browser }) => {
+    test.fail();
+    test.setTimeout(300_000);
+    const t = await ladyTable(browser, VIEWPORT);
+
+    await t.confirmAll();
+    await t.quest(0, 0);
+    await t.quest(1, 1);
+    const page = await openGamePage(await t.holder(), t.code);
+
+    await expect(page.locator("button[data-tag]").first()).toBeVisible(
+      STAGE_TIMEOUT,
+    );
+    await expectTarget(page, "button[data-tag]");
   },
 );
 

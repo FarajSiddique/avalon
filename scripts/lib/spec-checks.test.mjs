@@ -27,7 +27,10 @@ const CHECKS = [
 describe("reading a spec", () => {
   test("takes the phase id from the title", () => {
     expect(specId("# Phase 5c spec: the Lady")).toBe("5c");
+    expect(specId("# Phase 6 Spec: x")).toBe("6");
+    expect(specId("# Phase 6 — spec")).toBe("6");
     expect(specId("# Phase 1: The Lobby Implementation Plan")).toBeNull();
+    expect(specId("# Plan\n\n# Phase 6 spec: quoted later")).toBeNull();
   });
 
   test("numbers only the items under Checks", () => {
@@ -74,6 +77,23 @@ describe("tracing checks to tests", () => {
     expect(found).toEqual([expect.stringContaining("no numbered **Checks**")]);
   });
 
+  test("refuses checks that are not numbered 1 to N", () => {
+    const repeated = "**Checks**\n\n1. a\n1. b\n1. c";
+    const gap = "**Checks**\n\n1. a\n3. b";
+
+    for (const body of [repeated, gap]) {
+      expect(
+        problems([spec(body)], [{ path: "e2e/x.e2e.ts", text: "@9a-check-1" }]),
+      ).toEqual([expect.stringContaining("Number them 1 to")]);
+    }
+  });
+
+  test("refuses a title that looks like a spec but does not parse", () => {
+    expect(
+      problems([{ path: "p.md", text: "# Phase 6: the spec for x" }], []),
+    ).toEqual([expect.stringContaining("looks like a phase spec")]);
+  });
+
   test("leaves plans that are not phase specs alone", () => {
     expect(
       problems([{ path: "p.md", text: "# Phase 1: The Lobby Plan" }], []),
@@ -85,4 +105,7 @@ test("every numbered check in docs/plans has a test that names it", () => {
   const { specs, tests } = readRepo(path.join(import.meta.dirname, "..", ".."));
 
   expect(problems(specs, tests)).toEqual([]);
+  expect(tests.map((file) => file.path)).not.toContain(
+    path.join("scripts", "lib", "spec-checks.test.mjs"),
+  );
 });

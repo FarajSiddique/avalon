@@ -475,7 +475,7 @@ after joining adds a Reload button.
   framed from above, with every player standing at a seat as a small
   low-poly figure in their own look: a body (male or female), a skin, a
   cloak colour (art tokens only, never the Good or Evil colours), headwear
-  (bare, hood, helm, circlet, feathered cap) and a chest emblem (star, moon,
+  (bare, hood, helm, circlet, feathered cap, plain wizard hat) and a chest emblem (star, moon,
   sun, leaf, key). Skins come in two labelled rows in the picker: six
   everyday tones (porcelain, peach, honey, bronze, umber, ebony) and six
   fantastical ones, picked on purpose for fun (bog troll, frost giant, fae

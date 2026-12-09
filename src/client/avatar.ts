@@ -42,6 +42,7 @@ export const HEADWEAR_LABELS: Record<Headwear, string> = {
   helm: "Helm",
   circlet: "Circlet",
   cap: "Feathered cap",
+  wizard: "Wizard hat",
 };
 export const EMBLEM_LABELS: Record<Emblem, string> = {
   star: "Star",

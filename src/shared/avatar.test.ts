@@ -104,6 +104,15 @@ describe("avatarFor", () => {
     expect(cloaks.size).toBe(CLOAKS.length - 1);
   });
 
+  it("never deals the wizard hat by default", () => {
+    const headwear = new Set(
+      Array.from({ length: 2000 }, (_, i) => avatarFor(`id-${i}`).headwear),
+    );
+
+    expect(headwear).not.toContain("wizard");
+    expect(headwear.size).toBe(HEADWEAR.length - 1);
+  });
+
   it("always gives a valid look", () => {
     for (const id of ["", "a", ...ids]) {
       expect(isValid(avatarFor(id))).toBe(true);

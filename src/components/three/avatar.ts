@@ -506,6 +506,47 @@ function headwear(
       break;
     }
 
+    case "wizard": {
+      const felt = standard(bin, p["log-end"]);
+      const hat = new Group();
+
+      hat.position.y = y + 0.14;
+      hat.rotation.x = -0.12;
+      g.add(hat);
+      const brim = new Mesh(
+        bin.add(new CylinderGeometry(0.33, 0.33, 0.03, 20)),
+        felt,
+      );
+
+      brim.name = "wizard";
+      hat.add(brim);
+      const crown = new Mesh(
+        bin.add(new CylinderGeometry(0.11, 0.2, 0.34, 16)),
+        felt,
+      );
+
+      crown.name = "wizard";
+      crown.position.y = 0.17;
+      hat.add(crown);
+      const bend = new Mesh(bin.add(new SphereGeometry(0.11, 12, 8)), felt);
+
+      bend.name = "wizard";
+      bend.position.y = 0.34;
+      hat.add(bend);
+      const droop = new Group();
+
+      droop.position.y = 0.34;
+      droop.rotation.x = -0.6;
+      hat.add(droop);
+      const tip = new Mesh(bin.add(new ConeGeometry(0.11, 0.3, 16)), felt);
+
+      tip.name = "wizard";
+      tip.position.y = 0.15;
+      droop.add(tip);
+      fall(standard(bin, p.trunk), LONG_HAIR_UNDER_BRIM);
+      break;
+    }
+
     case "bare": {
       const hairMat = standard(bin, p.trunk);
       const hair = new Mesh(

@@ -18,8 +18,9 @@ import {
   seatTimedTable,
   voteAllButOne,
 } from "./lib/timed-vote.mjs";
+import { serverPort } from "./lib/worktree-port.ts";
 
-const port = Number.parseInt(process.env.PORT ?? "3110", 10);
+const port = serverPort("restart");
 const base = `http://localhost:${port}`;
 
 async function startServer() {

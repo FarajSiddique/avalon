@@ -15,6 +15,16 @@
     box-shadow: 0 0 0 1px var(--accent);
   }
 
+  .sl-name-tag.sl-seat-tag:has([data-role="evil"]) {
+    border-color: color-mix(in srgb, var(--evil) 75%, var(--line));
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--evil) 35%, transparent),
+      0 0 12px -2px color-mix(in srgb, var(--evil) 55%, transparent);
+    transition:
+      border-color var(--dur-control, 180ms) var(--ease-out),
+      box-shadow var(--dur-control, 180ms) var(--ease-out);
+  }
+
   .sl-seat-tag__status {
     display: inline-flex;
     flex-shrink: 0;
@@ -245,7 +255,8 @@
     .sl-sheet,
     .sl-sheet__fade,
     .sl-sheet-peek,
-    .sl-table-focus[data-glide] {
+    .sl-table-focus[data-glide],
+    .sl-name-tag.sl-seat-tag:has([data-role="evil"]) {
       transition: none;
     }
   }

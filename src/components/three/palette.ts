@@ -61,6 +61,7 @@ const ART_TOKENS = [
   "skin-gilded",
   "skin-starborn",
   "mark",
+  "evil",
   "lady",
 ] as const;
 

@@ -1,5 +1,6 @@
 import type { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import type { Avatar } from "@/shared/avatar";
+import type { Alignment } from "@/shared/roles";
 import type { QuestCard } from "@/shared/views";
 import type { Palette } from "./palette";
 
@@ -37,6 +38,7 @@ export interface TablePlay {
   skipped?: boolean;
   mark?: { id: string; solid: boolean; tone?: "fail" | "lady" } | null;
   waiting?: boolean;
+  evil?: { ids: ReadonlyArray<string>; winner: Alignment } | null;
 }
 
 interface Frame {

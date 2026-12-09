@@ -11,6 +11,7 @@ import type { SeatMark } from "@/components/stage/stage-tags";
 import type { TablePlay } from "@/components/three/types";
 import { CandidateList } from "./candidate-list";
 import { EndingSky } from "./ending-sky";
+import { evilSeats } from "./evil-seats";
 import {
   assassinationWords,
   hostWaitLine,
@@ -156,6 +157,8 @@ export function EndScreen({
   const markTone = lady.holder ? "lady" : "fail";
   const waiting = !card && phase.name === "assassination";
   const skipped = reveal?.skipped ?? false;
+  const evilKey = evilSeats(card ? null : over, turned).join(" ");
+  const winner = over?.winner ?? null;
   const scene = useMemo<TablePlay>(
     () => ({
       shot: cards ? "cards" : "table",
@@ -167,6 +170,7 @@ export function EndScreen({
       skipped,
       mark: markId ? { id: markId, solid: markSolid, tone: markTone } : null,
       waiting,
+      evil: evilKey && winner ? { ids: evilKey.split(" "), winner } : null,
     }),
     [
       cards,
@@ -177,6 +181,8 @@ export function EndScreen({
       markSolid,
       markTone,
       waiting,
+      evilKey,
+      winner,
     ],
   );
 

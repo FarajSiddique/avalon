@@ -8,8 +8,14 @@ import {
   type Phone,
   type Seat,
 } from "./quest-table";
-import { closePlayers, sendRequest, STAGE_TIMEOUT } from "./room-helpers";
+import {
+  closePlayers,
+  holdClock,
+  sendRequest,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
 import { cut, restore, socketSwitch } from "./socket-switch";
+import { ENDING_TIMELINE } from "../src/components/table/timelines";
 
 test.afterEach(closePlayers);
 
@@ -47,6 +53,55 @@ async function sharedDom(page: Page): Promise<Array<string>> {
         ),
       )),
   ];
+}
+
+interface Edges {
+  coral: Array<string>;
+  good: number;
+  moving: number;
+}
+
+async function edges(page: Page): Promise<Edges> {
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+
+    probe.style.border = "1px solid";
+    probe.style.borderColor =
+      "color-mix(in srgb, var(--evil) 75%, var(--line))";
+    document.body.insertAdjacentElement("beforeend", probe);
+    const coral = getComputedStyle(probe).borderTopColor;
+
+    probe.remove();
+    const tags = [...document.querySelectorAll<HTMLElement>("[data-tag]")];
+    const isCoral = (tag: HTMLElement) =>
+      getComputedStyle(tag).borderTopColor === coral;
+
+    return {
+      coral: tags
+        .flatMap((tag) =>
+          isCoral(tag) ? [tag.getAttribute("data-tag") ?? ""] : [],
+        )
+        .sort(),
+      good: tags.filter(
+        (tag) => isCoral(tag) && tag.querySelector("[data-role='good']"),
+      ).length,
+      moving: tags.flatMap((tag) =>
+        tag
+          .getAnimations()
+          .filter(
+            (a) => "transitionProperty" in a && a.playState === "running",
+          ),
+      ).length,
+    };
+  });
+}
+
+async function evilTagIds(page: Page): Promise<Array<string>> {
+  return (
+    await page
+      .locator("[data-tag]:has([data-role='evil'])")
+      .evaluateAll((tags) => tags.map((t) => t.getAttribute("data-tag") ?? ""))
+  ).sort();
 }
 
 test("the assassination, both endings and back to the lobby", async ({
@@ -213,7 +268,27 @@ test("the assassination, both endings and back to the lobby", async ({
   await hit.waitForTimeout(1300);
   await hit.mouse.up();
   expect((await now()).phase?.name).toBe("assassination");
+  await watcher.scene.emulateMedia({ reducedMotion: "no-preference" });
+  await watcher.scene.clock.install();
+  await holdClock(watcher.scene);
   await holdOn(hit, label, 1300);
+
+  const early = watcher.scene.locator("[data-verdict]");
+
+  await expect(early).toHaveAttribute("data-verdict", "pending", STAGE_TIMEOUT);
+  await watcher.scene.clock.fastForward(
+    ENDING_TIMELINE.strike.after + ENDING_TIMELINE.good.verdict + 20,
+  );
+  await expect(early).toHaveAttribute("data-verdict", "good");
+  await expect(watcher.scene.locator("[data-tag] [data-role]")).toHaveCount(0);
+  expect((await edges(watcher.scene)).coral).toEqual([]);
+  await watcher.scene.clock.fastForward(ENDING_TIMELINE.roles + 400);
+  await expect(watcher.scene.locator("[data-tag] [data-role]")).toHaveCount(5);
+  await expect
+    .poll(async () => (await edges(watcher.scene)).coral)
+    .toEqual([withRole("assassin").id, withRole("minion").id].sort());
+  await watcher.scene.emulateMedia({ reducedMotion: "reduce" });
+  await watcher.scene.clock.resume();
 
   for (const phone of phones) {
     const page = phone.scene;
@@ -231,6 +306,11 @@ test("the assassination, both endings and back to the lobby", async ({
     await expect(page.locator("[data-roles] [data-side]")).toHaveCount(2);
     await expect(page.locator("[data-tag] [data-role]")).toHaveCount(5);
     await expectTurnTitle(page, "Good wins");
+    const shown = await edges(page);
+
+    expect(shown.coral).toEqual(await evilTagIds(page));
+    expect(shown.coral).toHaveLength(2);
+    expect(shown.good).toBe(0);
 
     if (phone === host) {
       await expect(
@@ -294,6 +374,10 @@ test("the assassination, both endings and back to the lobby", async ({
   }
 
   await watcher.scene.emulateMedia({ reducedMotion: "reduce" });
+
+  for (const phone of phones) {
+    expect((await edges(phone.scene)).coral).toEqual([]);
+  }
 
   for (const seat of seats) {
     await expect.poll(() => seat.views.at(-1)?.stage).toBe("lobby");
@@ -364,5 +448,14 @@ test("the assassination, both endings and back to the lobby", async ({
       `The Assassin named ${merlin2.name}, and ${merlin2.name} was Merlin.`,
     );
     await expectTurnTitle(phone.scene, "Evil wins");
+    await expect(phone.scene.locator("[data-tag] [data-role]")).toHaveCount(5);
+    const shown = await edges(phone.scene);
+
+    expect(shown.coral).toEqual(
+      [withRole("assassin").id, withRole("minion").id].sort(),
+    );
+    expect(shown.coral).toEqual(await evilTagIds(phone.scene));
+    expect(shown.good).toBe(0);
+    expect(shown.moving).toBe(0);
   }
 });

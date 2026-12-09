@@ -36,14 +36,7 @@ async function holding(
   const target = page.locator(selector);
 
   for (const [capture, name] of captures) {
-    await target.scrollIntoViewIfNeeded();
-    const box = await target.boundingBox();
-
-    if (!box) {
-      throw new Error(`Nothing to hold at ${selector}`);
-    }
-
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await target.hover(STAGE_TIMEOUT);
     await page.mouse.down();
     await expect(page.locator(shown).first()).toBeVisible(STAGE_TIMEOUT);
     await capture(page, name, () => page.waitForTimeout(400));

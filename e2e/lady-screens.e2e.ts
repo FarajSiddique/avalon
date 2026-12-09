@@ -47,6 +47,19 @@ async function pageHtml(page: Page, names: ReadonlyArray<string>) {
       node.remove();
     }
 
+    for (const node of body.querySelectorAll("[data-known-evil]")) {
+      node.querySelector(":scope > svg")?.remove();
+
+      for (const label of node.querySelectorAll(".sr-only")) {
+        if (label.textContent === ", Evil") {
+          label.remove();
+        }
+      }
+
+      node.classList.remove("text-evil");
+      node.removeAttribute("data-known-evil");
+    }
+
     for (const node of body.querySelectorAll("[style]")) {
       node.removeAttribute("style");
     }
@@ -68,6 +81,7 @@ async function pageHtml(page: Page, names: ReadonlyArray<string>) {
   return names
     .reduce((text, name) => text.replaceAll(name, "NAME"), html)
     .replaceAll('<span class="sr-only"> (you)</span>', "")
+    .replaceAll(/, Evil\b/g, "")
     .replaceAll(/\s?\(you\)/g, "")
     .replaceAll("You lead.", "NAME leads.")
     .replaceAll(/\byou\b/g, "NAME");

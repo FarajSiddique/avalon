@@ -1,6 +1,7 @@
 import type { GameView, PlayerId } from "@/shared/views";
-import { IconCheck } from "@/components/ui/icons";
+import { IconCheck, IconDagger } from "@/components/ui/icons";
 import { CutText } from "./cut-text";
+import { knownEvilIds } from "./known-evil";
 
 const LONG_NAME = 10;
 
@@ -13,6 +14,8 @@ export function TeamList({
   picked: ReadonlyArray<PlayerId>;
   onPick?: (id: PlayerId) => void;
 }) {
+  const evil = knownEvilIds(view.you);
+
   return (
     <ul
       aria-label="Team"
@@ -25,16 +28,28 @@ export function TeamList({
     >
       {view.players.map((p) => {
         const chosen = picked.includes(p.id);
+        const known = evil.has(p.id);
         const row = (
           <>
             <span className="sl-team-row__check" aria-hidden="true">
               {chosen ? <IconCheck size={16} /> : null}
             </span>
-            <span className="min-w-0 flex-1 truncate">
+            <span
+              className={
+                known
+                  ? "text-evil min-w-0 flex-1 truncate"
+                  : "min-w-0 flex-1 truncate"
+              }
+              data-known-evil={known ? "" : undefined}
+            >
+              {known ? (
+                <IconDagger size={14} className="mr-1 inline align-[-2px]" />
+              ) : null}
               <CutText view={view} text={p.name} />
               {p.id === view.you.id ? (
                 <span className="sr-only"> (you)</span>
               ) : null}
+              {known ? <span className="sr-only">, Evil</span> : null}
             </span>
             {chosen ? (
               <span className="sl-team-row__chip sl-pop">Chosen</span>

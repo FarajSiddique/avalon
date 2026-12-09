@@ -177,6 +177,8 @@ describe("runnersFor", () => {
       "4c-end-1440",
       "5c-lady-390",
       "5c-lady-1440",
+      "7-timer-390",
+      "7-timer-1440",
     ]);
   });
 

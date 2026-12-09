@@ -8,6 +8,7 @@ import {
   confirmAll,
   createRoom,
   currentView,
+  holdClock,
   joinRoom,
   newPlayer,
   onStage,
@@ -339,7 +340,7 @@ for (const viewport of VIEWPORTS) {
       }
 
       await expect(lead.getByRole("timer")).toBeVisible();
-      await mate.clock.pauseAt(await mate.evaluate(() => Date.now() + 100));
+      await holdClock(mate);
       await hold([watch, lead], 37, TURN_SECONDS);
       await pinnedShot(capture, watch, 37, "timer-vote-you");
       await pinnedShot(capture, lead, 37, "timer-vote-done");
@@ -462,7 +463,7 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-test.describe("timer clips", { tag: "@7-timer" }, () => {
+test.describe(`timer clips ${PHONE.width}`, { tag: "@7-timer" }, () => {
   test("a countdown runs out on a lead, a vote and a quest", async ({
     browser,
   }) => {

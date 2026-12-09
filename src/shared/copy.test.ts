@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_AVATAR } from "./avatar";
-import { hostChangeNotice } from "./copy";
+import { hostChangeNotice, startBlockerMessages } from "./copy";
 import type { GameView, LobbyView, RoomView, SeatView } from "./views";
 
 const NAMES = ["Wren", "Sam", "Ansel"] as const;
@@ -85,5 +85,39 @@ describe("hostChangeNotice", () => {
 
   it.each(cases)("%s", (_label, before, after, expected) => {
     expect(hostChangeNotice(before, after)).toBe(expected);
+  });
+});
+
+function awayLobby(viewer: string, away: Array<string>): LobbyView {
+  return {
+    ...lobby("Wren", viewer),
+    startBlockers: [
+      { kind: "disconnected", playerIds: away.map((n) => n.toLowerCase()) },
+    ],
+  };
+}
+
+describe("startBlockerMessages for away seats", () => {
+  const cases: Array<[string, LobbyView, string]> = [
+    [
+      "the host, one seat away",
+      awayLobby("Wren", ["Sam"]),
+      "Sam is away. Wait for them, or remove them to start.",
+    ],
+    [
+      "the host, two seats away",
+      awayLobby("Wren", ["Sam", "Ansel"]),
+      "Sam and Ansel are away. Wait for them, or remove them to start.",
+    ],
+    ["a guest, one seat away", awayLobby("Ansel", ["Sam"]), "Sam is away."],
+    [
+      "a guest, two seats away",
+      awayLobby("Ansel", ["Sam", "Wren"]),
+      "Sam and Wren are away.",
+    ],
+  ];
+
+  it.each(cases)("%s", (_label, view, expected) => {
+    expect(startBlockerMessages(view)).toEqual([expected]);
   });
 });

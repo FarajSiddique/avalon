@@ -33,7 +33,8 @@ Rules marked (oxlint) fail `pnpm lint`. The rest are checked in review.
   are `e2e/*.e2e.ts`. Screenshot runs are `e2e/*.shots.ts`. In a browser test,
   open a player with `newPlayer` (`e2e/room-helpers.ts`) and close them with
   `closePlayers` in `afterEach` (oxlint: `browser.newContext` is an error in
-  `e2e/*.e2e.ts`).
+  `e2e/*.e2e.ts`). Move a held clock with `clock.fastForward`, never
+  `clock.runFor`, which draws every frame (oxlint: `e2e/no-clock-run-for`).
 - **Dependency direction.** Routes use components; components use client and
   shared; server uses shared; functions use server and shared. oxlint enforces
   the forbidden directions (`no-restricted-imports` in `oxlint.config.ts`).

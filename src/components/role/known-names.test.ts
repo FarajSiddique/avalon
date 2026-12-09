@@ -28,6 +28,14 @@ describe("known names on the role card", () => {
     expect(new Set(shown).size).toBe(names.length);
   });
 
+  it("cuts names whose letters change length when lower-cased", () => {
+    const shown = knownNames(["İbrahim İnanırA", "İbrahim İnanırB"]).map(
+      (name) => name.shown,
+    );
+
+    expect(shown).toEqual(["İbr…rA", "İbr…rB"]);
+  });
+
   it("reads the names as a list", () => {
     expect([0, 1, 2].map((i) => nameSeparator(i, 3))).toEqual([
       ", ",

@@ -123,9 +123,7 @@ async function expectFullNames(card: Locator, count: number): Promise<void> {
         title: el.getAttribute("title") ?? "",
         heard: text + inner(":scope > :not([aria-hidden])"),
         seen: text + inner(":scope > :not(.sr-only)"),
-        fits:
-          el.scrollWidth <= el.clientWidth + 1 ||
-          getComputedStyle(el).textOverflow === "ellipsis",
+        fits: el.scrollWidth <= el.clientWidth + 1,
       };
     }),
   );

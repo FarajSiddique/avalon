@@ -5,14 +5,28 @@ export interface KnownName {
 
 export const SAFE_PREFIX = 10;
 const HEAD = 3;
+const LETTERS = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function letters(name: string): Array<string> {
+  return Array.from(LETTERS.segment(name), (part) => part.segment);
+}
 
 function sharedPrefix(a: string, b: string): number {
-  const left = a.toLocaleLowerCase();
-  const right = b.toLocaleLowerCase();
+  const left = letters(a);
+  const right = letters(b);
   let length = 0;
 
-  while (length < left.length && left[length] === right[length]) {
-    length += 1;
+  for (const [at, letter] of left.entries()) {
+    const other = right[at];
+
+    if (
+      other === undefined ||
+      letter.toLocaleLowerCase() !== other.toLocaleLowerCase()
+    ) {
+      break;
+    }
+
+    length += letter.length;
   }
 
   return length;

@@ -1,4 +1,4 @@
-# Turn timer spec: setting, countdown and timeout notices (Guinevere, 8 December 2026)
+# Phase 7 spec: setting, countdown and timeout notices (Guinevere, 8 December 2026)
 
 Status: spec for #142, ready to commit as `docs/plans/07-turn-timer.md`. Percival builds #144 from it, on top of Galahad's #143. Built on `main` at `f909f3b`. Sources: the owner's decisions in #142, the server plan in #143, `GameView` and `GameSettings` in `src/shared/views.ts`, `host-settings.tsx` and `summaries.ts` (lobby), and `game-words.ts`, `table-screen.tsx` and the reveal cards (table). It keeps the Phase 3 rules: the view drives everything, reveal layers, waiting names, away markers and accessibility.
 

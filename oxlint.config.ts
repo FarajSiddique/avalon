@@ -56,6 +56,7 @@ export default defineConfig({
     ...(cloudflare.jsPlugins ?? []),
     { name: "@stylistic", specifier: "@stylistic/eslint-plugin" },
     { name: "comments", specifier: "./scripts/lint/comments-plugin.mjs" },
+    { name: "e2e", specifier: "./scripts/lint/e2e-plugin.mjs" },
   ],
   ignorePatterns: [
     ...(cloudflare.ignorePatterns ?? []),
@@ -163,6 +164,10 @@ export default defineConfig({
     {
       files: ["scripts/**", "e2e/**", "*.config.ts", "*.config.mts"],
       rules: { "no-console": "off" },
+    },
+    {
+      files: ["e2e/**"],
+      rules: { "e2e/no-clock-run-for": "error" },
     },
     {
       files: ["e2e/**/*.e2e.ts"],

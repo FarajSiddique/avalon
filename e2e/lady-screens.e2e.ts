@@ -168,7 +168,52 @@ test("the Lady examines three times through the screens, and only the holder lea
   await expectTarget(holderPage, "button[aria-label^='Examine ']");
 
   await examineButton(holderPage).click();
-  await holdFor(holderPage, examineButton(holderPage), 500);
+  await holderPage.emulateMedia({ reducedMotion: "no-preference" });
+  const sweep = (settle: boolean) =>
+    examineButton(holderPage).evaluate((button, end) => {
+      const transitions = button
+        .getAnimations()
+        .filter(
+          (animation): animation is CSSTransition =>
+            "transitionProperty" in animation &&
+            animation.transitionProperty === "--hold-progress",
+        );
+      const timing = transitions.map((transition) => {
+        const { duration, easing } = transition.effect?.getTiming() ?? {};
+
+        return { duration: Number(duration), easing };
+      });
+
+      if (end) {
+        for (const transition of transitions) {
+          transition.finish();
+        }
+      }
+
+      const style = getComputedStyle(button);
+      const properties = style.transitionProperty.split(", ");
+      const durations = style.transitionDuration.split(", ");
+
+      return {
+        timing,
+        empties: durations[properties.indexOf("--hold-progress")],
+        filled: style.getPropertyValue("--hold-progress"),
+      };
+    }, settle);
+
+  await examineButton(holderPage).hover();
+  await holderPage.mouse.down();
+  await expect(examineButton(holderPage)).toHaveAttribute("data-holding");
+  const holding = await sweep(false);
+
+  await holderPage.mouse.up();
+  await expect(examineButton(holderPage)).not.toHaveAttribute("data-holding");
+  const released = await sweep(true);
+
+  expect(holding.timing).toEqual([{ duration: 1000, easing: "linear" }]);
+  expect(released.empties).toBe("0.16s");
+  expect(released.filled).toBe("0%");
+  await holderPage.emulateMedia({ reducedMotion: "reduce" });
   await holderPage.waitForTimeout(600);
   expect(sent(holderPage)).toBe(0);
   expect((await t.now()).phase?.name).toBe("lady");

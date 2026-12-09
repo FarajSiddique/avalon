@@ -714,6 +714,15 @@
     --choice: var(--fail);
   }
 
+  .sl-choice:disabled,
+  .sl-choice:disabled:hover {
+    background: var(--well);
+    border-style: dashed;
+    color: var(--ink-muted);
+    cursor: not-allowed;
+    transform: none;
+  }
+
   .sl-card {
     display: flex;
     flex: 1 1 0;

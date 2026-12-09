@@ -39,6 +39,18 @@ export function turnLine(view: GameView): string {
   return next.length > 0 ? `${lead} Next: ${next.join(", then ")}.` : lead;
 }
 
+function questWaiting(
+  seats: ReadonlyArray<PlayerId>,
+  team: ReadonlyArray<PlayerId>,
+  played: ReadonlyArray<PlayerId> | undefined,
+): Array<PlayerId> {
+  if (played === undefined) {
+    return [];
+  }
+
+  return seats.filter((id) => team.includes(id) && !played.includes(id));
+}
+
 export function waitingIds(view: GameView): Array<PlayerId> {
   const { phase } = view;
   const seats = view.players.map((p) => p.id);
@@ -51,10 +63,7 @@ export function waitingIds(view: GameView): Array<PlayerId> {
     case "team_vote":
       return seats.filter((id) => !phase.votedIds.includes(id));
     case "quest":
-      return seats.filter(
-        (id) =>
-          phase.teamIds.includes(id) && !(phase.playedIds ?? []).includes(id),
-      );
+      return questWaiting(seats, phase.teamIds, phase.playedIds);
     case "lady":
     case "assassination":
     case "game_over":

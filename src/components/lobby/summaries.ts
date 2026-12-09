@@ -1,6 +1,7 @@
 import { MAX_PLAYERS } from "@/shared/constants";
 import { ROLES } from "@/shared/roles";
 import type { LobbyView } from "@/shared/views";
+import { shortTimer } from "@/components/table/timer-words";
 
 export function playersSummary(view: LobbyView): string {
   const ready = view.players.filter(
@@ -22,6 +23,10 @@ export function settingsSummary(view: LobbyView): string {
 
   if (view.settings.ladyOfTheLake) {
     parts.push("Lady of the Lake");
+  }
+
+  if (view.settings.turnTimer !== null) {
+    parts.push(`${shortTimer(view.settings.turnTimer)} turns`);
   }
 
   return parts.join(", ");

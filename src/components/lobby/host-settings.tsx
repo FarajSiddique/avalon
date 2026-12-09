@@ -11,6 +11,8 @@ import {
   IconWaves,
 } from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
+import type { TurnTimer } from "@/shared/constants";
+import { TurnTimerSetting } from "./turn-timer-setting";
 
 const ROLE_LINES: Record<OptionalRole, string> = {
   percival: "Knows who Merlin is, unless Morgana muddies it.",
@@ -26,11 +28,13 @@ export function HostSettings({
   view,
   onToggleRole,
   onToggleLady,
+  onTimer,
   readOnly = false,
 }: {
   view: LobbyView;
   onToggleRole: (role: OptionalRole) => void;
   onToggleLady: () => void;
+  onTimer: (timer: TurnTimer) => void;
   readOnly?: boolean;
 }) {
   const count = view.players.length;
@@ -98,6 +102,13 @@ export function HostSettings({
               description={LADY_LINE}
             />
           )}
+        </li>
+        <li className="border-line border-t border-dashed">
+          <TurnTimerSetting
+            value={view.settings.turnTimer}
+            onChange={onTimer}
+            readOnly={readOnly}
+          />
         </li>
       </ul>
 

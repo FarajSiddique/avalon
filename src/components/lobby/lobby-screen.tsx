@@ -242,6 +242,9 @@ export function LobbyScreen({
                   ladyOfTheLake: !view.settings.ladyOfTheLake,
                 })
               }
+              onTimer={(turnTimer) =>
+                client.setSettings({ ...view.settings, turnTimer })
+              }
               readOnly={!isHost}
             />
           </Disclosure>

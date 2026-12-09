@@ -5,6 +5,7 @@ import {
   IconCheck,
   IconCrown,
   IconDagger,
+  IconHourglass,
   IconMirror,
   IconMoon,
   IconReject,
@@ -50,6 +51,7 @@ export interface SeatMark {
   role?: Role;
   lady?: "still" | "glow" | "pass";
   blocked?: string;
+  hurry?: boolean;
 }
 
 function roleLabel(role: Role): string {
@@ -73,6 +75,10 @@ function tagLabel(player: TablePlayer, mark?: SeatMark): string {
 
   if (status) {
     parts.push(STATUS[status].label.toLowerCase());
+  }
+
+  if (mark?.hurry) {
+    parts.push("time running out");
   }
 
   if (mark?.role) {
@@ -126,6 +132,9 @@ function TagBody({ player, mark }: { player: TablePlayer; mark?: SeatMark }) {
           <shown.icon size={13} />
           <span className="text-ink">{shown.label}</span>
         </span>
+      ) : null}
+      {mark?.hurry ? (
+        <IconHourglass size={13} className="sl-seat-hurry" />
       ) : null}
       {mark?.role ? <RoleChip role={mark.role} /> : null}
     </>

@@ -3,6 +3,9 @@ import type { GameView, Vote } from "@/shared/views";
 import { IconApprove, IconReject } from "@/components/ui/icons";
 import { joinNames, numberWord, playerNames } from "@/components/lobby/names";
 import { nameFor } from "./game-words";
+import { TimedOutMark } from "./timed-out-mark";
+import { TimeoutNotice } from "./timeout-notice";
+import { voteTimeoutLine } from "./timer-words";
 import type { VoteReveal } from "./use-table-reveal";
 import { tallyOf } from "./vote-history";
 
@@ -26,17 +29,14 @@ export function VoteRevealCard({
   view: GameView;
   reveal: VoteReveal;
 }) {
-  const { record, turned, tallied } = reveal;
+  const { record, turned, tallied, timedOut } = reveal;
   const tally = tallyOf(record);
+  const voters = (vote: Vote) =>
+    view.players.filter((p) => record.votes[p.id] === vote).map((p) => p.id);
   const by = (vote: Vote) =>
-    joinNames(
-      playerNames(
-        view,
-        view.players
-          .filter((p) => record.votes[p.id] === vote)
-          .map((p) => p.id),
-      ),
-    ) || "nobody";
+    joinNames(playerNames(view, voters(vote))) || "nobody";
+  const approvers = voters("approve");
+  const marked = approvers.filter((id) => timedOut.includes(id));
 
   return (
     <div
@@ -46,6 +46,11 @@ export function VoteRevealCard({
       <h2 className="font-display text-xl leading-tight font-medium">
         The vote on {joinNames(playerNames(view, record.team))}
       </h2>
+      {turned && timedOut.length > 0 ? (
+        <div className="mt-2">
+          <TimeoutNotice kind="vote" line={voteTimeoutLine(view, timedOut)} />
+        </div>
+      ) : null}
       {turned ? (
         <ul
           className="mt-1 flex flex-col gap-0.5 text-base leading-snug"
@@ -54,7 +59,25 @@ export function VoteRevealCard({
           <li className="flex items-start gap-1.5">
             <IconApprove size={18} className="text-success mt-0.5 flex-none" />
             <span>
-              <strong>Approve:</strong> {by("approve")}
+              <strong>Approve:</strong>{" "}
+              {marked.length === 0
+                ? by("approve")
+                : approvers.map((id, i) => (
+                    <span key={id}>
+                      {i === 0
+                        ? ""
+                        : i === approvers.length - 1
+                          ? " and "
+                          : ", "}
+                      {playerNames(view, [id])[0]}
+                      {timedOut.includes(id) ? (
+                        <>
+                          {" "}
+                          <TimedOutMark />
+                        </>
+                      ) : null}
+                    </span>
+                  ))}
             </span>
           </li>
           <li className="flex items-start gap-1.5">

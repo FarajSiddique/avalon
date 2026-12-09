@@ -2,6 +2,8 @@ import type { GameView } from "@/shared/views";
 import { IconCrackedMoon, IconStar, IconSun } from "@/components/ui/icons";
 import { joinNames, playerNames } from "@/components/lobby/names";
 import { CARD, failLine } from "./quest-cards";
+import { TimeoutNotice } from "./timeout-notice";
+import { QUEST_TIMEOUT_LINE } from "./timer-words";
 import type { QuestReveal } from "./use-table-reveal";
 
 export function QuestRevealCard({
@@ -24,6 +26,11 @@ export function QuestRevealCard({
         Quest {reveal.index + 1} on{" "}
         {joinNames(playerNames(view, quest.team ?? []))}
       </h2>
+      {reveal.timedOut ? (
+        <div className="mt-2">
+          <TimeoutNotice kind="quest" line={QUEST_TIMEOUT_LINE} />
+        </div>
+      ) : null}
       <ul
         className="mt-2 flex flex-wrap gap-1.5"
         aria-label="The quest cards, shuffled"

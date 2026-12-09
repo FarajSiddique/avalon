@@ -17,7 +17,7 @@ const EVERY = Object.keys(GROUPS);
 describe("selectGroups", () => {
   test("a 3c-only change runs only the quest screens", () => {
     expect(
-      selectGroups(["src/components/table/quest-reveal-card.tsx"]).groups,
+      selectGroups(["src/components/table/played-cards.tsx"]).groups,
     ).toEqual(["@3c-quest"]);
   });
 
@@ -60,7 +60,7 @@ describe("selectGroups", () => {
     ).toEqual([]);
   });
 
-  test("the table's stylesheet runs every game group and the ten-seat group", () => {
+  test("the table's stylesheet runs every game group, the ten-seat group and the timer groups", () => {
     expect(
       selectGroups(["src/components/table/table-stage.css"]).groups,
     ).toEqual([
@@ -70,6 +70,8 @@ describe("selectGroups", () => {
       "@3d-ten",
       "@4c-end",
       "@5c-lady",
+      "@7-timer",
+      "@7-timeout",
     ]);
   });
 
@@ -176,6 +178,10 @@ describe("runnersFor", () => {
       "4c-end-1440",
       "5c-lady-390",
       "5c-lady-1440",
+      "7-timer-390",
+      "7-timer-1440",
+      "7-timeout-390",
+      "7-timeout-1440",
     ]);
   });
 

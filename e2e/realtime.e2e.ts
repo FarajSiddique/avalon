@@ -260,6 +260,7 @@ test("the host saves any role mix, and too many Evil roles block Start", async (
   expect(tooMany.view?.settings).toEqual({
     optionalRoles: ["morgana", "mordred"],
     ladyOfTheLake: true,
+    turnTimer: null,
   });
   expect(tooMany.view?.startBlockers).toEqual([
     { kind: "too_many_evil_roles", allowed: 2 },

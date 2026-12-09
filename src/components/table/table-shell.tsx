@@ -122,6 +122,7 @@ export interface SheetPeek {
   title: string;
   state: string;
   action?: ReactNode;
+  timer?: ReactNode;
 }
 
 function SheetPeekBar({
@@ -175,6 +176,7 @@ function SheetPeekBar({
           </span>
         </span>
       </button>
+      {peek.timer ? <div className="px-4 pt-1">{peek.timer}</div> : null}
       {peek.action ? (
         <div className="flex flex-col gap-2.5 px-4 pt-2 pb-[calc(0.875rem+env(safe-area-inset-bottom))]">
           {peek.action}
@@ -213,6 +215,8 @@ export function TableShell({
   peek,
   rootProps,
   backdrop,
+  timer,
+  announce,
 }: {
   step: string;
   heading: ShellHeading;
@@ -236,6 +240,8 @@ export function TableShell({
     "data-skip"?: boolean;
   };
   backdrop?: ReactNode;
+  timer?: ReactNode;
+  announce?: string;
 }) {
   const stage = useStage();
   const focus = useRef<HTMLDivElement>(null);
@@ -474,6 +480,9 @@ export function TableShell({
           ref={pinned}
           className="sl-sheet__fade border-line flex min-h-0 flex-col border-t"
         >
+          {timer ? (
+            <div className="flex-none px-4 pt-3 lg:px-5 lg:pt-4">{timer}</div>
+          ) : null}
           <div
             className="min-h-0 overflow-y-auto px-4 pt-3 lg:px-5 lg:pt-4"
             data-step-panel=""
@@ -495,6 +504,9 @@ export function TableShell({
         barRef={measurePeek}
         buttonRef={showButton}
       />
+      <p className="sr-only" aria-live="polite" data-timer-announce="">
+        {announce}
+      </p>
     </main>
   );
 }

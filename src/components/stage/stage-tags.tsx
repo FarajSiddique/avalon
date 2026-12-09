@@ -17,6 +17,7 @@ import {
 import type { TablePlayer } from "@/components/three/types";
 import "@/components/table/table-stage.css";
 import { useTagLayer } from "@/components/stage/stage-context";
+import { cutNames } from "@/components/table/cut-names";
 
 type SeatStatus =
   | "chosen"
@@ -99,7 +100,15 @@ function statusOf(
   return mark?.status ?? (player.connected ? undefined : "away");
 }
 
-function TagBody({ player, mark }: { player: TablePlayer; mark?: SeatMark }) {
+function TagBody({
+  player,
+  mark,
+  name,
+}: {
+  player: TablePlayer;
+  mark?: SeatMark;
+  name: string;
+}) {
   const status = statusOf(player, mark);
   const shown = status ? STATUS[status] : null;
 
@@ -111,7 +120,7 @@ function TagBody({ player, mark }: { player: TablePlayer; mark?: SeatMark }) {
       {mark?.chosen && status !== "chosen" ? (
         <IconStar size={13} className="text-accent shrink-0" />
       ) : null}
-      <span className="min-w-0 truncate">{player.name}</span>
+      <span className="min-w-0 truncate">{name}</span>
       {player.isYou ? <span className="sl-name-tag__you">You</span> : null}
       {mark?.lady ? (
         <span
@@ -178,6 +187,7 @@ export function StageTags({
   const layer = useRef<HTMLDivElement>(null);
 
   useTagLayer(layer);
+  const cuts = cutNames({ players });
 
   return (
     <div ref={layer} className="sl-stage-tags">
@@ -202,7 +212,11 @@ export function StageTags({
             }}
             className={`${className} sl-seat-tag--pick`}
           >
-            <TagBody player={player} mark={mark} />
+            <TagBody
+              player={player}
+              mark={mark}
+              name={cuts.get(player.name) ?? player.name}
+            />
           </button>
         ) : (
           <div
@@ -213,7 +227,11 @@ export function StageTags({
           >
             <span className="sr-only">{tagLabel(player, mark)}</span>
             <span aria-hidden="true" className="contents">
-              <TagBody player={player} mark={mark} />
+              <TagBody
+                player={player}
+                mark={mark}
+                name={cuts.get(player.name) ?? player.name}
+              />
             </span>
           </div>
         );

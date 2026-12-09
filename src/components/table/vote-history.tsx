@@ -9,6 +9,7 @@ import {
 import { joinNames, playerName, playerNames } from "@/components/lobby/names";
 import { historyRows, type HistoryRow } from "./history-rows";
 import { TimedOutMark } from "./timed-out-mark";
+import { CutText } from "./cut-text";
 import { leadHistoryLine, timedOutNames } from "./timer-words";
 
 export interface Tally {
@@ -106,7 +107,9 @@ function VoteRow({
               <span className={approved ? "text-success" : "text-fail"}>
                 <Shape size={16} />
               </span>
-              <span className="min-w-0 truncate">{player.name}</span>
+              <span className="min-w-0 truncate">
+                <CutText view={view} text={player.name} />
+              </span>
               <span className="text-ink-muted">
                 {approved ? "Approve" : "Reject"}
               </span>

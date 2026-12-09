@@ -1,5 +1,6 @@
 import type { GameView, PlayerId } from "@/shared/views";
 import { IconTarget } from "@/components/ui/icons";
+import { CutText } from "./cut-text";
 
 export function CandidateList({
   view,
@@ -38,7 +39,7 @@ export function CandidateList({
                 {named ? <IconTarget size={16} /> : null}
               </span>
               <span className="min-w-0 flex-1 truncate">
-                {player?.name ?? "Unknown"}
+                <CutText view={view} text={player?.name ?? "Unknown"} />
               </span>
               {named ? (
                 <span className="sl-team-row__chip sl-pop text-fail">

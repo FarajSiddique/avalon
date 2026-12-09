@@ -91,8 +91,13 @@ export const GROUPS = {
   ],
   "@3e-long-names": [
     "e2e/long-names.shots.ts",
+    "e2e/long-table.shots.ts",
+    "e2e/long-table.ts",
     "e2e/game-capture.ts",
     "src/components/role/**",
+    ...TABLE,
+    "src/components/table/{candidate-list,cut-text}.tsx",
+    "src/components/table/cut-names.ts",
   ],
   "@4c-end": [
     "e2e/end.shots.ts",

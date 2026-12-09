@@ -32,6 +32,7 @@ import { findingsSummary, recordSummary } from "./lady-words";
 import { historySummary, questsSummary } from "./summaries";
 import { useSheet, type SheetHandle } from "./use-sheet";
 import { VoteHistory } from "./vote-history";
+import { CutText } from "./cut-text";
 import "./table-stage.css";
 
 const TAP_SLOP_PX = 8;
@@ -126,6 +127,7 @@ export interface SheetPeek {
 }
 
 function SheetPeekBar({
+  view,
   peek,
   sheetId,
   collapsed,
@@ -134,6 +136,7 @@ function SheetPeekBar({
   barRef,
   buttonRef,
 }: {
+  view: GameView;
   peek: SheetPeek;
   sheetId: string;
   collapsed: boolean;
@@ -166,9 +169,12 @@ function SheetPeekBar({
         <span className="mt-2.5 flex min-h-8 items-center gap-3">
           <span className="min-w-0 flex-1 truncate text-base leading-snug">
             <span className="font-display text-lg font-medium">
-              {peek.title}
+              <CutText view={view} text={peek.title} />
             </span>
-            <span className="text-ink-muted"> · {peek.state}</span>
+            <span className="text-ink-muted">
+              {" "}
+              · <CutText view={view} text={peek.state} />
+            </span>
           </span>
           <span className="text-ink-muted flex flex-none items-center gap-1 text-sm font-bold">
             Show
@@ -388,12 +394,12 @@ export function TableShell({
       >
         <div className="sl-over-scene min-w-0">
           <p className="sl-eyebrow pr-28 lg:pr-0">{heading.eyebrow}</p>
-          <h1 className="font-display mt-0.5 pr-28 text-[1.625rem] leading-tight font-medium lg:pr-0 lg:text-5xl">
-            {heading.title}
+          <h1 className="font-display mt-0.5 pr-28 text-[1.625rem] leading-tight font-medium wrap-anywhere lg:pr-0 lg:text-5xl">
+            <CutText view={view} text={heading.title} />
           </h1>
         </div>
         <div className="mt-1 flex flex-col items-start gap-2 lg:mt-2 lg:gap-4">
-          <p className="sl-over-scene text-ink line-clamp-2 min-w-0 pr-28 text-base leading-snug lg:line-clamp-none lg:pr-0 lg:text-lg lg:leading-relaxed">
+          <p className="sl-over-scene text-ink line-clamp-2 min-w-0 pr-28 text-base leading-snug wrap-anywhere lg:line-clamp-none lg:pr-0 lg:text-lg lg:leading-relaxed">
             {heading.line}
           </p>
           <div className="flex-none">
@@ -499,6 +505,7 @@ export function TableShell({
       </section>
 
       <SheetPeekBar
+        view={view}
         peek={peek}
         sheetId={sheetId}
         collapsed={collapsed}

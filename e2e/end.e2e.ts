@@ -58,7 +58,6 @@ async function sharedDom(page: Page): Promise<Array<string>> {
 interface Edges {
   coral: Array<string>;
   good: number;
-  moving: number;
 }
 
 async function edges(page: Page): Promise<Edges> {
@@ -84,13 +83,6 @@ async function edges(page: Page): Promise<Edges> {
         .sort(),
       good: tags.filter(
         (tag) => isCoral(tag) && tag.querySelector("[data-role='good']"),
-      ).length,
-      moving: tags.flatMap((tag) =>
-        tag
-          .getAnimations()
-          .filter(
-            (a) => "transitionProperty" in a && a.playState === "running",
-          ),
       ).length,
     };
   });
@@ -456,6 +448,5 @@ test("the assassination, both endings and back to the lobby", async ({
     );
     expect(shown.coral).toEqual(await evilTagIds(phone.scene));
     expect(shown.good).toBe(0);
-    expect(shown.moving).toBe(0);
   }
 });

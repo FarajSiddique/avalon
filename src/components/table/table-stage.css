@@ -255,8 +255,7 @@
     .sl-sheet,
     .sl-sheet__fade,
     .sl-sheet-peek,
-    .sl-table-focus[data-glide],
-    .sl-name-tag.sl-seat-tag:has([data-role="evil"]) {
+    .sl-table-focus[data-glide] {
       transition: none;
     }
   }

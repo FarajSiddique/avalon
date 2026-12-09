@@ -472,12 +472,15 @@ export function TableShell({
 
         <div
           ref={pinned}
-          className="sl-sheet__fade border-line flex-none border-t"
+          className="sl-sheet__fade border-line flex min-h-0 flex-col border-t"
         >
-          <div className="px-4 pt-3 lg:px-5 lg:pt-4" data-step-panel="">
+          <div
+            className="min-h-0 overflow-y-auto px-4 pt-3 lg:px-5 lg:pt-4"
+            data-step-panel=""
+          >
             {panel}
           </div>
-          <div className="flex flex-col gap-2.5 px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] lg:px-5 lg:pb-5">
+          <div className="flex flex-none flex-col gap-2.5 px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] lg:px-5 lg:pb-5">
             {actions}
           </div>
         </div>

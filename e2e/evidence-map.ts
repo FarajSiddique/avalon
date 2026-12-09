@@ -94,6 +94,18 @@ export const GROUPS = {
     "src/components/table/lady-*.{ts,tsx}",
     "src/components/table/use-lady-pick.ts",
   ],
+  "@7-timer": [
+    "e2e/timer.shots.ts",
+    "e2e/lady-table.ts",
+    "e2e/game-capture.ts",
+    ...TABLE,
+    ...VOTE,
+    "src/components/lobby/{lobby-screen,host-settings,turn-timer-setting}.tsx",
+    "src/components/lobby/summaries.ts",
+    "src/components/table/{quest-hand-panel,quest-reveal-card,turn-timer,timeout-notice,timed-out-mark}.tsx",
+    "src/components/table/{timer-words,history-rows,use-quest-hand}.ts",
+    "src/components/table/turn-timer.css",
+  ],
 } satisfies Record<string, ReadonlyArray<string>>;
 
 export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [

@@ -154,7 +154,7 @@ export function EndScreen({
         ? pickId
         : (over?.assassinTargetId ?? null);
   const markSolid = !assassin && !lady.holder && struck;
-  const markTone = lady.holder ? "lady" : "fail";
+  const markTone = lady.holder ? "lady" : over && turned ? "neutral" : "fail";
   const waiting = !card && phase.name === "assassination";
   const skipped = reveal?.skipped ?? false;
   const evilKey = evilSeats(card ? null : over, turned).join(" ");

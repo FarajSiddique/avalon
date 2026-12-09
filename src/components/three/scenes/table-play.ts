@@ -35,10 +35,11 @@ import {
   drawCard,
   hitCylinder,
 } from "./table-play-art";
-import type { Layout, TablePlay } from "../types";
+import type { Layout, StrikeLook, TablePlay } from "../types";
 
 const MARK_MOVE = 0.32;
 const MARK_STRIKE = 0.42;
+const MARK_CALM = 0.6;
 const MARK_DASHES = 12;
 const WAIT_RADIUS = 1.25;
 const WAIT_BREATH = 4;
@@ -123,6 +124,7 @@ export class TablePlayView {
   private markLevel = 0;
   private markMove = 1;
   private markStrike = 1;
+  private markCalm = 0;
   private markFrom = new Vector3();
   private waitRing: Mesh;
   private waitMat: MeshBasicMaterial;
@@ -569,8 +571,16 @@ export class TablePlayView {
 
     const solid = mark?.solid ?? false;
 
+    const calm = mark?.tone === "neutral" ? 1 : 0;
+
+    this.markCalm = snap ? calm : toward(this.markCalm, calm, dt / MARK_CALM);
+
     if (mark) {
-      this.markMat.color.copy(mark.tone === "lady" ? this.p.lady : this.p.mark);
+      this.markMat.color.lerpColors(
+        mark.tone === "lady" ? this.p.lady : this.p.mark,
+        this.p.steel,
+        easeInOut(this.markCalm),
+      );
     }
 
     if (solid && this.markSolid.visible === false) {
@@ -601,6 +611,20 @@ export class TablePlayView {
       solid ? 1 + 0.35 * (1 - easeOutBack(this.markStrike)) : 1,
     );
     this.markMat.opacity = this.markLevel * (solid ? 1 : 0.9);
+  }
+
+  strike(): StrikeLook | null {
+    const mark = this.play?.mark;
+
+    if (!mark?.solid || mark.tone === "lady" || !this.mark.visible) {
+      return null;
+    }
+
+    return this.markCalm <= 0
+      ? "fail"
+      : this.markCalm >= 1
+        ? "neutral"
+        : "fading";
   }
 
   private updateWaiting(dt: number, time: number, snap: boolean): void {

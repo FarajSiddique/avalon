@@ -650,6 +650,7 @@ export async function mountStarTable(
     }
 
     mark("seated", String(concept.seated?.() ?? 0));
+    mark("strike", concept.strike?.() ?? null);
   };
 
   const renderOnce = () => {

@@ -266,3 +266,62 @@ describe("the Evil ground pools", () => {
     expect(pools(parent)).toEqual([]);
   });
 });
+
+function struck(tone: "fail" | "neutral"): TablePlay {
+  return {
+    ...play("a"),
+    leaderId: null,
+    mark: { id: "b", solid: true, tone },
+  };
+}
+
+describe("the Assassin's strike ring", () => {
+  it("stays red until the roles turn over, then fades to neutral over frames", () => {
+    const { view } = table();
+
+    view.set(struck("fail"));
+    view.settle();
+
+    expect(view.strike()).toBe("fail");
+
+    view.set(struck("neutral"));
+    view.update(0.1, 0, null);
+
+    expect(view.strike()).toBe("fading");
+
+    view.update(1, 0, null);
+
+    expect(view.strike()).toBe("neutral");
+  });
+
+  it("turns neutral at once when motion is reduced", () => {
+    const { view } = table();
+
+    view.set(struck("fail"));
+    view.settle();
+    view.set(struck("neutral"));
+    view.update(1 / 60, 0, null, true);
+
+    expect(view.strike()).toBe("neutral");
+  });
+
+  it("is no strike while the ring is still dashed or marks the Lady's pick", () => {
+    const { view } = table();
+
+    view.set({
+      ...struck("fail"),
+      mark: { id: "b", solid: false, tone: "fail" },
+    });
+    view.settle();
+
+    expect(view.strike()).toBeNull();
+
+    view.set({
+      ...struck("fail"),
+      mark: { id: "b", solid: true, tone: "lady" },
+    });
+    view.settle();
+
+    expect(view.strike()).toBeNull();
+  });
+});

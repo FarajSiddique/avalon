@@ -279,8 +279,13 @@ test("the assassination, both endings and back to the lobby", async ({
   await expect
     .poll(async () => (await edges(watcher.scene)).coral)
     .toEqual([withRole("assassin").id, withRole("minion").id].sort());
-  await watcher.scene.emulateMedia({ reducedMotion: "reduce" });
   await watcher.scene.clock.resume();
+  await expect(watcher.scene.locator("[data-stage-host]")).toHaveAttribute(
+    "data-strike",
+    "neutral",
+    STAGE_TIMEOUT,
+  );
+  await watcher.scene.emulateMedia({ reducedMotion: "reduce" });
 
   for (const phone of phones) {
     const page = phone.scene;
@@ -417,6 +422,15 @@ test("the assassination, both endings and back to the lobby", async ({
   const assassin2 = withRole("assassin");
   const merlin2 = withRole("merlin");
 
+  const moving = phones.find((phone) => phone !== watcher)?.scene;
+
+  if (!moving) {
+    throw new Error("No second phone");
+  }
+
+  await moving.emulateMedia({ reducedMotion: "no-preference" });
+  await recordStrikes(moving);
+  await recordStrikes(watcher.scene);
   await act(assassin2, { type: "assassinate", targetId: merlin2.id });
 
   await restore(watcher.scene);
@@ -441,12 +455,49 @@ test("the assassination, both endings and back to the lobby", async ({
     );
     await expectTurnTitle(phone.scene, "Evil wins");
     await expect(phone.scene.locator("[data-tag] [data-role]")).toHaveCount(5);
+    await expect
+      .poll(async () => (await edges(phone.scene)).coral)
+      .toEqual([withRole("assassin").id, withRole("minion").id].sort());
     const shown = await edges(phone.scene);
 
-    expect(shown.coral).toEqual(
-      [withRole("assassin").id, withRole("minion").id].sort(),
-    );
     expect(shown.coral).toEqual(await evilTagIds(phone.scene));
     expect(shown.good).toBe(0);
   }
+
+  for (const page of [moving, watcher.scene]) {
+    await expect(page.locator("[data-stage-host]")).toHaveAttribute(
+      "data-strike",
+      "neutral",
+    );
+  }
+
+  expect(await strikes(moving)).toEqual(["fail", "fading", "neutral"]);
+  expect(await strikes(watcher.scene)).not.toContain("fading");
 });
+
+async function recordStrikes(page: Page) {
+  await page.evaluate(() => {
+    const host = document.querySelector<HTMLElement>("[data-stage-host]");
+
+    if (!host) {
+      throw new Error("No stage host");
+    }
+
+    document.body.dataset.strikes = host.dataset.strike ?? "";
+    new MutationObserver(() => {
+      const seen =
+        document.body.dataset.strikes?.split(" ").filter(Boolean) ?? [];
+      const now = host.dataset.strike;
+
+      if (now && seen.at(-1) !== now) {
+        document.body.dataset.strikes = [...seen, now].join(" ");
+      }
+    }).observe(host, { attributeFilter: ["data-strike"] });
+  });
+}
+
+async function strikes(page: Page): Promise<Array<string>> {
+  const seen = await page.locator("body").getAttribute("data-strikes");
+
+  return (seen ?? "").split(" ").filter(Boolean);
+}

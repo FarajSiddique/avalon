@@ -538,6 +538,9 @@ export const createStarTable: CreateConcept = ({
     seated() {
       return seating.seated();
     },
+    strike() {
+      return play.strike();
+    },
     dispose() {
       play.dispose();
       seating.dispose();

@@ -580,10 +580,9 @@ interface PlayerRecord {
   space, hyphen, apostrophe and underscore. At least one letter or digit
   must be visible: a name made only of invisible fillers (Unicode
   default-ignorable letters such as U+3164) is refused by `NAME_PATTERN`.
-  Names are unique in the room by their
-  two keys (`sameName` in `src/shared/name-skeleton.ts`). Both start from
-  NFKC, lower-case with spaces still in place, then drop spaces and
-  invisible fillers. The folded key drops accents from Latin letters only,
+  Names are unique in the room by their two keys (`sameName` in
+  `src/shared/name-skeleton.ts`). Both start from NFKC, lower-case with
+  spaces still in place, then drop spaces and invisible fillers. The folded key drops accents from Latin letters only,
   then reads common look-alikes from other scripts as Latin. The visual key
   keeps every accent and reads look-alike letters under them, capitals by
   their own shape first. Names clash when either key matches. So

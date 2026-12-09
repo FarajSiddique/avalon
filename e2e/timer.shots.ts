@@ -20,7 +20,7 @@ import {
 
 test.afterEach(closePlayers);
 
-test.describe.configure({ mode: "parallel" });
+test.describe.configure({ mode: "default" });
 
 const CLIPS = path.join(
   import.meta.dirname,

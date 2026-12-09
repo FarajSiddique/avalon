@@ -112,16 +112,18 @@ export function historyRows(view: History): Array<HistoryRow> {
           row.record.approved,
       );
     } else {
-      const found = seek(
-        (row) =>
+      const candidates = rows.filter(
+        (row, i) =>
+          i >= at &&
           row.kind === "vote" &&
           row.record.questIndex === timeout.questIndex &&
           allApproved(row.record, timeout.playerIds),
       );
-      const row = rows[found];
+      const [only] = candidates;
 
-      if (row?.kind === "vote") {
-        row.timedOut = [...timeout.playerIds];
+      if (candidates.length === 1 && only?.kind === "vote") {
+        at = rows.indexOf(only) + 1;
+        only.timedOut = [...timeout.playerIds];
       }
     }
   }

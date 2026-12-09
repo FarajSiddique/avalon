@@ -86,6 +86,20 @@ describe("vote history rows", () => {
     ]);
   });
 
+  it("marks no vote when more than one could be the one that ran out", () => {
+    expect(
+      summary({
+        players: base.players,
+        leaderId: ids.mira,
+        timeouts: [{ kind: "vote", questIndex: 0, playerIds: [ids.kay] }],
+        proposals: [
+          record(0, ids.wren, false, [ids.bram, ids.tobias, ids.ansel]),
+          record(0, ids.ansel, true, [ids.bram]),
+        ],
+      }),
+    ).toEqual([`vote ${ids.wren} #1`, `vote ${ids.ansel} #2`]);
+  });
+
   it("orders leads that ran out back to back, before any vote", () => {
     expect(
       summary({

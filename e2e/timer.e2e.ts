@@ -415,3 +415,128 @@ test(
     await untimed("game_over");
   },
 );
+
+async function turnOnThirty(host: Page): Promise<void> {
+  const settings = host.getByRole("button", { name: /^Host settings/ });
+
+  if ((await settings.getAttribute("aria-expanded")) !== "true") {
+    await settings.click();
+  }
+
+  const thirty = host.locator("[data-timer-choice='30']");
+
+  await thirty.click();
+  await expect(thirty.locator("input")).toBeChecked();
+}
+
+test(
+  "a lead that times out on the fifth rejection says so on the end screen",
+  { tag: "@7-check-2" },
+  async ({ browser }) => {
+    test.setTimeout(300_000);
+    const table = await startHeldGame(
+      browser,
+      NAMES,
+      { reducedMotion: "reduce" },
+      turnOnThirty,
+    );
+    const { code, players, hostPage } = table;
+
+    await onStage(hostPage, "role");
+    await hostPage.close();
+    await confirmAll(table.asTable());
+
+    const ids = await idsOf(players, code);
+    const anyone = players[0]?.held;
+
+    if (!anyone) {
+      throw new Error("No player");
+    }
+
+    const now = async () => {
+      const view = await currentView(anyone, code);
+
+      if (!view?.leaderId) {
+        throw new Error("No leader");
+      }
+
+      return { ...view, leaderId: view.leaderId };
+    };
+
+    for (let rejected = 0; rejected < 4; rejected += 1) {
+      const view = await now();
+      const leader = ids.get(view.leaderId);
+
+      if (!leader) {
+        throw new Error("No leader seat");
+      }
+
+      const proposed = await sendRequest(leader.held, code, "game:action", {
+        type: "propose_team",
+        playerIds: view.players.slice(0, 2).map((p) => p.id),
+      });
+
+      expect(proposed.result?.ok).toBe(true);
+
+      for (const player of ids.values()) {
+        const voted = await sendRequest(player.held, code, "game:action", {
+          type: "vote",
+          vote: "reject",
+        });
+
+        expect(voted.result?.ok).toBe(true);
+      }
+
+      await expect
+        .poll(async () => (await now()).rejections)
+        .toBe(rejected + 1);
+    }
+
+    const last = await now();
+    const seats = last.players.map((p) => p.id);
+    const fromId = last.leaderId;
+    const toId = seats[(seats.indexOf(fromId) + 1) % seats.length] ?? "";
+    const nameOf = (id: string) =>
+      last.players.find((p) => p.id === id)?.name ?? "";
+    const watcherId = seats.find((id) => id !== fromId && id !== toId) ?? "";
+    const slow = ids.get(fromId);
+    const watcher = ids.get(watcherId);
+
+    if (!slow || !watcher) {
+      throw new Error("Missing a seat");
+    }
+
+    const slowPage = await openGamePage(slow, code);
+    const watchPage = await openGamePage(watcher, code);
+
+    await expect(
+      watchPage.locator("main[data-step='team_building']"),
+    ).toBeVisible(STAGE_TIMEOUT);
+
+    const notice = watchPage.locator("[data-timeout-notice='lead']");
+
+    await expect(notice).toBeVisible(TIMEOUT_WAIT);
+    await expect(
+      watchPage.locator("[data-reason='five_rejections']"),
+    ).toBeVisible(STAGE_TIMEOUT);
+    await expect(notice).toContainText(
+      `Time ran out: ${nameOf(fromId)}'s lead passed to ${nameOf(toId)}.`,
+    );
+    await expect(notice).toContainText("That was the fifth rejection.");
+    await expect(watchPage.locator("[data-verdict-line]")).toHaveText(
+      "Five teams were rejected in a row.",
+    );
+    await expect(
+      slowPage.locator("[data-timeout-notice='lead']"),
+    ).toContainText(`Time ran out: your lead passed to ${nameOf(toId)}.`);
+    expect((await now()).timeouts).toEqual([
+      expect.objectContaining({ kind: "lead", fromId, toId }),
+    ]);
+
+    await watchPage.reload();
+    await expect(
+      watchPage.locator("[data-reason='five_rejections']"),
+    ).toBeVisible(STAGE_TIMEOUT);
+    await expect(watchPage.locator("[data-timeout-notice]")).toHaveCount(0);
+  },
+);

@@ -578,13 +578,14 @@ interface PlayerRecord {
 - **Names** are 1 to 16 characters, letters and digits in any script plus
   space, hyphen, apostrophe and underscore, unique in the room by their
   two keys (`sameName` in `src/shared/name-skeleton.ts`). Both start from
-  NFKC with accents dropped from Latin letters only and no spaces or
-  invisible fillers. The folded key lower-cases, then reads common
-  look-alikes from other scripts as Latin; the visual key reads look-alikes
-  first, capitals by their own shape. Names clash when either key matches. So
-  "White Cloak"/"white cloαk", "Нина"/"нина", "Нal"/"Hal" and "José"/"Jose"
-  clash, while "Иван"/"Ivan", "シン"/"ジン" and "Ўладзімер"/"Уладзімер" do
-  not. Names are shown as typed.
+  NFKC, lower-case with spaces still in place, then drop spaces and
+  invisible fillers. The folded key drops accents from Latin letters only,
+  then reads common look-alikes from other scripts as Latin. The visual key
+  keeps every accent and reads look-alike letters under them, capitals by
+  their own shape first. Names clash when either key matches. So
+  "White Cloak"/"white cloαk", "Нина"/"нина", "Нal"/"Hal", "Zoё"/"Zoë" and
+  "José"/"Jose" clash, while "Иван"/"Ivan", "シン"/"ジン" and
+  "Ўладзімер"/"Уладзімер" do not. Names are shown as typed.
 - **Expiry.** A room with nobody connected for 10 minutes is deleted, and any
   room is deleted after 12 hours. An alarm does this.
 - **Storage.** One key per room in the room object's own storage. There is no

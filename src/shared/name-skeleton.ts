@@ -147,21 +147,33 @@ function toLookAlikes(text: string): string {
   );
 }
 
-function withoutLatinAccents(name: string): string {
-  return name
-    .normalize("NFKC")
-    .normalize("NFD")
-    .replaceAll(/(\p{Script=Latin})\p{M}+/gu, "$1")
-    .normalize("NFC")
-    .replaceAll(/[\s\p{Default_Ignorable_Code_Point}]/gu, "");
+function compatible(name: string): string {
+  return Array.from(name, (letter) =>
+    letter.normalize("NFKC") === letter
+      ? letter
+      : (LOOK_ALIKES.get(letter) ?? letter),
+  )
+    .join("")
+    .normalize("NFKC");
+}
+
+function withoutSpaces(text: string): string {
+  return text.replaceAll(/[\s\p{Default_Ignorable_Code_Point}]/gu, "");
 }
 
 function foldedKey(name: string): string {
-  return toLookAlikes(withoutLatinAccents(name).toLowerCase());
+  return toLookAlikes(
+    withoutSpaces(compatible(name).toLowerCase())
+      .normalize("NFD")
+      .replaceAll(/(\p{Script=Latin})\p{M}+/gu, "$1")
+      .normalize("NFC"),
+  );
 }
 
 function visualKey(name: string): string {
-  return toLookAlikes(toLookAlikes(withoutLatinAccents(name)).toLowerCase());
+  return withoutSpaces(
+    toLookAlikes(toLookAlikes(compatible(name).normalize("NFD")).toLowerCase()),
+  ).normalize("NFC");
 }
 
 export function sameName(a: string, b: string): boolean {

@@ -205,6 +205,7 @@ export function TableShell({
   marks,
   pickable = false,
   onPick,
+  listed = false,
   quests,
   proposals,
   bumped,
@@ -226,6 +227,7 @@ export function TableShell({
   marks: Readonly<Record<string, SeatMark>>;
   pickable?: boolean;
   onPick?: (id: string) => void;
+  listed?: boolean;
   quests?: Pick<GameView, "score" | "questIndex" | "quests" | "rejections">;
   proposals?: ReadonlyArray<ProposalRecord>;
   bumped?: "good" | "evil";
@@ -375,6 +377,7 @@ export function TableShell({
           marks={marks}
           pickable={pickable}
           onPick={onPick}
+          listed={listed}
         />
       </div>
 

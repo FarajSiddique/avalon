@@ -174,6 +174,15 @@ test("the assassination, both endings and back to the lobby", async ({
     throw new Error("Two Good players who are not Merlin");
   }
 
+  for (const seat of [first, wrong, merlin]) {
+    await expect(hit.getByRole("button", { name: seat.name })).toHaveCount(1);
+    await expect(hit.locator(`button[data-tag="${seat.id}"]`)).toBeVisible();
+  }
+
+  await hit.locator(`button[data-tag="${first.id}"]`).click();
+  await expect(
+    candidates.getByRole("button", { name: first.name }),
+  ).toHaveAttribute("aria-pressed", "true");
   await candidates.getByRole("button", { name: first.name }).click();
   await candidates.getByRole("button", { name: wrong.name }).click();
   await expect(

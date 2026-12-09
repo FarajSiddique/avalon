@@ -2,6 +2,8 @@ import { useId, type ReactNode } from "react";
 import { useHoldConfirm } from "@/client/use-hold-confirm";
 import { cssVars } from "@/client/css-vars";
 
+const HOLD_MS = 1000;
+
 export function HoldConfirmButton({
   label,
   icon,
@@ -15,7 +17,7 @@ export function HoldConfirmButton({
   tone?: "fail" | "lady";
   onConfirm: () => void;
 }) {
-  const hold = useHoldConfirm({ disabled, onConfirm });
+  const hold = useHoldConfirm({ duration: HOLD_MS, disabled, onConfirm });
   const percent = Math.round(hold.progress * 100);
   const hint = useId();
 
@@ -32,11 +34,15 @@ export function HoldConfirmButton({
         {...hold.holdProps}
         style={{
           ...hold.holdProps.style,
-          ...cssVars({ "--hold-progress": `${percent}%` }),
+          ...cssVars({ "--hold-duration": `${HOLD_MS}ms` }),
         }}
       >
         {icon}
         <span className="sl-hold-confirm__label">{label}</span>
+        <span className="sl-hold-confirm__fill" aria-hidden="true">
+          {icon}
+          <span>{label}</span>
+        </span>
         {hold.holding ? (
           <span className="sl-hold-confirm__still" aria-live="polite">
             Hold… {percent}%

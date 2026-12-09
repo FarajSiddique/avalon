@@ -85,6 +85,23 @@ describe("input cleanup", () => {
     expect(NAME_PATTERN.test(name)).toBe(true);
   });
 
+  it.each([
+    ["Zoë", "Zoë"],
+    ["José", "José"],
+    ["Ramón Nuñez", "Ramón Nuñez"],
+    ["한별", "한별"],
+  ])(
+    "joins the separate accent marks of %j into the letter, as %s",
+    (typed, shown) => {
+      expect(normalizeName(typed)).toBe(shown);
+      expect(NAME_PATTERN.test(normalizeName(typed))).toBe(true);
+    },
+  );
+
+  it("still refuses a filler with an accent mark, which shows as a lone mark", () => {
+    expect(NAME_PATTERN.test(normalizeName("ㅤ̈"))).toBe(false);
+  });
+
   it("normalizes typed room codes", () => {
     expect(normalizeRoomCode(" bc-dq ")).toBe("BCDQ");
   });

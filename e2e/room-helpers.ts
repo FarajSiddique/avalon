@@ -127,6 +127,47 @@ const frameSchema = z.union([
   z.object({ type: z.literal("closed") }),
 ]);
 
+export async function joinOnRawSocket(page: Page, code: string, name: string) {
+  const raw = await page.evaluate(
+    async ({ code, name }) => {
+      const url = new URL(`/api/socket/${code}`, window.location.href);
+
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      const socket = new WebSocket(url);
+
+      await new Promise((resolve) => {
+        socket.addEventListener("open", resolve);
+      });
+      const ack = new Promise<string>((resolve) => {
+        socket.addEventListener("message", (message) => {
+          const data = String(message.data);
+
+          if (data.includes('"type":"ack"')) {
+            resolve(data);
+          }
+        });
+      });
+
+      socket.send(
+        JSON.stringify({ id: 1, event: "room:join", payload: { name } }),
+      );
+      const frame = await ack;
+
+      socket.close();
+
+      return frame;
+    },
+    { code, name },
+  );
+  const frame = frameSchema.parse(JSON.parse(raw));
+
+  if (frame.type !== "ack") {
+    throw new Error(`Expected an ack, got ${raw}`);
+  }
+
+  return { ok: frame.result.ok, code: frame.result.error?.code ?? null };
+}
+
 export async function sendRequest(
   page: Page,
   code: string,

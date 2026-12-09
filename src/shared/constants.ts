@@ -55,7 +55,7 @@ export const NAME_PATTERN =
   /^(?=.*?(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}])[\p{L}\p{N}](?:[\p{L}\p{N} _'-]*[\p{L}\p{N}])?$/u;
 
 export function normalizeName(raw: string): string {
-  return raw.trim().replaceAll(/\s+/g, " ");
+  return raw.normalize("NFC").trim().replaceAll(/\s+/g, " ");
 }
 
 export function normalizeRoomCode(raw: string): string {

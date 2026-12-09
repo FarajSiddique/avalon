@@ -425,9 +425,7 @@ export async function mountStarTable(
       concept.resize(layout);
     }
 
-    if (!running) {
-      renderOnce();
-    }
+    renderOnce();
   };
 
   const target: Pointer = { x: 0, y: 0 };

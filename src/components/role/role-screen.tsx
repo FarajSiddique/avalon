@@ -86,7 +86,7 @@ export function RoleScreen({
 
   return (
     <main
-      className="relative z-10 flex h-[calc(100dvh-2.75rem)] flex-col overflow-hidden"
+      className="relative z-10 flex h-dvh flex-col overflow-hidden"
       data-role-stage={arrived ? "arrived" : "waiting"}
       data-confirmed={youConfirmed}
     >

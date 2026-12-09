@@ -365,4 +365,48 @@ test("the assassination, both endings and back to the lobby", async ({
     );
     await expectTurnTitle(phone.scene, "Evil wins");
   }
+
+  const fitted = phones[0]?.scene;
+
+  if (!fitted) {
+    throw new Error("No phone");
+  }
+
+  for (const height of [844, 664]) {
+    await fitted.setViewportSize({ width: 390, height });
+    await expect
+      .poll(() => endLayout(fitted))
+      .toEqual({ overlap: false, gap: 0 });
+  }
 });
+
+async function endLayout(page: Page) {
+  return page.evaluate(() => {
+    const [moon, sound, sheet] = [
+      ".sl-ending__moon",
+      ".sl-soundtoggle",
+      ".sl-sheet",
+    ].map((selector) => {
+      const found = document.querySelector(selector);
+
+      if (!found) {
+        throw new Error(`No ${selector}`);
+      }
+
+      return found.getBoundingClientRect();
+    });
+
+    if (!moon || !sound || !sheet) {
+      throw new Error("Missing end layout");
+    }
+
+    return {
+      overlap:
+        moon.left < sound.right &&
+        sound.left < moon.right &&
+        moon.top < sound.bottom &&
+        sound.top < moon.bottom,
+      gap: Math.round(window.innerHeight - sheet.bottom),
+    };
+  });
+}

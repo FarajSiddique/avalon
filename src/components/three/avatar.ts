@@ -327,7 +327,11 @@ export function figure(
 }
 
 const LONG_HAIR_CROWN = { center: 0.01, radius: 0.246 };
-const LONG_HAIR_PROFILE = [
+const LONG_HAIR_UNDER_BRIM = [
+  new Vector2(0.3, -0.47),
+  new Vector2(0.235, 0.11),
+];
+const LONG_HAIR_OVER_CROWN = [
   new Vector2(0.3, -0.47),
   new Vector2(0.24, 0.06),
   ...[70, 60, 50, 40, 30, 20, 10, 0].map((degrees) => {
@@ -350,7 +354,10 @@ function headwear(
   const y = 1.32;
   const long = avatar.body === "female";
 
-  const fall = (mat: MeshStandardMaterial): void => {
+  const fall = (
+    mat: MeshStandardMaterial,
+    profile: ReadonlyArray<Vector2>,
+  ): void => {
     if (!long) {
       return;
     }
@@ -358,7 +365,7 @@ function headwear(
     mat.side = DoubleSide;
     const hair = new Mesh(
       bin.add(
-        new LatheGeometry(LONG_HAIR_PROFILE, 12, Math.PI * 0.55, Math.PI * 0.9),
+        new LatheGeometry([...profile], 12, Math.PI * 0.55, Math.PI * 0.9),
       ),
       mat,
     );
@@ -460,7 +467,7 @@ function headwear(
       hair.position.y = y + 0.01;
       hair.rotation.x = -0.25;
       g.add(hair);
-      fall(hairMat);
+      fall(hairMat, LONG_HAIR_OVER_CROWN);
       break;
     }
 
@@ -471,6 +478,7 @@ function headwear(
         felt,
       );
 
+      brim.name = "cap";
       brim.position.y = y + 0.14;
       brim.rotation.x = -0.12;
       g.add(brim);
@@ -479,6 +487,7 @@ function headwear(
         felt,
       );
 
+      crown.name = "cap";
       crown.position.y = y + 0.15;
       crown.scale.y = 0.9;
       g.add(crown);
@@ -493,7 +502,7 @@ function headwear(
       feather.position.set(0.17, y + 0.36, -0.08);
       feather.rotation.set(-0.5, 0.4, -0.45);
       g.add(feather);
-      fall(standard(bin, p.trunk));
+      fall(standard(bin, p.trunk), LONG_HAIR_UNDER_BRIM);
       break;
     }
 
@@ -509,7 +518,7 @@ function headwear(
       hair.position.y = y + 0.01;
       hair.rotation.x = -0.3;
       g.add(hair);
-      fall(hairMat);
+      fall(hairMat, LONG_HAIR_OVER_CROWN);
       break;
     }
   }

@@ -98,6 +98,7 @@ describe("room state", () => {
     ["White Cloak", "white clo\u03B1k"],
     ["Jos\u00E9", "Jose"],
     ["\u0410\u043D\u043D\u0430", "Anna"],
+    ["\u041D\u0438\u043D\u0430", "\u043D\u0438\u043D\u0430"],
   ])("with %j seated, refuses %j as the same name", (seated, joining) => {
     const { deps } = fixedDeps();
     const state = createRoom("BCDF", seated, undefined, deps).state;

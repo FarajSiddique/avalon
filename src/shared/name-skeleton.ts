@@ -68,6 +68,76 @@ const LOOK_ALIKES: ReadonlyMap<string, string> = new Map([
   ["ɡ", "g"],
   ["օ", "o"],
   ["Ꮃ", "W"],
+  ["Ꭺ", "A"],
+  ["ꓮ", "A"],
+  ["Ꮟ", "b"],
+  ["Ᏼ", "B"],
+  ["ꓐ", "B"],
+  ["ꮯ", "c"],
+  ["Ꮯ", "C"],
+  ["ꓚ", "C"],
+  ["Ꮷ", "d"],
+  ["ꓒ", "d"],
+  ["Ꭰ", "D"],
+  ["ꓓ", "D"],
+  ["Ꭼ", "E"],
+  ["ꓰ", "E"],
+  ["ꓝ", "F"],
+  ["Ꮐ", "G"],
+  ["Ᏻ", "G"],
+  ["ꓖ", "G"],
+  ["Ꮒ", "h"],
+  ["Ꮋ", "H"],
+  ["ꓧ", "H"],
+  ["ꭵ", "i"],
+  ["Ꭵ", "i"],
+  ["Ꭻ", "J"],
+  ["ꓙ", "J"],
+  ["Ꮶ", "K"],
+  ["ꓗ", "K"],
+  ["ꓲ", "I"],
+  ["Ꮮ", "L"],
+  ["ꓡ", "L"],
+  ["Ꮇ", "M"],
+  ["ꓟ", "M"],
+  ["ꓠ", "N"],
+  ["ꓳ", "O"],
+  ["Ꮲ", "P"],
+  ["ꓑ", "P"],
+  ["ꮁ", "r"],
+  ["Ꭱ", "R"],
+  ["Ꮢ", "R"],
+  ["ꓣ", "R"],
+  ["ꮪ", "s"],
+  ["Ꮥ", "S"],
+  ["Ꮪ", "S"],
+  ["ꓢ", "S"],
+  ["Ꭲ", "T"],
+  ["ꓔ", "T"],
+  ["ꓴ", "U"],
+  ["ꮩ", "v"],
+  ["Ꮩ", "V"],
+  ["ꓦ", "V"],
+  ["ꮃ", "w"],
+  ["ꮤ", "w"],
+  ["Ꮤ", "W"],
+  ["ꓪ", "W"],
+  ["ꓫ", "X"],
+  ["Ꭹ", "Y"],
+  ["Ꮍ", "Y"],
+  ["ꓬ", "Y"],
+  ["ꮓ", "z"],
+  ["Ꮓ", "Z"],
+  ["ꓜ", "Z"],
+  ["Ү", "Y"],
+  ["Տ", "S"],
+  ["Ԍ", "G"],
+  ["Ϲ", "C"],
+  ["Ϳ", "J"],
+  ["հ", "h"],
+  ["ս", "u"],
+  ["ⵔ", "O"],
+  ["Ӏ", "I"],
   ["0", "o"],
 ]);
 
@@ -77,15 +147,23 @@ function toLookAlikes(text: string): string {
   );
 }
 
-export function nameSkeleton(name: string): string {
-  const latinWithoutAccents = toLookAlikes(
-    name.normalize("NFKC").normalize("NFD"),
-  )
+function withoutLatinAccents(name: string): string {
+  return name
+    .normalize("NFKC")
+    .normalize("NFD")
     .replaceAll(/(\p{Script=Latin})\p{M}+/gu, "$1")
-    .normalize("NFC");
+    .normalize("NFC")
+    .replaceAll(/[\s\p{Default_Ignorable_Code_Point}]/gu, "");
+}
 
-  return toLookAlikes(latinWithoutAccents.toLowerCase()).replaceAll(
-    /[\s\p{Default_Ignorable_Code_Point}]/gu,
-    "",
-  );
+function foldedKey(name: string): string {
+  return toLookAlikes(withoutLatinAccents(name).toLowerCase());
+}
+
+function visualKey(name: string): string {
+  return toLookAlikes(toLookAlikes(withoutLatinAccents(name)).toLowerCase());
+}
+
+export function sameName(a: string, b: string): boolean {
+  return foldedKey(a) === foldedKey(b) || visualKey(a) === visualKey(b);
 }

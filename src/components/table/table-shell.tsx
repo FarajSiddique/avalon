@@ -21,6 +21,7 @@ import {
   useStageSlot,
 } from "@/components/stage/stage-context";
 import { StageTags, type SeatMark } from "@/components/stage/stage-tags";
+import { knownEvilIds } from "./known-evil";
 import type { TablePlay, TablePlayer } from "@/components/three/types";
 import { QuestTrack } from "./quest-track";
 import { cssVars } from "@/client/css-vars";
@@ -381,6 +382,9 @@ export function TableShell({
         <StageTags
           players={players}
           marks={marks}
+          evilIds={
+            view.phase.name === "game_over" ? undefined : knownEvilIds(view.you)
+          }
           pickable={pickable}
           onPick={onPick}
           listed={listed}

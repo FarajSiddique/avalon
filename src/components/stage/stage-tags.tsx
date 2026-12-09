@@ -53,6 +53,7 @@ export interface SeatMark {
   lady?: "still" | "glow" | "pass";
   blocked?: string;
   hurry?: boolean;
+  evil?: boolean;
 }
 
 function roleLabel(role: Role): string {
@@ -65,6 +66,10 @@ function tagLabel(player: TablePlayer, mark?: SeatMark): string {
   const status = statusOf(player, mark);
   const name = player.isYou ? `${player.name} (you)` : player.name;
   const parts = [mark?.lady ? `${name} holds the Lady of the Lake` : name];
+
+  if (mark?.evil) {
+    parts.push("Evil");
+  }
 
   if (mark?.leader) {
     parts.push("leader");
@@ -120,7 +125,17 @@ function TagBody({
       {mark?.chosen && status !== "chosen" ? (
         <IconStar size={13} className="text-accent shrink-0" />
       ) : null}
-      <span className="min-w-0 truncate">{name}</span>
+      <span
+        className={
+          mark?.evil ? "text-evil min-w-0 truncate" : "min-w-0 truncate"
+        }
+        data-known-evil={mark?.evil ? "" : undefined}
+      >
+        {mark?.evil ? (
+          <IconDagger size={13} className="mr-0.5 inline align-[-2px]" />
+        ) : null}
+        {name}
+      </span>
       {player.isYou ? <span className="sl-name-tag__you">You</span> : null}
       {mark?.lady ? (
         <span
@@ -174,12 +189,14 @@ function RoleChip({ role }: { role: Role }) {
 export function StageTags({
   players,
   marks,
+  evilIds,
   pickable = false,
   onPick,
   listed = false,
 }: {
   players: ReadonlyArray<TablePlayer>;
   marks?: Readonly<Record<string, SeatMark>>;
+  evilIds?: ReadonlySet<string>;
   pickable?: boolean;
   onPick?: (id: string) => void;
   listed?: boolean;
@@ -192,7 +209,9 @@ export function StageTags({
   return (
     <div ref={layer} className="sl-stage-tags">
       {players.map((player) => {
-        const mark = marks?.[player.id];
+        const mark = evilIds?.has(player.id)
+          ? { ...marks?.[player.id], evil: true }
+          : marks?.[player.id];
         const className = `sl-name-tag sl-seat-tag absolute top-0 left-0 opacity-0 ${mark?.chosen ? "sl-seat-tag--chosen" : ""}`;
 
         return pickable ? (

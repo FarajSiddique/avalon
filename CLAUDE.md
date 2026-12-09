@@ -150,6 +150,8 @@ staged files.
 - Forms read their fields at submit time and keep submit buttons disabled until
   `useHydrated()` is true, so input typed before the page is interactive is not lost.
 - Secret information on screen uses `useHoldToReveal` (hidden until pressed).
+  One exception (ADR 0002): the Evil players a player genuinely knows stay
+  marked in red on their own table tags and team-pick list.
 - Never signal meaning with colour alone: Good and Evil, Approve and Reject,
   Success and Fail each need a shape or icon and a text label.
 - Touch targets are at least 44 by 44 px. Check layouts at 390px and 1440px.

@@ -17,6 +17,7 @@ import {
   useStageSlot,
 } from "@/components/stage/stage-context";
 import { StageTags } from "@/components/stage/stage-tags";
+import { knownEvilIds } from "@/components/table/known-evil";
 import { useArrived } from "@/components/stage/use-arrived";
 import {
   turnTitle,
@@ -90,7 +91,7 @@ export function RoleScreen({
       data-role-stage={arrived ? "arrived" : "waiting"}
       data-confirmed={youConfirmed}
     >
-      <StageTags players={players} />
+      <StageTags players={players} evilIds={knownEvilIds(view.you)} />
 
       <div
         ref={focus}

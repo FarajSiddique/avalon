@@ -57,6 +57,8 @@ rebuilding them with utilities.
   and Fail, Online and Away each have a shape or icon and a text label.
 - Every screen that shows secret information hides it until the player presses and
   holds (`useHoldToReveal` in `src/client/use-hold-to-reveal.ts`) and says so.
+  One exception (ADR 0002): the Evil players a player genuinely knows stay
+  marked in red, with a dagger, on their own table tags and team-pick list.
 - All motion stops under `prefers-reduced-motion: reduce`, the scene included (it
   cuts instead of flying). An element's normal style is its end state.
 - Sound is off until the player turns it on.

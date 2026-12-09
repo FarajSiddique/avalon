@@ -557,6 +557,7 @@ interface RoomState {
   createdAt: number;
   emptySince: number | null; // when the last seated socket left
   hostAwaySince: number | null; // when the host's last socket closed
+  lastActivityAt: number; // last request from a seated player that changed the room
   game: GameState | null; // null means "in the lobby" (typed as null until the engine lands)
 }
 
@@ -587,7 +588,16 @@ interface PlayerRecord {
   "José"/"Jose" clash, while "Иван"/"Ivan", "シン"/"ジン" and
   "Ўладзімер"/"Уладзімер" do not. Names are shown as typed.
 - **Expiry.** A room with nobody connected for 10 minutes is deleted, and any
-  room is deleted after 12 hours. An alarm does this.
+  room is deleted after 12 hours. A room with no game in progress (the lobby,
+  or a game that is over) is also deleted when no seated player has acted for
+  30 minutes (`LOBBY_IDLE_TTL_MS`), even if a socket stays open, such as a
+  background tab that keeps sending pings. `lastActivityAt` is set when the
+  room is created and whenever a seated player's request changes the room:
+  join, resume, leave, kick, ready, look, settings, start, a game action or
+  back to lobby (`recordActivity`, through `commitIntent` in the room
+  object). Pings, `room:watch`, sockets closing and alarms do not count. Its
+  sockets get `closed` with reason `expired`, and the page says the room has
+  ended and offers a new one. The room's one alarm does all of this.
 - **Storage.** One key per room in the room object's own storage. There is no
   other database. `upgradeRoom` (in `state.ts`) runs on every load and fills
   fields added after a room was saved, so older rooms load as they are.
@@ -703,7 +713,8 @@ Host hand-over (decided in issue 19):
   reloads after the hand-over has no earlier view, so it shows no notice and
   just sees the new host.
 - One alarm covers expiry, hand-over and the turn timer. `nextDue` (in
-  `state.ts`) is one "what is due next" function: the earliest of expiry, the
+  `state.ts`) is one "what is due next" function: the earliest of expiry
+  (empty, idle lobby or too old), the
   hand-over deadline, counting it only while it is still ahead (so a
   deadline with nobody to take over does not keep firing the alarm), and the
   turn deadline, which counts as due at once once it has passed. A

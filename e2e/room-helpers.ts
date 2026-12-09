@@ -316,21 +316,28 @@ export async function currentView(
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
       const socket = new WebSocket(url);
       const seen: Array<string> = [];
+      const answered = new Promise((resolve) => {
+        socket.addEventListener("message", (message) => {
+          if (typeof message.data === "string" && message.data !== "pong") {
+            seen.push(message.data);
 
-      socket.addEventListener("message", (message) => {
-        if (typeof message.data === "string" && message.data !== "pong") {
-          seen.push(message.data);
-        }
+            if (
+              message.data.includes('"type":"ack"') &&
+              message.data.includes('"id":1,')
+            ) {
+              resolve(null);
+            }
+          }
+        });
       });
+
       await new Promise((resolve) => {
         socket.addEventListener("open", resolve);
       });
       socket.send(
         JSON.stringify({ id: 1, event: "room:resume", payload: { token } }),
       );
-      await new Promise((resolve) => {
-        window.setTimeout(resolve, 500);
-      });
+      await answered;
       socket.close();
 
       return seen;

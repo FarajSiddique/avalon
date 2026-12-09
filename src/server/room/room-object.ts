@@ -39,6 +39,7 @@ import {
   leaveRoom,
   expireRoomTurn,
   nextDue,
+  recordActivity,
   setAvatar,
   setReady,
   setSettings,
@@ -145,8 +146,14 @@ export class RoomObject extends DurableObject<Env> {
   private async load(): Promise<RoomState | null> {
     if (this.room === undefined) {
       const stored = await this.ctx.storage.get<RoomState>(ROOM_KEY);
+      const upgraded = stored ? upgradeRoom(stored, deps.now()) : null;
 
-      this.room = stored ? upgradeRoom(stored) : null;
+      this.room = upgraded;
+
+      if (upgraded && upgraded !== stored) {
+        await this.save(upgraded);
+        await this.scheduleAlarm(upgraded);
+      }
     }
 
     return this.room;
@@ -161,6 +168,10 @@ export class RoomObject extends DurableObject<Env> {
     await this.save(state);
     await this.scheduleAlarm(state);
     this.publish(state, except);
+  }
+
+  private async commitIntent(state: RoomState): Promise<void> {
+    await this.commit(recordActivity(state, deps.now()));
   }
 
   async create(
@@ -385,7 +396,7 @@ export class RoomObject extends DurableObject<Env> {
     const state = setReady(loaded, playerId, ready);
 
     if (state !== loaded) {
-      await this.commit(state);
+      await this.commitIntent(state);
     }
 
     return null;
@@ -397,7 +408,7 @@ export class RoomObject extends DurableObject<Env> {
     const state = setAvatar(loaded, playerId, avatar);
 
     if (state !== loaded) {
-      await this.commit(state);
+      await this.commitIntent(state);
     }
 
     return null;
@@ -417,7 +428,7 @@ export class RoomObject extends DurableObject<Env> {
     const state = setSettings(loaded, playerId, settings);
 
     if (state !== loaded) {
-      await this.commit(state);
+      await this.commitIntent(state);
     }
 
     return null;
@@ -432,7 +443,7 @@ export class RoomObject extends DurableObject<Env> {
       rngFromSeed(this.env.AVALON_SEED),
     );
 
-    await this.commit(state);
+    await this.commitIntent(state);
 
     return null;
   }
@@ -446,7 +457,7 @@ export class RoomObject extends DurableObject<Env> {
       deps.now(),
     );
 
-    await this.commit(state);
+    await this.commitIntent(state);
 
     return null;
   }
@@ -454,7 +465,7 @@ export class RoomObject extends DurableObject<Env> {
   private async reset(socket: WebSocket): Promise<null> {
     const playerId = this.requireSeated(socket);
 
-    await this.commit(resetRoom(await this.requireRoom(), playerId));
+    await this.commitIntent(resetRoom(await this.requireRoom(), playerId));
 
     return null;
   }
@@ -463,7 +474,7 @@ export class RoomObject extends DurableObject<Env> {
     bindSeat(socket, seated.player.id);
     const state = withPresence(seated.state, this.connectedIds(), deps.now());
 
-    await this.commit(state);
+    await this.commitIntent(state);
 
     return { code: state.code, token: seated.token };
   }
@@ -508,7 +519,7 @@ export class RoomObject extends DurableObject<Env> {
 
     const state = withPresence(removed, this.connectedIds(), deps.now());
 
-    await this.commit(state);
+    await this.commitIntent(state);
   }
 
   private async end(lastId: PlayerId): Promise<void> {

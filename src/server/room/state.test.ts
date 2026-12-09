@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_ROOM_TTL_MS,
   HOST_AWAY_MS,
+  LOBBY_IDLE_TTL_MS,
   MAX_PLAYERS,
   ROOM_MAX_AGE_MS,
 } from "@/shared/constants";
@@ -19,6 +20,7 @@ import {
   nextDue,
   pickConnectedHost,
   pickNextHost,
+  recordActivity,
   setAvatar,
   setReady,
   setSettings,
@@ -206,13 +208,13 @@ describe("room expiry", () => {
     expect(nextDue(state, 1000 + EMPTY_ROOM_TTL_MS)).toBe("expired");
   });
 
-  it("keeps an occupied room until the age cap", () => {
+  it("keeps an occupied lobby until the idle-lobby cap", () => {
     const { deps } = fixedDeps();
     const created = createRoom("BCDF", "Wren", undefined, deps).state;
     const occupied = withPresence(created, new Set([created.hostId]), 1000);
 
-    expect(nextDue(occupied, 2000)).toBe(1000 + ROOM_MAX_AGE_MS);
-    expect(nextDue(occupied, 1000 + ROOM_MAX_AGE_MS)).toBe("expired");
+    expect(nextDue(occupied, 2000)).toBe(1000 + LOBBY_IDLE_TTL_MS);
+    expect(nextDue(occupied, 1000 + LOBBY_IDLE_TTL_MS)).toBe("expired");
   });
 });
 
@@ -657,10 +659,10 @@ describe("next due", () => {
 
   it.each<[string, Partial<RoomState>, number, number | "expired"]>([
     [
-      "an occupied room with its host is due at the age cap",
+      "an occupied lobby with its host is due at the idle-lobby cap",
       { emptySince: null, hostAwaySince: null },
       created,
-      created + ROOM_MAX_AGE_MS,
+      created + LOBBY_IDLE_TTL_MS,
     ],
     [
       "an empty room is due when it would expire",
@@ -702,7 +704,7 @@ describe("saved rooms (upgradeRoom)", () => {
     const { state } = lobby(["A", "B"]);
     const { hostAwaySince: _, ...old } = state;
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
-    const upgraded = upgradeRoom(old as RoomState);
+    const upgraded = upgradeRoom(old as RoomState, 0);
 
     expect(upgraded).toEqual({ ...state, hostAwaySince: null });
   });
@@ -710,7 +712,7 @@ describe("saved rooms (upgradeRoom)", () => {
   it("returns a current room as it is", () => {
     const { state } = lobby(["A", "B"]);
 
-    expect(upgradeRoom(state)).toBe(state);
+    expect(upgradeRoom(state, 0)).toBe(state);
   });
 
   it("creates rooms with no clock running", () => {
@@ -721,7 +723,7 @@ describe("saved rooms (upgradeRoom)", () => {
     const { state } = lobby(["A", "B"]);
     const { game: _, ...old } = state;
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
-    const upgraded = upgradeRoom(old as RoomState);
+    const upgraded = upgradeRoom(old as RoomState, 0);
 
     expect(upgraded).toEqual({ ...state, game: null });
   });
@@ -741,7 +743,7 @@ describe("saved rooms (upgradeRoom)", () => {
     const { lady: _l, ladyResults: _r, ...oldGame } = started.game;
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
     const old = { ...started, game: oldGame } as RoomState;
-    const upgraded = upgradeRoom(old);
+    const upgraded = upgradeRoom(old, 0);
 
     expect(upgraded.game).toEqual({
       ...oldGame,
@@ -760,7 +762,7 @@ describe("saved rooms (upgradeRoom)", () => {
     const t = readyTable();
     const started = startAs(t, "Wren");
 
-    expect(upgradeRoom(started)).toBe(started);
+    expect(upgradeRoom(started, 0)).toBe(started);
   });
 });
 
@@ -883,7 +885,7 @@ describe("looks (issue 21)", () => {
       }),
     };
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
-    const upgraded = upgradeRoom(old as RoomState);
+    const upgraded = upgradeRoom(old as RoomState, 0);
 
     expect(avatarOf(upgraded, id("Wren"))).toEqual(avatarFor(id("Wren")));
     expect(avatarOf(upgraded, id("Ansel"))).toEqual(avatarFor(id("Ansel")));
@@ -898,7 +900,7 @@ describe("looks (issue 21)", () => {
       players: rest.players.map(({ avatar: _a, ...p }) => p),
     };
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
-    const upgraded = upgradeRoom(old as RoomState);
+    const upgraded = upgradeRoom(old as RoomState, 0);
 
     expect(upgraded).toEqual({ ...state, hostAwaySince: null });
   });
@@ -1236,9 +1238,83 @@ describe("the turn timer (issue 143)", () => {
       settings: oldLobby,
       game: { ...oldGame, settings: oldSettings, phase: oldPhase },
     } as RoomState;
-    const upgraded = upgradeRoom(old);
+    const upgraded = upgradeRoom(old, 0);
 
     expect(upgraded).toEqual(room);
-    expect(upgradeRoom(room)).toBe(room);
+    expect(upgradeRoom(room, 0)).toBe(room);
+  });
+});
+
+function idleCapRooms() {
+  const t = readyTable();
+  const lobbyRoom = recordActivity(
+    { ...t.state, emptySince: null, hostAwaySince: null },
+    NOW,
+  );
+  const playing = applyRoomAction(
+    startAs(t, "Wren", lobbyRoom),
+    t.id("Wren"),
+    { type: "confirm_role" },
+    NOW,
+  );
+  const over = playToEnd(playing);
+
+  return { t, lobbyRoom, playing, over };
+}
+
+describe("the idle-lobby cap (issue 152)", () => {
+  const capAt = NOW + LOBBY_IDLE_TTL_MS;
+
+  it("expires a lobby with a connected player once nobody has acted for the cap", () => {
+    const { lobbyRoom, t } = idleCapRooms();
+    const connected = withPresence(lobbyRoom, t.everyone, capAt - 1);
+
+    expect(connected.emptySince).toBeNull();
+    expect(nextDue(connected, capAt - 1)).toBe(capAt);
+    expect(nextDue(connected, capAt)).toBe("expired");
+  });
+
+  it("does not apply while a game is in progress", () => {
+    const { playing } = idleCapRooms();
+
+    expect(playing.game?.phase.name).toBe("role_reveal");
+    expect(nextDue(playing, capAt)).toBe(playing.createdAt + ROOM_MAX_AGE_MS);
+  });
+
+  it("applies again once the game is over", () => {
+    const { over } = idleCapRooms();
+
+    expect(over.game?.phase.name).toBe("game_over");
+    expect(nextDue(over, capAt)).toBe("expired");
+  });
+
+  it("is pushed back by activity", () => {
+    const { lobbyRoom } = idleCapRooms();
+    const later = NOW + 20 * 60_000;
+    const active = recordActivity(lobbyRoom, later);
+
+    expect(active.lastActivityAt).toBe(later);
+    expect(nextDue(active, capAt)).toBe(later + LOBBY_IDLE_TTL_MS);
+    expect(recordActivity(active, later)).toBe(active);
+  });
+
+  it("stamps a new room with its creation time", () => {
+    const { deps } = fixedDeps(4321);
+
+    expect(
+      createRoom("BCDF", "Wren", undefined, deps).state.lastActivityAt,
+    ).toBe(4321);
+  });
+
+  it("gives a room saved before the cap a fresh window from when it loads, so players still in it are not closed out", () => {
+    const { lobbyRoom } = idleCapRooms();
+    const { lastActivityAt: _, ...old } = lobbyRoom;
+    const loadedAt = lobbyRoom.createdAt + LOBBY_IDLE_TTL_MS + 1;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
+    const upgraded = upgradeRoom(old as RoomState, loadedAt);
+
+    expect(upgraded.lastActivityAt).toBe(loadedAt);
+    expect(nextDue(upgraded, loadedAt)).toBe(loadedAt + LOBBY_IDLE_TTL_MS);
+    expect(nextDue(upgraded, loadedAt + LOBBY_IDLE_TTL_MS)).toBe("expired");
   });
 });

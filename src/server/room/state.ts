@@ -3,6 +3,7 @@ import { avatarFor, avatarKey, type Avatar } from "@/shared/avatar";
 import {
   EMPTY_ROOM_TTL_MS,
   HOST_AWAY_MS,
+  LOBBY_IDLE_TTL_MS,
   MAX_PLAYERS,
   MIN_PLAYERS,
   ROOM_MAX_AGE_MS,
@@ -42,6 +43,7 @@ export interface RoomState {
   createdAt: number;
   emptySince: number | null;
   hostAwaySince: number | null;
+  lastActivityAt: number;
   game: GameState | null;
 }
 
@@ -126,6 +128,7 @@ export function createRoom(
       createdAt: now,
       emptySince: now,
       hostAwaySince: null,
+      lastActivityAt: now,
       game: null,
     },
     player,
@@ -277,7 +280,7 @@ export function findSeat(state: RoomState, token: string): PlayerRecord {
   );
 }
 
-export function upgradeRoom(stored: RoomState): RoomState {
+export function upgradeRoom(stored: RoomState, now: number): RoomState {
   const saved: Partial<RoomState> = stored;
   let room = stored;
 
@@ -287,6 +290,10 @@ export function upgradeRoom(stored: RoomState): RoomState {
 
   if (saved.game === undefined) {
     room = { ...room, game: null };
+  }
+
+  if (saved.lastActivityAt === undefined) {
+    room = { ...room, lastActivityAt: now };
   }
 
   const game: (Partial<GameState> & { settings?: GameSettings }) | null =
@@ -387,11 +394,24 @@ export function withPresence(
   return to === null ? next : handOver(next, to);
 }
 
+export function recordActivity(state: RoomState, now: number): RoomState {
+  return state.lastActivityAt === now
+    ? state
+    : { ...state, lastActivityAt: now };
+}
+
+function gameInProgress(state: RoomState): boolean {
+  return state.game !== null && state.game.phase.name !== "game_over";
+}
+
 export function nextDue(state: RoomState, now: number): number | "expired" {
   const tooOldAt = state.createdAt + ROOM_MAX_AGE_MS;
   const idleAt =
     state.emptySince === null ? Infinity : state.emptySince + EMPTY_ROOM_TTL_MS;
-  const expiresAt = Math.min(tooOldAt, idleAt);
+  const lobbyIdleAt = gameInProgress(state)
+    ? Infinity
+    : state.lastActivityAt + LOBBY_IDLE_TTL_MS;
+  const expiresAt = Math.min(tooOldAt, idleAt, lobbyIdleAt);
 
   if (now >= expiresAt) {
     return "expired";

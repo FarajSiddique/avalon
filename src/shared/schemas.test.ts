@@ -124,6 +124,6 @@ describe("names typed with separate accent marks", () => {
     ["joinRoomSchema", joinRoomSchema],
     ["createRoomSchema", createRoomSchema],
   ])("%s: keeps Zoe plus a combining umlaut as Zoë", (_name, schema) => {
-    expect(schema.parse({ name: "Zoë" }).name).toBe("Zoë");
+    expect(schema.parse({ name: "Zoe\u0308" }).name).toBe("Zoë");
   });
 });

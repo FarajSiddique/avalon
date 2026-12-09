@@ -81,6 +81,18 @@ describe("lobby:avatar", () => {
     });
   });
 
+  it("accepts the wizard hat and refuses a crown", () => {
+    const wizard: Avatar = { ...look, headwear: "wizard" };
+
+    expect(avatarInputSchema.parse({ avatar: wizard })).toEqual({
+      avatar: wizard,
+    });
+    expect(
+      avatarInputSchema.safeParse({ avatar: { ...look, headwear: "crown" } })
+        .success,
+    ).toBe(false);
+  });
+
   it.each(invalidLooks)("refuses %s", (_case, avatar) => {
     expect(avatarInputSchema.safeParse({ avatar }).success).toBe(false);
   });

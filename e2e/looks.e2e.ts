@@ -200,3 +200,23 @@ test("lobby:avatar takes the white cloak and still refuses an unknown one", asyn
   expect(codes).toEqual(["OK", "OK", "INVALID_PAYLOAD"]);
   await expect.poll(() => lastLookOf(seen, "Ansel")).toEqual(white);
 });
+
+test("lobby:avatar takes the wizard hat and still refuses a crown", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const seen = watchSeats(host.page);
+  const code = await createRoom(host.page, "Wren");
+  const wizard: Avatar = { ...look, headwear: "wizard" };
+  const codes = await rawRequests(host.page, code, [
+    { event: "room:join", payload: { name: "Ansel", avatar: look } },
+    { event: "lobby:avatar", payload: { avatar: wizard } },
+    {
+      event: "lobby:avatar",
+      payload: { avatar: { ...look, headwear: "crown" } },
+    },
+  ]);
+
+  expect(codes).toEqual(["OK", "OK", "INVALID_PAYLOAD"]);
+  await expect.poll(() => lastLookOf(seen, "Ansel")).toEqual(wizard);
+});

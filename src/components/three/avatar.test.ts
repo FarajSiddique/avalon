@@ -230,7 +230,7 @@ function holesSeenFrom(
 }
 
 describe("long hair", () => {
-  for (const headwear of ["circlet", "cap", "bare"] as const) {
+  for (const headwear of ["circlet", "cap", "wizard", "bare"] as const) {
     describe(`with the ${headwear}`, () => {
       const hair = longHair(avatar({ headwear }));
       const points = hair.flatMap(surfacePoints);
@@ -276,33 +276,37 @@ describe("long hair", () => {
     });
   }
 
-  it("stays under the cap, never through its brim or crown", () => {
-    const views: Array<string> = [];
+  for (const brimmed of ["cap", "wizard"] as const) {
+    it(`stays under the ${brimmed}, never through its brim or crown`, () => {
+      const views: Array<string> = [];
 
-    for (const [azimuth, elevation] of [
-      [180, 20],
-      [180, 40],
-      [135, 40],
-      [225, 40],
-      [90, 10],
-      [270, 10],
-    ] as const) {
-      const through = rays(
-        avatar({ headwear: "cap" }),
-        (azimuth * Math.PI) / 180,
-        (elevation * Math.PI) / 180,
-      ).filter((names) => names[0] === "long-hair" && names.includes("cap"));
+      for (const [azimuth, elevation] of [
+        [180, 20],
+        [180, 40],
+        [135, 40],
+        [225, 40],
+        [90, 10],
+        [270, 10],
+      ] as const) {
+        const through = rays(
+          avatar({ headwear: brimmed }),
+          (azimuth * Math.PI) / 180,
+          (elevation * Math.PI) / 180,
+        ).filter(
+          (names) => names[0] === "long-hair" && names.includes(brimmed),
+        );
 
-      if (through.length > 0) {
-        views.push(`${azimuth}° around, ${elevation}° up: ${through.length}`);
+        if (through.length > 0) {
+          views.push(`${azimuth}° around, ${elevation}° up: ${through.length}`);
+        }
       }
-    }
 
-    expect(views).toEqual([]);
-  }, 60_000);
+      expect(views).toEqual([]);
+    }, 60_000);
+  }
 
   it("is not drawn on male figures", () => {
-    for (const headwear of ["circlet", "cap", "bare"] as const) {
+    for (const headwear of ["circlet", "cap", "wizard", "bare"] as const) {
       expect(longHair(avatar({ body: "male", headwear }))).toEqual([]);
     }
   });

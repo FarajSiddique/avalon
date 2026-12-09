@@ -21,8 +21,7 @@ export function useQuestHand(view: GameView, client: RoomClient): QuestHand {
   const [fresh, setFresh] = useState<string | null>(null);
 
   const onTeam = phase.name === "quest" && phase.onTeam;
-  const played =
-    onTeam && (phase.playedIds.includes(view.you.id) || sent === round);
+  const played = onTeam && (phase.yourCard !== null || sent === round);
   const toPlay = onTeam && !played;
   const open = toPlay && opened === round;
 

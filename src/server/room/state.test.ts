@@ -23,6 +23,7 @@ import {
   setReady,
   setSettings,
   applyRoomAction,
+  expireRoomTurn,
   resetRoom,
   startBlockers,
   startRoomGame,
@@ -199,6 +200,8 @@ function table() {
 
   return { deps, state: mira.state, host, ansel, mira };
 }
+
+const NOW = 1_000_000;
 
 const readyOf = (state: { players: Array<{ id: string; ready: boolean }> }) =>
   Object.fromEntries(state.players.map((p) => [p.id, p.ready]));
@@ -389,6 +392,7 @@ describe("settings (issue 18)", () => {
     expect(next.settings).toEqual({
       optionalRoles: ["morgana", "mordred", "oberon"],
       ladyOfTheLake: true,
+      turnTimer: null,
     });
   });
 
@@ -723,8 +727,8 @@ describe("saved rooms (upgradeRoom)", () => {
     });
     expect(upgraded.settings.ladyOfTheLake).toBe(true);
     expect(
-      applyRoomAction(upgraded, t.id("Bram"), { type: "confirm_role" }).game
-        ?.phase.name,
+      applyRoomAction(upgraded, t.id("Bram"), { type: "confirm_role" }, NOW)
+        .game?.phase.name,
     ).toBe("role_reveal");
   });
 
@@ -967,9 +971,14 @@ describe("starting the game (lobby:start)", () => {
 describe("moves in the game (game:action)", () => {
   it("applies a move and keeps it in the room", () => {
     const t = readyTable();
-    const moved = applyRoomAction(startAs(t, "Wren"), t.id("Bram"), {
-      type: "confirm_role",
-    });
+    const moved = applyRoomAction(
+      startAs(t, "Wren"),
+      t.id("Bram"),
+      {
+        type: "confirm_role",
+      },
+      NOW,
+    );
 
     expect(moved.game?.phase).toEqual({
       name: "role_reveal",
@@ -982,10 +991,15 @@ describe("moves in the game (game:action)", () => {
 
     expect(
       errorCode(() =>
-        applyRoomAction(startAs(t, "Wren"), t.id("Bram"), {
-          type: "vote",
-          vote: "approve",
-        }),
+        applyRoomAction(
+          startAs(t, "Wren"),
+          t.id("Bram"),
+          {
+            type: "vote",
+            vote: "approve",
+          },
+          NOW,
+        ),
       ),
     ).toBe("NOT_ALLOWED");
   });
@@ -995,7 +1009,7 @@ describe("moves in the game (game:action)", () => {
 
     expect(
       errorCode(() =>
-        applyRoomAction(t.state, t.id("Bram"), { type: "confirm_role" }),
+        applyRoomAction(t.state, t.id("Bram"), { type: "confirm_role" }, NOW),
       ),
     ).toBe("NOT_ALLOWED");
   });
@@ -1008,7 +1022,7 @@ function playToEnd(state: RoomState, seed = 3): RoomState {
   while (room.game && room.game.phase.name !== "game_over") {
     const { actor, action } = legalMove(room.game, rng);
 
-    room = applyRoomAction(room, actor, action);
+    room = applyRoomAction(room, actor, action, NOW);
   }
 
   return room;
@@ -1101,5 +1115,106 @@ describe("back to lobby (room:reset)", () => {
     const { t, over } = finished();
 
     expect(errorCode(() => resetRoom(over, t.id("Ansel")))).toBe("NOT_HOST");
+  });
+});
+
+function timedGame() {
+  const t = readyTable();
+  const lobbyTimed = setSettings(t.state, t.id("Wren"), {
+    optionalRoles: [],
+    ladyOfTheLake: false,
+    turnTimer: 30,
+  });
+  let room = startAs(t, "Wren", lobbyTimed);
+
+  for (const name of ["Wren", "Ansel", "Bram", "Cora", "Dov"]) {
+    room = applyRoomAction(room, t.id(name), { type: "confirm_role" }, NOW);
+  }
+
+  return { t, room: { ...room, emptySince: null, hostAwaySince: null } };
+}
+
+describe("the turn timer (issue 143)", () => {
+  it("saves the host's choice and keeps it when a client leaves it out", () => {
+    const { state, host } = table();
+    const on = setSettings(state, host.player.id, {
+      optionalRoles: [],
+      ladyOfTheLake: false,
+      turnTimer: 60,
+    });
+
+    expect(on.settings.turnTimer).toBe(60);
+    expect(
+      setSettings(on, host.player.id, {
+        optionalRoles: [],
+        ladyOfTheLake: false,
+      }),
+    ).toBe(on);
+    expect(
+      setSettings(on, host.player.id, {
+        optionalRoles: [],
+        ladyOfTheLake: false,
+        turnTimer: null,
+      }).settings.turnTimer,
+    ).toBeNull();
+  });
+
+  it("wakes the room at the turn deadline, or at once when it has passed", () => {
+    const { room } = timedGame();
+    const deadline = NOW + 30_000;
+
+    expect(room.game?.settings.turnTimer).toBe(30);
+    expect(nextDue(room, NOW)).toBe(deadline);
+    expect(nextDue(room, deadline + 5)).toBe(deadline + 5);
+  });
+
+  it("passes the lead on only once the deadline is reached", () => {
+    const { t, room } = timedGame();
+    const deadline = NOW + 30_000;
+
+    expect(expireRoomTurn(room, deadline - 1)).toBe(room);
+
+    const passed = expireRoomTurn(room, deadline);
+
+    expect(passed.game?.rejections).toBe(1);
+    expect(passed.game?.timeouts).toEqual([
+      {
+        kind: "lead",
+        questIndex: 0,
+        fromId: room.game ? room.game.playerIds[room.game.leaderIndex] : "",
+        toId: passed.game ? passed.game.playerIds[passed.game.leaderIndex] : "",
+      },
+    ]);
+    expect(expireRoomTurn(t.state, deadline)).toBe(t.state);
+  });
+
+  it("loads a game saved before the timer with the timer off", () => {
+    const { t } = timedGame();
+    let room = startAs(t, "Wren");
+
+    for (const name of ["Wren", "Ansel", "Bram", "Cora", "Dov"]) {
+      room = applyRoomAction(room, t.id(name), { type: "confirm_role" }, NOW);
+    }
+
+    const { game } = room;
+
+    if (game?.phase.name !== "team_building") {
+      throw new Error("no team building");
+    }
+
+    const { turnTimer: _t, ...oldSettings } = game.settings;
+    const { deadline: _d, ...oldPhase } = game.phase;
+    const { timeouts: _o, ...oldGame } = game;
+    const { turnTimer: _l, ...oldLobby } = room.settings;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
+    const old = {
+      ...room,
+      settings: oldLobby,
+      game: { ...oldGame, settings: oldSettings, phase: oldPhase },
+    } as RoomState;
+    const upgraded = upgradeRoom(old);
+
+    expect(upgraded).toEqual(room);
+    expect(upgradeRoom(room)).toBe(room);
   });
 });

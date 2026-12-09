@@ -29,6 +29,7 @@ export const PLAYER_IDS = ids;
 const settings: GameSettings = {
   optionalRoles: ["percival", "morgana", "mordred"],
   ladyOfTheLake: false,
+  turnTimer: null,
 };
 
 function seat(
@@ -173,6 +174,8 @@ const quest3Base: Omit<GameView, "phase"> = {
   proposals: pastProposals,
   ladyHolderId: null,
   ladyLog: [],
+  turn: null,
+  timeouts: [],
 };
 
 export const tableViews: Record<TableStep, GameView> = {
@@ -201,6 +204,7 @@ export const tableViews: Record<TableStep, GameView> = {
       name: "quest",
       teamIds: quest3Team,
       playedIds: [],
+      playedCount: 0,
       onTeam: true,
       yourCard: null,
     },
@@ -213,6 +217,7 @@ export const tableViews: Record<TableStep, GameView> = {
       name: "quest",
       teamIds: quest3Team,
       playedIds: [ids.mira],
+      playedCount: 1,
       onTeam: true,
       yourCard: null,
     },

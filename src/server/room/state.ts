@@ -7,17 +7,22 @@ import {
   MIN_PLAYERS,
   ROOM_MAX_AGE_MS,
 } from "@/shared/constants";
-import type { ErrorCode, GameAction } from "@/shared/protocol";
+import type { ErrorCode, GameAction, SettingsInput } from "@/shared/protocol";
 import type {
   GameSettings,
   PlayerId,
   RoomCode,
   StartBlocker,
 } from "@/shared/views";
-import { applyAction, startGame } from "../game/engine";
+import {
+  applyAction,
+  expireTurn,
+  startGame,
+  turnDeadline,
+} from "../game/engine";
 import type { Rng } from "../game/rng";
 import { settingsBlockers } from "../game/setup";
-import type { GameState } from "../game/state";
+import type { GameState, Phase } from "../game/state";
 
 export interface PlayerRecord {
   id: PlayerId;
@@ -116,7 +121,7 @@ export function createRoom(
       code,
       hostId: player.id,
       players: [player],
-      settings: { optionalRoles: [], ladyOfTheLake: false },
+      settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
       createdAt: now,
       emptySince: now,
       hostAwaySince: null,
@@ -217,7 +222,7 @@ export function setAvatar(
 export function setSettings(
   state: RoomState,
   playerId: PlayerId,
-  settings: GameSettings,
+  settings: SettingsInput,
 ): RoomState {
   if (state.game !== null) {
     throw new RoomError("ROOM_IN_PROGRESS", "The game has already started.");
@@ -229,8 +234,13 @@ export function setSettings(
 
   const before = new Set(state.settings.optionalRoles);
   const after = new Set(settings.optionalRoles);
+  const turnTimer =
+    settings.turnTimer === undefined
+      ? state.settings.turnTimer
+      : settings.turnTimer;
   const same =
     state.settings.ladyOfTheLake === settings.ladyOfTheLake &&
+    state.settings.turnTimer === turnTimer &&
     before.size === after.size &&
     [...after].every((role) => before.has(role));
 
@@ -243,6 +253,7 @@ export function setSettings(
     settings: {
       optionalRoles: [...after],
       ladyOfTheLake: settings.ladyOfTheLake,
+      turnTimer,
     },
   };
 }
@@ -294,6 +305,8 @@ export function upgradeRoom(stored: RoomState): RoomState {
     };
   }
 
+  room = upgradeTurnTimer(room);
+
   const seats: Array<Partial<PlayerRecord>> = stored.players;
 
   if (seats.some((p) => p.avatar === undefined)) {
@@ -310,6 +323,46 @@ export function upgradeRoom(stored: RoomState): RoomState {
   }
 
   return room;
+}
+
+function withDeadline(phase: Phase): Phase {
+  if (Object.hasOwn(phase, "deadline")) {
+    return phase;
+  }
+
+  switch (phase.name) {
+    case "team_building":
+    case "team_vote":
+    case "quest":
+      return { ...phase, deadline: null };
+    default:
+      return phase;
+  }
+}
+
+function upgradeTurnTimer(room: RoomState): RoomState {
+  const settings: Partial<GameSettings> = room.settings;
+  const upgraded =
+    settings.turnTimer === undefined
+      ? { ...room, settings: { ...room.settings, turnTimer: null } }
+      : room;
+  const game:
+    (Partial<GameState> & { settings: Partial<GameSettings> }) | null =
+    upgraded.game;
+
+  if (!upgraded.game || !game || game.timeouts !== undefined) {
+    return upgraded;
+  }
+
+  return {
+    ...upgraded,
+    game: {
+      ...upgraded.game,
+      settings: { ...upgraded.game.settings, turnTimer: null },
+      phase: withDeadline(upgraded.game.phase),
+      timeouts: [],
+    },
+  };
 }
 
 export function withPresence(
@@ -350,7 +403,25 @@ export function nextDue(state: RoomState, now: number): number | "expired" {
       ? Infinity
       : state.hostAwaySince + HOST_AWAY_MS;
 
-  return handOverAt > now ? Math.min(expiresAt, handOverAt) : expiresAt;
+  const turnEndsAt = state.game
+    ? (turnDeadline(state.game) ?? Infinity)
+    : Infinity;
+
+  return Math.min(
+    expiresAt,
+    handOverAt > now ? handOverAt : Infinity,
+    Math.max(turnEndsAt, now),
+  );
+}
+
+export function expireRoomTurn(state: RoomState, now: number): RoomState {
+  if (!state.game) {
+    return state;
+  }
+
+  const game = expireTurn(state.game, now);
+
+  return game === state.game ? state : { ...state, game };
 }
 
 export function pickNextHost(
@@ -523,12 +594,13 @@ export function applyRoomAction(
   state: RoomState,
   actorId: PlayerId,
   action: GameAction,
+  now: number,
 ): RoomState {
   if (!state.game) {
     throw new RoomError("NOT_ALLOWED", "No game is being played.");
   }
 
-  const result = applyAction(state.game, actorId, action);
+  const result = applyAction(state.game, actorId, action, now);
 
   if (!result.ok) {
     throw new RoomError(result.error.code, result.error.message);

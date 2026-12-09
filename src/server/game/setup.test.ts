@@ -4,7 +4,7 @@ import type { OptionalRole, Role } from "@/shared/roles";
 import { rolesFor, settingsBlockers } from "./setup";
 
 function settings(optionalRoles: Array<OptionalRole>) {
-  return { optionalRoles, ladyOfTheLake: false };
+  return { optionalRoles, ladyOfTheLake: false, turnTimer: null };
 }
 
 describe("rolesFor", () => {
@@ -56,7 +56,11 @@ describe("rolesFor", () => {
 describe("settingsBlockers", () => {
   it("is empty when the settings fit the seats", () => {
     expect(
-      settingsBlockers(5, { optionalRoles: ["percival"], ladyOfTheLake: true }),
+      settingsBlockers(5, {
+        optionalRoles: ["percival"],
+        ladyOfTheLake: true,
+        turnTimer: null,
+      }),
     ).toEqual([]);
   });
 
@@ -65,13 +69,18 @@ describe("settingsBlockers", () => {
       settingsBlockers(6, {
         optionalRoles: ["morgana", "mordred"],
         ladyOfTheLake: false,
+        turnTimer: null,
       }),
     ).toEqual([{ kind: "too_many_evil_roles", allowed: 2 }]);
   });
 
   it("never blocks on a settings hint", () => {
     expect(
-      settingsBlockers(5, { optionalRoles: ["morgana"], ladyOfTheLake: true }),
+      settingsBlockers(5, {
+        optionalRoles: ["morgana"],
+        ladyOfTheLake: true,
+        turnTimer: null,
+      }),
     ).toEqual([]);
   });
 });

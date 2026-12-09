@@ -254,12 +254,11 @@ export function TableScreen({
   const team = teamOf(phase, draft);
 
   const hand = useQuestHand(view, client);
+  const shown = phase.name === "quest" ? (phase.playedIds ?? []) : [];
   const playedIds =
-    phase.name === "quest"
-      ? hand.played && !phase.playedIds.includes(view.you.id)
-        ? [...phase.playedIds, view.you.id]
-        : phase.playedIds
-      : [];
+    hand.played && !shown.includes(view.you.id)
+      ? [...shown, view.you.id]
+      : shown;
 
   const cards = cardsKey(reveal?.kind === "quest" ? reveal.cards : null);
   const cardsShown = reveal?.kind === "quest" ? reveal.shown : 0;

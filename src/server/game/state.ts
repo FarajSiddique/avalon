@@ -4,6 +4,7 @@ import type {
   PlayerId,
   ProposalRecord,
   QuestCard,
+  TurnTimeout,
   Vote,
   WinReason,
 } from "@/shared/views";
@@ -16,16 +17,22 @@ export interface FinishedQuest {
 
 export type Phase =
   | { name: "role_reveal"; confirmedIds: Array<PlayerId> }
-  | { name: "team_building"; draftIds: Array<PlayerId> }
+  | {
+      name: "team_building";
+      draftIds: Array<PlayerId>;
+      deadline: number | null;
+    }
   | {
       name: "team_vote";
       teamIds: Array<PlayerId>;
       votes: Partial<Record<PlayerId, Vote>>;
+      deadline: number | null;
     }
   | {
       name: "quest";
       teamIds: Array<PlayerId>;
       cards: Partial<Record<PlayerId, QuestCard>>;
+      deadline: number | null;
     }
   | { name: "lady" }
   | { name: "assassination" }
@@ -48,6 +55,7 @@ export interface GameState {
   phase: Phase;
   lady: { holderId: PlayerId; pastHolderIds: Array<PlayerId> } | null;
   ladyResults: Record<PlayerId, Array<LadyResult>>;
+  timeouts: Array<TurnTimeout>;
 }
 
 export interface LadyResult {

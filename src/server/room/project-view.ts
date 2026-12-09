@@ -19,6 +19,7 @@ import {
   ladyEligible,
   leaderId,
   teamSize,
+  turnDeadline,
 } from "../game/engine";
 import { knowledgeFor } from "../game/knowledge";
 import type { GameState } from "../game/state";
@@ -71,6 +72,12 @@ function questViews(game: GameState): Array<QuestView> {
   });
 }
 
+function turnView(game: GameState, now: number): GameView["turn"] {
+  const endsAt = turnDeadline(game);
+
+  return endsAt === null ? null : { endsAt, serverNow: now };
+}
+
 function phaseView(game: GameState, viewerId: PlayerId): PhaseView {
   const { phase } = game;
 
@@ -101,13 +108,21 @@ function phaseView(game: GameState, viewerId: PlayerId): PhaseView {
     }
 
     case "quest": {
-      return {
+      const played = phase.teamIds.filter((id) => phase.cards[id]);
+
+      const view: Extract<PhaseView, { name: "quest" }> = {
         name: "quest",
         teamIds: [...phase.teamIds],
-        playedIds: phase.teamIds.filter((id) => phase.cards[id]),
+        playedCount: played.length,
         onTeam: phase.teamIds.includes(viewerId),
         yourCard: phase.cards[viewerId] ?? null,
       };
+
+      if (game.settings.turnTimer === null) {
+        view.playedIds = played;
+      }
+
+      return view;
     }
 
     case "lady": {
@@ -147,6 +162,7 @@ function gameView(
   game: GameState,
   viewerId: PlayerId,
   connected: ReadonlySet<PlayerId>,
+  now: number,
 ): GameView {
   const role = game.roles[viewerId];
 
@@ -168,6 +184,7 @@ function gameView(
     settings: {
       optionalRoles: [...game.settings.optionalRoles],
       ladyOfTheLake: game.settings.ladyOfTheLake,
+      turnTimer: game.settings.turnTimer,
     },
     you: {
       id: viewerId,
@@ -193,6 +210,10 @@ function gameView(
     })),
     ladyHolderId: game.lady?.holderId ?? null,
     ladyLog: ladyLog(game),
+    timeouts: game.timeouts.map((t) =>
+      t.kind === "vote" ? { ...t, playerIds: [...t.playerIds] } : { ...t },
+    ),
+    turn: turnView(game, now),
   };
 }
 
@@ -215,9 +236,10 @@ export function projectView(
   state: RoomState,
   viewerId: PlayerId,
   connected: ReadonlySet<PlayerId>,
+  now: number,
 ): RoomView {
   if (state.game) {
-    return gameView(state, state.game, viewerId, connected);
+    return gameView(state, state.game, viewerId, connected, now);
   }
 
   const view: LobbyView = {
@@ -227,6 +249,7 @@ export function projectView(
     settings: {
       optionalRoles: [...state.settings.optionalRoles],
       ladyOfTheLake: state.settings.ladyOfTheLake,
+      turnTimer: state.settings.turnTimer,
     },
     you: { id: viewerId, isHost: viewerId === state.hostId },
     startBlockers: startBlockers(state, connected),

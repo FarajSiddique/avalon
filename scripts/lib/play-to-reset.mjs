@@ -76,16 +76,18 @@ export function msUntilView(socket, matches, since, waitMs) {
   });
 }
 
-async function must(seat, event, payload) {
+export async function must(seat, event, payload) {
   const result = await seat.request(event, payload);
 
   if (!result.ok) {
     throw new Error(`${event} refused: ${JSON.stringify(result.error)}`);
   }
+
+  return result.data;
 }
 
-async function viewWhere(seat, test) {
-  for (let i = 0; i < 200; i += 1) {
+export async function viewWhere(seat, test, waitMs = 5000) {
+  for (let i = 0; i < waitMs / 25; i += 1) {
     if (seat.view && test(seat.view)) {
       return seat.view;
     }

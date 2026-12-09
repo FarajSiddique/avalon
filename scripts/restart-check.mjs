@@ -2,9 +2,22 @@
 
 import { spawn } from "node:child_process";
 import { chromium } from "@playwright/test";
-import { HOST_AWAY_MS } from "../src/shared/constants.ts";
+import { HOST_AWAY_MS, REVEAL_GRACE_MS } from "../src/shared/constants.ts";
 import { SEAT_KEY_PREFIX } from "../src/client/storage-keys.ts";
-import { msUntilView, openSeat, playToReset } from "./lib/play-to-reset.mjs";
+import {
+  msUntilView,
+  openSeat,
+  playToReset,
+  viewWhere,
+} from "./lib/play-to-reset.mjs";
+import {
+  TURN_TIMER_S,
+  closeAll,
+  playOneQuestCard,
+  resumeAll,
+  seatTimedTable,
+  voteAllButOne,
+} from "./lib/timed-vote.mjs";
 
 const port = Number.parseInt(process.env.PORT ?? "3110", 10);
 const base = `http://localhost:${port}`;
@@ -128,12 +141,39 @@ try {
     .waitFor({ timeout: 20_000 });
   console.log(`The guest is ready and wears a ${cloak} cloak.`);
 
+  const timer = await (await browser.newContext(motion)).newPage();
+
+  await timer.goto(base);
+  await onStage(timer);
+  await timer.getByRole("textbox", { name: "Your name" }).fill("Mira");
+  await timer.getByRole("button", { name: "Create a room" }).click();
+  await timer.getByTestId("room-code").waitFor();
+  const timedCode = await timer.getByTestId("room-code").innerText();
+  const timerToken = await timer.evaluate(
+    (key) => window.localStorage.getItem(key),
+    `${SEAT_KEY_PREFIX}${timedCode}`,
+  );
+
+  await timer.context().close();
+  const timed = await seatTimedTable(base, timedCode, timerToken);
+  const vote = await voteAllButOne(timed);
+
+  closeAll(timed);
+  console.log(
+    `Room ${timedCode}: a ${TURN_TIMER_S} s turn timer; four of five voted (2 approve, 2 reject) and the vote closes in ${Math.round((vote.endsAt - Date.now()) / 1000)} s.`,
+  );
+
   await stopServer(server);
   await online(host, false);
   await online(guest, false);
   console.log("Server stopped. Both pages show that they are reconnecting.");
+  await sleep(
+    Math.max(0, vote.endsAt - TURN_TIMER_S * 1000 + 12_000 - Date.now()),
+  );
 
   server = await startServer();
+  const firstRestartAt = Date.now();
+
   console.log("Server started again as a new process.");
   await online(host, true);
   await online(guest, true);
@@ -162,6 +202,51 @@ try {
     `the guest's look is ${lookAfter}, not the ${cloak} cloak`,
   );
   console.log("The guest is still ready, in the same look. OK.");
+
+  await resumeAll(base, timedCode, timed);
+  const [{ seat: timedFirst }] = timed;
+  const questView = await viewWhere(
+    timedFirst,
+    (view) => view.proposals.length === 1 && view.phase.name === "quest",
+    TURN_TIMER_S * 1000 + 10_000,
+  );
+  const [proposal] = questView.proposals;
+  const firedAt = questView.turn.endsAt - TURN_TIMER_S * 1000 - REVEAL_GRACE_MS;
+  const lateBy = firedAt - Math.max(vote.endsAt, firstRestartAt);
+
+  check(
+    proposal.votes[vote.missingId] === "approve" && proposal.approved,
+    `the missing vote was not counted as Approve: ${JSON.stringify(proposal)}`,
+  );
+  check(
+    JSON.stringify(questView.timeouts) ===
+      JSON.stringify([
+        { kind: "vote", questIndex: 0, playerIds: [vote.missingId] },
+      ]),
+    `the timeout log after a reload is ${JSON.stringify(questView.timeouts)}`,
+  );
+  check(
+    firedAt >= vote.endsAt,
+    `the vote closed ${vote.endsAt - firedAt} ms early`,
+  );
+  check(
+    lateBy < 3000,
+    `the vote closed ${lateBy} ms after its deadline or the restart: the turn clock restarted with the server`,
+  );
+  console.log(
+    `The vote timed out across the restart ${firedAt - vote.endsAt} ms after its deadline (${Math.round((vote.endsAt - firstRestartAt) / 1000)} s after the restart); the missing vote counted as Approve, and a fresh socket sees the timeout log. OK.`,
+  );
+
+  const questViews = await playOneQuestCard(timed, vote.team);
+
+  check(
+    questViews.every((view) => !("playedIds" in view.phase)),
+    "a quest view with the timer on names who has played",
+  );
+  closeAll(timed);
+  console.log(
+    `With the timer on, every quest view says ${questViews[0].phase.playedCount} of ${vote.team.length} played and names nobody. OK.`,
+  );
 
   const roomWatcher = await openSeat(base, code);
 

@@ -380,7 +380,7 @@ next one. Three rules follow, and every change to this file must keep them:
    live sockets (`ctx.getWebSockets()`), never stored.
 3. **Anything that must happen later is an alarm**, not a `setTimeout`. One
    object has one alarm, so one function works out the earliest moment
-   something is due: room expiry or the host hand-over.
+   something is due: room expiry, the host hand-over or the turn deadline.
 
 What it does:
 
@@ -390,7 +390,7 @@ What it does:
 | `fetch(request)`             | A browser opens `/api/socket/CODE`         | Accepts the WebSocket. If there is no room, says so and closes with code 4004.                                                                                      |
 | `webSocketMessage`           | A browser sends a request                  | Spends one token of the socket's message budget, validates the envelope and the payload, runs the handler, answers with an `ack` (`RATE_LIMITED` when over budget). |
 | `webSocketClose`             | A socket goes away                         | Tells everyone else, and notes the moment if the room is now empty or the host is now away.                                                                         |
-| `alarm`                      | Expiry or a host hand-over may be due      | Deletes an expired room, hands the host role over, or sets the next check.                                                                                          |
+| `alarm`                      | Expiry, a hand-over or a turn may be due   | Deletes an expired room, hands the host role over, applies a turn timeout, or sets the next check.                                                                  |
 
 Pure logic stays out of this file. `state.ts` holds the rules (create, join,
 find a seat, presence, expiry) as functions from old state to new state, and
@@ -404,7 +404,8 @@ object.
 Chosen over XState v5.
 
 - Avalon's flow is a short, mostly linear sequence of phases with a handful of
-  branches. There are no parallel states, no nested states and no timers. A
+  branches. There are no parallel states and no nested states. The one timer
+  (the optional turn timer) is a stored deadline, not a running clock. A
   discriminated union for the phase and one `switch` covers it.
 - The server must validate every action against the full state (is this
   player the leader, is this card legal for their alignment). A reducer that
@@ -520,11 +521,29 @@ and `.claude/rules/roles.md`):
   (`merlin_survived`). `assassinTargetId` keeps the name either way.
 - **Game over.** All roles become public.
 
-There are no reveal phases and no server timers. A vote result or a quest
+There are no reveal phases. A vote result or a quest
 result is a fact in the state (`proposals`, `quests`). The client notices that
 the list grew and plays the reveal animation; the game has already moved on.
-A player who reconnects simply sees the current state. No timers also means
-nothing in the engine needs the room object to stay awake.
+A player who reconnects simply sees the current state.
+
+**Turn timer** (issue 143, [ADR 0014](adr/0014-turn-timer.md)). Off by
+default. With `settings.turnTimer` set (30, 60, 90 or 120 seconds),
+`team_building`, `team_vote` and `quest` each store an absolute `deadline`
+when they open; role reveal, the Lady and the assassination are untimed. A
+phase that opens behind a vote or quest reveal gets `REVEAL_GRACE_MS` (5 s)
+more. The engine never reads a clock: `applyAction` and `expireTurn` take
+`now`. The room's one alarm covers the deadline (`nextDue`), and on waking
+`expireRoomTurn` applies `expireTurn`:
+
+- **Vote:** missing votes count as Approve, then the vote is revealed as usual.
+- **Quest:** missing cards count as Success.
+- **Leader:** the lead passes to the next seat and counts as one rejection; the
+  fifth in a row ends the game for Evil.
+
+Each timeout is added to the public `timeouts` log (`vote` with the players
+counted as Approve, `lead` with `fromId` and `toId`, `quest` with only the
+quest index). Nothing in the engine needs the room object to stay awake: the
+deadline is in storage, so a restart neither loses nor restarts it.
 
 ## Room and session state
 
@@ -674,10 +693,11 @@ Host hand-over (decided in issue 19):
   are now the host" to the new host. Nothing new is sent: a phone that
   reloads after the hand-over has no earlier view, so it shows no notice and
   just sees the new host.
-- One alarm covers expiry and hand-over. `nextDue` (in `state.ts`) is one
-  "what is due next" function: the earlier of expiry and the hand-over
-  deadline, counting the deadline only while it is still ahead (so a
-  deadline with nobody to take over does not keep firing the alarm). A
+- One alarm covers expiry, hand-over and the turn timer. `nextDue` (in
+  `state.ts`) is one "what is due next" function: the earliest of expiry, the
+  hand-over deadline, counting it only while it is still ahead (so a
+  deadline with nobody to take over does not keep firing the alarm), and the
+  turn deadline, which counts as due at once once it has passed. A
   server restart drops every socket, so the host's clock starts and is
   cancelled when the host reconnects a few seconds later.
 
@@ -713,7 +733,9 @@ Settings and start blockers (decided in issue 18):
 
 - `lobby:settings` is host only (`NOT_HOST` otherwise) and lobby only
   (`ROOM_IN_PROGRESS` during a game). It replaces the whole settings object
-  and accepts any mix the schema allows. It never changes anyone's ready.
+  and accepts any mix the schema allows, except that a missing `turnTimer`
+  keeps the saved one (a client from before the timer). It never changes
+  anyone's ready.
 - The settings are checked against the seats at the time, not when they are
   saved: seats join, leave and are kicked after the host picks roles, so a
   check at save time would be stale anyway. `projectView` recomputes the
@@ -777,7 +799,7 @@ phone P ◀───── state ────── socket.send ◀────�
    then by the reducer.
 2. If the reducer accepts it, the room's state is replaced and saved.
 3. `publish` loops over the sockets. For each seated socket it calls
-   `projectView(state, playerId, connected)` and sends the result on that
+   `projectView(state, playerId, connected, now)` and sends the result on that
    socket. There is no broadcast.
 
 `projectView` is the only code allowed to turn room state into something sent
@@ -789,7 +811,8 @@ to a client. What it does per viewer:
 | Other players' roles     | Never, until `game_over`.                                                                                                                                                                              |
 | First-night knowledge    | `you.knowledge`, built by `knowledgeFor`: Merlin gets Evil ids without Mordred; Percival gets Merlin and Morgana in seat order; Evil roles get allies without Oberon; Oberon and Servants get nothing. |
 | Votes in progress        | Who has voted (`votedIds`) and the viewer's own vote. Other votes appear only in the finished `ProposalRecord`.                                                                                        |
-| Quest cards in progress  | Who has played (`playedIds`) and the viewer's own card.                                                                                                                                                |
+| Quest cards in progress  | How many have played (`playedCount`) and the viewer's own card. Who has played (`playedIds`) only with the turn timer off.                                                                             |
+| Turn timer               | `turn` (`endsAt` and the server's clock) in a timed phase. The public `timeouts` log; a quest timeout names no one and gives no count.                                                                 |
 | Quest result             | The number of Fail cards. Never who played what; the server has already discarded that.                                                                                                                |
 | Lady of the Lake results | Only the results the viewer saw themselves (`you.ladyResults`). Who holds her (`ladyHolderId`) and who examined whom (`ladyLog`) are public, never the answers.                                        |
 
@@ -819,20 +842,20 @@ Defined in `src/shared/protocol.ts`, validated by `src/shared/schemas.ts`.
 
 **Requests.**
 
-| Request          | Payload                            | Who              | Status                        |
-| ---------------- | ---------------------------------- | ---------------- | ----------------------------- |
-| `createRoom`     | `{ name, avatar? }`                | anyone           | Implemented (server function) |
-| `room:join`      | `{ name, avatar? }`                | anyone           | Implemented                   |
-| `room:resume`    | `{ token }`                        | seat holder      | Implemented                   |
-| `room:watch`     | none                               | anyone, no seat  | After launch (Phase 6)        |
-| `room:leave`     | none                               | seated, lobby    | Implemented                   |
-| `lobby:ready`    | `{ ready }`                        | seated, not host | Implemented                   |
-| `lobby:settings` | `{ optionalRoles, ladyOfTheLake }` | host             | Implemented                   |
-| `lobby:kick`     | `{ playerId }`                     | host             | Implemented                   |
-| `lobby:avatar`   | `{ avatar }`                       | seated, lobby    | Implemented                   |
-| `lobby:start`    | none                               | host             | Implemented                   |
-| `game:action`    | `GameAction` (see below)           | depends          | Implemented (see below)       |
-| `room:reset`     | none                               | host, game over  | Implemented                   |
+| Request          | Payload                                        | Who              | Status                        |
+| ---------------- | ---------------------------------------------- | ---------------- | ----------------------------- |
+| `createRoom`     | `{ name, avatar? }`                            | anyone           | Implemented (server function) |
+| `room:join`      | `{ name, avatar? }`                            | anyone           | Implemented                   |
+| `room:resume`    | `{ token }`                                    | seat holder      | Implemented                   |
+| `room:watch`     | none                                           | anyone, no seat  | After launch (Phase 6)        |
+| `room:leave`     | none                                           | seated, lobby    | Implemented                   |
+| `lobby:ready`    | `{ ready }`                                    | seated, not host | Implemented                   |
+| `lobby:settings` | `{ optionalRoles, ladyOfTheLake, turnTimer? }` | host             | Implemented                   |
+| `lobby:kick`     | `{ playerId }`                                 | host             | Implemented                   |
+| `lobby:avatar`   | `{ avatar }`                                   | seated, lobby    | Implemented                   |
+| `lobby:start`    | none                                           | host             | Implemented                   |
+| `game:action`    | `GameAction` (see below)                       | depends          | Implemented (see below)       |
+| `room:reset`     | none                                           | host, game over  | Implemented                   |
 
 `GameAction` is one of: `confirm_role`, `draft_team { playerIds }`,
 `propose_team { playerIds }`, `vote { vote }`, `play_card { card }`,

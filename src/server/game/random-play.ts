@@ -28,6 +28,7 @@ export function randomSettings(
     const next = {
       optionalRoles: [...optionalRoles, role],
       ladyOfTheLake: false,
+      turnTimer: null,
     };
 
     if (rng.int(2) === 1 && evilRoleCount(next) <= TEAM_BALANCE[count].evil) {
@@ -35,7 +36,7 @@ export function randomSettings(
     }
   }
 
-  return { optionalRoles, ladyOfTheLake };
+  return { optionalRoles, ladyOfTheLake, turnTimer: null };
 }
 
 export function pick<T>(items: ReadonlyArray<T>, rng: Rng): T {

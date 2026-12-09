@@ -11,9 +11,11 @@ import { ROLES } from "@/shared/roles";
 import type { GameSettings, PlayerId, WinReason } from "@/shared/views";
 import {
   applyAction,
+  expireTurn,
   ladyEligible as ladyEligibleOf,
   leaderId,
   startGame,
+  turnDeadline,
   type ActionResult,
 } from "./engine";
 import { anyMove, legalMove, randomSettings } from "./random-play";
@@ -21,7 +23,13 @@ import { seededRng } from "./rng";
 import type { Rng } from "./rng";
 import type { GameState, Phase } from "./state";
 
-const NO_OPTIONS: GameSettings = { optionalRoles: [], ladyOfTheLake: false };
+const NOW = 1_000_000;
+
+const NO_OPTIONS: GameSettings = {
+  optionalRoles: [],
+  ladyOfTheLake: false,
+  turnTimer: null,
+};
 
 function deepFreeze<T>(value: T): T {
   if (value && typeof value === "object") {
@@ -54,6 +62,7 @@ function game(phase: Phase, over: Partial<GameState> = {}): GameState {
     phase,
     lady: null,
     ladyResults: {},
+    timeouts: [],
     ...over,
   });
 }
@@ -73,7 +82,7 @@ function allVote(
   let s = state;
 
   for (const [id, vote] of Object.entries(votes)) {
-    s = expectOk(applyAction(s, id, { type: "vote", vote }));
+    s = expectOk(applyAction(s, id, { type: "vote", vote }, NOW));
   }
 
   return s;
@@ -157,6 +166,7 @@ describe("startGame", () => {
           settings: {
             optionalRoles: ["morgana", "mordred"],
             ladyOfTheLake: false,
+            turnTimer: null,
           },
         },
         seededRng(1),
@@ -188,35 +198,51 @@ describe("applyAction transitions", () => {
       }),
       actor: "p5",
       action: { type: "confirm_role" },
-      expected: { phase: { name: "team_building", draftIds: [] } },
+      expected: {
+        phase: { name: "team_building", deadline: null, draftIds: [] },
+      },
     },
     {
       name: "draft_team shows the leader's draft",
-      from: game({ name: "team_building", draftIds: [] }),
+      from: game({ name: "team_building", deadline: null, draftIds: [] }),
       actor: "p1",
       action: { type: "draft_team", playerIds: ["p3"] },
-      expected: { phase: { name: "team_building", draftIds: ["p3"] } },
+      expected: {
+        phase: { name: "team_building", deadline: null, draftIds: ["p3"] },
+      },
     },
     {
       name: "draft_team may clear the draft",
-      from: game({ name: "team_building", draftIds: ["p3", "p4"] }),
+      from: game({
+        name: "team_building",
+        deadline: null,
+        draftIds: ["p3", "p4"],
+      }),
       actor: "p1",
       action: { type: "draft_team", playerIds: [] },
-      expected: { phase: { name: "team_building", draftIds: [] } },
+      expected: {
+        phase: { name: "team_building", deadline: null, draftIds: [] },
+      },
     },
     {
       name: "propose_team opens the vote (the leader may include themselves)",
-      from: game({ name: "team_building", draftIds: [] }),
+      from: game({ name: "team_building", deadline: null, draftIds: [] }),
       actor: "p1",
       action: { type: "propose_team", playerIds: ["p1", "p4"] },
       expected: {
-        phase: { name: "team_vote", teamIds: ["p1", "p4"], votes: {} },
+        phase: {
+          name: "team_vote",
+          deadline: null,
+          teamIds: ["p1", "p4"],
+          votes: {},
+        },
       },
     },
     {
       name: "a vote is stored until every vote is in",
       from: game({
         name: "team_vote",
+        deadline: null,
         teamIds: ["p1", "p2"],
         votes: { p2: "reject" },
       }),
@@ -225,6 +251,7 @@ describe("applyAction transitions", () => {
       expected: {
         phase: {
           name: "team_vote",
+          deadline: null,
           teamIds: ["p1", "p2"],
           votes: { p2: "reject", p3: "approve" },
         },
@@ -236,6 +263,7 @@ describe("applyAction transitions", () => {
       from: game(
         {
           name: "team_vote",
+          deadline: null,
           teamIds: ["p1", "p2"],
           votes: { p1: "approve", p2: "approve", p3: "reject", p4: "reject" },
         },
@@ -246,7 +274,12 @@ describe("applyAction transitions", () => {
       expected: {
         leaderIndex: 1,
         rejections: 0,
-        phase: { name: "quest", teamIds: ["p1", "p2"], cards: {} },
+        phase: {
+          name: "quest",
+          deadline: null,
+          teamIds: ["p1", "p2"],
+          cards: {},
+        },
         proposals: [
           {
             questIndex: 0,
@@ -269,6 +302,7 @@ describe("applyAction transitions", () => {
       from: game(
         {
           name: "team_vote",
+          deadline: null,
           teamIds: ["p1", "p2"],
           votes: { p1: "approve", p2: "approve", p3: "reject", p4: "reject" },
         },
@@ -279,7 +313,7 @@ describe("applyAction transitions", () => {
       expected: {
         leaderIndex: 0,
         rejections: 4,
-        phase: { name: "team_building", draftIds: [] },
+        phase: { name: "team_building", deadline: null, draftIds: [] },
       },
     },
     {
@@ -287,6 +321,7 @@ describe("applyAction transitions", () => {
       from: {
         ...game({
           name: "team_vote",
+          deadline: null,
           teamIds: ["p1", "p2"],
           votes: {
             p1: "approve",
@@ -310,7 +345,7 @@ describe("applyAction transitions", () => {
       action: { type: "vote", vote: "reject" },
       expected: {
         rejections: 1,
-        phase: { name: "team_building", draftIds: [] },
+        phase: { name: "team_building", deadline: null, draftIds: [] },
       },
     },
     {
@@ -318,6 +353,7 @@ describe("applyAction transitions", () => {
       from: game(
         {
           name: "team_vote",
+          deadline: null,
           teamIds: ["p1", "p2"],
           votes: { p1: "reject", p2: "reject", p3: "reject", p4: "reject" },
         },
@@ -337,17 +373,32 @@ describe("applyAction transitions", () => {
     },
     {
       name: "a card is stored until the team has played",
-      from: game({ name: "quest", teamIds: ["p1", "p4"], cards: {} }),
+      from: game({
+        name: "quest",
+        deadline: null,
+        teamIds: ["p1", "p4"],
+        cards: {},
+      }),
       actor: "p4",
       action: { type: "play_card", card: "fail" },
       expected: {
-        phase: { name: "quest", teamIds: ["p1", "p4"], cards: { p4: "fail" } },
+        phase: {
+          name: "quest",
+          deadline: null,
+          teamIds: ["p1", "p4"],
+          cards: { p4: "fail" },
+        },
       },
     },
     {
       name: "the last card of a clean quest: success, next quest, cards gone",
       from: game(
-        { name: "quest", teamIds: ["p1", "p4"], cards: { p4: "success" } },
+        {
+          name: "quest",
+          deadline: null,
+          teamIds: ["p1", "p4"],
+          cards: { p4: "success" },
+        },
         { leaderIndex: 1 },
       ),
       actor: "p1",
@@ -356,13 +407,14 @@ describe("applyAction transitions", () => {
         questIndex: 1,
         leaderIndex: 1,
         quests: [{ team: ["p1", "p4"], failCount: 0, outcome: "success" }],
-        phase: { name: "team_building", draftIds: [] },
+        phase: { name: "team_building", deadline: null, draftIds: [] },
       },
     },
     {
       name: "one Fail fails a quest and only the count is kept",
       from: game({
         name: "quest",
+        deadline: null,
         teamIds: ["p1", "p4"],
         cards: { p1: "success" },
       }),
@@ -370,13 +422,18 @@ describe("applyAction transitions", () => {
       action: { type: "play_card", card: "fail" },
       expected: {
         quests: [{ team: ["p1", "p4"], failCount: 1, outcome: "fail" }],
-        phase: { name: "team_building", draftIds: [] },
+        phase: { name: "team_building", deadline: null, draftIds: [] },
       },
     },
     {
       name: "the third failed quest ends the game for Evil",
       from: game(
-        { name: "quest", teamIds: ["p4", "p5"], cards: { p5: "success" } },
+        {
+          name: "quest",
+          deadline: null,
+          teamIds: ["p4", "p5"],
+          cards: { p5: "success" },
+        },
         {
           questIndex: 2,
           quests: [
@@ -400,7 +457,12 @@ describe("applyAction transitions", () => {
     {
       name: "the third successful quest goes to the assassination",
       from: game(
-        { name: "quest", teamIds: ["p1", "p2"], cards: { p1: "success" } },
+        {
+          name: "quest",
+          deadline: null,
+          teamIds: ["p1", "p2"],
+          cards: { p1: "success" },
+        },
         {
           questIndex: 3,
           quests: [
@@ -417,7 +479,7 @@ describe("applyAction transitions", () => {
   ];
 
   it.each(cases)("$name", ({ from, actor, action, expected }) => {
-    const state = expectOk(applyAction(deepFreeze(from), actor, action));
+    const state = expectOk(applyAction(deepFreeze(from), actor, action, NOW));
 
     expect({ ...state, ...expected }).toEqual(state);
 
@@ -442,7 +504,7 @@ describe("applyAction transitions", () => {
       );
       const team = playerIds.slice(0, QUEST_TEAM_SIZES[count][questIndex]);
       let state: GameState = {
-        ...game({ name: "quest", teamIds: team, cards: {} }),
+        ...game({ name: "quest", deadline: null, teamIds: team, cards: {} }),
         playerIds,
         roles,
         questIndex,
@@ -450,10 +512,15 @@ describe("applyAction transitions", () => {
 
       for (const [i, id] of team.entries()) {
         state = expectOk(
-          applyAction(state, id, {
-            type: "play_card",
-            card: i < fails ? "fail" : "success",
-          }),
+          applyAction(
+            state,
+            id,
+            {
+              type: "play_card",
+              card: i < fails ? "fail" : "success",
+            },
+            NOW,
+          ),
         );
       }
 
@@ -485,6 +552,7 @@ describe("the four endings", () => {
       from: game(
         {
           name: "team_vote",
+          deadline: null,
           teamIds: ["p1", "p2"],
           votes: { p1: "reject", p2: "reject", p3: "reject", p4: "reject" },
         },
@@ -502,7 +570,12 @@ describe("the four endings", () => {
     {
       name: "three failed quests: Evil",
       from: game(
-        { name: "quest", teamIds: ["p4", "p5"], cards: { p5: "fail" } },
+        {
+          name: "quest",
+          deadline: null,
+          teamIds: ["p4", "p5"],
+          cards: { p5: "fail" },
+        },
         {
           questIndex: 2,
           quests: [
@@ -571,7 +644,7 @@ describe("the four endings", () => {
   ];
 
   it.each(cases)("$name", ({ from, actor, action, ending }) => {
-    const state = expectOk(applyAction(from, actor, action));
+    const state = expectOk(applyAction(from, actor, action, NOW));
 
     expect(state.phase).toEqual(ending);
     expect(state.roles).toEqual(from.roles);
@@ -580,15 +653,21 @@ describe("the four endings", () => {
 });
 
 describe("applyAction refusals", () => {
-  const building = game({ name: "team_building", draftIds: [] });
+  const building = game({
+    name: "team_building",
+    deadline: null,
+    draftIds: [],
+  });
   const assassinating = game({ name: "assassination" });
   const voting = game({
     name: "team_vote",
+    deadline: null,
     teamIds: ["p1", "p4"],
     votes: { p2: "approve" },
   });
   const questing = game({
     name: "quest",
+    deadline: null,
     teamIds: ["p1", "p4"],
     cards: { p4: "success" },
   });
@@ -809,7 +888,7 @@ describe("applyAction refusals", () => {
   ];
 
   it.each(cases)("$name", ({ from, actor, action, code }) => {
-    const result = applyAction(deepFreeze(from), actor, action);
+    const result = applyAction(deepFreeze(from), actor, action, NOW);
 
     expect(result).toMatchObject({ ok: false, error: { code } });
   });
@@ -820,19 +899,25 @@ describe("a short game end to end", () => {
     let s = game({ name: "role_reveal", confirmedIds: [] });
 
     for (const id of s.playerIds) {
-      s = expectOk(applyAction(s, id, { type: "confirm_role" }));
+      s = expectOk(applyAction(s, id, { type: "confirm_role" }, NOW));
     }
 
     s = expectOk(
-      applyAction(s, leaderId(s), {
-        type: "propose_team",
-        playerIds: ["p2", "p3"],
-      }),
+      applyAction(
+        s,
+        leaderId(s),
+        {
+          type: "propose_team",
+          playerIds: ["p2", "p3"],
+        },
+        NOW,
+      ),
     );
     s = allVote(s, approveAll);
 
     expect(s.phase).toEqual({
       name: "quest",
+      deadline: null,
       teamIds: ["p2", "p3"],
       cards: {},
     });
@@ -857,14 +942,14 @@ function playSeeded(count: number, seed: number, lady: boolean) {
     }
 
     const tried = anyMove(s, rng);
-    const attempt = applyAction(s, tried.actor, tried.action);
+    const attempt = applyAction(s, tried.actor, tried.action, NOW);
 
     if (attempt.ok) {
       s = deepFreeze(attempt.state);
     } else {
       const { actor, action } = legalMove(s, rng);
 
-      s = deepFreeze(expectOk(applyAction(s, actor, action)));
+      s = deepFreeze(expectOk(applyAction(s, actor, action, NOW)));
     }
 
     ladyPhases += s.phase.name === "lady" ? 1 : 0;
@@ -978,7 +1063,7 @@ describe("the Lady of the Lake", () => {
       const s = startGame(
         {
           playerIds: seats(count),
-          settings: { optionalRoles: [], ladyOfTheLake: true },
+          settings: { optionalRoles: [], ladyOfTheLake: true, turnTimer: null },
         },
         leaderAt(count, leader),
       );
@@ -1000,7 +1085,7 @@ describe("the Lady of the Lake", () => {
 
   const withLady = (phase: Phase, over: Partial<GameState> = {}) =>
     game(phase, {
-      settings: { optionalRoles: [], ladyOfTheLake: true },
+      settings: { optionalRoles: [], ladyOfTheLake: true, turnTimer: null },
       lady: { holderId: "p5", pastHolderIds: [] },
       ...over,
     });
@@ -1014,14 +1099,19 @@ describe("the Lady of the Lake", () => {
     lady = true,
   ) {
     const from = (lady ? withLady : game)(
-      { name: "quest", teamIds: ["p4", "p2"], cards: { p2: "success" } },
+      {
+        name: "quest",
+        deadline: null,
+        teamIds: ["p4", "p2"],
+        cards: { p2: "success" },
+      },
       {
         questIndex: done.length,
         quests: done.map((q) => ({ team: ["p1", "p2"], ...q })),
       },
     );
 
-    return expectOk(applyAction(from, "p4", { type: "play_card", card }));
+    return expectOk(applyAction(from, "p4", { type: "play_card", card }, NOW));
   }
 
   it.each<
@@ -1063,15 +1153,24 @@ describe("the Lady of the Lake", () => {
     "examining %s gives the holder the alignment and passes her on",
     (_, target, alignment) => {
       const s = expectOk(
-        applyAction(withLady({ name: "lady" }), "p5", {
-          type: "lady_examine",
-          targetId: target,
-        }),
+        applyAction(
+          withLady({ name: "lady" }),
+          "p5",
+          {
+            type: "lady_examine",
+            targetId: target,
+          },
+          NOW,
+        ),
       );
 
       expect(s.ladyResults).toEqual({ p5: [{ playerId: target, alignment }] });
       expect(s.lady).toEqual({ holderId: target, pastHolderIds: ["p5"] });
-      expect(s.phase).toEqual({ name: "team_building", draftIds: [] });
+      expect(s.phase).toEqual({
+        name: "team_building",
+        deadline: null,
+        draftIds: [],
+      });
       expect(JSON.stringify(s.ladyResults)).not.toMatch(
         /merlin|assassin|servant/,
       );
@@ -1095,6 +1194,7 @@ describe("the Lady of the Lake", () => {
         ),
         "p5",
         { type: "lady_examine", targetId: "p3" },
+        NOW,
       ),
     );
 
@@ -1103,7 +1203,12 @@ describe("the Lady of the Lake", () => {
 
   it("is used three times at most: after quests 2, 3 and 4, by a new holder each time", () => {
     let s = withLady(
-      { name: "quest", teamIds: ["p4", "p2"], cards: { p2: "success" } },
+      {
+        name: "quest",
+        deadline: null,
+        teamIds: ["p4", "p2"],
+        cards: { p2: "success" },
+      },
       { quests: [] },
     );
     const holders: Array<string> = [];
@@ -1111,7 +1216,7 @@ describe("the Lady of the Lake", () => {
     for (const [i, card] of (
       ["success", "fail", "success", "fail", "success"] as const
     ).entries()) {
-      s = expectOk(applyAction(s, "p4", { type: "play_card", card }));
+      s = expectOk(applyAction(s, "p4", { type: "play_card", card }, NOW));
 
       if (s.phase.name === "lady") {
         const holder = s.lady?.holderId ?? "";
@@ -1119,10 +1224,15 @@ describe("the Lady of the Lake", () => {
 
         holders.push(holder);
         s = expectOk(
-          applyAction(s, holder, {
-            type: "lady_examine",
-            targetId: target ?? "",
-          }),
+          applyAction(
+            s,
+            holder,
+            {
+              type: "lady_examine",
+              targetId: target ?? "",
+            },
+            NOW,
+          ),
         );
       }
 
@@ -1131,6 +1241,7 @@ describe("the Lady of the Lake", () => {
           ...s,
           phase: {
             name: "quest",
+            deadline: null,
             teamIds: ["p4", "p2"],
             cards: { p2: "success" },
           },
@@ -1146,7 +1257,7 @@ describe("the Lady of the Lake", () => {
   });
 
   const second = withLady(
-    { name: "team_building", draftIds: [] },
+    { name: "team_building", deadline: null, draftIds: [] },
     { lady: { holderId: "p2", pastHolderIds: ["p5"] } },
   );
 
@@ -1160,7 +1271,7 @@ describe("the Lady of the Lake", () => {
     ],
     [
       "the wrong phase",
-      withLady({ name: "team_building", draftIds: [] }),
+      withLady({ name: "team_building", deadline: null, draftIds: [] }),
       "p5",
       "p2",
       "NOT_ALLOWED",
@@ -1205,16 +1316,21 @@ describe("the Lady of the Lake", () => {
     ],
     [
       "the rule off",
-      game({ name: "team_building", draftIds: [] }),
+      game({ name: "team_building", deadline: null, draftIds: [] }),
       "p1",
       "p2",
       "NOT_ALLOWED",
     ],
   ])("refuses %s", (_, from, actor, target, code) => {
-    const result = applyAction(deepFreeze(from), actor, {
-      type: "lady_examine",
-      targetId: target,
-    });
+    const result = applyAction(
+      deepFreeze(from),
+      actor,
+      {
+        type: "lady_examine",
+        targetId: target,
+      },
+      NOW,
+    );
 
     expect(result).toMatchObject({ ok: false, error: { code } });
   });
@@ -1228,5 +1344,251 @@ describe("the Lady of the Lake", () => {
         ),
       ),
     ).toEqual(["p1", "p3"]);
+  });
+});
+
+describe("the turn timer (issue 143)", () => {
+  const TIMED: GameSettings = { ...NO_OPTIONS, turnTimer: 30 };
+  const DEADLINE = NOW + 30_000;
+  const GRACE = 5000;
+
+  function timed(phase: Phase, over: Partial<GameState> = {}): GameState {
+    return game(phase, { settings: TIMED, ...over });
+  }
+
+  it("opens no deadline when the timer is off", () => {
+    const s = expectOk(
+      applyAction(
+        game({ name: "role_reveal", confirmedIds: ["p1", "p2", "p3", "p4"] }),
+        "p5",
+        { type: "confirm_role" },
+        NOW,
+      ),
+    );
+
+    expect(s.phase).toEqual({
+      name: "team_building",
+      draftIds: [],
+      deadline: null,
+    });
+    expect(turnDeadline(s)).toBeNull();
+    expect(expireTurn(s, NOW + 10_000_000)).toBe(s);
+  });
+
+  it("gives the leader the timer after the roles, keeps it on a draft and restarts it for the vote", () => {
+    const building = expectOk(
+      applyAction(
+        timed({
+          name: "role_reveal",
+          confirmedIds: ["p1", "p2", "p3", "p4"],
+        }),
+        "p5",
+        { type: "confirm_role" },
+        NOW,
+      ),
+    );
+
+    expect(turnDeadline(building)).toBe(DEADLINE);
+
+    const drafted = expectOk(
+      applyAction(
+        building,
+        "p1",
+        { type: "draft_team", playerIds: ["p2"] },
+        NOW + 1000,
+      ),
+    );
+
+    expect(turnDeadline(drafted)).toBe(DEADLINE);
+
+    const voting = expectOk(
+      applyAction(
+        drafted,
+        "p1",
+        { type: "propose_team", playerIds: ["p1", "p2"] },
+        NOW + 2000,
+      ),
+    );
+
+    expect(turnDeadline(voting)).toBe(NOW + 2000 + 30_000);
+  });
+
+  it("adds reveal grace to the phase after a vote or a quest, not after the roles", () => {
+    const voting = timed({
+      name: "team_vote",
+      teamIds: ["p1", "p2"],
+      votes: {},
+      deadline: DEADLINE,
+    });
+    const questing = allVote(voting, {
+      p1: "approve",
+      p2: "approve",
+      p3: "approve",
+      p4: "reject",
+      p5: "reject",
+    });
+
+    expect(questing.phase.name).toBe("quest");
+    expect(turnDeadline(questing)).toBe(NOW + GRACE + 30_000);
+
+    const rejected = allVote(voting, {
+      p1: "reject",
+      p2: "reject",
+      p3: "reject",
+      p4: "approve",
+      p5: "approve",
+    });
+
+    expect(rejected.phase.name).toBe("team_building");
+    expect(turnDeadline(rejected)).toBe(NOW + GRACE + 30_000);
+
+    const afterQuest = expectOk(
+      applyAction(
+        timed(
+          {
+            name: "quest",
+            teamIds: ["p1", "p4"],
+            cards: { p1: "success" },
+            deadline: DEADLINE,
+          },
+          { leaderIndex: 1 },
+        ),
+        "p4",
+        { type: "play_card", card: "success" },
+        NOW,
+      ),
+    );
+
+    expect(afterQuest.phase.name).toBe("team_building");
+    expect(turnDeadline(afterQuest)).toBe(NOW + GRACE + 30_000);
+  });
+
+  it("does nothing before the deadline or in an untimed phase", () => {
+    const voting = timed({
+      name: "team_vote",
+      teamIds: ["p1", "p2"],
+      votes: {},
+      deadline: DEADLINE,
+    });
+
+    expect(expireTurn(voting, DEADLINE - 1)).toBe(voting);
+
+    for (const phase of [
+      { name: "lady" },
+      { name: "assassination" },
+      { name: "role_reveal", confirmedIds: [] },
+    ] satisfies Array<Phase>) {
+      const untimed = timed(phase);
+
+      expect(expireTurn(untimed, DEADLINE * 2)).toBe(untimed);
+    }
+  });
+
+  it("counts missing votes as Approve, then reveals the vote as usual", () => {
+    const s = expireTurn(
+      timed({
+        name: "team_vote",
+        teamIds: ["p1", "p2"],
+        votes: { p1: "reject", p2: "reject" },
+        deadline: DEADLINE,
+      }),
+      DEADLINE,
+    );
+
+    expect(s.proposals).toEqual([
+      {
+        questIndex: 0,
+        leaderId: "p1",
+        team: ["p1", "p2"],
+        votes: {
+          p1: "reject",
+          p2: "reject",
+          p3: "approve",
+          p4: "approve",
+          p5: "approve",
+        },
+        approved: true,
+      },
+    ]);
+    expect(s.timeouts).toEqual([
+      { kind: "vote", questIndex: 0, playerIds: ["p3", "p4", "p5"] },
+    ]);
+    expect(s.phase).toMatchObject({
+      name: "quest",
+      deadline: DEADLINE + GRACE + 30_000,
+    });
+  });
+
+  it("counts missing quest cards as Success and logs no player", () => {
+    const s = expireTurn(
+      timed({
+        name: "quest",
+        teamIds: ["p1", "p4"],
+        cards: { p4: "fail" },
+        deadline: DEADLINE,
+      }),
+      DEADLINE,
+    );
+
+    expect(s.quests).toEqual([
+      { team: ["p1", "p4"], failCount: 1, outcome: "fail" },
+    ]);
+    expect(s.timeouts).toEqual([{ kind: "quest", questIndex: 0 }]);
+    expect(JSON.stringify(s.timeouts)).not.toMatch(/p\d/);
+    expect(turnDeadline(s)).toBe(DEADLINE + GRACE + 30_000);
+  });
+
+  it("succeeds a quest where nobody played", () => {
+    const s = expireTurn(
+      timed({
+        name: "quest",
+        teamIds: ["p1", "p4"],
+        cards: {},
+        deadline: DEADLINE,
+      }),
+      DEADLINE,
+    );
+
+    expect(s.quests[0]).toMatchObject({ failCount: 0, outcome: "success" });
+  });
+
+  it("passes a slow leader's lead on as one rejection, with no grace", () => {
+    const s = expireTurn(
+      timed(
+        { name: "team_building", draftIds: ["p2"], deadline: DEADLINE },
+        { leaderIndex: 4, rejections: 2, questIndex: 1 },
+      ),
+      DEADLINE,
+    );
+
+    expect(leaderId(s)).toBe("p1");
+    expect(s.rejections).toBe(3);
+    expect(s.proposals).toEqual([]);
+    expect(s.timeouts).toEqual([
+      { kind: "lead", questIndex: 1, fromId: "p5", toId: "p1" },
+    ]);
+    expect(s.phase).toEqual({
+      name: "team_building",
+      draftIds: [],
+      deadline: DEADLINE + 30_000,
+    });
+  });
+
+  it("ends the game for Evil when a timed-out lead is the fifth rejection", () => {
+    const s = expireTurn(
+      timed(
+        { name: "team_building", draftIds: [], deadline: DEADLINE },
+        { rejections: 4 },
+      ),
+      DEADLINE,
+    );
+
+    expect(s.rejections).toBe(5);
+    expect(s.phase).toEqual({
+      name: "game_over",
+      winner: "evil",
+      reason: "five_rejections",
+      assassinTargetId: null,
+    });
   });
 });

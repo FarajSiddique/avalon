@@ -13,7 +13,7 @@ function seated(roles: Array<Role>): GameState {
   return {
     playerIds: seats.map(([id]) => id),
     roles: Object.fromEntries(seats),
-    settings: { optionalRoles: [], ladyOfTheLake: false },
+    settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
     questIndex: 0,
     leaderIndex: 0,
     rejections: 0,
@@ -22,6 +22,7 @@ function seated(roles: Array<Role>): GameState {
     phase: { name: "role_reveal", confirmedIds: [] },
     lady: null,
     ladyResults: {},
+    timeouts: [],
   };
 }
 

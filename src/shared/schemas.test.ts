@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_AVATAR, type Avatar } from "./avatar";
-import { avatarInputSchema, createRoomSchema, joinRoomSchema } from "./schemas";
+import {
+  avatarInputSchema,
+  createRoomSchema,
+  joinRoomSchema,
+  settingsSchema,
+} from "./schemas";
 
 const look: Avatar = {
   body: "male",
@@ -82,5 +87,26 @@ describe("lobby:avatar", () => {
     });
 
     expect(parsed.avatar).toEqual(look);
+  });
+});
+
+describe("lobby:settings turn timer", () => {
+  const base = { optionalRoles: [], ladyOfTheLake: false };
+
+  it.each([null, 30, 60, 90, 120])("accepts %s", (turnTimer) => {
+    expect(settingsSchema.parse({ ...base, turnTimer })).toEqual({
+      ...base,
+      turnTimer,
+    });
+  });
+
+  it("accepts settings from a client that does not know the timer", () => {
+    expect(settingsSchema.parse(base)).toEqual(base);
+  });
+
+  it.each([0, 45, 300, "60", -30])("refuses %s", (turnTimer) => {
+    expect(settingsSchema.safeParse({ ...base, turnTimer }).success).toBe(
+      false,
+    );
   });
 });

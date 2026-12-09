@@ -60,9 +60,10 @@ lobby (no game state)
   → assassination          the Assassin names Merlin → game_over
 ```
 
-There are no separate "reveal" phases and no server timers. A finished vote is a
+There are no separate "reveal" phases. A finished vote is a
 `ProposalRecord` in `proposals`; a finished quest is an entry in `quests`. Clients
-animate the reveal when those lists grow.
+animate the reveal when those lists grow. The only server timer is the optional
+turn timer below, a stored deadline run by the room's alarm.
 
 ## Team building
 
@@ -82,6 +83,24 @@ animate the reveal when those lists grow.
 3. When the last card is in, the server counts the Fail cards, keeps only the count
    and discards who played what. Clients are sent the count.
 4. The quest fails if `failCount >= failsRequired`.
+
+## Turn timer (optional)
+
+- The host picks Off (default), 30, 60, 90 or 120 seconds (`settings.turnTimer`,
+  `TURN_TIMER_SECONDS`).
+- Timed: the leader's pick (`team_building`), the vote (`team_vote`) and the quest
+  cards (`quest`). Untimed: role reveal, the Lady and the assassination.
+- Each timed phase stores an absolute deadline when it opens. A draft keeps it. A
+  phase that opens behind a vote or quest reveal gets 5 s more (`REVEAL_GRACE_MS`).
+- On timeout: a missing vote counts as Approve; a missing quest card counts as
+  Success; a slow leader's lead passes to the next seat and counts as one
+  rejection (the 5th in a row means Evil wins).
+- Every timeout goes in the public `timeouts` log. A quest timeout records only the
+  quest, never who or how many.
+- With the timer on, quest progress is sent as a count only (`playedCount`), never
+  who has played. With it off, `playedIds` is sent as before.
+- The deadline is in storage and the room's single alarm covers it, so it survives
+  a restart. See `docs/adr/0014-turn-timer.md`.
 
 ## Assassination
 

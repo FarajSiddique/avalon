@@ -22,6 +22,10 @@ export const QUEST_COUNT = 5;
 export const QUESTS_TO_WIN = 3;
 export const MAX_REJECTIONS = 5;
 
+export const TURN_TIMER_SECONDS = [30, 60, 90, 120] as const;
+export type TurnTimer = (typeof TURN_TIMER_SECONDS)[number] | null;
+export const REVEAL_GRACE_MS = 5000;
+
 export type QuestSizes = readonly [number, number, number, number, number];
 
 export const QUEST_TEAM_SIZES: Readonly<Record<PlayerCount, QuestSizes>> = {

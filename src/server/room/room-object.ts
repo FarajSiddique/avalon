@@ -9,6 +9,7 @@ import {
   type Result,
   type RoomClosedReason,
   type SeatGrant,
+  type SettingsInput,
   type ServerMessage,
 } from "@/shared/protocol";
 import type { Avatar } from "@/shared/avatar";
@@ -24,7 +25,7 @@ import {
   resumeSchema,
   settingsSchema,
 } from "@/shared/schemas";
-import type { GameSettings, PlayerId, RoomCode } from "@/shared/views";
+import type { PlayerId, RoomCode } from "@/shared/views";
 import { rngFromSeed } from "../game/rng";
 import { fullBudget, readBudget, spend, type Budget } from "./budget";
 import { projectView } from "./project-view";
@@ -36,6 +37,7 @@ import {
   joinRoom,
   kickSeat,
   leaveRoom,
+  expireRoomTurn,
   nextDue,
   setAvatar,
   setReady,
@@ -269,7 +271,10 @@ export class RoomObject extends DurableObject<Env> {
       return;
     }
 
-    const next = withPresence(state, this.connectedIds(), now);
+    const next = expireRoomTurn(
+      withPresence(state, this.connectedIds(), now),
+      now,
+    );
 
     if (next === state) {
       await this.scheduleAlarm(state);
@@ -400,7 +405,7 @@ export class RoomObject extends DurableObject<Env> {
 
   private async settings(
     socket: WebSocket,
-    settings: GameSettings,
+    settings: SettingsInput,
   ): Promise<null> {
     const playerId = seatOf(socket);
 
@@ -434,7 +439,12 @@ export class RoomObject extends DurableObject<Env> {
 
   private async act(socket: WebSocket, action: GameAction): Promise<null> {
     const playerId = this.requireSeated(socket);
-    const state = applyRoomAction(await this.requireRoom(), playerId, action);
+    const state = applyRoomAction(
+      await this.requireRoom(),
+      playerId,
+      action,
+      deps.now(),
+    );
 
     await this.commit(state);
 
@@ -550,6 +560,7 @@ export class RoomObject extends DurableObject<Env> {
 
   private publish(state: RoomState, except?: WebSocket): void {
     const connected = this.connectedIds(except);
+    const now = deps.now();
 
     for (const socket of this.ctx.getWebSockets()) {
       if (socket === except) {
@@ -564,7 +575,7 @@ export class RoomObject extends DurableObject<Env> {
 
       send(socket, {
         type: "state",
-        view: projectView(state, playerId, connected),
+        view: projectView(state, playerId, connected, now),
       });
     }
   }

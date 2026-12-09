@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { avatarFor, type Avatar } from "@/shared/avatar";
 import { MAX_PLAYERS, MIN_PLAYERS } from "@/shared/constants";
 import { ROLES, type Role } from "@/shared/roles";
-import type { GameView, PlayerId } from "@/shared/views";
+import type { GameSettings, GameView, PlayerId } from "@/shared/views";
 import { applyAction, startGame } from "../game/engine";
 import { knowledgeFor } from "../game/knowledge";
 import { legalMove, randomSettings } from "../game/random-play";
@@ -19,9 +19,10 @@ import {
   type RoomState,
 } from "./state";
 
+const NOW = 1000;
 let n = 0;
 const deps: RoomDeps = {
-  now: () => 1000,
+  now: () => NOW,
   newId: () => `p${(n += 1)}`,
   newSecret: () => `secret-${n + 1}`,
 };
@@ -44,7 +45,7 @@ describe("projectView (lobby)", () => {
     const connected = new Set([host.player.id, guest.player.id]);
 
     for (const viewer of [host.player.id, guest.player.id]) {
-      const view = projectView(state, viewer, connected);
+      const view = projectView(state, viewer, connected, NOW);
 
       expect(view.players.map((p) => p.avatar)).toEqual([
         { ...look, cloak: "plum" },
@@ -59,8 +60,8 @@ describe("projectView (lobby)", () => {
     const guest = joinRoom(host.state, "Ansel", undefined, deps);
     const connected = new Set([host.player.id]);
 
-    const hostView = projectView(guest.state, host.player.id, connected);
-    const guestView = projectView(guest.state, guest.player.id, connected);
+    const hostView = projectView(guest.state, host.player.id, connected, NOW);
+    const guestView = projectView(guest.state, guest.player.id, connected, NOW);
 
     expect(hostView.you).toEqual({ id: host.player.id, isHost: true });
     expect(guestView.you).toEqual({ id: guest.player.id, isHost: false });
@@ -100,6 +101,7 @@ describe("projectView (lobby)", () => {
       host.state,
       host.player.id,
       new Set([host.player.id]),
+      NOW,
     );
 
     expect(view.stage).toBe("lobby");
@@ -126,7 +128,7 @@ describe("projectView (lobby)", () => {
     const everyone = new Set([host.player.id, ...guests]);
 
     const blockers = () => {
-      const view = projectView(state, host.player.id, everyone);
+      const view = projectView(state, host.player.id, everyone, NOW);
 
       return view.stage === "lobby" ? view.startBlockers : [];
     };
@@ -140,7 +142,7 @@ describe("projectView (lobby)", () => {
     expect(state.players[0]?.ready).toBe(false);
     expect(blockers()).toEqual([]);
 
-    const view = projectView(state, host.player.id, new Set(guests));
+    const view = projectView(state, host.player.id, new Set(guests), NOW);
 
     expect(view.stage === "lobby" && view.startBlockers).toEqual([
       { kind: "disconnected", playerIds: [host.player.id] },
@@ -152,11 +154,12 @@ describe("projectView (lobby)", () => {
     let state = setSettings(host.state, host.player.id, {
       optionalRoles: ["morgana", "mordred", "oberon"],
       ladyOfTheLake: true,
+      turnTimer: null,
     });
 
     const blockers = () => {
       const everyone = new Set(state.players.map((p) => p.id));
-      const view = projectView(state, host.player.id, everyone);
+      const view = projectView(state, host.player.id, everyone, NOW);
 
       return view.stage === "lobby" ? view.startBlockers : [];
     };
@@ -174,6 +177,7 @@ describe("projectView (lobby)", () => {
     state = setSettings(state, host.player.id, {
       optionalRoles: ["morgana"],
       ladyOfTheLake: true,
+      turnTimer: null,
     });
 
     expect(blockers()).toEqual([]);
@@ -203,7 +207,7 @@ function inGame(
   const game: GameState = {
     playerIds: ids,
     roles: Object.fromEntries(ids.map((id, i) => [id, roles[i] ?? "servant"])),
-    settings: { optionalRoles: [], ladyOfTheLake: false },
+    settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
     questIndex: 0,
     leaderIndex: 0,
     rejections: 0,
@@ -211,6 +215,7 @@ function inGame(
     proposals: [],
     lady: null,
     ladyResults: {},
+    timeouts: [],
     ...setup(ids),
   };
 
@@ -222,6 +227,7 @@ function gameViewOf(state: RoomState, viewer: PlayerId): GameView {
     state,
     viewer,
     new Set(state.players.map((p) => p.id)),
+    NOW,
   );
 
   if (view.stage !== "game") {
@@ -297,7 +303,7 @@ describe("projectView (game)", () => {
       { playerIds: ids, settings: state.settings },
       seededRng(1),
     );
-    const step = applyAction(game, at(ids, 2), { type: "confirm_role" });
+    const step = applyAction(game, at(ids, 2), { type: "confirm_role" }, NOW);
 
     if (!step.ok) {
       throw new Error("refused");
@@ -331,6 +337,7 @@ describe("projectView (game)", () => {
         ...game,
         phase: {
           name: "team_vote",
+          deadline: null,
           teamIds: [at(ids, 0), at(ids, 3)],
           votes: { [at(ids, 4)]: "approve", [at(ids, 1)]: "reject" },
         },
@@ -364,6 +371,7 @@ describe("projectView (game)", () => {
         ...game,
         phase: {
           name: "quest",
+          deadline: null,
           teamIds: [at(ids, 0), at(ids, 3)],
           cards: { [at(ids, 3)]: "fail" },
         },
@@ -373,6 +381,7 @@ describe("projectView (game)", () => {
     expect(gameViewOf(questing, at(ids, 3)).phase).toEqual({
       name: "quest",
       teamIds: [at(ids, 0), at(ids, 3)],
+      playedCount: 1,
       playedIds: [at(ids, 3)],
       onTeam: true,
       yourCard: "fail",
@@ -389,7 +398,7 @@ describe("projectView (game)", () => {
 
   it("shows finished quests with their team and Fail count, and the score", () => {
     const { state, ids } = inGame(BASIC, (seats) => ({
-      phase: { name: "team_building", draftIds: [] },
+      phase: { name: "team_building", deadline: null, draftIds: [] },
       questIndex: 2,
       quests: [
         { team: seats.slice(0, 2), failCount: 0, outcome: "success" },
@@ -452,7 +461,7 @@ describe("projectView (game)", () => {
   it("shows the Lady's holder, who examined whom, and each holder only their own answer", () => {
     const { state, ids } = inGame(BASIC, (seats) => ({
       phase: { name: "lady" },
-      settings: { optionalRoles: [], ladyOfTheLake: true },
+      settings: { optionalRoles: [], ladyOfTheLake: true, turnTimer: null },
       lady: {
         holderId: at(seats, 3),
         pastHolderIds: [at(seats, 4), at(seats, 0)],
@@ -488,7 +497,7 @@ describe("projectView (game)", () => {
 
   it("has no Lady at all with the rule off", () => {
     const { state, ids } = inGame(BASIC, () => ({
-      phase: { name: "team_building", draftIds: [] },
+      phase: { name: "team_building", deadline: null, draftIds: [] },
     }));
     const view = gameViewOf(state, at(ids, 0));
 
@@ -521,7 +530,7 @@ describe("projectView (game)", () => {
       phase: { name: "role_reveal", confirmedIds: [] },
     }));
 
-    expect(() => projectView(state, "stranger", new Set())).toThrow();
+    expect(() => projectView(state, "stranger", new Set(), NOW)).toThrow();
   });
 });
 
@@ -628,6 +637,7 @@ describe("leak test", () => {
     const { state, ids } = inGame(BASIC, (seats) => ({
       phase: {
         name: "team_vote",
+        deadline: null,
         teamIds: seats.slice(0, 2),
         votes: { [at(seats, 0)]: "approve" },
       },
@@ -728,7 +738,12 @@ describe("leak test", () => {
 
           for (;;) {
             for (const viewer of ids) {
-              const view = projectView({ ...state, game }, viewer, connected);
+              const view = projectView(
+                { ...state, game },
+                viewer,
+                connected,
+                NOW,
+              );
 
               views += 1;
               ladyResultsSent +=
@@ -751,7 +766,7 @@ describe("leak test", () => {
             }
 
             const { actor, action } = legalMove(game, rng);
-            const next = applyAction(game, actor, action);
+            const next = applyAction(game, actor, action, NOW);
 
             if (!next.ok) {
               throw new Error(next.error.message);
@@ -806,7 +821,7 @@ describe("a view depends only on what its viewer knows", () => {
       const { state, ids } = room(count);
       const connected = new Set(ids);
       const bytes = (game: GameState, viewer: PlayerId) =>
-        JSON.stringify(projectView({ ...state, game }, viewer, connected));
+        JSON.stringify(projectView({ ...state, game }, viewer, connected, NOW));
       let compared = 0;
       let assassinations = 0;
       let flipped = 0;
@@ -862,7 +877,7 @@ describe("a view depends only on what its viewer knows", () => {
           }
 
           const { actor, action } = legalMove(game, rng);
-          const next = applyAction(game, actor, action);
+          const next = applyAction(game, actor, action, NOW);
 
           if (!next.ok) {
             throw new Error(next.error.message);
@@ -877,4 +892,104 @@ describe("a view depends only on what its viewer knows", () => {
       expect(flipped).toBeGreaterThan(0);
     }, 30_000);
   }
+});
+
+describe("projectView (turn timer, issue 143)", () => {
+  const TIMED: GameSettings = {
+    optionalRoles: [],
+    ladyOfTheLake: false,
+    turnTimer: 30,
+  };
+
+  it("sends the deadline with the server's clock in a timed phase", () => {
+    const { state, ids } = inGame(BASIC, () => ({
+      settings: TIMED,
+      phase: { name: "team_building", draftIds: [], deadline: NOW + 30_000 },
+    }));
+
+    expect(gameViewOf(state, at(ids, 0)).turn).toEqual({
+      endsAt: NOW + 30_000,
+      serverNow: NOW,
+    });
+    expect(gameViewOf(state, at(ids, 0)).settings.turnTimer).toBe(30);
+  });
+
+  it("sends no turn in an untimed phase or with the timer off", () => {
+    const lady = inGame(BASIC, () => ({
+      settings: TIMED,
+      phase: { name: "assassination" },
+    }));
+    const off = inGame(BASIC, () => ({
+      phase: { name: "team_building", draftIds: [], deadline: null },
+    }));
+
+    expect(gameViewOf(lady.state, at(lady.ids, 0)).turn).toBeNull();
+    expect(gameViewOf(off.state, at(off.ids, 0)).turn).toBeNull();
+  });
+
+  it("with the timer on, sends how many quest cards are in, never who played", () => {
+    const { state, ids } = inGame(BASIC, (seats) => ({
+      settings: TIMED,
+      phase: {
+        name: "quest",
+        teamIds: [at(seats, 0), at(seats, 3)],
+        cards: { [at(seats, 3)]: "fail" },
+        deadline: NOW + 30_000,
+      },
+    }));
+
+    for (const viewer of ids) {
+      const { phase } = gameViewOf(state, viewer);
+
+      expect(phase).toMatchObject({ name: "quest", playedCount: 1 });
+      expect(phase).not.toHaveProperty("playedIds");
+    }
+
+    expect(gameViewOf(state, at(ids, 3)).phase).toMatchObject({
+      yourCard: "fail",
+    });
+    expect(gameViewOf(state, at(ids, 0)).phase).toMatchObject({
+      yourCard: null,
+    });
+  });
+
+  it("with the timer off, still names who has played", () => {
+    const { state, ids } = inGame(BASIC, (seats) => ({
+      phase: {
+        name: "quest",
+        teamIds: [at(seats, 0), at(seats, 3)],
+        cards: { [at(seats, 3)]: "success" },
+        deadline: null,
+      },
+    }));
+
+    expect(gameViewOf(state, at(ids, 1)).phase).toMatchObject({
+      playedCount: 1,
+      playedIds: [at(ids, 3)],
+    });
+  });
+
+  it("sends every viewer the same timeout log, with no one named for a quest", () => {
+    const { state, ids } = inGame(BASIC, (seats) => ({
+      settings: TIMED,
+      phase: { name: "team_building", draftIds: [], deadline: NOW + 30_000 },
+      timeouts: [
+        { kind: "vote", questIndex: 0, playerIds: [at(seats, 2)] },
+        { kind: "quest", questIndex: 0 },
+        {
+          kind: "lead",
+          questIndex: 1,
+          fromId: at(seats, 1),
+          toId: at(seats, 2),
+        },
+      ],
+    }));
+    const logs = ids.map((viewer) => gameViewOf(state, viewer).timeouts);
+
+    for (const log of logs) {
+      expect(log).toEqual(state.game?.timeouts);
+      expect(log).not.toBe(state.game?.timeouts);
+      expect(log[1]).toEqual({ kind: "quest", questIndex: 0 });
+    }
+  });
 });

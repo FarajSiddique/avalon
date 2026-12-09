@@ -21,7 +21,7 @@ function lobby(host: string, viewer: string): LobbyView {
     stage: "lobby",
     code: "BCDF",
     players: seats(host),
-    settings: { optionalRoles: [], ladyOfTheLake: false },
+    settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
     you: { id: viewer.toLowerCase(), isHost: host === viewer },
     startBlockers: [],
   };
@@ -32,7 +32,7 @@ function game(host: string, viewer: string): GameView {
     stage: "game",
     code: "BCDF",
     players: seats(host),
-    settings: { optionalRoles: [], ladyOfTheLake: false },
+    settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
     you: {
       id: viewer.toLowerCase(),
       isHost: host === viewer,
@@ -50,6 +50,8 @@ function game(host: string, viewer: string): GameView {
     proposals: [],
     ladyHolderId: null,
     ladyLog: [],
+    timeouts: [],
+    turn: null,
   };
 }
 

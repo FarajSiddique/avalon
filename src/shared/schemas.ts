@@ -11,6 +11,7 @@ import {
   NAME_MAX_LENGTH,
   NAME_PATTERN,
   ROOM_CODE_PATTERN,
+  TURN_TIMER_SECONDS,
   normalizeName,
   normalizeRoomCode,
 } from "./constants";
@@ -83,6 +84,7 @@ export const settingsSchema = z.object({
     .max(OPTIONAL_ROLES.length)
     .refine((roles) => new Set(roles).size === roles.length),
   ladyOfTheLake: z.boolean(),
+  turnTimer: z.literal(TURN_TIMER_SECONDS).nullable().optional(),
 }) satisfies z.ZodType<SettingsInput>;
 
 export const gameActionSchema = z.discriminatedUnion("type", [

@@ -7,7 +7,7 @@ function settings(
   optionalRoles: Array<OptionalRole>,
   ladyOfTheLake = false,
 ): GameSettings {
-  return { optionalRoles, ladyOfTheLake };
+  return { optionalRoles, ladyOfTheLake, turnTimer: null };
 }
 
 describe("evilRoleCount", () => {

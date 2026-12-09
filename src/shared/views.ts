@@ -1,4 +1,5 @@
 import type { Avatar } from "./avatar";
+import type { TurnTimer } from "./constants";
 import type { Alignment, OptionalRole, Role } from "./roles";
 
 export type PlayerId = string;
@@ -7,6 +8,7 @@ export type RoomCode = string;
 export interface GameSettings {
   optionalRoles: Array<OptionalRole>;
   ladyOfTheLake: boolean;
+  turnTimer: TurnTimer;
 }
 
 export interface SeatView {
@@ -50,6 +52,11 @@ export interface QuestView {
   failCount?: number;
 }
 
+export type TurnTimeout =
+  | { kind: "vote"; questIndex: number; playerIds: Array<PlayerId> }
+  | { kind: "quest"; questIndex: number }
+  | { kind: "lead"; questIndex: number; fromId: PlayerId; toId: PlayerId };
+
 export interface ProposalRecord {
   questIndex: number;
   leaderId: PlayerId;
@@ -80,7 +87,8 @@ export type PhaseView =
   | {
       name: "quest";
       teamIds: Array<PlayerId>;
-      playedIds: Array<PlayerId>;
+      playedCount: number;
+      playedIds?: Array<PlayerId>;
       onTeam: boolean;
       yourCard: QuestCard | null;
     }
@@ -121,6 +129,8 @@ export interface GameView {
   proposals: Array<ProposalRecord>;
   ladyHolderId: PlayerId | null;
   ladyLog: Array<{ holderId: PlayerId; targetId: PlayerId }>;
+  turn: { endsAt: number; serverNow: number } | null;
+  timeouts: Array<TurnTimeout>;
 }
 
 export type RoomView = LobbyView | GameView;

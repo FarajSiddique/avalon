@@ -1,4 +1,5 @@
 import type { Avatar } from "./avatar";
+import type { TurnTimer } from "./constants";
 import type { OptionalRole } from "./roles";
 import type { PlayerId, QuestCard, RoomCode, RoomView, Vote } from "./views";
 
@@ -54,6 +55,7 @@ export interface KickInput {
 export interface SettingsInput {
   optionalRoles: Array<OptionalRole>;
   ladyOfTheLake: boolean;
+  turnTimer?: TurnTimer;
 }
 
 export type GameAction =

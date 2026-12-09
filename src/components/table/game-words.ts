@@ -52,7 +52,8 @@ export function waitingIds(view: GameView): Array<PlayerId> {
       return seats.filter((id) => !phase.votedIds.includes(id));
     case "quest":
       return seats.filter(
-        (id) => phase.teamIds.includes(id) && !phase.playedIds.includes(id),
+        (id) =>
+          phase.teamIds.includes(id) && !(phase.playedIds ?? []).includes(id),
       );
     case "lady":
     case "assassination":
@@ -93,7 +94,7 @@ export function turnTitle(view: GameView): string | null {
     case "team_vote":
       return phase.yourVote === null ? "Your vote · Avalon" : null;
     case "quest":
-      return phase.onTeam && !phase.playedIds.includes(view.you.id)
+      return phase.onTeam && phase.yourCard === null
         ? "Your quest card · Avalon"
         : null;
     case "lady":

@@ -1,5 +1,6 @@
 import {
   MAX_REJECTIONS,
+  REVEAL_GRACE_MS,
   QUESTS_TO_WIN,
   QUEST_TEAM_SIZES,
   failsRequired,
@@ -43,6 +44,7 @@ export function startGame(
     settings: {
       optionalRoles: [...input.settings.optionalRoles],
       ladyOfTheLake: input.settings.ladyOfTheLake,
+      turnTimer: input.settings.turnTimer,
     },
     questIndex: 0,
     leaderIndex,
@@ -54,6 +56,7 @@ export function startGame(
       ? { holderId: firstHolder, pastHolderIds: [] }
       : null,
     ladyResults: {},
+    timeouts: [],
   };
 }
 
@@ -61,8 +64,26 @@ function refuse(code: ErrorCode, message: string): ActionResult {
   return { ok: false, error: { code, message } };
 }
 
+function enter(state: GameState, phase: Phase): GameState {
+  return { ...state, phase };
+}
+
 function moveTo(state: GameState, phase: Phase): ActionResult {
-  return { ok: true, state: { ...state, phase } };
+  return { ok: true, state: enter(state, phase) };
+}
+
+function deadlineFrom(state: GameState, now: number): number | null {
+  const { turnTimer } = state.settings;
+
+  return turnTimer === null ? null : now + turnTimer * 1000;
+}
+
+function teamBuilding(state: GameState, now: number): Phase {
+  return {
+    name: "team_building",
+    draftIds: [],
+    deadline: deadlineFrom(state, now),
+  };
 }
 
 function playerCount(state: GameState): PlayerCount {
@@ -117,10 +138,6 @@ function checkTeam(
 ): ProtocolError | null {
   const size = teamSize(state);
 
-  if (state.phase.name !== "team_building") {
-    return { code: "NOT_ALLOWED", message: "No team is being picked." };
-  }
-
   if (actorId !== leaderId(state)) {
     return { code: "NOT_ALLOWED", message: "Only the leader picks the team." };
   }
@@ -172,6 +189,7 @@ export function applyAction(
   state: GameState,
   actorId: PlayerId,
   action: GameAction,
+  now: number,
 ): ActionResult {
   if (!state.playerIds.includes(actorId)) {
     return refuse("NOT_IN_ROOM", "You are not in this game.");
@@ -192,22 +210,27 @@ export function applyAction(
       const confirmedIds = [...phase.confirmedIds, actorId];
 
       return confirmedIds.length === state.playerIds.length
-        ? moveTo(state, { name: "team_building", draftIds: [] })
+        ? moveTo(state, teamBuilding(state, now))
         : moveTo(state, { name: "role_reveal", confirmedIds });
     }
 
     case "draft_team": {
+      if (phase.name !== "team_building") {
+        return refuse("NOT_ALLOWED", "No team is being picked.");
+      }
+
       const error = checkTeam(state, actorId, action.playerIds, false);
 
       return error
         ? { ok: false, error }
-        : moveTo(state, {
-            name: "team_building",
-            draftIds: [...action.playerIds],
-          });
+        : moveTo(state, { ...phase, draftIds: [...action.playerIds] });
     }
 
     case "propose_team": {
+      if (phase.name !== "team_building") {
+        return refuse("NOT_ALLOWED", "No team is being picked.");
+      }
+
       const error = checkTeam(state, actorId, action.playerIds, true);
 
       return error
@@ -216,6 +239,7 @@ export function applyAction(
             name: "team_vote",
             teamIds: [...action.playerIds],
             votes: {},
+            deadline: deadlineFrom(state, now),
           });
     }
 
@@ -232,7 +256,7 @@ export function applyAction(
       const complete = allVotes(state, votes);
 
       return complete
-        ? finishVote(state, phase.teamIds, complete)
+        ? { ok: true, state: finishVote(state, phase.teamIds, complete, now) }
         : moveTo(state, { ...phase, votes });
     }
 
@@ -265,7 +289,10 @@ export function applyAction(
         (id) => cards[id] === "fail",
       ).length;
 
-      return finishQuest(state, phase.teamIds, failCount);
+      return {
+        ok: true,
+        state: finishQuest(state, phase.teamIds, failCount, now),
+      };
     }
 
     case "lady_examine": {
@@ -297,23 +324,22 @@ export function applyAction(
         alignment: ROLES[role].alignment,
       };
 
-      return moveTo(
-        {
-          ...state,
-          lady: {
-            holderId: action.targetId,
-            pastHolderIds: [...lady.pastHolderIds, lady.holderId],
-          },
-          ladyResults: {
-            ...state.ladyResults,
-            [lady.holderId]: [
-              ...(state.ladyResults[lady.holderId] ?? []),
-              result,
-            ],
-          },
+      const examined: GameState = {
+        ...state,
+        lady: {
+          holderId: action.targetId,
+          pastHolderIds: [...lady.pastHolderIds, lady.holderId],
         },
-        { name: "team_building", draftIds: [] },
-      );
+        ladyResults: {
+          ...state.ladyResults,
+          [lady.holderId]: [
+            ...(state.ladyResults[lady.holderId] ?? []),
+            result,
+          ],
+        },
+      };
+
+      return moveTo(examined, teamBuilding(examined, now));
     }
 
     case "assassinate": {
@@ -341,11 +367,100 @@ export function applyAction(
   }
 }
 
+export function turnDeadline(state: GameState): number | null {
+  const { phase } = state;
+
+  return "deadline" in phase ? phase.deadline : null;
+}
+
+export function expireTurn(state: GameState, now: number): GameState {
+  const deadline = turnDeadline(state);
+
+  if (deadline === null || now < deadline) {
+    return state;
+  }
+
+  const { phase, questIndex } = state;
+
+  switch (phase.name) {
+    case "team_building": {
+      const moved: GameState = {
+        ...state,
+        leaderIndex: (state.leaderIndex + 1) % state.playerIds.length,
+        rejections: state.rejections + 1,
+      };
+      const passed: GameState = {
+        ...moved,
+        timeouts: [
+          ...state.timeouts,
+          {
+            kind: "lead",
+            questIndex,
+            fromId: leaderId(state),
+            toId: leaderId(moved),
+          },
+        ],
+      };
+
+      return passed.rejections >= MAX_REJECTIONS
+        ? enter(passed, fiveRejections)
+        : enter(passed, teamBuilding(passed, now));
+    }
+
+    case "team_vote": {
+      const missing = state.playerIds.filter((id) => !phase.votes[id]);
+      const votes: Record<PlayerId, Vote> = Object.fromEntries(
+        state.playerIds.map((id) => [id, phase.votes[id] ?? "approve"]),
+      );
+
+      return finishVote(
+        {
+          ...state,
+          timeouts: [
+            ...state.timeouts,
+            { kind: "vote", questIndex, playerIds: missing },
+          ],
+        },
+        phase.teamIds,
+        votes,
+        now,
+      );
+    }
+
+    case "quest": {
+      const failCount = phase.teamIds.filter(
+        (id) => phase.cards[id] === "fail",
+      ).length;
+
+      return finishQuest(
+        {
+          ...state,
+          timeouts: [...state.timeouts, { kind: "quest", questIndex }],
+        },
+        phase.teamIds,
+        failCount,
+        now,
+      );
+    }
+
+    default:
+      return state;
+  }
+}
+
+const fiveRejections: Phase = {
+  name: "game_over",
+  winner: "evil",
+  reason: "five_rejections",
+  assassinTargetId: null,
+};
+
 function finishVote(
   state: GameState,
   teamIds: Array<PlayerId>,
   votes: Record<PlayerId, Vote>,
-): ActionResult {
+  now: number,
+): GameState {
   const approvals = state.playerIds.filter(
     (id) => votes[id] === "approve",
   ).length;
@@ -367,26 +482,27 @@ function finishVote(
   };
 
   if (approved) {
-    return moveTo(next, { name: "quest", teamIds, cards: {} });
-  }
-
-  if (next.rejections >= MAX_REJECTIONS) {
-    return moveTo(next, {
-      name: "game_over",
-      winner: "evil",
-      reason: "five_rejections",
-      assassinTargetId: null,
+    return enter(next, {
+      name: "quest",
+      teamIds,
+      cards: {},
+      deadline: deadlineFrom(next, now + REVEAL_GRACE_MS),
     });
   }
 
-  return moveTo(next, { name: "team_building", draftIds: [] });
+  if (next.rejections >= MAX_REJECTIONS) {
+    return enter(next, fiveRejections);
+  }
+
+  return enter(next, teamBuilding(next, now + REVEAL_GRACE_MS));
 }
 
 function finishQuest(
   state: GameState,
   team: Array<PlayerId>,
   failCount: number,
-): ActionResult {
+  now: number,
+): GameState {
   const outcome =
     failCount >= failsRequired(playerCount(state), state.questIndex)
       ? "fail"
@@ -397,7 +513,7 @@ function finishQuest(
   const next: GameState = { ...state, quests };
 
   if (count("fail") >= QUESTS_TO_WIN) {
-    return moveTo(next, {
+    return enter(next, {
       name: "game_over",
       winner: "evil",
       reason: "three_quests_failed",
@@ -406,14 +522,15 @@ function finishQuest(
   }
 
   if (count("success") >= QUESTS_TO_WIN) {
-    return moveTo(next, { name: "assassination" });
+    return enter(next, { name: "assassination" });
   }
 
   const ladyNow = next.lady !== null && LADY_AFTER_QUESTS.has(quests.length);
+  const moved: GameState = { ...next, questIndex: state.questIndex + 1 };
 
-  return moveTo(
-    { ...next, questIndex: state.questIndex + 1 },
-    ladyNow ? { name: "lady" } : { name: "team_building", draftIds: [] },
+  return enter(
+    moved,
+    ladyNow ? { name: "lady" } : teamBuilding(moved, now + REVEAL_GRACE_MS),
   );
 }
 

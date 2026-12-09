@@ -126,6 +126,40 @@ const REAR_VIEWS = [
   [260, 40],
 ] as const;
 
+function rays(
+  look: Avatar,
+  azimuth: number,
+  elevation: number,
+): Array<Array<string>> {
+  const group = built(look);
+  const toCamera = new Vector3(
+    Math.sin(azimuth) * Math.cos(elevation),
+    Math.sin(elevation),
+    Math.cos(azimuth) * Math.cos(elevation),
+  );
+  const right = new Vector3(0, 1, 0).cross(toCamera).normalize();
+  const up = toCamera.clone().cross(right).normalize();
+  const size = Math.round((HEAD_VIEW.half * 2) / HEAD_VIEW.step) + 1;
+  const ray = new Raycaster();
+  const direction = toCamera.clone().negate();
+  const hits: Array<Array<string>> = [];
+
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
+      const origin = HEAD_VIEW.center
+        .clone()
+        .addScaledVector(right, col * HEAD_VIEW.step - HEAD_VIEW.half)
+        .addScaledVector(up, row * HEAD_VIEW.step - HEAD_VIEW.half)
+        .addScaledVector(toCamera, 3);
+
+      ray.set(origin, direction);
+      hits.push(ray.intersectObject(group, true).map((hit) => hit.object.name));
+    }
+  }
+
+  return hits;
+}
+
 function holesSeenFrom(
   look: Avatar,
   azimuth: number,
@@ -241,6 +275,31 @@ describe("long hair", () => {
       }, 60_000);
     });
   }
+
+  it("stays under the cap, never through its brim or crown", () => {
+    const views: Array<string> = [];
+
+    for (const [azimuth, elevation] of [
+      [180, 20],
+      [180, 40],
+      [135, 40],
+      [225, 40],
+      [90, 10],
+      [270, 10],
+    ] as const) {
+      const through = rays(
+        avatar({ headwear: "cap" }),
+        (azimuth * Math.PI) / 180,
+        (elevation * Math.PI) / 180,
+      ).filter((names) => names[0] === "long-hair" && names.includes("cap"));
+
+      if (through.length > 0) {
+        views.push(`${azimuth}° around, ${elevation}° up: ${through.length}`);
+      }
+    }
+
+    expect(views).toEqual([]);
+  }, 60_000);
 
   it("is not drawn on male figures", () => {
     for (const headwear of ["circlet", "cap", "bare"] as const) {

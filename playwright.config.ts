@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
+import { serverPort } from "./scripts/lib/worktree-port";
 
-const port = Number.parseInt(process.env.PORT ?? "3100", 10);
+const port = serverPort("e2e");
 const remoteURL = process.env.E2E_BASE_URL;
 const baseURL = remoteURL ?? `http://localhost:${port}`;
 const slow = remoteURL ? 2 : 1;
@@ -46,7 +47,7 @@ export default defineConfig({
           AVALON_SEED: process.env.AVALON_SEED ?? "7",
         },
         url: `${baseURL}/api/health`,
-        reuseExistingServer: !process.env.CI,
+        reuseExistingServer: false,
         timeout: 60_000,
       },
 });

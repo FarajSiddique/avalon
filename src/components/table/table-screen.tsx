@@ -34,6 +34,7 @@ import { VoteRevealCard } from "./vote-reveal-card";
 import { tallyOf } from "./vote-history";
 import { TimeoutNotice } from "./timeout-notice";
 import { TurnTimer } from "./turn-timer";
+import { CutText } from "./cut-text";
 import {
   TIMES_UP_HINT,
   announceLine,
@@ -493,7 +494,7 @@ export function TableScreen({
       className="text-center text-base font-bold"
       data-waiting=""
     >
-      {status}
+      <CutText view={view} text={status} />
     </p>
   );
 
@@ -573,9 +574,11 @@ export function TableScreen({
     <>
       {leadCard}
       <h2 className="font-display text-xl leading-tight font-medium">
-        {words.title}
+        <CutText view={view} text={words.title} />
       </h2>
-      <p className="mt-0.5 text-base leading-snug">{words.body}</p>
+      <p className="mt-0.5 text-base leading-snug">
+        <CutText view={view} text={words.body} />
+      </p>
       {phase.name === "team_vote" ? (
         <p className="text-ink-muted mt-1 text-base leading-snug">
           Votes stay hidden until everyone has voted, then all show at once.
@@ -660,7 +663,11 @@ export function TableScreen({
       heading={{
         eyebrow: `Quest ${view.questIndex + 1} · ${STEP_LABELS[phase.name]}`,
         title: words.title,
-        line: <span data-turn-line="">{turnLine(view)}</span>,
+        line: (
+          <span data-turn-line="">
+            <CutText view={view} text={turnLine(view)} />
+          </span>
+        ),
       }}
       view={view}
       players={players}

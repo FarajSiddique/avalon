@@ -1,5 +1,8 @@
 import type { GameView, PlayerId } from "@/shared/views";
 import { IconCheck } from "@/components/ui/icons";
+import { CutText } from "./cut-text";
+
+const LONG_NAME = 10;
 
 export function TeamList({
   view,
@@ -13,7 +16,11 @@ export function TeamList({
   return (
     <ul
       aria-label="Team"
-      className="mt-2 grid grid-cols-2 gap-1.5 lg:grid-cols-1"
+      className={`mt-2 grid gap-1.5 lg:grid-cols-1 ${
+        view.players.some((p) => p.name.length > LONG_NAME)
+          ? "grid-cols-1"
+          : "grid-cols-2"
+      }`}
       data-team-list={onPick ? "pick" : "watch"}
     >
       {view.players.map((p) => {
@@ -24,7 +31,7 @@ export function TeamList({
               {chosen ? <IconCheck size={16} /> : null}
             </span>
             <span className="min-w-0 flex-1 truncate">
-              {p.name}
+              <CutText view={view} text={p.name} />
               {p.id === view.you.id ? (
                 <span className="sr-only"> (you)</span>
               ) : null}

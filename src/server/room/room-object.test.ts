@@ -34,50 +34,46 @@ function storedBeforeIssue152() {
   return { legacy, guestId: joined.player.id };
 }
 
-async function wakeAndSendUnchangedReady(): Promise<{
-  alarmAt: number;
-  saved: unknown;
-}> {
+function wakeStoredRoom() {
   const { legacy, guestId } = storedBeforeIssue152();
-  let alarmAt = createdAt + ROOM_MAX_AGE_MS;
-  let saved: unknown = legacy;
+  const storage = {
+    alarmAt: createdAt + ROOM_MAX_AGE_MS,
+    saved: legacy as unknown,
+  };
   const socket = {
     deserializeAttachment: () => ({ playerId: guestId }),
     serializeAttachment: () => {},
     send: vi.fn(),
+    close: vi.fn(),
   };
   const ctx = {
     setWebSocketAutoResponse: () => {},
     getWebSockets: () => [socket],
     storage: {
-      get: async () => saved,
+      get: async () => storage.saved,
       put: async (_key: string, next: unknown) => {
-        saved = next;
+        storage.saved = next;
       },
       setAlarm: async (next: number) => {
-        alarmAt = next;
+        storage.alarmAt = next;
+      },
+      deleteAll: async () => {
+        storage.saved = null;
       },
     },
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- a fake with only the storage the room touches
   const room = new RoomObject(ctx as unknown as DurableObjectState, {} as Env);
 
-  await room.webSocketMessage(
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- a fake socket with only an attachment and send
-    socket as unknown as WebSocket,
-    JSON.stringify({ id: 1, event: "lobby:ready", payload: { ready: false } }),
-  );
-
-  expect(socket.send).toHaveBeenCalledWith(
-    JSON.stringify({ type: "ack", id: 1, result: { ok: true, data: null } }),
-  );
-
-  return { alarmAt, saved };
+  return { room, socket, storage };
 }
 
 describe("a room stored before the idle-lobby cap (issue 152)", () => {
+  const wokenAt = createdAt + 2 * LOBBY_IDLE_TTL_MS;
+
   beforeEach(() => {
     vi.stubGlobal("WebSocketRequestResponsePair", class {});
+    vi.useFakeTimers({ now: wokenAt, toFake: ["Date"] });
   });
 
   afterEach(() => {
@@ -85,22 +81,33 @@ describe("a room stored before the idle-lobby cap (issue 152)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("moves its old alarm to now when it wakes already idle past the cap", async () => {
-    const now = createdAt + LOBBY_IDLE_TTL_MS + 1;
+  it("moves its old 12-hour alarm to 30 minutes after it wakes, however old the room is", async () => {
+    const { room, socket, storage } = wakeStoredRoom();
 
-    vi.useFakeTimers({ now, toFake: ["Date"] });
+    await room.webSocketMessage(
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- a fake socket with only an attachment and send
+      socket as unknown as WebSocket,
+      JSON.stringify({
+        id: 1,
+        event: "lobby:ready",
+        payload: { ready: false },
+      }),
+    );
 
-    const { alarmAt, saved } = await wakeAndSendUnchangedReady();
-
-    expect(alarmAt).toBe(now);
-    expect(saved).toMatchObject({ lastActivityAt: createdAt });
+    expect(socket.send).toHaveBeenCalledWith(
+      JSON.stringify({ type: "ack", id: 1, result: { ok: true, data: null } }),
+    );
+    expect(storage.alarmAt).toBe(wokenAt + LOBBY_IDLE_TTL_MS);
+    expect(storage.saved).toMatchObject({ lastActivityAt: wokenAt });
   });
 
-  it("moves its old alarm to the cap when it wakes inside it", async () => {
-    vi.useFakeTimers({ now: createdAt + 60_000, toFake: ["Date"] });
+  it("keeps the room for its players when an alarm wakes it before anyone sends a request", async () => {
+    const { room, socket, storage } = wakeStoredRoom();
 
-    const { alarmAt } = await wakeAndSendUnchangedReady();
+    await room.alarm();
 
-    expect(alarmAt).toBe(createdAt + LOBBY_IDLE_TTL_MS);
+    expect(socket.close).not.toHaveBeenCalled();
+    expect(storage.saved).toMatchObject({ lastActivityAt: wokenAt });
+    expect(storage.alarmAt).toBeGreaterThan(wokenAt);
   });
 });

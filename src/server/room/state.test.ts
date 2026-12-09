@@ -680,7 +680,7 @@ describe("saved rooms (upgradeRoom)", () => {
     const { state } = lobby(["A", "B"]);
     const { hostAwaySince: _, ...old } = state;
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
-    const upgraded = upgradeRoom(old as RoomState);
+    const upgraded = upgradeRoom(old as RoomState, 0);
 
     expect(upgraded).toEqual({ ...state, hostAwaySince: null });
   });
@@ -688,7 +688,7 @@ describe("saved rooms (upgradeRoom)", () => {
   it("returns a current room as it is", () => {
     const { state } = lobby(["A", "B"]);
 
-    expect(upgradeRoom(state)).toBe(state);
+    expect(upgradeRoom(state, 0)).toBe(state);
   });
 
   it("creates rooms with no clock running", () => {
@@ -699,7 +699,7 @@ describe("saved rooms (upgradeRoom)", () => {
     const { state } = lobby(["A", "B"]);
     const { game: _, ...old } = state;
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
-    const upgraded = upgradeRoom(old as RoomState);
+    const upgraded = upgradeRoom(old as RoomState, 0);
 
     expect(upgraded).toEqual({ ...state, game: null });
   });
@@ -719,7 +719,7 @@ describe("saved rooms (upgradeRoom)", () => {
     const { lady: _l, ladyResults: _r, ...oldGame } = started.game;
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
     const old = { ...started, game: oldGame } as RoomState;
-    const upgraded = upgradeRoom(old);
+    const upgraded = upgradeRoom(old, 0);
 
     expect(upgraded.game).toEqual({
       ...oldGame,
@@ -738,7 +738,7 @@ describe("saved rooms (upgradeRoom)", () => {
     const t = readyTable();
     const started = startAs(t, "Wren");
 
-    expect(upgradeRoom(started)).toBe(started);
+    expect(upgradeRoom(started, 0)).toBe(started);
   });
 });
 
@@ -861,7 +861,7 @@ describe("looks (issue 21)", () => {
       }),
     };
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
-    const upgraded = upgradeRoom(old as RoomState);
+    const upgraded = upgradeRoom(old as RoomState, 0);
 
     expect(avatarOf(upgraded, id("Wren"))).toEqual(avatarFor(id("Wren")));
     expect(avatarOf(upgraded, id("Ansel"))).toEqual(avatarFor(id("Ansel")));
@@ -876,7 +876,7 @@ describe("looks (issue 21)", () => {
       players: rest.players.map(({ avatar: _a, ...p }) => p),
     };
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
-    const upgraded = upgradeRoom(old as RoomState);
+    const upgraded = upgradeRoom(old as RoomState, 0);
 
     expect(upgraded).toEqual({ ...state, hostAwaySince: null });
   });
@@ -1214,10 +1214,10 @@ describe("the turn timer (issue 143)", () => {
       settings: oldLobby,
       game: { ...oldGame, settings: oldSettings, phase: oldPhase },
     } as RoomState;
-    const upgraded = upgradeRoom(old);
+    const upgraded = upgradeRoom(old, 0);
 
     expect(upgraded).toEqual(room);
-    expect(upgradeRoom(room)).toBe(room);
+    expect(upgradeRoom(room, 0)).toBe(room);
   });
 });
 
@@ -1282,15 +1282,15 @@ describe("the idle-lobby cap (issue 152)", () => {
     ).toBe(4321);
   });
 
-  it("gives a room saved before the cap its creation time, so an old idle lobby expires", () => {
+  it("gives a room saved before the cap a fresh window from when it loads, so players still in it are not closed out", () => {
     const { lobbyRoom } = idleCapRooms();
     const { lastActivityAt: _, ...old } = lobbyRoom;
+    const loadedAt = lobbyRoom.createdAt + LOBBY_IDLE_TTL_MS + 1;
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
-    const upgraded = upgradeRoom(old as RoomState);
+    const upgraded = upgradeRoom(old as RoomState, loadedAt);
 
-    expect(upgraded.lastActivityAt).toBe(lobbyRoom.createdAt);
-    expect(nextDue(upgraded, lobbyRoom.createdAt + LOBBY_IDLE_TTL_MS)).toBe(
-      "expired",
-    );
+    expect(upgraded.lastActivityAt).toBe(loadedAt);
+    expect(nextDue(upgraded, loadedAt)).toBe(loadedAt + LOBBY_IDLE_TTL_MS);
+    expect(nextDue(upgraded, loadedAt + LOBBY_IDLE_TTL_MS)).toBe("expired");
   });
 });

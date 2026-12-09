@@ -146,7 +146,7 @@ export class RoomObject extends DurableObject<Env> {
   private async load(): Promise<RoomState | null> {
     if (this.room === undefined) {
       const stored = await this.ctx.storage.get<RoomState>(ROOM_KEY);
-      const upgraded = stored ? upgradeRoom(stored) : null;
+      const upgraded = stored ? upgradeRoom(stored, deps.now()) : null;
 
       this.room = upgraded;
 

@@ -281,7 +281,7 @@ export function findSeat(state: RoomState, token: string): PlayerRecord {
   );
 }
 
-export function upgradeRoom(stored: RoomState): RoomState {
+export function upgradeRoom(stored: RoomState, now: number): RoomState {
   const saved: Partial<RoomState> = stored;
   let room = stored;
 
@@ -294,7 +294,7 @@ export function upgradeRoom(stored: RoomState): RoomState {
   }
 
   if (saved.lastActivityAt === undefined) {
-    room = { ...room, lastActivityAt: room.createdAt };
+    room = { ...room, lastActivityAt: now };
   }
 
   const game: (Partial<GameState> & { settings?: GameSettings }) | null =

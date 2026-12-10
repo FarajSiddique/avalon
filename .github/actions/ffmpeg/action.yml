@@ -24,7 +24,8 @@ runs:
       run: |
         debs="$HOME/ffmpeg-debs"
         mkdir -p "$debs/partial"
-        sudo apt-get install -y --no-install-recommends --download-only -o Dir::Cache::archives="$debs" ffmpeg
+        download() { sudo apt-get install -y --no-install-recommends --download-only -o Dir::Cache::archives="$debs" ffmpeg; }
+        download || { sudo apt-get update; download; }
         if [ "$INSTALL" = "true" ]; then
           sudo apt-get install -y --no-install-recommends --no-download -o Dir::Cache::archives="$debs" ffmpeg
         fi

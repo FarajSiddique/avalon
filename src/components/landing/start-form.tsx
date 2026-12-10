@@ -14,7 +14,6 @@ import { NoWebGLNotice } from "@/components/ui/no-webgl-notice";
 import { IconArrowRight, IconStar } from "@/components/ui/icons";
 import { createRoom } from "@/functions/rooms";
 import {
-  NAME_MAX_LENGTH,
   ROOM_CODE_LENGTH,
   ROOM_CODE_PATTERN,
   normalizeName,
@@ -147,7 +146,6 @@ export function StartForm() {
             type="text"
             className="sl-input"
             placeholder="What the table calls you"
-            maxLength={NAME_MAX_LENGTH}
             autoComplete="off"
             autoCapitalize="words"
             spellCheck={false}

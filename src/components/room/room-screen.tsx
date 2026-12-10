@@ -7,7 +7,7 @@ import { useStageSlot, useStageStatus } from "@/components/stage/stage-context";
 import { NoWebGLNotice } from "@/components/ui/no-webgl-notice";
 import { LobbyScreen } from "@/components/lobby/lobby-screen";
 import { IconArrowRight, IconRing, IconStar } from "@/components/ui/icons";
-import { NAME_MAX_LENGTH, normalizeName } from "@/shared/constants";
+import { normalizeName } from "@/shared/constants";
 import { ConnectionStatus } from "./connection-status";
 import { GameScreen } from "./game-screen";
 import { HostNotice } from "./host-notice";
@@ -162,7 +162,6 @@ function RoomSession({ code }: { code: RoomCode }) {
               type="text"
               className="sl-input"
               placeholder="What the table calls you"
-              maxLength={NAME_MAX_LENGTH}
               autoComplete="off"
               autoCapitalize="words"
               spellCheck={false}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_AVATAR } from "./avatar";
-import { hostChangeNotice, startBlockerMessages } from "./copy";
+import { hostChangeNotice, listNames, startBlockerMessages } from "./copy";
 import type { GameView, LobbyView, RoomView, SeatView } from "./views";
 
 const NAMES = ["Wren", "Sam", "Ansel"] as const;
@@ -98,6 +98,15 @@ function awayLobby(viewer: string, away: Array<string>): LobbyView {
     ],
   };
 }
+
+describe("listNames", () => {
+  it("joins a list the way a sentence does", () => {
+    expect(listNames([])).toBe("");
+    expect(listNames(["Wren"])).toBe("Wren");
+    expect(listNames(["Wren", "Sam"])).toBe("Wren and Sam");
+    expect(listNames(["Wren", "Sam", "Ansel"])).toBe("Wren, Sam and Ansel");
+  });
+});
 
 describe("startBlockerMessages for away seats", () => {
   const cases: Array<[string, LobbyView, string]> = [

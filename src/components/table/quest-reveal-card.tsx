@@ -1,6 +1,7 @@
+import { listNames } from "@/shared/copy";
 import type { GameView } from "@/shared/views";
 import { IconCrackedMoon, IconStar, IconSun } from "@/components/ui/icons";
-import { joinNames, playerNames } from "@/components/lobby/names";
+import { playerNames } from "@/components/lobby/names";
 import { CARD, failLine } from "./quest-cards";
 import { TimeoutNotice } from "./timeout-notice";
 import { QUEST_TIMEOUT_LINE } from "./timer-words";
@@ -24,7 +25,7 @@ export function QuestRevealCard({
     >
       <h2 className="font-display text-xl leading-tight font-medium">
         Quest {reveal.index + 1} on{" "}
-        {joinNames(playerNames(view, quest.team ?? []))}
+        {listNames(playerNames(view, quest.team ?? []))}
       </h2>
       {reveal.timedOut ? (
         <div className="mt-2">

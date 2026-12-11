@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closePlayers, createRoom, newPlayer } from "./room-helpers";
+import { installRoomSocket } from "./room-socket";
 
 test.afterEach(closePlayers);
 
@@ -9,17 +10,16 @@ interface Flood {
   later: string;
 }
 
-function flood(
+async function flood(
   page: Page,
   code: string,
   options: { garbage: number; valid: number; waitMs: number },
 ): Promise<Flood> {
+  await installRoomSocket(page);
+
   return page.evaluate(
     async ({ code, garbage, valid, waitMs }) => {
-      const url = new URL(`/api/socket/${code}`, window.location.href);
-
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      const socket = new WebSocket(url);
+      const socket = window.openAvalonRoomSocket(code);
       const acks = new Map<number, string>();
 
       socket.addEventListener("message", (message) => {

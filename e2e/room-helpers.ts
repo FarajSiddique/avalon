@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import { z } from "zod";
 import { seatKey } from "../src/client/session";
+import { installRoomSocket } from "./room-socket";
 import { expectSceneBudget } from "./scene-budget";
 
 export const players = (page: Page) => page.getByTestId("player");
@@ -147,12 +148,10 @@ const frameSchema = z.union([
 ]);
 
 export async function joinOnRawSocket(page: Page, code: string, name: string) {
+  await installRoomSocket(page);
   const raw = await page.evaluate(
     async ({ code, name }) => {
-      const url = new URL(`/api/socket/${code}`, window.location.href);
-
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      const socket = new WebSocket(url);
+      const socket = window.openAvalonRoomSocket(code);
 
       await new Promise((resolve) => {
         socket.addEventListener("open", resolve);
@@ -193,13 +192,11 @@ export async function sendRequest(
   event: string,
   payload: unknown,
 ) {
+  await installRoomSocket(page);
   const raw = await page.evaluate(
     async ({ code, event, payload, tokenKey }) => {
       const token = window.localStorage.getItem(tokenKey);
-      const url = new URL(`/api/socket/${code}`, window.location.href);
-
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      const socket = new WebSocket(url);
+      const socket = window.openAvalonRoomSocket(code);
       const frames: Array<string> = [];
 
       await new Promise((resolve) => {
@@ -300,12 +297,11 @@ export async function seatOnPlainPage(
 
   await page.goto("/api/health");
   const views = watchViews(page, { firstOnly: true });
+
+  await installRoomSocket(page);
   const answer = await page.evaluate(
     async ({ code, event, name, tokenKey }) => {
-      const url = new URL(`/api/socket/${code}`, window.location.href);
-
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      const socket = new WebSocket(url);
+      const socket = window.openAvalonRoomSocket(code);
 
       await new Promise((resolve) => {
         socket.addEventListener("open", resolve);
@@ -368,13 +364,11 @@ export async function currentView(
   page: Page,
   code: string,
 ): Promise<SentView | null> {
+  await installRoomSocket(page);
   const frames = await page.evaluate(
     async ({ code, tokenKey }) => {
       const token = window.localStorage.getItem(tokenKey);
-      const url = new URL(`/api/socket/${code}`, window.location.href);
-
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      const socket = new WebSocket(url);
+      const socket = window.openAvalonRoomSocket(code);
       const seen: Array<string> = [];
       const answered = new Promise((resolve) => {
         socket.addEventListener("message", (message) => {

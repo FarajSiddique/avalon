@@ -26,6 +26,7 @@ jobs:
           browser: "true"
       - run: pnpm format:check
       - run: pnpm lint
+      - run: pnpm lint:structure
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build

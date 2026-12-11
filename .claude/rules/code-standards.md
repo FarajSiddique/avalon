@@ -51,6 +51,9 @@ Rules marked (oxlint) fail `pnpm lint`. The rest are checked in review.
   `comments-baseline.json`, which only goes down (`pnpm comments:ratchet`).
 - **Lint exceptions.** An `oxlint-disable` comment, the one kind of comment
   allowed, always names the rule and carries a reason after `--`.
+- **Structural rules.** `rules/*.yml` are ast-grep rules (`pnpm lint:structure`).
+  Use one when the mistake is a shape in the syntax tree. A plain string ban
+  stays an oxlint rule or a Vitest source scan.
 - **Commits and pull requests.** Conventional commit subjects. Every pull
   request uses `.github/pull_request_template.md` and fills in Evidence.
 - **Evidence by change.** A UI change (`src/components`, `src/routes`,

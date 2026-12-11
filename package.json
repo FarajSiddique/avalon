@@ -9,6 +9,7 @@
     "deploy": "pnpm build && wrangler deploy",
     "cf-typegen": "wrangler types",
     "lint": "wrangler types > /dev/null && oxlint --deny-warnings && node scripts/comments.mjs check",
+    "lint:structure": "ast-grep scan",
     "lint:fix": "oxlint --fix",
     "comments:check": "node scripts/comments.mjs check",
     "comments:ratchet": "node scripts/comments.mjs ratchet",
@@ -24,7 +25,7 @@
     "screenshots:changed": "node scripts/evidence-select.mjs --run",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e && pnpm test:restart",
+    "check": "pnpm format:check && pnpm lint && pnpm lint:structure && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e && pnpm test:restart",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
@@ -41,6 +42,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@ast-grep/cli": "^0.51.3",
     "@cloudflare/oxlint-config": "0.1.0",
     "@cloudflare/vite-plugin": "^1.26.0",
     "@playwright/test": "^1.65.1",

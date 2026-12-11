@@ -418,12 +418,7 @@ export class RoomObject extends DurableObject<Env> {
     socket: WebSocket,
     settings: SettingsInput,
   ): Promise<null> {
-    const playerId = seatOf(socket);
-
-    if (!playerId) {
-      throw new RoomError("NOT_IN_ROOM", "Join the room first.");
-    }
-
+    const playerId = this.requireSeated(socket);
     const loaded = await this.requireRoom();
     const state = setSettings(loaded, playerId, settings);
 

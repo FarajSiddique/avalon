@@ -8,6 +8,7 @@ import {
   type Avatar,
 } from "../src/shared/avatar";
 import { closePlayers, createRoom, newPlayer } from "./room-helpers";
+import { installRoomSocket } from "./room-socket";
 
 test.afterEach(closePlayers);
 
@@ -53,17 +54,16 @@ function lastLookOf(seen: Array<Array<Seat>>, name: string) {
   return seen.at(-1)?.find((seat) => seat.name === name)?.avatar ?? null;
 }
 
-function rawRequests(
+async function rawRequests(
   page: Page,
   code: string,
   requests: Array<{ event: string; payload: unknown }>,
 ): Promise<Array<string>> {
+  await installRoomSocket(page);
+
   return page.evaluate(
     async ({ code, requests }) => {
-      const url = new URL(`/api/socket/${code}`, window.location.href);
-
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      const socket = new WebSocket(url);
+      const socket = window.openAvalonRoomSocket(code);
       const acks = new Map<number, string>();
 
       socket.addEventListener("message", (message) => {

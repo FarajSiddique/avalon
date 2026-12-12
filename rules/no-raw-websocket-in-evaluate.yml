@@ -1,0 +1,20 @@
+id: no-raw-websocket-in-evaluate
+language: TypeScript
+severity: error
+message: Open the room socket with openAvalonRoomSocket from e2e/room-socket.ts. A page.evaluate callback must not construct a WebSocket.
+files:
+  - e2e/**/*.ts
+ignores:
+  - e2e/room-socket.ts
+rule:
+  all:
+    - pattern: new WebSocket($$$ARGS)
+    - inside:
+        stopBy: end
+        kind: call_expression
+        has:
+          kind: member_expression
+          stopBy: end
+          has:
+            kind: property_identifier
+            regex: ^evaluate$

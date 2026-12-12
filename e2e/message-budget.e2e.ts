@@ -73,6 +73,7 @@ function flood(
       const codes = Array.from({ length: valid }, (_, i) => acks.get(i + 1));
       const openAfterFlood = socket.readyState === WebSocket.OPEN;
 
+      // oxlint-disable-next-line e2e/no-timer-promise -- the message budget refills with real time, so this test must let waitMs pass
       await new Promise((resolve) => {
         window.setTimeout(resolve, waitMs);
       });

@@ -35,6 +35,8 @@ Rules marked (oxlint) fail `pnpm lint`. The rest are checked in review.
   `closePlayers` in `afterEach` (oxlint: `browser.newContext` is an error in
   `e2e/*.e2e.ts`). Move a held clock with `clock.fastForward`, never
   `clock.runFor`, which draws every frame (oxlint: `e2e/no-clock-run-for`).
+  Wait for the ack, frame, observer read or element, never for a promise
+  that only resolves on a timer (oxlint: `e2e/no-timer-promise`).
 - **Spec checks have tests.** A phase spec in `docs/plans` (`# Phase 5c spec: ...`)
   numbers its checks under `**Checks**`, and each check is named by the test
   that proves it: a Playwright tag `@5c-check-3`, or the end of a Vitest title

@@ -1,0 +1,8 @@
+id: one-name-list
+language: TypeScript
+severity: error
+message: Join a list of names with listNames from @/shared/copy.
+ignores:
+  - src/shared/copy.ts
+rule:
+  pattern: $NAMES.slice(0, -1).join(", ")

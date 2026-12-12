@@ -2,7 +2,7 @@ import type { RoomClosedReason } from "./protocol";
 import { evilRoleCount, settingsHints, type SettingsHint } from "./settings";
 import type { LobbyView, PlayerId, RoomView, StartBlocker } from "./views";
 
-export function listNames(names: Array<string>): string {
+export function listNames(names: ReadonlyArray<string>): string {
   if (names.length <= 1) {
     return names[0] ?? "";
   }

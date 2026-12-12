@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { listNames } from "@/shared/copy";
 import type { GameView, PlayerId, ProposalRecord } from "@/shared/views";
 import {
   IconApprove,
@@ -6,7 +7,7 @@ import {
   IconHourglass,
   IconReject,
 } from "@/components/ui/icons";
-import { joinNames, playerName, playerNames } from "@/components/lobby/names";
+import { playerName, playerNames } from "@/components/lobby/names";
 import { historyRows, type HistoryRow } from "./history-rows";
 import { TimedOutMark } from "./timed-out-mark";
 import { CutText } from "./cut-text";
@@ -80,7 +81,7 @@ function VoteRow({
         </span>
         <span className="text-ink-muted text-base leading-snug">
           {playerName(view, record.leaderId)} proposed{" "}
-          {joinNames(playerNames(view, record.team))}.
+          {listNames(playerNames(view, record.team))}.
         </span>
         {timedOut.length > 0 ? (
           <span className="text-ink-muted flex flex-wrap items-center gap-x-1.5 text-base leading-snug">

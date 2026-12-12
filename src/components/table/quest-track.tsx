@@ -1,6 +1,7 @@
+import { listNames } from "@/shared/copy";
 import type { GameView, QuestView } from "@/shared/views";
 import { IconCheck, IconCross } from "@/components/ui/icons";
-import { joinNames, playerNames } from "@/components/lobby/names";
+import { playerNames } from "@/components/lobby/names";
 
 const STATUS_LABEL: Record<QuestView["status"], string> = {
   upcoming: "To come",
@@ -77,7 +78,7 @@ export function QuestTrack({
               >
                 {quest.teamSize} players
                 {quest.team
-                  ? `: ${joinNames(playerNames(view, quest.team))}.`
+                  ? `: ${listNames(playerNames(view, quest.team))}.`
                   : "."}
                 {quest.failCount !== undefined &&
                   ` ${quest.failCount === 0 ? "No Fail cards" : failsText(quest.failCount)}.`}

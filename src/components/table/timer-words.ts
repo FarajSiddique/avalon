@@ -1,6 +1,6 @@
 import { MAX_REJECTIONS, type TurnTimer } from "@/shared/constants";
+import { listNames } from "@/shared/copy";
 import type { GameView, PlayerId, TurnTimeout } from "@/shared/views";
-import { joinNames } from "@/components/lobby/names";
 import { nameFor } from "./game-words";
 
 export const LAST_SECONDS = 10;
@@ -124,7 +124,7 @@ export function timedOutNames(
     .filter((p) => p.id !== view.you.id && ids.includes(p.id))
     .map((p) => p.name);
 
-  return joinNames([...you, ...others]);
+  return listNames([...you, ...others]);
 }
 
 export function voteTimeoutLine(

@@ -1,5 +1,5 @@
+import { listNames } from "@/shared/copy";
 import type { GameView, PlayerId } from "@/shared/views";
-import { joinNames } from "@/components/lobby/names";
 
 export function nameFor(view: GameView, id: PlayerId): string {
   if (id === view.you.id) {
@@ -87,7 +87,7 @@ export function waitingLine(
     return [seat && !seat.connected ? `${name} (away)` : name];
   });
 
-  return names.length > 0 ? `Waiting for ${joinNames(names)}.` : "";
+  return names.length > 0 ? `Waiting for ${listNames(names)}.` : "";
 }
 
 export function turnTitle(view: GameView): string | null {

@@ -1,7 +1,8 @@
 import { MAX_REJECTIONS } from "@/shared/constants";
+import { listNames } from "@/shared/copy";
 import type { GameView, Vote } from "@/shared/views";
 import { IconApprove, IconReject } from "@/components/ui/icons";
-import { joinNames, numberWord, playerNames } from "@/components/lobby/names";
+import { numberWord, playerNames } from "@/components/lobby/names";
 import { nameFor } from "./game-words";
 import { TimedOutMark } from "./timed-out-mark";
 import { TimeoutNotice } from "./timeout-notice";
@@ -34,7 +35,7 @@ export function VoteRevealCard({
   const voters = (vote: Vote) =>
     view.players.filter((p) => record.votes[p.id] === vote).map((p) => p.id);
   const by = (vote: Vote) =>
-    joinNames(playerNames(view, voters(vote))) || "nobody";
+    listNames(playerNames(view, voters(vote))) || "nobody";
   const approvers = voters("approve");
   const marked = approvers.filter((id) => timedOut.includes(id));
 
@@ -44,7 +45,7 @@ export function VoteRevealCard({
       data-motion={reveal.moving ? "running" : "still"}
     >
       <h2 className="font-display text-xl leading-tight font-medium">
-        The vote on {joinNames(playerNames(view, record.team))}
+        The vote on {listNames(playerNames(view, record.team))}
       </h2>
       {turned && timedOut.length > 0 ? (
         <div className="mt-2">

@@ -1,8 +1,8 @@
+import { listNames } from "@/shared/copy";
 import { ROLES } from "@/shared/roles";
 import type { Role } from "@/shared/roles";
 import type { GameView, PlayerId, WinReason } from "@/shared/views";
 import type { Alignment } from "@/shared/roles";
-import { joinNames } from "@/components/lobby/names";
 
 type GameOver = Extract<GameView["phase"], { name: "game_over" }>;
 
@@ -92,7 +92,7 @@ export function rolesBySide(view: GameView, phase: GameOver): Array<RoleSide> {
       alignment,
       label,
       players,
-      line: `${label}: ${joinNames(players.map((p) => p.text))}.`,
+      line: `${label}: ${listNames(players.map((p) => p.text))}.`,
     };
   });
 }

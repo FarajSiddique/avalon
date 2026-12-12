@@ -6,14 +6,10 @@ import { useCountCues } from "@/client/use-count-cues";
 import { useReducedMotion } from "@/client/use-reduced-motion";
 import { useTurnClock } from "@/client/use-turn-clock";
 import { useTurnTitle } from "@/client/use-turn-title";
+import { listNames } from "@/shared/copy";
 import type { GameView, PlayerId, TurnTimeout, Vote } from "@/shared/views";
 import { IconApprove, IconArrowRight, IconReject } from "@/components/ui/icons";
-import {
-  joinNames,
-  numberWord,
-  playerName,
-  playerNames,
-} from "@/components/lobby/names";
+import { numberWord, playerName, playerNames } from "@/components/lobby/names";
 import { useStagePlayers } from "@/components/stage/stage-context";
 import type { SeatMark } from "@/components/stage/stage-tags";
 import type { TablePlay } from "@/components/three/types";
@@ -144,7 +140,7 @@ function stepWords(
   const leader = playerName(view, view.leaderId);
   const youLead = view.leaderId === view.you.id;
   const quest = view.questIndex + 1;
-  const team = joinNames(playerNames(view, teamOf(phase, draft)));
+  const team = listNames(playerNames(view, teamOf(phase, draft)));
 
   switch (phase.name) {
     case "team_building":

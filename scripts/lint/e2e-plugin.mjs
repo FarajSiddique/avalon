@@ -101,7 +101,29 @@ function isTimerOnlyExecutor(executor) {
 
   const [handler] = call.arguments;
 
-  return handler?.type === "Identifier" && handler.name === resolve.name;
+  return isResolveHandler(handler, resolve.name);
+}
+
+function isResolveHandler(handler, resolveName) {
+  if (handler?.type === "Identifier") {
+    return handler.name === resolveName;
+  }
+
+  if (
+    (handler?.type !== "ArrowFunctionExpression" &&
+      handler?.type !== "FunctionExpression") ||
+    handler.params.length > 0
+  ) {
+    return false;
+  }
+
+  const call = onlyStatement(handler.body);
+
+  return (
+    call?.type === "CallExpression" &&
+    call.callee.type === "Identifier" &&
+    call.callee.name === resolveName
+  );
 }
 
 const noTimerPromise = {

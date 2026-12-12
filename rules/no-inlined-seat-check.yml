@@ -1,0 +1,20 @@
+id: no-inlined-seat-check
+language: TypeScript
+severity: error
+message: Call requireSeated(socket). That method already reads the seat and throws NOT_IN_ROOM when it is empty.
+rule:
+  all:
+    - pattern: |
+        if (!$ID) {
+          throw new RoomError("NOT_IN_ROOM", "Join the room first.");
+        }
+    - follows:
+        stopBy: neighbor
+        pattern: const $ID = seatOf($$$);
+    - not:
+        inside:
+          stopBy: end
+          kind: method_definition
+          has:
+            kind: property_identifier
+            regex: ^requireSeated$

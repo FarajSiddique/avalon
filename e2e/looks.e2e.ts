@@ -109,9 +109,6 @@ function rawRequests(
         codes.push(acks.get(id) ?? "none");
       }
 
-      await new Promise((resolve) => {
-        window.setTimeout(resolve, 200);
-      });
       socket.close();
 
       return codes;

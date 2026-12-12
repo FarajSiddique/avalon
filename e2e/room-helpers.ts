@@ -235,9 +235,6 @@ export async function sendRequest(
       socket.send(JSON.stringify({ id: 2, event, payload }));
       const ack = await answered(2);
 
-      await new Promise((resolve) => {
-        window.setTimeout(resolve, 200);
-      });
       socket.close();
 
       return { frames: frames.slice(resumed + 1), ack };

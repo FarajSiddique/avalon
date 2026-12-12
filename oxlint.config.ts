@@ -167,7 +167,10 @@ export default defineConfig({
     },
     {
       files: ["e2e/**"],
-      rules: { "e2e/no-clock-run-for": "error" },
+      rules: {
+        "e2e/no-clock-run-for": "error",
+        "e2e/no-timer-promise": "error",
+      },
     },
     {
       files: ["e2e/**/*.e2e.ts"],

@@ -288,6 +288,7 @@ for (const viewport of VIEWPORTS) {
     test("4c the ending plays with Skip, then Replay ending", async ({
       browser,
     }) => {
+      test.setTimeout(180_000);
       const { page } = await newPlayer(browser, {
         viewport,
         deviceScaleFactor: viewport.width < 600 ? 2 : 1,

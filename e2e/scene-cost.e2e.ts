@@ -12,7 +12,9 @@ import {
 import {
   expectNoGameData,
   NARROW,
+  NARROW_LOW,
   readStats,
+  sceneName,
   settledCounts,
   statsTable,
   WIDE,
@@ -154,7 +156,8 @@ for (const seats of [5, 7, 10]) {
     browser,
   }) => {
     test.setTimeout(720_000);
-    const viewports = [NARROW, WIDE];
+    const viewports =
+      seats === 10 ? [NARROW, WIDE, NARROW_LOW] : [NARROW, WIDE];
     const table = await statsTable(browser, seats, viewports, {}, true);
     const measured: Measured = {};
 
@@ -172,8 +175,7 @@ for (const seats of [5, 7, 10]) {
 
     const record = async (checkpoint: Checkpoint) => {
       for (const [index, page] of table.pages.entries()) {
-        const width = viewports[index]?.width ?? 0;
-        const scene = `${seats} seats, ${width} px`;
+        const scene = sceneName(seats, viewports[index] ?? NARROW);
         const counts = await settledCounts(page);
 
         await expectNoGameData(page);
@@ -194,8 +196,7 @@ for (const seats of [5, 7, 10]) {
       await table.name(merlin);
 
       for (const [index, page] of table.pages.entries()) {
-        const width = viewports[index]?.width ?? 0;
-        const scene = `${seats} seats, ${width} px`;
+        const scene = sceneName(seats, viewports[index] ?? NARROW);
         const ending = merlin ? "hit" : "miss";
 
         await expect(page.locator("main[data-step='game_over']")).toBeVisible(

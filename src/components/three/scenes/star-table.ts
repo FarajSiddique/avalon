@@ -71,6 +71,7 @@ export const createStarTable: CreateConcept = ({
   renderer,
   palette: p,
   lite,
+  low,
   displayFont,
 }) => {
   const bin = new Bin();
@@ -351,10 +352,10 @@ export const createStarTable: CreateConcept = ({
   );
 
   const play = new TablePlayView(p, bin, scene, seating, displayFont);
-  const ending = new EndingView(p, bin, scene, seating);
+  const ending = new EndingView(p, bin, scene, seating, !low);
 
   seating.motion = (id) => ending.motion(id);
-  ending.prepare(renderer, camera, scene);
+  ending.prepare(renderer, camera, scene, !low);
   const fireScale = fire.object.scale.x;
 
   let layout: Layout = { width: 1, height: 1, aspect: 1, wide: false };

@@ -1,7 +1,7 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { noSnapshot, noSubscription } from "@/client/no-subscription";
 import type { StagePhase } from "@/components/three/engine";
-import { useStage } from "./stage-context";
+import { sceneDown, useStage } from "./stage-context";
 
 const MAX_WAIT_MS = 2200;
 
@@ -30,7 +30,7 @@ export function useArrived(phase: StagePhase): boolean {
     noSnapshot,
     noSnapshot,
   );
-  const settled = stage.phase === phase || stage.status === "failed";
+  const settled = stage.phase === phase || sceneDown(stage.status);
 
   return !moving || settled || waited;
 }

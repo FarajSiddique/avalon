@@ -24,7 +24,12 @@ export interface StageSlot {
   shot?: "portrait";
 }
 
-export type StageStatus = "idle" | "loading" | "running" | "failed";
+export type StageStatus =
+  "idle" | "loading" | "running" | "lost" | "stalled" | "failed";
+
+export function sceneDown(status: StageStatus): boolean {
+  return status === "lost" || status === "stalled" || status === "failed";
+}
 
 type Picker = (clientX: number, clientY: number) => string | null;
 
@@ -35,6 +40,8 @@ export interface StageValue {
   flight: FlightPath | null;
   leaving: boolean;
   status: StageStatus;
+  mount: number;
+  reloadTable: () => void;
   phase: StagePhase | null;
   setSlot: (update: (slot: StageSlot | null) => StageSlot | null) => void;
   setPlayers: (players: ReadonlyArray<TablePlayer>) => void;
@@ -64,6 +71,8 @@ function createStageStore(isNextInFlow: IsNextInFlow): StageStore {
     flight: null,
     leaving: false,
     status: "idle",
+    mount: 0,
+    reloadTable: () => set((s) => ({ mount: s.mount + 1 })),
     phase: null,
     play: null,
     tagLayer: null,
@@ -134,6 +143,10 @@ export function useStage(): StageValue {
 
 export function useStageStatus(): StageStatus {
   return useStore(useStageStore(), (s) => s.status);
+}
+
+export function useSceneDown(): boolean {
+  return useStore(useStageStore(), (s) => sceneDown(s.status));
 }
 
 export function useStageSlot(

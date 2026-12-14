@@ -9,6 +9,14 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import {
+  chooseTier,
+  createTierProbe,
+  readVerdict,
+  saveVerdict,
+  type Tier,
+  type TierStorage,
+} from "@/client/quality-tier";
 import { gpuName, openSceneStats, statsRequested } from "@/client/scene-stats";
 import { hasWebGL2 } from "@/client/webgl";
 import { isHtmlElement, at as nth, need } from "./guards";
@@ -30,6 +38,7 @@ interface MountOptions {
   interactive: boolean;
   backdrop: boolean;
   onLost?: () => void;
+  onRestored?: () => void;
   players?: ReadonlyArray<TablePlayer>;
   overlay?: HTMLElement | null;
   stage?: { blend: 0 | 1; onPhase?: (phase: StagePhase) => void };
@@ -169,7 +178,18 @@ export async function mountStarTable(
   host.appendChild(canvas);
 
   const themeEl = document.documentElement;
-  const lite = Math.min(window.innerWidth, window.innerHeight) < 600;
+  const storage = localStore();
+  const choice = chooseTier({
+    search: window.location.search,
+    width: window.innerWidth,
+    height: window.innerHeight,
+    verdict: readVerdict(storage),
+    automated: navigator.webdriver,
+  });
+  let tier: Tier = choice.tier;
+  const probe = choice.probe
+    ? createTierProbe({ onVerdict: (verdict) => saveVerdict(storage, verdict) })
+    : null;
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   const tempoOf = () => {
@@ -185,40 +205,47 @@ export async function mountStarTable(
     undefined;
   let players: ReadonlyArray<TablePlayer> | null = options.players ?? null;
   let play: TablePlay | null = null;
-  const stats = statsRequested(window.location.search)
-    ? openSceneStats({
-        info: renderer.info,
-        gpu: gpuName(renderer.getContext()),
-        tier: lite ? "lite" : "full",
-        publish: (json) => mark("sceneStats", json),
-      })
-    : null;
-  const concept: ConceptScene = create({
-    renderer,
-    palette: readPalette(themeEl),
-    lite,
-    displayFont,
-  });
+  const wantStats = statsRequested(window.location.search);
 
-  if (players) {
-    concept.setPlayers?.(players);
-  }
+  const build = () => {
+    const stats = wantStats
+      ? openSceneStats({
+          info: renderer.info,
+          gpu: gpuName(renderer.getContext()),
+          tier,
+          publish: (json) => mark("sceneStats", json),
+        })
+      : null;
+    const concept: ConceptScene = create({
+      renderer,
+      palette: readPalette(themeEl),
+      lite: tier !== "high",
+      low: tier === "low",
+      displayFont,
+    });
 
-  const composer = new EffectComposer(renderer);
-  const renderPass = new RenderPass(concept.scene, concept.camera);
-  const bloom = new UnrealBloomPass(new Vector2(256, 256), 0, 0, 0);
+    if (players) {
+      concept.setPlayers?.(players);
+    }
 
-  composer.addPass(renderPass);
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
-
-  const applyBloom = () => {
-    bloom.strength = concept.bloom.strength;
-    bloom.radius = concept.bloom.radius;
-    bloom.threshold = concept.bloom.threshold;
+    return { stats, concept, post: tier === "low" ? null : compose(concept) };
   };
 
-  applyBloom();
+  const compose = (scene: ConceptScene) => {
+    const composer = new EffectComposer(renderer);
+    const bloom = new UnrealBloomPass(new Vector2(256, 256), 0, 0, 0);
+
+    composer.addPass(new RenderPass(scene.scene, scene.camera));
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+    bloom.strength = scene.bloom.strength;
+    bloom.radius = scene.bloom.radius;
+    bloom.threshold = scene.bloom.threshold;
+
+    return { composer, bloom };
+  };
+
+  let { stats, concept, post } = build();
 
   let layout: Layout = { width: 1, height: 1, aspect: 1, wide: false };
   const size = { width: 1, height: 1 };
@@ -409,13 +436,13 @@ export async function mountStarTable(
   const resize = () => {
     const width = Math.max(1, host.clientWidth);
     const height = Math.max(1, host.clientHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 1.75);
+    const dpr = Math.min(window.devicePixelRatio || 1, PIXEL_RATIO_CAP[tier]);
 
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height, false);
-    composer.setPixelRatio(dpr);
-    composer.setSize(width, height);
-    bloom.resolution.set((width * dpr) / 2, (height * dpr) / 2);
+    post?.composer.setPixelRatio(dpr);
+    post?.composer.setSize(width, height);
+    post?.bloom.resolution.set((width * dpr) / 2, (height * dpr) / 2);
     size.width = width;
     size.height = height;
     measureTags();
@@ -437,6 +464,21 @@ export async function mountStarTable(
     renderOnce();
   };
 
+  const rebuild = () => {
+    stats?.close();
+    concept.dispose();
+    post?.composer.dispose();
+    post?.bloom.dispose();
+    ({ stats, concept, post } = build());
+    concept.setPlay?.(play);
+    concept.settle?.();
+    resize();
+
+    if (motion.matches) {
+      still();
+    }
+  };
+
   const target: Pointer = { x: 0, y: 0 };
   const pointer: Pointer = { x: 0, y: 0 };
   const coarse = window.matchMedia("(pointer: coarse)").matches;
@@ -455,6 +497,7 @@ export async function mountStarTable(
   let frameId = 0;
   let running = false;
   let visible = true;
+  let lost = false;
 
   const projected = new Vector3();
   const body = new Vector3();
@@ -661,11 +704,23 @@ export async function mountStarTable(
     mark("seated", String(concept.seated?.() ?? 0));
   };
 
-  const renderOnce = (interval: number | null = null) => {
-    if (stats) {
-      stats.render(() => composer.render(), renderer.getPixelRatio(), interval);
+  const draw = () => {
+    if (post) {
+      post.composer.render();
     } else {
-      composer.render();
+      renderer.render(concept.scene, concept.camera);
+    }
+  };
+
+  const renderOnce = (interval: number | null = null) => {
+    if (lost) {
+      return;
+    }
+
+    if (stats) {
+      stats.render(draw, renderer.getPixelRatio(), interval);
+    } else {
+      draw();
     }
 
     placeTags();
@@ -691,9 +746,19 @@ export async function mountStarTable(
     pointer.y += (target.y - pointer.y) * ease;
     concept.update({ time, dt, pointer, ...frameInfo() });
     renderOnce(elapsed * 1000);
+    const step = probe?.frame(elapsed * 1000, play?.ending !== undefined);
+
+    if (step) {
+      tier = step;
+      rebuild();
+    }
   };
 
   const still = () => {
+    if (lost) {
+      return;
+    }
+
     const steps = 40;
 
     for (let i = 0; i < steps; i++) {
@@ -716,7 +781,7 @@ export async function mountStarTable(
   };
 
   const sync = () => {
-    const shouldRun = visible && !document.hidden && !motion.matches;
+    const shouldRun = visible && !document.hidden && !motion.matches && !lost;
 
     if (shouldRun && !running) {
       running = true;
@@ -746,12 +811,21 @@ export async function mountStarTable(
 
   const onLost = (event: Event) => {
     event.preventDefault();
+    lost = true;
     running = false;
     cancelAnimationFrame(frameId);
     options.onLost?.();
   };
 
+  const onRestored = () => {
+    lost = false;
+    rebuild();
+    sync();
+    options.onRestored?.();
+  };
+
   canvas.addEventListener("webglcontextlost", onLost);
+  canvas.addEventListener("webglcontextrestored", onRestored);
 
   resize();
 
@@ -852,9 +926,11 @@ export async function mountStarTable(
     motion.removeEventListener("change", sync);
     window.removeEventListener("pointermove", onPointer);
     canvas.removeEventListener("webglcontextlost", onLost);
+    canvas.removeEventListener("webglcontextrestored", onRestored);
     stats?.close();
     concept.dispose();
-    composer.dispose();
+    post?.composer.dispose();
+    post?.bloom.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
     canvas.remove();
@@ -913,6 +989,20 @@ export async function mountStarTable(
   }
 
   return { stop, setPlayers, setTarget, setPlay, pickAt, setTagLayer };
+}
+
+const PIXEL_RATIO_CAP: Record<Tier, number> = {
+  high: 1.75,
+  standard: 1.5,
+  low: 1,
+};
+
+function localStore(): TierStorage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 function easeInOut(t: number): number {

@@ -91,6 +91,24 @@
         "triangles": 47138
       }
     },
+    "10 seats, 390 px, low": {
+      "team_building": {
+        "calls": 252,
+        "triangles": 37970
+      },
+      "assassination": {
+        "calls": 225,
+        "triangles": 36800
+      },
+      "game_over": {
+        "calls": 299,
+        "triangles": 41078
+      },
+      "ending_peak": {
+        "calls": 299,
+        "triangles": 44630
+      }
+    },
     "10 seats, 1440 px": {
       "team_building": {
         "calls": 242,

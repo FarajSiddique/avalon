@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { noSnapshot, noSubscription, noop } from "@/client/no-subscription";
 import { play, type CueHandle, type CueName } from "@/client/sound";
 import { useReducedMotion } from "@/client/use-reduced-motion";
+import { useSceneDown } from "@/components/stage/stage-context";
 import type { Alignment } from "@/shared/roles";
 import type {
   GameView,
@@ -496,6 +497,7 @@ function keyedSkip(skip: () => void): (change: () => void) => () => void {
 
 export function useTableReveal(view: GameView, link: number): Reveal | null {
   const still = useReducedMotion();
+  const down = useSceneDown();
   const [held, setHeld] = useState<Held>(() => ({
     seen: view,
     link,
@@ -585,6 +587,7 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
     open?.kind === "ending" &&
     !open.skipped &&
     !still &&
+    !down &&
     !endingFrame(open.script, reached).done;
   const hold = useMemo(() => keyedSkip(skip), [skip]);
 
@@ -616,7 +619,7 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
       : null;
   }
 
-  const done = still || open.skipped;
+  const done = still || down || open.skipped;
   const at = (mark: number) => done || reached >= mark;
   const base: RevealBase = {
     before: open.before,

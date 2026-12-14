@@ -126,6 +126,7 @@ export class EndingView {
     bin: Bin,
     scene: Scene,
     private seating: Seating,
+    private withShards = true,
   ) {
     this.gold = p.charm.clone().multiplyScalar(1.6);
     this.good = p.good.clone().multiplyScalar(1.5);
@@ -298,15 +299,20 @@ export class EndingView {
     scene.add(this.group);
   }
 
-  prepare(renderer: WebGLRenderer, camera: PerspectiveCamera, scene: Scene) {
-    const composed = new WebGLRenderTarget(1, 1);
+  prepare(
+    renderer: WebGLRenderer,
+    camera: PerspectiveCamera,
+    scene: Scene,
+    composed: boolean,
+  ) {
+    const target = composed ? new WebGLRenderTarget(1, 1) : null;
     const current = renderer.getRenderTarget();
 
-    renderer.setRenderTarget(composed);
+    renderer.setRenderTarget(target);
     renderer.compile(scene, camera);
     this.upload(renderer, camera, scene);
     renderer.setRenderTarget(current);
-    composed.dispose();
+    target?.dispose();
   }
 
   private upload(
@@ -677,6 +683,12 @@ export class EndingView {
   }
 
   private updateShards(t: number, strike: number, good: boolean): void {
+    if (!this.withShards) {
+      this.shards.visible = false;
+
+      return;
+    }
+
     const merlin = this.chestOf(
       good ? this.places.merlin : this.places.named,
       this.origin,

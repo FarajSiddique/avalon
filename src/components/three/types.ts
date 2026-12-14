@@ -110,6 +110,7 @@ interface SceneContext {
   renderer: WebGLRenderer;
   palette: Palette;
   lite: boolean;
+  low: boolean;
   displayFont?: string;
 }
 

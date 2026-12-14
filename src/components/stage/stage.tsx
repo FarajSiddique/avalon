@@ -15,18 +15,20 @@ import {
   type StageSlot,
   type StageStore,
   type StageValue,
+  useSceneDown,
 } from "./stage-context";
 
 export function Stage() {
   const store = useStageStore();
   const slot = useStore(store, (s) => s.slot);
   const pending = useStore(store, (s) => s.pending);
+  const mount = useStore(store, (s) => s.mount);
 
   if (!slot && !pending) {
     return null;
   }
 
-  return <LiveStage />;
+  return <LiveStage key={mount} />;
 }
 
 function LiveStage() {
@@ -36,6 +38,7 @@ function LiveStage() {
   const flight = useStore(store, (s) => s.flight);
   const players = useStore(store, (s) => s.players);
   const tagLayer = useStore(store, (s) => s.tagLayer);
+  const down = useSceneDown();
   const overlay = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement | null>(null);
   const mounted = useRef<Mounted | null>(null);
@@ -103,6 +106,7 @@ function LiveStage() {
           : 0;
       let cancelled = false;
       let unfollow = noop;
+      let stall = 0;
 
       setStatus("loading");
       void import("../three/engine")
@@ -121,8 +125,25 @@ function LiveStage() {
               },
             },
             onLost: () => {
+              if (cancelled) {
+                return;
+              }
+
+              setStatus("lost");
+              window.clearTimeout(stall);
+              stall = window.setTimeout(() => {
+                if (!cancelled) {
+                  setStatus((status) =>
+                    status === "lost" ? "stalled" : status,
+                  );
+                }
+              }, RESTORE_WAIT_MS);
+            },
+            onRestored: () => {
+              window.clearTimeout(stall);
+
               if (!cancelled) {
-                setStatus("failed");
+                setStatus("running");
               }
             },
           }),
@@ -150,7 +171,9 @@ function LiveStage() {
             controls.pickAt(clientX, clientY);
           push(now.slot, now.pending, now.flight);
           unfollow = followScreens(store, controls, now, inFlow);
-          setStatus("running");
+          setStatus((status) =>
+            status === "lost" || status === "stalled" ? status : "running",
+          );
         })
         .catch(() => {
           if (!cancelled) {
@@ -160,6 +183,7 @@ function LiveStage() {
 
       return () => {
         cancelled = true;
+        window.clearTimeout(stall);
         unfollow();
         mounted.current?.stop();
         mounted.current = null;
@@ -212,7 +236,12 @@ function LiveStage() {
       style={height ? { height: `${height}px` } : undefined}
       aria-hidden="true"
     >
-      <div ref={host} data-stage-host="" className="sl-backstage__canvas" />
+      <div
+        ref={host}
+        data-stage-host=""
+        data-scene-down={down ? "" : undefined}
+        className="sl-backstage__canvas"
+      />
       <div ref={overlay} className="sl-backstage__tags">
         {tagLayer
           ? null
@@ -223,6 +252,8 @@ function LiveStage() {
     </div>
   );
 }
+
+const RESTORE_WAIT_MS = 3000;
 
 function measure(
   el: HTMLElement | null,

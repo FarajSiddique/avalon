@@ -5,6 +5,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { z } from "zod";
+import type { Tier } from "../src/client/quality-tier";
 import type { SceneCounts } from "../src/client/scene-stats";
 import { avatarFor } from "../src/shared/avatar";
 import { ROLES, type Role } from "../src/shared/roles";
@@ -37,10 +38,18 @@ export const TABLE_NAMES = [
 export interface Viewport {
   width: number;
   height: number;
+  tier?: Tier;
 }
 
 export const NARROW: Viewport = { width: 390, height: 844 };
 export const WIDE: Viewport = { width: 1440, height: 900 };
+export const NARROW_LOW: Viewport = { ...NARROW, tier: "low" };
+
+export function sceneName(seats: number, viewport: Viewport): string {
+  const name = `${seats} seats, ${viewport.width} px`;
+
+  return viewport.tier ? `${name}, ${viewport.tier}` : name;
+}
 
 const loadSchema = z.object({ calls: z.number(), triangles: z.number() });
 
@@ -130,8 +139,13 @@ export async function openStatsPage(
     await page.clock.install();
   }
 
-  await page.setViewportSize(viewport);
-  await page.goto(`/room/${code}?stats=1`);
+  await page.setViewportSize({
+    width: viewport.width,
+    height: viewport.height,
+  });
+  await page.goto(
+    `/room/${code}?stats=1${viewport.tier ? `&tier=${viewport.tier}` : ""}`,
+  );
   await onStage(page);
 
   return page;

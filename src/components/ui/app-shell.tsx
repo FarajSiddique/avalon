@@ -6,6 +6,7 @@ import {
   StageProvider,
   type IsNextInFlow,
 } from "@/components/stage/stage-context";
+import { StageRecovery } from "@/components/stage/stage-recovery";
 import { StatsOverlay } from "@/components/stage/stats-overlay";
 import { SoundToggle } from "@/components/ui/sound-toggle";
 
@@ -30,6 +31,7 @@ export function AppShell({
       <StageProvider isNextInFlow={isNextInFlow}>
         <Stage />
         {children}
+        <StageRecovery />
       </StageProvider>
       <SoundToggle />
       <StatsOverlay />

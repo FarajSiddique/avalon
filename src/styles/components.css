@@ -102,6 +102,10 @@
     opacity: 1;
   }
 
+  .sl-backstage__canvas[data-scene-down] canvas {
+    visibility: hidden;
+  }
+
   .sl-backstage__tags {
     position: absolute;
     inset: 0;

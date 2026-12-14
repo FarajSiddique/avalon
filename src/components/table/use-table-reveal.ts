@@ -1,6 +1,6 @@
-import { useState, useSyncExternalStore } from "react";
-import { noSubscription } from "@/client/no-subscription";
-import { play, type CueName } from "@/client/sound";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { noSnapshot, noSubscription, noop } from "@/client/no-subscription";
+import { play, type CueHandle, type CueName } from "@/client/sound";
 import { useReducedMotion } from "@/client/use-reduced-motion";
 import type { Alignment } from "@/shared/roles";
 import type {
@@ -10,20 +10,26 @@ import type {
   QuestCard,
   QuestView,
 } from "@/shared/views";
+import { holdForEnding } from "./ending-hold";
 import { questCards } from "./quest-cards";
 import {
   cardTurns,
-  ENDING_TIMELINE,
+  endingFrame,
+  endingScript,
+  LATE_CUE,
   RESULT_TIMELINE,
   REVEAL_TIMELINE,
+  type EndingScript,
+  type GameOverPhase,
+  type TimedCue,
 } from "./timelines";
 
-interface TimedCue {
-  cue: CueName;
-  at: number;
+interface Clock {
+  subscribe: (change: () => void) => () => void;
+  read: () => number;
 }
 
-class RevealClock {
+class RevealClock implements Clock {
   reached = -1;
 
   constructor(
@@ -106,47 +112,99 @@ function questClock(
   );
 }
 
-interface EndingMarks {
-  start: number;
-  verdict: number;
-  roles: number;
-  end: number;
+export interface ClockHost {
+  now: () => number;
+  wait: (run: () => void, ms: number) => () => void;
+  watch: (change: () => void) => () => void;
+  cue: (cue: CueName) => CueHandle;
 }
 
-function endingMarks(winner: Alignment, strike: boolean): EndingMarks {
-  const start = strike ? ENDING_TIMELINE.strike.after : 0;
-  const verdict = start + ENDING_TIMELINE[winner].verdict;
+const pageHost: ClockHost = {
+  now: () => performance.now(),
+  wait: (run, ms) => {
+    const timer = window.setTimeout(run, ms);
 
-  return {
-    start,
-    verdict,
-    roles: verdict + ENDING_TIMELINE.roles,
-    end: verdict + ENDING_TIMELINE.end,
+    return () => window.clearTimeout(timer);
+  },
+  watch: (change) => {
+    document.addEventListener("visibilitychange", change);
+
+    return () => document.removeEventListener("visibilitychange", change);
+  },
+  cue: (cue) => play(cue),
+};
+
+export class EndingClock implements Clock {
+  private start: number | null = null;
+  private reached = -1;
+  private heard = 0;
+  private wake: (() => void) | null = null;
+  private readonly beats: ReadonlyArray<number>;
+  private readonly cues: ReadonlyArray<TimedCue>;
+
+  constructor(
+    script: EndingScript,
+    private readonly host: ClockHost = pageHost,
+  ) {
+    this.beats = Object.values(script.beats);
+    this.cues = script.cues.toSorted((a, b) => a.at - b.at);
+  }
+
+  subscribe = (change: () => void): (() => void) => {
+    const { host } = this;
+    const handles: Array<CueHandle> = [];
+    let cancel = noop;
+
+    const tick = () => {
+      cancel();
+      this.start ??= host.now();
+      const at = host.now() - this.start;
+
+      for (let due = this.cues[this.heard]; due && due.at <= at;) {
+        this.heard += 1;
+
+        if (at - due.at <= LATE_CUE) {
+          handles.push(host.cue(due.cue));
+        }
+
+        due = this.cues[this.heard];
+      }
+
+      const beat = Math.max(-1, ...this.beats.filter((b) => b <= at));
+
+      if (beat !== this.reached) {
+        this.reached = beat;
+        change();
+      }
+
+      const next = Math.min(
+        ...this.beats.filter((b) => b > at),
+        ...this.cues.slice(this.heard).map((c) => c.at),
+      );
+
+      cancel = Number.isFinite(next) ? host.wait(tick, next - at) : noop;
+    };
+
+    const unwatch = host.watch(tick);
+
+    this.wake = tick;
+    tick();
+
+    return () => {
+      cancel();
+      unwatch();
+      this.wake = null;
+      handles.forEach((handle) => handle.stop());
+    };
   };
-}
 
-function endingClock(
-  winner: Alignment,
-  strike: boolean,
-  marks: EndingMarks,
-): RevealClock {
-  return new RevealClock(
-    [
-      ...(strike ? [ENDING_TIMELINE.strike.solid] : []),
-      marks.start,
-      marks.verdict,
-      marks.roles,
-      marks.end,
-    ],
-    [
-      ...(strike ? [{ cue: "assassin-strike" as const, at: 0 }] : []),
-      {
-        cue: winner === "good" ? "good-wins" : "evil-wins",
-        at: marks.start,
-      },
-      { cue: "votes-turn", at: marks.roles },
-    ],
-  );
+  read = (): number => this.reached;
+
+  seek = (at: number): void => {
+    this.start = this.host.now() - at;
+    this.heard = this.cues.filter((c) => c.at < at).length;
+    this.wake?.();
+  };
 }
 
 export type Before = Pick<
@@ -164,12 +222,7 @@ type Opened =
       turns: ReadonlyArray<number>;
       timedOut: boolean;
     }
-  | {
-      kind: "ending";
-      winner: Alignment;
-      strike: boolean;
-      marks: EndingMarks;
-    }
+  | { kind: "ending"; phase: GameOverPhase; script: EndingScript }
   | { kind: "answer"; targetId: PlayerId; alignment: Alignment }
   | {
       kind: "lady";
@@ -181,7 +234,7 @@ type Opened =
 
 type Open = Opened & {
   before: Before;
-  clock: RevealClock;
+  clock: Clock;
   skipped: boolean;
 };
 
@@ -232,6 +285,11 @@ function settled(held: Held, view: GameView): Held {
     }
   }
 
+  if (open?.kind === "ending" && view.phase.name !== "game_over") {
+    open = null;
+    queue = [];
+  }
+
   if (open?.kind === "lady" && open.draft !== draftKey(view)) {
     open = queue[0] ?? null;
     queue = queue.slice(1);
@@ -267,6 +325,19 @@ function answerIn(seen: GameView, view: GameView): Array<Open> {
         },
       ]
     : [];
+}
+
+function endingOpen(phase: GameOverPhase, view: GameView): Open {
+  const script = endingScript(phase);
+
+  return {
+    kind: "ending",
+    phase,
+    script,
+    before: view,
+    clock: new EndingClock(script),
+    skipped: false,
+  };
 }
 
 function newsIn(seen: GameView, view: GameView): Array<Open> {
@@ -323,18 +394,7 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
   const { phase } = view;
 
   if (phase.name === "game_over" && ended(seen, view)) {
-    const strike = phase.assassinTargetId !== null;
-    const marks = endingMarks(phase.winner, strike);
-
-    news.push({
-      kind: "ending",
-      winner: phase.winner,
-      strike,
-      marks,
-      before: view,
-      clock: endingClock(phase.winner, strike, marks),
-      skipped: false,
-    });
+    news.push(endingOpen(phase, view));
   }
 
   return news;
@@ -390,13 +450,34 @@ export type TableReveal = CardReveal | AnswerReveal | LadyLineReveal;
 export interface EndingReveal extends RevealBase {
   kind: "ending";
   winner: Alignment;
+  solid: boolean;
   struck: boolean;
-  begun: boolean;
   verdict: boolean;
   turned: boolean;
+  played: boolean;
+  replay: () => void;
 }
 
 export type Reveal = TableReveal | EndingReveal;
+
+function keyedSkip(skip: () => void): (change: () => void) => () => void {
+  const press = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      skip();
+    }
+  };
+
+  return () => {
+    const release = holdForEnding();
+
+    window.addEventListener("keydown", press);
+
+    return () => {
+      window.removeEventListener("keydown", press);
+      release();
+    };
+  };
+}
 
 export function useTableReveal(view: GameView, link: number): Reveal | null {
   const still = useReducedMotion();
@@ -410,9 +491,18 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
   let current = held;
 
   if (held.link !== link) {
+    const playing =
+      held.open?.kind === "ending" && held.seen.phase.name === "game_over";
+
     current =
       view.phase.name === "game_over"
-        ? { seen: view, link, open: null, queue: [], missed: [] }
+        ? {
+            seen: view,
+            link,
+            open: playing ? held.open : null,
+            queue: [],
+            missed: [],
+          }
         : {
             ...held,
             seen: view,
@@ -426,8 +516,13 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
     held.seen.ladyLog.length !== view.ladyLog.length ||
     ended(held.seen, view)
   ) {
-    const queue = [...held.queue, ...newsIn(held.seen, view)];
-    const open = held.open ?? queue.shift() ?? null;
+    const over = ended(held.seen, view);
+    const stale = (o: Open | null) => over && o?.kind === "quest";
+    const queue = [
+      ...held.queue.filter((o) => !stale(o)),
+      ...newsIn(held.seen, view),
+    ];
+    const open = (stale(held.open) ? null : held.open) ?? queue.shift() ?? null;
 
     current = { ...held, seen: view, open, queue };
     setHeld(current);
@@ -446,9 +541,61 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
     open ? open.clock.read : () => -1,
     () => -1,
   );
+  const skip = useCallback(
+    () =>
+      setHeld((h) =>
+        h.open ? { ...h, open: { ...h.open, skipped: true } } : h,
+      ),
+    [],
+  );
+  const close = useCallback(
+    () =>
+      setHeld((h) => ({
+        ...h,
+        open: h.queue[0] ?? null,
+        queue: h.queue.slice(1),
+      })),
+    [],
+  );
+  const replay = useCallback(
+    () =>
+      setHeld((h) =>
+        h.seen.phase.name === "game_over" && h.queue.length === 0
+          ? { ...h, open: endingOpen(h.seen.phase, h.seen) }
+          : h,
+      ),
+    [],
+  );
+  const playing =
+    open?.kind === "ending" &&
+    !open.skipped &&
+    !still &&
+    !endingFrame(open.script, reached).done;
+  const hold = useMemo(() => keyedSkip(skip), [skip]);
+
+  useSyncExternalStore(playing ? hold : noSubscription, noSnapshot, noSnapshot);
 
   if (!open) {
-    return null;
+    const { phase } = view;
+
+    return phase.name === "game_over" && queue.length === 0
+      ? {
+          before: view,
+          after: view,
+          moving: false,
+          skipped: false,
+          skip: noop,
+          close: noop,
+          kind: "ending",
+          winner: phase.winner,
+          solid: true,
+          struck: true,
+          verdict: true,
+          turned: true,
+          played: false,
+          replay,
+        }
+      : null;
   }
 
   const done = still || open.skipped;
@@ -458,16 +605,8 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
     after: queue[0]?.before ?? view,
     skipped: open.skipped,
     moving: false,
-    skip: () =>
-      setHeld((h) =>
-        h.open ? { ...h, open: { ...h.open, skipped: true } } : h,
-      ),
-    close: () =>
-      setHeld((h) => ({
-        ...h,
-        open: h.queue[0] ?? null,
-        queue: h.queue.slice(1),
-      })),
+    skip,
+    close,
   };
 
   if (open.kind === "answer") {
@@ -490,17 +629,19 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
   }
 
   if (open.kind === "ending") {
-    const { marks } = open;
+    const frame = endingFrame(open.script, done ? Infinity : reached);
 
     return {
       ...base,
       kind: "ending",
-      winner: open.winner,
-      struck: !open.strike || at(ENDING_TIMELINE.strike.solid),
-      begun: at(marks.start),
-      verdict: at(marks.verdict),
-      turned: at(marks.roles),
-      moving: !done && reached < marks.end,
+      winner: open.phase.winner,
+      solid: frame.solid,
+      struck: frame.struck,
+      verdict: frame.verdict,
+      turned: frame.turned,
+      moving: playing,
+      played: true,
+      replay,
     };
   }
 

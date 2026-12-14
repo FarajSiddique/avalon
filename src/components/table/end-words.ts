@@ -21,6 +21,37 @@ function merlinId(phase: GameOver): PlayerId | null {
   );
 }
 
+export interface Naming {
+  assassinId: PlayerId | null;
+  targetId: PlayerId;
+}
+
+export function namingOf(phase: GameOver): Naming | null {
+  const assassinId =
+    Object.entries(phase.roles).find(([, role]) => role === "assassin")?.[0] ??
+    null;
+
+  return phase.assassinTargetId
+    ? { assassinId, targetId: phase.assassinTargetId }
+    : null;
+}
+
+export function openingLine(view: GameView, naming: Naming): string {
+  if (naming.assassinId === view.you.id) {
+    return `You name ${nameOf(view, naming.targetId)}.`;
+  }
+
+  if (naming.targetId === view.you.id) {
+    return "You are named.";
+  }
+
+  const assassin = naming.assassinId
+    ? nameOf(view, naming.assassinId)
+    : "The Assassin";
+
+  return `${assassin} names ${nameOf(view, naming.targetId)}.`;
+}
+
 export function verdictLine(view: GameView, phase: GameOver): string {
   const reasons: Record<WinReason, () => string> = {
     merlin_survived: () =>

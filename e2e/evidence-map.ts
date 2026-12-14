@@ -101,6 +101,8 @@ export const GROUPS = {
   ],
   "@4c-end": [
     "e2e/end.shots.ts",
+    "e2e/mock-room.ts",
+    "src/components/table/table-fixtures.ts",
     "e2e/quest-table.ts",
     "e2e/game-capture.ts",
     ...TABLE,

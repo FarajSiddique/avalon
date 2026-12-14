@@ -403,36 +403,35 @@
 
   @media (prefers-reduced-motion: no-preference) {
     [data-playing] > .sl-ending__dawn {
-      animation: sl-dawn 1.8s var(--ease-out) var(--ending-at) backwards;
+      animation: sl-dawn 1.8s var(--ease-out) 0s backwards;
     }
 
     [data-playing] > .sl-ending__pale {
-      animation: sl-fade-in 1.6s var(--ease-out) var(--ending-at) backwards;
+      animation: sl-fade-in 1.6s var(--ease-out) 0s backwards;
     }
 
     [data-playing] > .sl-ending__fall {
-      animation: sl-fall 1.1s var(--ease-in) calc(var(--ending-at) + 400ms) both;
+      animation: sl-fall 1.1s var(--ease-in) 400ms both;
     }
 
     [data-playing] > .sl-ending__fall:nth-child(4) {
-      animation-delay: calc(var(--ending-at) + 700ms);
+      animation-delay: 700ms;
     }
 
     [data-playing] > .sl-ending__fall:nth-child(5) {
-      animation-delay: calc(var(--ending-at) + 1000ms);
+      animation-delay: 1000ms;
     }
 
     [data-playing] > .sl-ending__veil {
-      animation: sl-fade-in 600ms var(--ease-in) var(--ending-at) backwards;
+      animation: sl-fade-in 600ms var(--ease-in) 0s backwards;
     }
 
     [data-playing] .sl-ending__shadow {
-      animation: sl-eclipse 1.1s var(--ease-travel) var(--ending-at) backwards;
+      animation: sl-eclipse 1.1s var(--ease-travel) 0s backwards;
     }
 
     [data-playing] .sl-ending__ring {
-      animation: sl-fade-in 400ms var(--ease-out)
-        calc(var(--ending-at) + 1200ms) backwards;
+      animation: sl-fade-in 400ms var(--ease-out) 1200ms backwards;
     }
   }
 

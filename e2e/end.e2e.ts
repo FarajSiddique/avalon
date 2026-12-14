@@ -1,5 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
+  assassinationView,
+  endingView,
+  lobbyAfter,
+  type EndingOutcome,
+} from "../src/components/table/table-fixtures";
+import {
   continueFrom,
   expectTurnTitle,
   questTableKeeping,
@@ -8,7 +14,13 @@ import {
   type Phone,
   type Seat,
 } from "./quest-table";
-import { closePlayers, sendRequest, STAGE_TIMEOUT } from "./room-helpers";
+import {
+  closePlayers,
+  newPlayer,
+  sendRequest,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
+import { frame, mockedRoom, startEnding, type Frame } from "./mock-room";
 import { cut, restore, socketSwitch } from "./socket-switch";
 
 test.afterEach(closePlayers);
@@ -419,3 +431,158 @@ async function endLayout(page: Page) {
     };
   });
 }
+
+const SEEKS = [500, 1000, 1500, 2000];
+
+async function playEnding(
+  browser: Parameters<typeof newPlayer>[0],
+  outcome: EndingOutcome,
+  seeks: ReadonlyArray<number>,
+): Promise<Array<Frame>> {
+  const { page, context } = await newPlayer(browser, {
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "no-preference",
+  });
+
+  await startEnding(page, outcome);
+
+  const frames: Array<Frame> = [];
+  let at = 0;
+
+  for (const seek of seeks) {
+    await page.clock.fastForward(seek - at);
+    at = seek;
+    frames.push(await frame(page, seek));
+  }
+
+  await context.close();
+
+  return frames;
+}
+
+test("a hit and a miss look, read and sound the same until the strike", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+
+  const hit = await playEnding(browser, "hit", SEEKS);
+  const miss = await playEnding(browser, "miss", SEEKS);
+
+  for (const [index, seek] of SEEKS.entries()) {
+    expect(hit[index], `the frame at ${seek} ms`).toEqual(miss[index]);
+  }
+
+  const parity = hit.map(
+    (shown) =>
+      `${shown.at} ms: identical (title "${shown.title}", live "${shown.live ?? ""}", cues [${shown.cues ?? ""}])`,
+  );
+
+  console.log(["Ending parity, hit against miss:", ...parity].join("\n"));
+
+  const struckHit = await playEnding(browser, "hit", [2300]);
+  const struckMiss = await playEnding(browser, "miss", [2300]);
+
+  expect(struckHit[0]?.title).toBe("Evil wins · Avalon");
+  expect(struckMiss[0]?.title).toBe("Good wins · Avalon");
+  expect(struckHit[0]?.cues).toBe("assassin-strike,evil-wins");
+  expect(struckMiss[0]?.cues).toBe("assassin-strike,good-wins");
+});
+
+test("the host waits for their own ending, skips it and replays it", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "no-preference",
+  });
+
+  await startEnding(page, "miss", true);
+
+  const shell = round(page);
+  const lobby = shell.getByRole("button", { name: "Back to lobby" });
+
+  await expect(shell.getByRole("button", { name: "Skip" })).toBeVisible(
+    STAGE_TIMEOUT,
+  );
+  await expect(page.locator("header [data-turn-line]")).toHaveText(
+    "You name Tobias.",
+  );
+  await expect(lobby).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(lobby).toBeVisible();
+  await expect(page.locator("[data-verdict]")).toHaveAttribute(
+    "data-verdict",
+    "good",
+  );
+
+  const replay = shell.getByRole("button", { name: "Replay ending" });
+  const box = await replay.boundingBox();
+
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+  await replay.click();
+  await expect(lobby).toHaveCount(0);
+  await expect(page.locator("[data-verdict='pending']")).toBeVisible();
+
+  await page.clock.fastForward(5000);
+  await expect(lobby).toBeVisible();
+  await expect(page.locator("[data-verdict-heading]")).toBeFocused();
+});
+
+test("a phone still playing finishes its ending before it flies to the lobby", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "no-preference",
+  });
+  const room = await startEnding(page, "hit");
+
+  await page.clock.fastForward(1000);
+
+  room.send(lobbyAfter());
+  await page.clock.fastForward(500);
+  await expect(page.locator("main[data-step='game_over']")).toBeVisible();
+
+  await page.clock.fastForward(2100);
+  await expect(page.locator("[data-verdict]")).toHaveAttribute(
+    "data-verdict",
+    "evil",
+  );
+  await page.clock.fastForward(1000);
+  await expect(page.locator("main[data-step='game_over']")).toHaveCount(
+    0,
+    STAGE_TIMEOUT,
+  );
+});
+
+test("under reduced motion the ending lands on its end state at once", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    viewport: { width: 390, height: 844 },
+  });
+  const room = await mockedRoom(page, assassinationView(true));
+
+  await expect(page.locator("main[data-step='assassination']")).toBeVisible(
+    STAGE_TIMEOUT,
+  );
+  room.send(endingView("hit", true));
+
+  const shell = round(page);
+
+  await expect(page.locator("[data-verdict]")).toHaveAttribute(
+    "data-verdict",
+    "evil",
+    STAGE_TIMEOUT,
+  );
+  await expect(page.locator("[data-roles] [data-side]")).toHaveCount(2);
+  await expect(shell.getByRole("button", { name: "Skip" })).toHaveCount(0);
+  await expect(
+    shell.getByRole("button", { name: "Replay ending" }),
+  ).toBeVisible();
+  await expect(
+    shell.getByRole("button", { name: "Back to lobby" }),
+  ).toBeVisible();
+});

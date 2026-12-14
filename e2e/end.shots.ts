@@ -1,7 +1,13 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { capturer, VIEWPORTS } from "./game-capture";
 import { questTableKeeping, roleOf, round, type Seat } from "./quest-table";
-import { closePlayers, openGamePage, STAGE_TIMEOUT } from "./room-helpers";
+import { startEnding } from "./mock-room";
+import {
+  closePlayers,
+  newPlayer,
+  openGamePage,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
 
 test.afterEach(closePlayers);
 
@@ -277,6 +283,32 @@ for (const viewport of VIEWPORTS) {
 
       await both(hostPage, "37-end-lobby-reset-host");
       await both(guestPage, "38-end-lobby-reset-guest");
+    });
+
+    test("4c the ending plays with Skip, then Replay ending", async ({
+      browser,
+    }) => {
+      const { page } = await newPlayer(browser, {
+        viewport,
+        deviceScaleFactor: viewport.width < 600 ? 2 : 1,
+        reducedMotion: "no-preference",
+      });
+      const full = capturer(viewport.width, false);
+      const still = capturer(viewport.width, true);
+
+      await startEnding(page, "miss", true);
+      await page.clock.fastForward(1000);
+      await expect(
+        round(page).getByRole("button", { name: "Skip" }),
+      ).toBeVisible(STAGE_TIMEOUT);
+      await full(page, "46-end-ending-opening-skip");
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.keyboard.press("Escape");
+      await expect(
+        round(page).getByRole("button", { name: "Replay ending" }),
+      ).toBeVisible(STAGE_TIMEOUT);
+      await still(page, "47-end-ending-replay");
+      await full(page, "47-end-ending-replay");
     });
 
     test("4c the Assassin names Merlin", async ({ browser }) => {

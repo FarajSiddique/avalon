@@ -90,7 +90,7 @@ export function waitingLine(
   return names.length > 0 ? `Waiting for ${listNames(names)}.` : "";
 }
 
-export function turnTitle(view: GameView): string | null {
+export function turnTitle(view: GameView, struck = true): string | null {
   const { phase } = view;
 
   switch (phase.name) {
@@ -111,6 +111,8 @@ export function turnTitle(view: GameView): string | null {
     case "assassination":
       return "The Assassin is choosing · Avalon";
     case "game_over":
-      return `${phase.winner === "good" ? "Good" : "Evil"} wins · Avalon`;
+      return struck
+        ? `${phase.winner === "good" ? "Good" : "Evil"} wins · Avalon`
+        : "The game is over · Avalon";
   }
 }

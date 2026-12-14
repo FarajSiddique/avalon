@@ -11,8 +11,8 @@
         "triangles": 28828
       },
       "game_over": {
-        "calls": 213,
-        "triangles": 29178
+        "calls": 228,
+        "triangles": 29394
       },
       "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
     },
@@ -41,8 +41,8 @@
         "triangles": 32120
       },
       "game_over": {
-        "calls": 241,
-        "triangles": 32284
+        "calls": 254,
+        "triangles": 32496
       },
       "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
     },
@@ -71,8 +71,8 @@
         "triangles": 36796
       },
       "game_over": {
-        "calls": 281,
-        "triangles": 36956
+        "calls": 290,
+        "triangles": 37112
       },
       "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
     },

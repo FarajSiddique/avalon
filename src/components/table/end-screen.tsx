@@ -16,6 +16,8 @@ import {
   assassinationWords,
   hostWaitLine,
   nameButton,
+  namingOf,
+  openingLine,
   verdictTitle,
 } from "./end-words";
 import { turnLine, turnTitle, waitingLine } from "./game-words";
@@ -32,7 +34,6 @@ import { LockedNote } from "./locked-note";
 import { cardsFromKey, cardsKey } from "./quest-cards";
 import { QuestRevealCard } from "./quest-reveal-card";
 import { TableShell } from "./table-shell";
-import { ENDING_TIMELINE } from "./timelines";
 import { TimeoutNotice } from "./timeout-notice";
 import { leadNotice } from "./timer-words";
 import type { FinalLead } from "./use-final-lead";
@@ -84,16 +85,43 @@ function FinalLeadNotice({ view, lead }: { view: GameView; lead: FinalLead }) {
   );
 }
 
-function StatusLine({ children }: { children: string }) {
+function StatusLine({
+  children,
+  live = true,
+}: {
+  children: string;
+  live?: boolean;
+}) {
   return (
     <p
-      role="status"
-      aria-live="polite"
+      role={live ? "status" : undefined}
+      aria-live={live ? "polite" : undefined}
       className="text-center text-base font-bold"
       data-waiting=""
     >
       {children}
     </p>
+  );
+}
+
+function GhostButton({
+  children,
+  onClick,
+  data,
+}: {
+  children: string;
+  onClick: () => void;
+  data: string;
+}) {
+  return (
+    <button
+      type="button"
+      className="sl-btn sl-btn--ghost w-full"
+      onClick={onClick}
+      data-ending-action={data}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -113,14 +141,14 @@ export function EndScreen({
   finalLead?: FinalLead | null;
 }) {
   const players = useTablePlayers(view);
+  const ending = reveal?.kind === "ending" ? reveal : null;
 
   useStagePlayers(players);
-  useTurnTitle(turnTitle(view));
+  useTurnTitle(turnTitle(view, ending?.struck ?? true));
   useCountCues(view.players.filter((p) => !p.connected).length, "away", "back");
 
   const card =
     reveal?.kind === "vote" || reveal?.kind === "quest" ? reveal : null;
-  const ending = reveal?.kind === "ending" ? reveal : null;
 
   const assassin =
     phase.name === "assassination" && "assassinId" in phase ? phase : null;
@@ -154,6 +182,7 @@ export function EndScreen({
 
   const lady = useLadyPick(view, phase.name === "lady" ? phase : null, client);
   const over = phase.name === "game_over" ? phase : null;
+  const solid = !ending || ending.solid;
   const struck = !ending || ending.struck;
   const verdict = !ending || ending.verdict;
   const turned = !ending || ending.turned;
@@ -168,7 +197,7 @@ export function EndScreen({
       : assassin
         ? pickId
         : (over?.assassinTargetId ?? null);
-  const markSolid = !assassin && !lady.holder && struck;
+  const markSolid = !assassin && !lady.holder && solid;
   const markTone = lady.holder ? "lady" : "fail";
   const waiting = !card && phase.name === "assassination";
   const skipped = reveal?.skipped ?? false;
@@ -228,6 +257,9 @@ export function EndScreen({
   );
 
   const quest = `Quest ${view.questIndex + 1}`;
+  const naming = over ? namingOf(over) : null;
+  const caption = naming ? openingLine(view, naming) : "";
+  let announce: string | undefined;
   let shown: Shown;
 
   if (card) {
@@ -387,17 +419,29 @@ export function EndScreen({
     };
   } else {
     const host = view.you.isHost;
+    const moving = ending?.moving ?? false;
     const title = verdict ? verdictTitle(phase.winner) : "The game is over";
+    const endingButton = ending?.moving ? (
+      <GhostButton onClick={ending.skip} data="skip">
+        Skip
+      </GhostButton>
+    ) : ending ? (
+      <GhostButton onClick={ending.replay} data="replay">
+        Replay ending
+      </GhostButton>
+    ) : null;
     const actions = host ? (
-      <div className="flex flex-col gap-1.5">
-        <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
-        <p className="text-ink-muted text-center text-sm leading-snug">
-          Same seats. Everyone readies up again.
-        </p>
-      </div>
+      moving ? null : (
+        <div className="flex flex-col gap-1.5">
+          <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
+          <p className="text-ink-muted text-center text-sm leading-snug">
+            Same seats. Everyone readies up again.
+          </p>
+        </div>
+      )
     ) : (
       <>
-        <StatusLine>{hostWaitLine(view)}</StatusLine>
+        <StatusLine live={false}>{hostWaitLine(view)}</StatusLine>
         <button
           type="button"
           className="sl-btn sl-btn--ghost w-full"
@@ -408,10 +452,14 @@ export function EndScreen({
       </>
     );
 
+    if (ending?.played) {
+      announce = struck ? verdictTitle(phase.winner) : caption;
+    }
+
     shown = {
       eyebrow: "The end of the game",
       title,
-      line: verdict ? "Every role is shown. Talk it over together." : "",
+      line: verdict ? "Every role is shown. Talk it over together." : caption,
       panel: (
         <>
           {finalLead ? <FinalLeadNotice view={view} lead={finalLead} /> : null}
@@ -420,7 +468,8 @@ export function EndScreen({
             phase={phase}
             verdict={verdict}
             turned={turned}
-            moving={ending?.moving ?? false}
+            moving={moving}
+            land={ending?.played === true && !moving}
           />
         </>
       ),
@@ -431,15 +480,21 @@ export function EndScreen({
               {error.message}
             </p>
           ) : null}
+          {endingButton}
           {actions}
         </>
       ),
       peek: {
         title,
-        state: host ? "Back to lobby when you are ready" : hostWaitLine(view),
-        action: host ? (
-          <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
-        ) : undefined,
+        state: moving
+          ? caption || title
+          : host
+            ? "Back to lobby when you are ready"
+            : hostWaitLine(view),
+        action:
+          host && !moving ? (
+            <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
+          ) : undefined,
       },
     };
   }
@@ -503,7 +558,7 @@ export function EndScreen({
           : undefined
       }
       rootProps={
-        reveal
+        reveal && (reveal.kind !== "ending" || reveal.played)
           ? {
               onPointerDown: motion ? reveal.skip : undefined,
               "data-skip": !motion,
@@ -511,14 +566,14 @@ export function EndScreen({
           : undefined
       }
       backdrop={
-        over && !card ? (
+        over && !card && struck ? (
           <EndingSky
             winner={over.winner}
-            playing={ending !== null && !ending.skipped}
-            at={over.assassinTargetId ? ENDING_TIMELINE.strike.after : 0}
+            playing={ending?.played === true && !ending.skipped}
           />
         ) : null
       }
+      announce={announce}
       peek={shown.peek}
       panel={shown.panel}
       actions={shown.actions}

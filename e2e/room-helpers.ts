@@ -474,7 +474,10 @@ export async function startHeldGame(
   browser: Browser,
   names: ReadonlyArray<string>,
   options: BrowserContextOptions,
-  beforeStart?: (host: Page) => Promise<void>,
+  beforeStart?: (
+    host: Page,
+    players: ReadonlyArray<HeldPlayer>,
+  ) => Promise<void>,
 ) {
   const [hostName, ...guestNames] = names;
 
@@ -509,7 +512,7 @@ export async function startHeldGame(
   const start = host.page.getByRole("button", { name: "Start", exact: true });
 
   await expect(start).toBeEnabled(STAGE_TIMEOUT);
-  await beforeStart?.(host.page);
+  await beforeStart?.(host.page, players);
   await start.click();
   await expect(
     host.page.getByRole("heading", { name: "Your role" }),

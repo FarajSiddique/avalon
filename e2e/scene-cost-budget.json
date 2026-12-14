@@ -1,0 +1,95 @@
+{
+  "tolerance": 0.05,
+  "scenes": {
+    "5 seats, 390 px": {
+      "team_building": {
+        "calls": 200,
+        "triangles": 28830
+      },
+      "assassination": {
+        "calls": 188,
+        "triangles": 28828
+      },
+      "game_over": {
+        "calls": 213,
+        "triangles": 29178
+      },
+      "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
+    },
+    "5 seats, 1440 px": {
+      "team_building": {
+        "calls": 182,
+        "triangles": 28424
+      },
+      "assassination": {
+        "calls": 178,
+        "triangles": 28592
+      },
+      "game_over": {
+        "calls": 177,
+        "triangles": 28514
+      },
+      "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
+    },
+    "7 seats, 390 px": {
+      "team_building": {
+        "calls": 247,
+        "triangles": 32208
+      },
+      "assassination": {
+        "calls": 222,
+        "triangles": 32120
+      },
+      "game_over": {
+        "calls": 241,
+        "triangles": 32284
+      },
+      "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
+    },
+    "7 seats, 1440 px": {
+      "team_building": {
+        "calls": 210,
+        "triangles": 31542
+      },
+      "assassination": {
+        "calls": 214,
+        "triangles": 31818
+      },
+      "game_over": {
+        "calls": 205,
+        "triangles": 31632
+      },
+      "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
+    },
+    "10 seats, 390 px": {
+      "team_building": {
+        "calls": 288,
+        "triangles": 36914
+      },
+      "assassination": {
+        "calls": 264,
+        "triangles": 36796
+      },
+      "game_over": {
+        "calls": 281,
+        "triangles": 36956
+      },
+      "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
+    },
+    "10 seats, 1440 px": {
+      "team_building": {
+        "calls": 244,
+        "triangles": 36130
+      },
+      "assassination": {
+        "calls": 249,
+        "triangles": 36444
+      },
+      "game_over": {
+        "calls": 239,
+        "triangles": 36220
+      },
+      "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
+    }
+  }
+}

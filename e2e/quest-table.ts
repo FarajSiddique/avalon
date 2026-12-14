@@ -10,6 +10,7 @@ import { ROLES, type Role } from "../src/shared/roles";
 import {
   currentView,
   openGamePage,
+  type HeldPlayer,
   sendRequest,
   STAGE_TIMEOUT,
   startHeldGame,
@@ -84,7 +85,10 @@ export async function continueFrom(page: Page, card: string): Promise<void> {
 
 export interface TableSetup {
   names?: ReadonlyArray<string>;
-  beforeStart?: (host: Page) => Promise<void>;
+  beforeStart?: (
+    host: Page,
+    players: ReadonlyArray<HeldPlayer>,
+  ) => Promise<void>;
 }
 
 export async function questTableKeeping(

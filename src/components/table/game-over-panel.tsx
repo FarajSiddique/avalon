@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import type { GameView } from "@/shared/views";
 import { IconDagger, IconShield } from "@/components/ui/icons";
 import { rolesBySide, verdictLine, verdictTitle, yourLine } from "./end-words";
@@ -10,14 +11,19 @@ export function GameOverPanel({
   verdict,
   turned,
   moving,
+  land = false,
 }: {
   view: GameView;
   phase: GameOver;
   verdict: boolean;
   turned: boolean;
   moving: boolean;
+  land?: boolean;
 }) {
   const motion = moving ? "running" : "still";
+  const focus = useCallback((heading: HTMLHeadingElement | null) => {
+    heading?.focus({ preventScroll: true });
+  }, []);
 
   if (!verdict) {
     return (
@@ -40,6 +46,9 @@ export function GameOverPanel({
       data-motion={motion}
     >
       <h2
+        ref={land ? focus : undefined}
+        tabIndex={-1}
+        data-verdict-heading=""
         className={`font-display sl-rise flex items-center gap-2 text-2xl leading-tight font-medium ${good ? "text-good" : "text-evil"}`}
       >
         {good ? <IconShield size={26} /> : <IconDagger size={26} />}

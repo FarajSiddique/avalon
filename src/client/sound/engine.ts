@@ -176,7 +176,17 @@ export function setEnabled(on: boolean): void {
   listeners.forEach((listener) => listener());
 }
 
+const CUE_EVENT = "avalon:cue";
+
 export function play(cue: CueName, options: CueOptions = {}): CueHandle {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent(CUE_EVENT, {
+        detail: { cue, delay: options.delay ?? 0 },
+      }),
+    );
+  }
+
   if (!isEnabled()) {
     return SILENT_HANDLE;
   }

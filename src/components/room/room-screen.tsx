@@ -6,13 +6,14 @@ import { useWebGLGate } from "@/client/use-webgl-gate";
 import { useStageSlot, useStageStatus } from "@/components/stage/stage-context";
 import { NoWebGLNotice } from "@/components/ui/no-webgl-notice";
 import { LobbyScreen } from "@/components/lobby/lobby-screen";
+import { useEndingPlaying } from "@/components/table/ending-hold";
 import { IconArrowRight, IconRing, IconStar } from "@/components/ui/icons";
 import { NAME_MAX_LENGTH, normalizeName } from "@/shared/constants";
 import { ConnectionStatus } from "./connection-status";
 import { GameScreen } from "./game-screen";
 import { HostNotice } from "./host-notice";
 import { closedMessage } from "@/shared/copy";
-import type { RoomCode } from "@/shared/views";
+import type { GameView, RoomCode } from "@/shared/views";
 
 export function RoomScreen({ code }: { code: RoomCode }) {
   const gate = useWebGLGate();
@@ -29,6 +30,19 @@ function RoomSession({ code }: { code: RoomCode }) {
   const stageFailed = useStageStatus() === "failed";
   const seated = room.status === "seated" && room.view !== null;
   const behind = useRef<HTMLDivElement>(null);
+  const playing = useEndingPlaying();
+  const [ending, setEnding] = useState<GameView | null>(null);
+  const live = room.view;
+
+  if (live?.stage === "game") {
+    const over = live.phase.name === "game_over" ? live : null;
+
+    if (over !== ending) {
+      setEnding(over);
+    }
+  }
+
+  const view = live?.stage === "lobby" && ending && playing ? ending : live;
 
   useStageSlot(
     seated || stageFailed ? null : { mode: "lobby", reveal: "whole", fade: 0 },
@@ -55,11 +69,11 @@ function RoomSession({ code }: { code: RoomCode }) {
     <HostNotice notice={room.notice} onDone={room.client.dismissNotice} />
   );
 
-  if (seated && room.view?.stage === "game") {
+  if (seated && view?.stage === "game") {
     return (
       <>
         <GameScreen
-          view={room.view}
+          view={view}
           link={room.link}
           client={room.client}
           error={room.error}
@@ -69,11 +83,11 @@ function RoomSession({ code }: { code: RoomCode }) {
     );
   }
 
-  if (seated && room.view?.stage === "lobby") {
+  if (seated && view?.stage === "lobby") {
     return (
       <>
         <LobbyScreen
-          view={room.view}
+          view={view}
           client={room.client}
           error={room.error}
           online={room.online}

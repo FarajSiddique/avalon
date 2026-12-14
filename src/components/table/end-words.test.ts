@@ -5,12 +5,19 @@ import {
   assassinationWords,
   hostWaitLine,
   nameButton,
+  namingOf,
+  openingLine,
   rolesBySide,
   verdictLine,
   yourLine,
 } from "./end-words";
 import { turnTitle } from "./game-words";
-import { PLAYER_IDS as ids, roleViews } from "./table-fixtures";
+import {
+  endingView,
+  PLAYER_IDS as ids,
+  roleViews,
+  type EndingOutcome,
+} from "./table-fixtures";
 
 const roles = {
   [ids.wren]: "merlin",
@@ -146,5 +153,47 @@ describe("play again", () => {
     expect(hostWaitLine(roleViews.assassin)).toBe(
       "Waiting for Wren to take everyone back to the lobby.",
     );
+  });
+});
+
+function openingFor(outcome: EndingOutcome, you: GameView["you"]) {
+  const view = { ...endingView(outcome), you };
+  const naming = namingOf(phaseOf(view));
+
+  if (!naming) {
+    throw new Error("Nobody was named");
+  }
+
+  return {
+    caption: openingLine(view, naming),
+    title: turnTitle(view, false),
+  };
+}
+
+describe("the opening of the ending", () => {
+  const isolde = endingView("hit").you;
+  const wren = { ...isolde, id: ids.wren, role: "assassin" as const };
+  const tobias = { ...isolde, id: ids.tobias };
+
+  it("says who names whom, the same for a hit and a miss", () => {
+    expect(openingFor("hit", isolde)).toEqual(openingFor("miss", isolde));
+    expect(openingFor("hit", wren)).toEqual(openingFor("miss", wren));
+    expect(openingFor("hit", tobias)).toEqual(openingFor("miss", tobias));
+  });
+
+  it("speaks to the Assassin, the named player and everyone else", () => {
+    expect(openingFor("miss", wren).caption).toBe("You name Tobias.");
+    expect(openingFor("miss", tobias).caption).toBe("You are named.");
+    expect(openingFor("miss", isolde).caption).toBe("Wren names Tobias.");
+  });
+
+  it("keeps the tab title neutral until the strike", () => {
+    expect(openingFor("hit", isolde).title).toBe("The game is over · Avalon");
+    expect(turnTitle(endingView("hit"))).toBe("Evil wins · Avalon");
+    expect(turnTitle(endingView("miss"))).toBe("Good wins · Avalon");
+  });
+
+  it("has no opening when nobody was named", () => {
+    expect(namingOf(phaseOf(over("three_quests_failed")))).toBeNull();
   });
 });

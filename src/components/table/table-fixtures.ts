@@ -3,6 +3,7 @@ import { ROLES } from "@/shared/roles";
 import type {
   GameSettings,
   GameView,
+  LobbyView,
   PlayerId,
   ProposalRecord,
   QuestView,
@@ -273,3 +274,97 @@ export const roleViews: Record<RoleVariant, GameView> = {
     },
   },
 };
+
+export type EndingOutcome = "hit" | "miss";
+
+const asIsolde: GameView["you"] = {
+  id: ids.isolde,
+  isHost: false,
+  role: "servant",
+  alignment: ROLES.servant.alignment,
+  knowledge: { kind: "none" },
+  ladyResults: [],
+};
+
+const asWrenAssassin: GameView["you"] = {
+  id: ids.wren,
+  isHost: true,
+  role: "assassin",
+  alignment: ROLES.assassin.alignment,
+  knowledge: { kind: "evil", allyIds: [ids.kay, ids.bram] },
+  ladyResults: [],
+};
+
+const endQuests: Array<QuestView> = [
+  ...questsBefore.slice(0, 2),
+  {
+    teamSize: 3,
+    failsRequired: 1,
+    status: "success",
+    team: quest3Team,
+    failCount: 0,
+  },
+  {
+    teamSize: 4,
+    failsRequired: 2,
+    status: "success",
+    team: [ids.wren, ids.mira, ids.isolde, ids.tobias],
+    failCount: 0,
+  },
+  { teamSize: 4, failsRequired: 1, status: "upcoming" },
+];
+
+const endRoles = {
+  [ids.wren]: "assassin",
+  [ids.ansel]: "percival",
+  [ids.mira]: "servant",
+  [ids.tobias]: "servant",
+  [ids.isolde]: "servant",
+  [ids.kay]: "morgana",
+  [ids.bram]: "mordred",
+} as const;
+
+const endBase: Omit<GameView, "phase"> = {
+  ...quest3Base,
+  you: asIsolde,
+  quests: endQuests,
+  questIndex: 4,
+  leaderId: ids.isolde,
+  rejections: 0,
+  score: { good: 3, evil: 1 },
+};
+
+export function assassinationView(host = false): GameView {
+  return {
+    ...endBase,
+    you: host ? asWrenAssassin : asIsolde,
+    phase: { name: "assassination" },
+  };
+}
+
+export function endingView(outcome: EndingOutcome, host = false): GameView {
+  const merlin = outcome === "hit" ? ids.tobias : ids.mira;
+
+  return {
+    ...endBase,
+    you: host ? asWrenAssassin : asIsolde,
+    phase: {
+      name: "game_over",
+      winner: outcome === "hit" ? "evil" : "good",
+      reason: outcome === "hit" ? "merlin_assassinated" : "merlin_survived",
+      roles: { ...endRoles, [merlin]: "merlin" },
+      assassinTargetId: ids.tobias,
+    },
+  };
+}
+
+export function lobbyAfter(host = false): LobbyView {
+  return {
+    stage: "lobby",
+    code: ROOM_CODE,
+    players: seatedPlayers.map((p) => ({ ...p, ready: false })),
+    settings,
+    you: { id: host ? ids.wren : ids.isolde, isHost: host },
+    startBlockers: [{ kind: "not_ready", playerIds: everyone }],
+  };
+}

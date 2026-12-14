@@ -192,7 +192,7 @@ export async function startEnding(
   await expect(page.locator("main[data-step='game_over']")).toBeVisible(
     STAGE_TIMEOUT,
   );
-  await expect.poll(() => staleInsets(page)).toBe(false);
+  await expect.poll(() => staleInsets(page), STAGE_TIMEOUT).toBe(false);
   await settleLayout(page);
 
   return room;
@@ -213,7 +213,7 @@ async function settleLayout(page: Page): Promise<void> {
 
         return still;
       },
-      { intervals: [0], timeout: 15_000 },
+      { ...STAGE_TIMEOUT, intervals: [0] },
     )
     .toBe(true);
   await page.evaluate(() => window.dispatchEvent(new Event("resize")));

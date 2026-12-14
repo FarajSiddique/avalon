@@ -570,10 +570,10 @@ after joining adds a Reload button.
     every room screen.
   - _Draw calls._ Each pine is one mesh with vertex colours (its trunk and
     three tiers merged), so the treeline in the wide end shot costs one call
-    a tree. `e2e/scene-cost-budget.json` records `ending_peak`, the busiest
-    frame of a hit and of a miss, at 5, 7 and 10 seats. The `?stats=1`
-    readout carries that frame as `busiest` (the most calls since the last
-    readout).
+    a tree. `e2e/scene-cost-budget.json` records `ending_peak`, the most calls
+    and the most triangles in any frame of a hit or a miss, at 5, 7 and 10
+    seats. The `?stats=1` readout carries them as `busiest` (each its own
+    maximum since the last readout).
 - **Tuning values.** Values that were hardcoded are tokens at their old
   values, in the "Tuning values" block of `src/styles/tokens.css`: Fraunces SOFT and
   WONK, display, eyebrow, button and label weights and tracking, panel

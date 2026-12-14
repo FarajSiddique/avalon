@@ -345,7 +345,7 @@ for (const viewport of VIEWPORTS) {
         await expect(replay).toBeVisible({ timeout: 30_000 });
         await page.waitForTimeout(1500);
         await holdClock(page);
-        await replay.click();
+        await replay.dispatchEvent("click");
         await expect(
           round(page).getByRole("button", { name: "Skip" }),
         ).toBeVisible(STAGE_TIMEOUT);

@@ -170,9 +170,10 @@ export function openSceneStats({
     const end = now();
     const counts = readCounts(info);
 
-    if (counts.calls > busiest.calls) {
-      busiest = { calls: counts.calls, triangles: counts.triangles };
-    }
+    busiest = {
+      calls: Math.max(busiest.calls, counts.calls),
+      triangles: Math.max(busiest.triangles, counts.triangles),
+    };
 
     const snapshot = {
       ...sample(counts, interval ?? end - start, dpr),

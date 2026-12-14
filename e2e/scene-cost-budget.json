@@ -16,7 +16,7 @@
       },
       "ending_peak": {
         "calls": 254,
-        "triangles": 39432
+        "triangles": 39486
       }
     },
     "5 seats, 1440 px": {
@@ -34,7 +34,7 @@
       },
       "ending_peak": {
         "calls": 268,
-        "triangles": 39906
+        "triangles": 40014
       }
     },
     "7 seats, 390 px": {
@@ -52,7 +52,7 @@
       },
       "ending_peak": {
         "calls": 278,
-        "triangles": 42410
+        "triangles": 42550
       }
     },
     "7 seats, 1440 px": {
@@ -70,7 +70,7 @@
       },
       "ending_peak": {
         "calls": 292,
-        "triangles": 42952
+        "triangles": 43078
       }
     },
     "10 seats, 390 px": {
@@ -88,7 +88,7 @@
       },
       "ending_peak": {
         "calls": 312,
-        "triangles": 46998
+        "triangles": 47138
       }
     },
     "10 seats, 1440 px": {
@@ -106,7 +106,7 @@
       },
       "ending_peak": {
         "calls": 326,
-        "triangles": 47558
+        "triangles": 47666
       }
     }
   }

@@ -17,6 +17,8 @@ const BUDGET_FILE = "e2e/scene-cost-budget.json";
 const budgetPath = path.resolve(import.meta.dirname, "scene-cost-budget.json");
 const UPDATE = process.env.SCENE_BUDGET_UPDATE === "1";
 
+test.describe.configure({ mode: UPDATE ? "serial" : "parallel" });
+
 const countsSchema = z.object({ calls: z.number(), triangles: z.number() });
 const sceneSchema = z.object({
   team_building: countsSchema,

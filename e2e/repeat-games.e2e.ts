@@ -37,6 +37,7 @@ test("three games in one tab give back their GPU objects and memory", async ({
     geometries: number;
     textures: number;
     programs: number;
+    heapBytes: number;
     heapMb: number;
   }> = [];
 
@@ -58,6 +59,7 @@ test("three games in one tab give back their GPU objects and memory", async ({
       geometries: counts.geometries,
       textures: counts.textures,
       programs: counts.programs,
+      heapBytes: heap,
       heapMb: Math.round((heap / 1024 / 1024) * 10) / 10,
     });
   }
@@ -86,7 +88,7 @@ test("three games in one tab give back their GPU objects and memory", async ({
     programs: first.programs,
   });
   expect(
-    third.heapMb,
+    third.heapBytes,
     `JS heap after a forced GC: ${JSON.stringify(after)}`,
-  ).toBeLessThanOrEqual(first.heapMb * (1 + HEAP_GROWTH_LIMIT));
+  ).toBeLessThanOrEqual(first.heapBytes * (1 + HEAP_GROWTH_LIMIT));
 });

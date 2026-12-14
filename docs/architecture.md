@@ -1130,8 +1130,11 @@ held, not guessed.
   below 600 px on the short side, with its pixel ratio cap), draw calls and
   triangles for one whole composited frame, frame time p50 and p95 over the
   last 240 frames, the longest frame, GPU objects (geometries, textures,
-  programs), the longest main-thread task, and the time to the first frame.
-  The same numbers are on `[data-stage-host]` as `data-scene-stats` (JSON).
+  programs), the latest main-thread long task (50 ms or more, with when it
+  happened), and the time to the first frame. `[data-stage-host]` carries
+  part of this as `data-scene-stats` (JSON): draw calls, triangles, GPU
+  objects, frame p50, p95 and longest, the frame count and the pixel ratio.
+  The GPU name, tier, long task and build time are on the strip only.
   The strip is `aria-hidden`, takes no taps, and shows no names or roles.
   Without the flag nothing is measured and nothing is drawn
   (`src/client/scene-stats.ts`, `src/components/stage/stats-overlay.tsx`).

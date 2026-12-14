@@ -88,7 +88,8 @@ say("");
 say(`Room ${code}, ${seatCount - 1} bots seated.`);
 say(`Open this on the phone and join as the last player:`);
 say(`  ${base}/room/${code}?stats=1`);
-say("Keys during the game: m = Assassin names Merlin, d = names a decoy,");
+say("Keys: c = continue after the team-building reading,");
+say("m = Assassin names Merlin, d = names a decoy,");
 say("r = back to the lobby after the game, q = quit.");
 say("");
 
@@ -219,7 +220,19 @@ function gameStep(view) {
   } else if (phase.name === "team_building") {
     const leader = botById(view.leaderId);
 
-    if (leader) {
+    const reading = view.questIndex === 0 && view.proposals.length === 0;
+
+    if (leader && reading && !sent.has(`held:${game}`)) {
+      tell(
+        `hold:${game}`,
+        "Team building: take the reading on the phone, then press c to continue.",
+      );
+
+      if (pendingKey === "c") {
+        pendingKey = null;
+        sent.add(`held:${game}`);
+      }
+    } else if (leader) {
       sendOnce(`propose:${round}`, leader, {
         type: "propose_team",
         playerIds: questTeam(phase.teamSize),
@@ -340,7 +353,7 @@ process.stdin.on("data", (chunk) => {
     process.exit(0);
   }
 
-  if (key === "m" || key === "d" || key === "r") {
+  if (key === "c" || key === "m" || key === "d" || key === "r") {
     pendingKey = key;
   }
 });

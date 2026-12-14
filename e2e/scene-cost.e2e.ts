@@ -1,11 +1,18 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
-import { closePlayers, newPlayer, onStage } from "./room-helpers";
+import {
+  closePlayers,
+  holdClock,
+  newPlayer,
+  onStage,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
 import {
   expectNoGameData,
   NARROW,
+  readStats,
   settledCounts,
   statsTable,
   WIDE,
@@ -24,21 +31,38 @@ const sceneSchema = z.object({
   team_building: countsSchema,
   assassination: countsSchema,
   game_over: countsSchema,
-  ending_peak: z.string(),
+  ending_peak: countsSchema,
 });
 const budgetSchema = z.object({
   tolerance: z.number(),
   scenes: z.record(z.string(), sceneSchema),
 });
 
-const CHECKPOINTS = ["team_building", "assassination", "game_over"] as const;
+const CHECKPOINTS = [
+  "team_building",
+  "assassination",
+  "game_over",
+  "ending_peak",
+] as const;
+
+const STEP = 100;
+const BEFORE_STRIKE = 2000;
+const PAST_END = 6500;
 
 type Checkpoint = (typeof CHECKPOINTS)[number];
 type Counts = z.infer<typeof countsSchema>;
 type Measured = Record<string, Partial<Record<Checkpoint, Counts>>>;
 
-const ENDING_STUB =
-  "pending: PR 3 seeks the ending to its peak and sets this budget";
+async function frameAfter(page: Page, ms: number) {
+  await page.clock.fastForward(ms);
+  const snapshot = await readStats(page);
+
+  if (!snapshot) {
+    throw new Error("The scene stats disappeared");
+  }
+
+  return snapshot;
+}
 
 function readBudget() {
   return budgetSchema.parse(JSON.parse(readFileSync(budgetPath, "utf8")));
@@ -83,9 +107,10 @@ function writeBudget(measured: Measured): void {
   const budget = readBudget();
 
   for (const [scene, checkpoints] of Object.entries(measured)) {
-    const { team_building, assassination, game_over } = checkpoints;
+    const { team_building, assassination, game_over, ending_peak } =
+      checkpoints;
 
-    if (!team_building || !assassination || !game_over) {
+    if (!team_building || !assassination || !game_over || !ending_peak) {
       throw new Error(`${scene} is missing a checkpoint`);
     }
 
@@ -93,7 +118,7 @@ function writeBudget(measured: Measured): void {
       team_building,
       assassination,
       game_over,
-      ending_peak: budget.scenes[scene]?.ending_peak ?? ENDING_STUB,
+      ending_peak,
     };
   }
 
@@ -130,7 +155,7 @@ for (const seats of [5, 7, 10]) {
   }) => {
     test.setTimeout(360_000);
     const viewports = [NARROW, WIDE];
-    const table = await statsTable(browser, seats, viewports);
+    const table = await statsTable(browser, seats, viewports, {}, true);
     const measured: Measured = {};
 
     const record = async (checkpoint: Checkpoint) => {
@@ -153,8 +178,60 @@ for (const seats of [5, 7, 10]) {
     await table.winQuests(3);
     await table.onStep("assassination");
     await record("assassination");
-    await table.assassinate(true);
+
+    const playEnding = async () => {
+      for (const page of table.pages) {
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await holdClock(page);
+      }
+
+      await table.name(true);
+
+      for (const [index, page] of table.pages.entries()) {
+        const width = viewports[index]?.width ?? 0;
+        const scene = `${seats} seats, ${width} px`;
+
+        await expect(page.locator("main[data-step='game_over']")).toBeVisible(
+          STAGE_TIMEOUT,
+        );
+        let before = await frameAfter(page, STEP);
+        let at = STEP;
+
+        for (; at < BEFORE_STRIKE; at += STEP) {
+          before = await frameAfter(page, STEP);
+        }
+
+        let peak = { calls: before.calls, triangles: before.triangles };
+
+        for (; at < PAST_END; at += STEP) {
+          const frame = await frameAfter(page, STEP);
+
+          expect(
+            frame.programs,
+            `${scene}: a shader compiled ${at} ms into the ending`,
+          ).toBe(before.programs);
+
+          if (frame.calls > peak.calls) {
+            peak = { calls: frame.calls, triangles: frame.triangles };
+          }
+        }
+
+        measured[scene] = { ...measured[scene], ending_peak: peak };
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.clock.resume();
+      }
+    };
+
+    await playEnding();
     await record("game_over");
+
+    for (const checkpoints of Object.values(measured)) {
+      const { ending_peak: peak, game_over: end } = checkpoints;
+
+      if (peak && end && end.calls > peak.calls) {
+        checkpoints.ending_peak = end;
+      }
+    }
 
     test.info().annotations.push({
       type: "scene cost",

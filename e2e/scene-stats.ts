@@ -119,8 +119,13 @@ export async function openStatsPage(
   seat: Omit<Phone, "scene">,
   code: string,
   viewport: Viewport,
+  clock = false,
 ): Promise<Page> {
   const page = await seat.context.newPage();
+
+  if (clock) {
+    await page.clock.install();
+  }
 
   await page.setViewportSize(viewport);
   await page.goto(`/room/${code}?stats=1`);
@@ -149,6 +154,7 @@ export async function statsTable(
   seatCount: number,
   viewports: ReadonlyArray<Viewport>,
   options: BrowserContextOptions = {},
+  clock = false,
 ) {
   const table = await questTableKeeping(browser, options, () => false, {
     names: TABLE_NAMES.slice(0, seatCount),
@@ -163,7 +169,7 @@ export async function statsTable(
       throw new Error(`No seat ${index}`);
     }
 
-    const scene = await openStatsPage(seat, table.code, viewport);
+    const scene = await openStatsPage(seat, table.code, viewport, clock);
 
     table.phones.push(Object.assign(seat, { scene }));
     pages.push(scene);
@@ -198,7 +204,7 @@ export async function statsTable(
     }
   };
 
-  const assassinate = async (merlin: boolean) => {
+  const name = async (merlin: boolean) => {
     const assassin = withRole("assassin");
     const target = merlin
       ? withRole("merlin")
@@ -209,6 +215,10 @@ export async function statsTable(
     }
 
     await table.act(assassin, { type: "assassinate", targetId: target.id });
+  };
+
+  const assassinate = async (merlin: boolean) => {
+    await name(merlin);
 
     for (const page of pages) {
       await expect(page.locator("[data-verdict]")).toBeVisible(STAGE_TIMEOUT);
@@ -260,6 +270,7 @@ export async function statsTable(
     pages,
     winQuests,
     onStep,
+    name,
     assassinate,
     backToLobby,
     startAgain,

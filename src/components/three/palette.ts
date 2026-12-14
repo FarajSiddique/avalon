@@ -62,6 +62,10 @@ const ART_TOKENS = [
   "skin-starborn",
   "mark",
   "lady",
+  "good",
+  "evil",
+  "charm",
+  "eclipse",
 ] as const;
 
 export type ArtToken = (typeof ART_TOKENS)[number];

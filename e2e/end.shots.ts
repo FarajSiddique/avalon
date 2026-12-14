@@ -1,9 +1,11 @@
+import { renameSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { capturer, VIEWPORTS } from "./game-capture";
+import { capturer, frameCapturer, VIEWPORTS } from "./game-capture";
 import { questTableKeeping, roleOf, round, type Seat } from "./quest-table";
 import { startEnding } from "./mock-room";
 import {
   closePlayers,
+  holdClock,
   newPlayer,
   openGamePage,
   STAGE_TIMEOUT,
@@ -12,6 +14,18 @@ import {
 test.afterEach(closePlayers);
 
 type Viewport = (typeof VIEWPORTS)[number];
+
+const BEATS = [
+  [600, "rise"],
+  [1400, "seal"],
+  [2100, "eve"],
+  [2500, "strike"],
+  [3300, "turn"],
+  [4300, "verdict"],
+  [5600, "end"],
+] as const;
+
+const STEP = 100;
 
 async function over(page: Page, reason: string): Promise<void> {
   const verdict = page.locator("[data-verdict]");
@@ -311,6 +325,51 @@ for (const viewport of VIEWPORTS) {
       await still(page, "47-end-ending-replay");
       await full(page, "47-end-ending-replay");
     });
+
+    for (const outcome of ["hit", "miss"] as const) {
+      test(`4c the charm ${outcome}`, async ({ browser }) => {
+        test.setTimeout(180_000);
+        const { context, page } = await newPlayer(browser, {
+          viewport,
+          deviceScaleFactor: viewport.width < 600 ? 2 : 1,
+          reducedMotion: "no-preference",
+          recordVideo: { dir: test.info().outputPath("raw"), size: viewport },
+        });
+        const frame = frameCapturer(viewport.width);
+        const replay = round(page).getByRole("button", {
+          name: "Replay ending",
+        });
+
+        await startEnding(page, outcome, true);
+        await page.clock.resume();
+        await expect(replay).toBeVisible({ timeout: 30_000 });
+        await page.waitForTimeout(1500);
+        await holdClock(page);
+        await replay.click();
+        await expect(
+          round(page).getByRole("button", { name: "Skip" }),
+        ).toBeVisible(STAGE_TIMEOUT);
+
+        let at = 0;
+
+        for (const [index, [beat, label]] of BEATS.entries()) {
+          for (; at < beat; at += STEP) {
+            await page.clock.fastForward(STEP);
+          }
+
+          await frame(page, `48-end-charm-${outcome}-${index + 1}-${label}`);
+        }
+
+        await expect(replay).toBeVisible(STAGE_TIMEOUT);
+        const video = page.video();
+
+        await context.close();
+
+        if (video) {
+          renameSync(await video.path(), test.info().outputPath("video.webm"));
+        }
+      });
+    }
 
     test("4c the Assassin names Merlin", async ({ browser }) => {
       test.setTimeout(600_000);

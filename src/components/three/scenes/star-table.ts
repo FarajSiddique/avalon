@@ -54,7 +54,9 @@ import {
   mixPose,
   type Pose,
   shotPose,
+  type ShotInput,
 } from "./table-shots";
+import { EndingView } from "./ending-view";
 import {
   clearing,
   constellations,
@@ -66,6 +68,7 @@ import {
 const SEATS = 10;
 
 export const createStarTable: CreateConcept = ({
+  renderer,
   palette: p,
   lite,
   displayFont,
@@ -97,7 +100,9 @@ export const createStarTable: CreateConcept = ({
 
   scene.add(shooter.object);
 
-  scene.add(new HemisphereLight(p["hill-0"], p["ground-dark"], 1.6));
+  const hemisphere = new HemisphereLight(p["hill-0"], p["ground-dark"], 1.6);
+
+  scene.add(hemisphere);
   const moonLight = new DirectionalLight(p.moon, 1.4);
 
   moonLight.position.set(-10, 40, -6);
@@ -346,6 +351,10 @@ export const createStarTable: CreateConcept = ({
   );
 
   const play = new TablePlayView(p, bin, scene, seating, displayFont);
+  const ending = new EndingView(p, bin, scene, seating);
+
+  seating.motion = (id) => ending.motion(id);
+  ending.prepare(renderer, camera, scene);
   const fireScale = fire.object.scale.x;
 
   let layout: Layout = { width: 1, height: 1, aspect: 1, wide: false };
@@ -354,6 +363,7 @@ export const createStarTable: CreateConcept = ({
   const lobbyLook = new Vector3(0, 1.5, -0.7);
   let turns = 0;
   const framed = makePose();
+  const scripted = makePose();
   const target = makePose();
   const moveFrom = makePose();
   let moveId = -1;
@@ -376,16 +386,18 @@ export const createStarTable: CreateConcept = ({
   };
 
   const placeFrame = (time: number, pointer: Pointer, shot: ShotMove) => {
+    const input: ShotInput = {
+      layout,
+      standing: seating.standing(),
+      teamIds: play.teamIds(),
+      youAz: play.youAzimuth(),
+      cardCorners: play.cardCorners(corners),
+      time,
+      pointer,
+    };
+
     if (shot.to) {
-      shotPose(target, shot.to, {
-        layout,
-        standing: seating.standing(),
-        teamIds: play.teamIds(),
-        youAz: play.youAzimuth(),
-        cardCorners: play.cardCorners(corners),
-        time,
-        pointer,
-      });
+      shotPose(target, shot.to, input);
     } else {
       lobbyPose(target, time, pointer);
     }
@@ -404,6 +416,10 @@ export const createStarTable: CreateConcept = ({
       copyPose(framed, target);
     } else {
       mixPose(framed, moveFrom, target, easeInOut(shot.progress));
+    }
+
+    if (ending.pose(scripted, framed, input)) {
+      copyPose(framed, scripted);
     }
   };
 
@@ -425,9 +441,14 @@ export const createStarTable: CreateConcept = ({
         shotNow = shot;
       }
 
+      ending.update(camera);
       seating.update(dt, time);
       play.update(dt, time, camera);
       placeFrame(time, pointer, shotNow);
+      const night = ending.dim();
+
+      hemisphere.intensity = 1.6 * night;
+      moonLight.intensity = 1.4 * night;
       frame(b);
       const heroAz = -0.4 + time * 0.03 + pointer.x * 0.45;
       const heroDist = layout.aspect < 1 ? 24 : 20;
@@ -507,6 +528,7 @@ export const createStarTable: CreateConcept = ({
     },
     setPlay(next) {
       play.set(next);
+      ending.set(next?.ending ?? null);
     },
     pick(x, y) {
       camera.updateMatrixWorld();
@@ -539,6 +561,7 @@ export const createStarTable: CreateConcept = ({
       return seating.seated();
     },
     dispose() {
+      ending.dispose();
       play.dispose();
       seating.dispose();
       bin.addTree(scene);

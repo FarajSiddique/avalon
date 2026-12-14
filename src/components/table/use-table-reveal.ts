@@ -200,6 +200,9 @@ export class EndingClock implements Clock {
 
   read = (): number => this.reached;
 
+  elapsed = (): number =>
+    this.start === null ? 0 : this.host.now() - this.start;
+
   seek = (at: number): void => {
     this.start = this.host.now() - at;
     this.heard = this.cues.filter((c) => c.at < at).length;
@@ -222,7 +225,12 @@ type Opened =
       turns: ReadonlyArray<number>;
       timedOut: boolean;
     }
-  | { kind: "ending"; phase: GameOverPhase; script: EndingScript }
+  | {
+      kind: "ending";
+      phase: GameOverPhase;
+      script: EndingScript;
+      elapsed: () => number;
+    }
   | { kind: "answer"; targetId: PlayerId; alignment: Alignment }
   | {
       kind: "lady";
@@ -329,16 +337,20 @@ function answerIn(seen: GameView, view: GameView): Array<Open> {
 
 function endingOpen(phase: GameOverPhase, view: GameView): Open {
   const script = endingScript(phase);
+  const clock = new EndingClock(script);
 
   return {
     kind: "ending",
     phase,
     script,
+    elapsed: clock.elapsed,
     before: view,
-    clock: new EndingClock(script),
+    clock,
     skipped: false,
   };
 }
+
+const ENDED = (): number => Infinity;
 
 function newsIn(seen: GameView, view: GameView): Array<Open> {
   const before: Before = seen;
@@ -450,11 +462,14 @@ export type TableReveal = CardReveal | AnswerReveal | LadyLineReveal;
 export interface EndingReveal extends RevealBase {
   kind: "ending";
   winner: Alignment;
+  phase: GameOverPhase;
   solid: boolean;
   struck: boolean;
+  merlin: boolean;
   verdict: boolean;
   turned: boolean;
   played: boolean;
+  elapsed: () => number;
   replay: () => void;
 }
 
@@ -588,11 +603,14 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
           close: noop,
           kind: "ending",
           winner: phase.winner,
+          phase,
           solid: true,
           struck: true,
+          merlin: true,
           verdict: true,
           turned: true,
           played: false,
+          elapsed: ENDED,
           replay,
         }
       : null;
@@ -635,12 +653,15 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
       ...base,
       kind: "ending",
       winner: open.phase.winner,
+      phase: open.phase,
       solid: frame.solid,
       struck: frame.struck,
+      merlin: frame.merlin,
       verdict: frame.verdict,
       turned: frame.turned,
       moving: playing,
       played: true,
+      elapsed: done ? ENDED : open.elapsed,
       replay,
     };
   }

@@ -3,6 +3,7 @@ import type { Role } from "@/shared/roles";
 import type { GameView, WinReason } from "@/shared/views";
 import {
   assassinationWords,
+  endingCaption,
   hostWaitLine,
   nameButton,
   namingOf,
@@ -195,5 +196,57 @@ describe("the opening of the ending", () => {
 
   it("has no opening when nobody was named", () => {
     expect(namingOf(phaseOf(over("three_quests_failed")))).toBeNull();
+  });
+});
+
+function captionFor(
+  outcome: EndingOutcome,
+  you: GameView["you"],
+  beat: { struck: boolean; merlin: boolean },
+) {
+  const view = { ...endingView(outcome), you };
+
+  return endingCaption(view, phaseOf(view), beat);
+}
+
+describe("the ending's captions", () => {
+  const isolde = endingView("hit").you;
+  const wren = { ...isolde, id: ids.wren, role: "assassin" as const };
+  const tobias = { ...isolde, id: ids.tobias };
+  const mira = { ...isolde, id: ids.mira };
+
+  const before = { struck: false, merlin: false };
+  const struck = { struck: true, merlin: false };
+  const revealed = { struck: true, merlin: true };
+
+  it("opens with the naming for a hit and a miss alike", () => {
+    for (const you of [isolde, wren, tobias]) {
+      expect(captionFor("hit", you, before)).toBe(
+        captionFor("miss", you, before),
+      );
+      expect(captionFor("hit", you, before)).toBe(
+        openingFor("hit", you).caption,
+      );
+    }
+  });
+
+  it("says Merlin is found at the strike of a hit", () => {
+    expect(captionFor("hit", isolde, struck)).toBe("Merlin is found.");
+    expect(captionFor("hit", wren, revealed)).toBe("Merlin is found.");
+    expect(captionFor("hit", tobias, struck)).toBe("You are found.");
+  });
+
+  it("says who was fooled at the strike of a miss, then names Merlin", () => {
+    expect(captionFor("miss", isolde, struck)).toBe("Tobias fooled Wren.");
+    expect(captionFor("miss", wren, struck)).toBe("Tobias fooled you.");
+    expect(captionFor("miss", tobias, struck)).toBe("You fooled Wren.");
+    expect(captionFor("miss", isolde, revealed)).toBe("Mira was Merlin.");
+    expect(captionFor("miss", mira, revealed)).toBe("You were Merlin.");
+  });
+
+  it("has no caption when nobody was named", () => {
+    const view = over("five_rejections");
+
+    expect(endingCaption(view, phaseOf(view), revealed)).toBe("");
   });
 });

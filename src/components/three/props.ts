@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  BufferAttribute,
   type BufferGeometry,
   Color,
   ConeGeometry,
@@ -15,6 +16,7 @@ import {
   PointLight,
   Vector3,
 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   type Animated,
   type Bin,
@@ -83,38 +85,61 @@ export function jitter(
   return geometry;
 }
 
-export function pine(bin: Bin, p: Palette, height: number, seed = 1): Group {
-  const group = new Group();
+function tinted(geometry: BufferGeometry, color: Color): BufferGeometry {
+  const count = geometry.getAttribute("position").count;
+  const colors = new Float32Array(count * 3);
+
+  for (let i = 0; i < count; i++) {
+    colors.set([color.r, color.g, color.b], i * 3);
+  }
+
+  geometry.setAttribute("color", new BufferAttribute(colors, 3));
+
+  return geometry;
+}
+
+export function pine(bin: Bin, p: Palette, height: number, seed = 1): Mesh {
   const random = seededRandom(seed);
-  const needles = standard(bin, p.tree);
-  const lit = standard(bin, p["tree-light"]);
-  const trunk = new Mesh(
-    bin.add(
-      new CylinderGeometry(height * 0.04, height * 0.06, height * 0.2, 6),
-    ),
-    standard(bin, p.trunk),
+  const trunk = new CylinderGeometry(
+    height * 0.04,
+    height * 0.06,
+    height * 0.2,
+    6,
   );
 
-  trunk.position.y = height * 0.1;
-  group.add(trunk);
+  trunk.translate(0, height * 0.1, 0);
+  const parts = [tinted(trunk, p.trunk)];
   const tiers = 3;
 
   for (let i = 0; i < tiers; i++) {
     const r = height * (0.3 - i * 0.07);
     const h = height * (0.42 - i * 0.06);
-    const cone = new Mesh(
-      bin.add(
-        jitter(new ConeGeometry(r, h, 7, 1), height * 0.03, seed * 7 + i),
-      ),
-      i === tiers - 1 && random() > 0.5 ? lit : needles,
+    const cone = jitter(
+      new ConeGeometry(r, h, 7, 1),
+      height * 0.03,
+      seed * 7 + i,
     );
+    const color = i === tiers - 1 && random() > 0.5 ? p["tree-light"] : p.tree;
 
-    cone.position.y = height * (0.32 + i * 0.22);
-    cone.rotation.y = random() * Math.PI;
-    group.add(cone);
+    cone.rotateY(random() * Math.PI);
+    cone.translate(0, height * (0.32 + i * 0.22), 0);
+    parts.push(tinted(cone, color));
   }
 
-  return group;
+  const merged = mergeGeometries(parts);
+
+  for (const part of parts) {
+    part.dispose();
+  }
+
+  if (!merged) {
+    throw new Error("The pine parts do not merge");
+  }
+
+  return new Mesh(
+    bin.add(merged),
+    standard(bin, new Color(1, 1, 1), { vertexColors: true }),
+  );
 }
 
 export function wavePennants(root: Group, time: number): void {

@@ -46,7 +46,7 @@ export function mixPose(out: Pose, a: Pose, b: Pose, t: number): Pose {
   return out;
 }
 
-interface ShotInput {
+export interface ShotInput {
   layout: Layout;
   standing: ReadonlyArray<Standing>;
   teamIds: ReadonlyArray<string>;
@@ -54,6 +54,45 @@ interface ShotInput {
   cardCorners: ReadonlyArray<Vector3>;
   time: number;
   pointer: Pointer;
+  namedId?: string | null;
+  merlinId?: string | null;
+}
+
+interface Close {
+  back: number;
+  height: number;
+  lookY: number;
+  turn: number;
+}
+
+const NAMED_CLOSE: Record<"phone" | "wide", Close> = {
+  phone: { back: 7.7, height: 3.28, lookY: 2.36, turn: 0.42 },
+  wide: { back: 6.25, height: 3.28, lookY: 2.36, turn: 0.42 },
+};
+
+const MERLIN_CLOSE: Record<"phone" | "wide", Close> = {
+  phone: { back: 8.2, height: 3.85, lookY: 2.51, turn: -0.42 },
+  wide: { back: 6.5, height: 3.85, lookY: 2.51, turn: -0.42 },
+};
+
+export const WIDE_LOOK = new Vector3(0, 3.52, 0);
+
+function closeOn(out: Pose, s: Standing, close: Close, phone: boolean): Pose {
+  const ux = Math.cos(s.angle);
+  const uz = Math.sin(s.angle);
+  const ix = -ux * Math.cos(close.turn) + uz * Math.sin(close.turn);
+  const iz = -uz * Math.cos(close.turn) - ux * Math.sin(close.turn);
+  const cx = s.at.x + ix * close.back;
+  const cz = s.at.z + iz * close.back;
+
+  out.az = Math.atan2(cx, cz);
+  out.dist = Math.hypot(cx, cz);
+  out.height = close.height;
+  out.look.set(s.at.x, close.lookY, s.at.z);
+  out.fov = phone ? 46 : 40;
+  out.tallFov = phone ? 56 : 50;
+
+  return out;
 }
 
 const TAG_H = 22;
@@ -148,6 +187,33 @@ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
       out.dist = Math.hypot(cx, cz);
       out.height = (phone ? 3.9 : 3.5) + pointer.y * 0.15;
       out.look.set(you.at.x, phone ? 2.1 : 2.0, you.at.z);
+      out.fov = phone ? 46 : 40;
+      out.tallFov = phone ? 56 : 50;
+
+      return out;
+    }
+
+    case "named": {
+      const who = standing.find((s) => s.id === input.namedId);
+
+      return who
+        ? closeOn(out, who, NAMED_CLOSE[phone ? "phone" : "wide"], phone)
+        : shotPose(out, "wide", input);
+    }
+
+    case "merlin": {
+      const who = standing.find((s) => s.id === input.merlinId);
+
+      return who
+        ? closeOn(out, who, MERLIN_CLOSE[phone ? "phone" : "wide"], phone)
+        : shotPose(out, "wide", input);
+    }
+
+    case "wide": {
+      out.az = 0;
+      out.dist = phone ? 21 : 14.8;
+      out.height = 6.35;
+      out.look.copy(WIDE_LOOK);
       out.fov = phone ? 46 : 40;
       out.tallFov = phone ? 56 : 50;
 

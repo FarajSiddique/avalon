@@ -45,7 +45,10 @@ export const CUE_NAMES = [
   "quest-success",
   "quest-fail",
   "crown-pass",
+  "charm-rise",
   "assassin-strike",
+  "rebound",
+  "eclipse",
   "good-wins",
   "evil-wins",
 ] as const;
@@ -532,6 +535,46 @@ export const CUES: Record<CueName, CueSpec> = {
         gain: 0.028,
         dark: true,
       });
+    },
+  },
+  "charm-rise": {
+    length: 1.3,
+    render: (c, out, at) => {
+      glide(c, out, at, pitch(3), pitch(10), 1.1, 0.018);
+      run(
+        [5, 7, 10],
+        0.28,
+        (f, t) => chime(c, out, t, f, { gain: 0.045, decay: 0.45 }),
+        at + 0.1,
+      );
+      breath(c, out, at, 1.1, {
+        from: 1800,
+        to: 5200,
+        gain: 0.012,
+        q: 2,
+        offset: 0.6,
+      });
+    },
+  },
+  rebound: {
+    length: 1.2,
+    render: (c, out, at) => {
+      flick(c, out, at, 3200, 0.04, 0.9);
+      chime(c, out, at + 0.02, pitch(12), { gain: 0.07, decay: 0.8 });
+      harp(c, out, at + 0.02, pitch(7), { gain: 0.07, decay: 0.9 });
+      glide(c, out, at + 0.1, pitch(7), pitch(14), 0.45, 0.02);
+    },
+  },
+  eclipse: {
+    length: 1.6,
+    render: (c, out, at) => {
+      pad(c, out, at, [pitch(-12), pitch(-6)], 1.55, {
+        gain: 0.03,
+        dark: true,
+        attack: 0.35,
+      });
+      glide(c, out, at + 0.1, pitch(-1), pitch(-8), 1.2, 0.016);
+      thump(c, out, at + 0.12, { gain: 0.07, frequency: 62 });
     },
   },
   "good-wins": {

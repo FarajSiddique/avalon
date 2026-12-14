@@ -111,6 +111,67 @@ function drawEmblem(emblem: Emblem): HTMLCanvasElement {
   return canvas;
 }
 
+export interface FigureMotion {
+  lift: number;
+  tilt: number;
+  spin: number;
+  scale: number;
+}
+
+export const STILL: FigureMotion = { lift: 0, tilt: 0, spin: 0, scale: 1 };
+
+const HOP_HEIGHT = 0.68;
+const HOP_SECONDS = 0.5;
+const RECOIL_SECONDS = 1;
+const DISSOLVE_RISE = 2;
+const DISSOLVE_TURNS = 8;
+
+export function hop(seconds: number, hops = 2): FigureMotion {
+  if (seconds <= 0 || seconds >= hops * HOP_SECONDS) {
+    return STILL;
+  }
+
+  const phase = (seconds % HOP_SECONDS) / HOP_SECONDS;
+  const lift = HOP_HEIGHT * Math.sin(phase * Math.PI);
+
+  return {
+    lift,
+    tilt: 0,
+    spin: 0,
+    scale: 1 + 0.05 * Math.sin(phase * Math.PI * 2),
+  };
+}
+
+export function recoil(seconds: number): FigureMotion {
+  if (seconds <= 0 || seconds >= RECOIL_SECONDS) {
+    return STILL;
+  }
+
+  const fade = (1 - seconds / RECOIL_SECONDS) ** 2;
+
+  return {
+    lift: 0,
+    tilt: -Math.sin(seconds * 12) * 0.32 * fade,
+    spin: 0,
+    scale: 1,
+  };
+}
+
+export function dissolve(progress: number): FigureMotion {
+  const t = Math.min(1, Math.max(0, progress));
+
+  if (t <= 0) {
+    return STILL;
+  }
+
+  return {
+    lift: DISSOLVE_RISE * t * t,
+    tilt: 0,
+    spin: DISSOLVE_TURNS * t * t,
+    scale: 1 - t * t * (3 - 2 * t),
+  };
+}
+
 export interface Figure {
   group: Group;
   setAway(away: boolean): void;

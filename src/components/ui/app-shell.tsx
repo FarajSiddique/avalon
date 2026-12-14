@@ -6,6 +6,7 @@ import {
   StageProvider,
   type IsNextInFlow,
 } from "@/components/stage/stage-context";
+import { StatsOverlay } from "@/components/stage/stats-overlay";
 import { SoundToggle } from "@/components/ui/sound-toggle";
 
 export function AppShell({
@@ -31,6 +32,7 @@ export function AppShell({
         {children}
       </StageProvider>
       <SoundToggle />
+      <StatsOverlay />
     </div>
   );
 }

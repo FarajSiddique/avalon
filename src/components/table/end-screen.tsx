@@ -11,13 +11,11 @@ import { useStagePlayers } from "@/components/stage/stage-context";
 import type { SeatMark } from "@/components/stage/stage-tags";
 import type { TablePlay } from "@/components/three/types";
 import { CandidateList } from "./candidate-list";
-import { EndingSky } from "./ending-sky";
 import {
   assassinationWords,
+  endingCaption,
   hostWaitLine,
   nameButton,
-  namingOf,
-  openingLine,
   verdictTitle,
 } from "./end-words";
 import { turnLine, turnTitle, waitingLine } from "./game-words";
@@ -201,6 +199,8 @@ export function EndScreen({
   const markTone = lady.holder ? "lady" : "fail";
   const waiting = !card && phase.name === "assassination";
   const skipped = reveal?.skipped ?? false;
+  const endingPhase = over && !card ? (ending?.phase ?? null) : null;
+  const elapsed = ending?.elapsed ?? null;
   const scene = useMemo<TablePlay>(
     () => ({
       shot: cards ? "cards" : "table",
@@ -212,8 +212,11 @@ export function EndScreen({
       skipped,
       mark: markId ? { id: markId, solid: markSolid, tone: markTone } : null,
       waiting,
+      ending: endingPhase && elapsed ? { phase: endingPhase, elapsed } : null,
     }),
     [
+      endingPhase,
+      elapsed,
       cards,
       cardsShown,
       cardsSettled,
@@ -257,8 +260,12 @@ export function EndScreen({
   );
 
   const quest = `Quest ${view.questIndex + 1}`;
-  const naming = over ? namingOf(over) : null;
-  const caption = naming ? openingLine(view, naming) : "";
+  const caption = over
+    ? endingCaption(view, over, {
+        struck,
+        merlin: !ending || ending.merlin,
+      })
+    : "";
   let announce: string | undefined;
   let shown: Shown;
 
@@ -564,14 +571,6 @@ export function EndScreen({
               "data-skip": !motion,
             }
           : undefined
-      }
-      backdrop={
-        over && !card && struck ? (
-          <EndingSky
-            winner={over.winner}
-            playing={ending?.played === true && !ending.skipped}
-          />
-        ) : null
       }
       announce={announce}
       peek={shown.peek}

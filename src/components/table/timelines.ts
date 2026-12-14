@@ -43,9 +43,17 @@ export const ENDING_OPENING = {
 } as const;
 
 export const ENDING_BRANCH = {
-  verdict: { good: 1200, evil: 1300 },
+  merlin: 700,
+  eclipse: 300,
+  verdict: 1800,
   roles: 240,
-  end: 700,
+  end: 3300,
+} as const;
+
+export const SHORT_ENDING = {
+  verdict: 1000,
+  roles: 1240,
+  end: 2500,
 } as const;
 
 export const LATE_CUE = 250;
@@ -53,6 +61,7 @@ export const LATE_CUE = 250;
 export interface EndingBeats {
   solid: number;
   strike: number;
+  merlin: number;
   verdict: number;
   roles: number;
   end: number;
@@ -71,52 +80,72 @@ export interface EndingScript {
 export interface EndingFrame {
   solid: boolean;
   struck: boolean;
+  merlin: boolean;
   verdict: boolean;
   turned: boolean;
   done: boolean;
   cues: ReadonlyArray<CueName>;
 }
 
-function opening(named: boolean): EndingScript {
-  return named
-    ? {
-        beats: {
-          solid: ENDING_OPENING.solid,
-          strike: ENDING_OPENING.strike,
-          verdict: ENDING_OPENING.strike,
-          roles: ENDING_OPENING.strike,
-          end: ENDING_OPENING.strike,
-        },
-        cues: [{ cue: "assassin-strike", at: 0 }],
-      }
-    : {
-        beats: { solid: 0, strike: 0, verdict: 0, roles: 0, end: 0 },
-        cues: [],
-      };
-}
+const OPENING: EndingScript = {
+  beats: {
+    solid: ENDING_OPENING.solid,
+    strike: ENDING_OPENING.strike,
+    merlin: ENDING_OPENING.strike,
+    verdict: ENDING_OPENING.strike,
+    roles: ENDING_OPENING.strike,
+    end: ENDING_OPENING.strike,
+  },
+  cues: [{ cue: "charm-rise", at: 0 }],
+};
 
 function branch(start: EndingScript, winner: Alignment): EndingScript {
   const { strike } = start.beats;
-  const verdict = strike + ENDING_BRANCH.verdict[winner];
+  const verdict = strike + ENDING_BRANCH.verdict;
   const roles = verdict + ENDING_BRANCH.roles;
+  const struck: ReadonlyArray<TimedCue> =
+    winner === "good"
+      ? [{ cue: "rebound", at: strike }]
+      : [
+          { cue: "assassin-strike", at: strike },
+          { cue: "eclipse", at: strike + ENDING_BRANCH.eclipse },
+        ];
 
   return {
     beats: {
       ...start.beats,
+      merlin: strike + ENDING_BRANCH.merlin,
       verdict,
       roles,
-      end: verdict + ENDING_BRANCH.end,
+      end: strike + ENDING_BRANCH.end,
     },
     cues: [
       ...start.cues,
-      { cue: winner === "good" ? "good-wins" : "evil-wins", at: strike },
-      { cue: "votes-turn", at: roles },
+      ...struck,
+      { cue: winner === "good" ? "good-wins" : "evil-wins", at: verdict },
     ],
   };
 }
 
+const SHORT: EndingScript = {
+  beats: {
+    solid: 0,
+    strike: 0,
+    merlin: 0,
+    verdict: SHORT_ENDING.verdict,
+    roles: SHORT_ENDING.roles,
+    end: SHORT_ENDING.end,
+  },
+  cues: [
+    { cue: "eclipse", at: 0 },
+    { cue: "evil-wins", at: SHORT_ENDING.verdict },
+  ],
+};
+
 export function endingScript(phase: GameOverPhase): EndingScript {
-  return branch(opening(phase.assassinTargetId !== null), phase.winner);
+  return phase.assassinTargetId === null
+    ? SHORT
+    : branch(OPENING, phase.winner);
 }
 
 export function endingFrame(script: EndingScript, at: number): EndingFrame {
@@ -125,6 +154,7 @@ export function endingFrame(script: EndingScript, at: number): EndingFrame {
   return {
     solid: at >= beats.solid,
     struck: at >= beats.strike,
+    merlin: at >= beats.merlin,
     verdict: at >= beats.verdict,
     turned: at >= beats.roles,
     done: at >= beats.end,

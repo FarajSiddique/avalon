@@ -49,3 +49,17 @@ export function capturer(width: number, reduced: boolean) {
     await page.emulateMedia({ reducedMotion: "reduce" });
   };
 }
+
+export function frameCapturer(width: number) {
+  return async (page: Page, name: string) => {
+    await expectSceneBudget(page);
+    mkdirSync(OUT, { recursive: true });
+    await page.screenshot({
+      path: path.join(OUT, `${name}-${width}.jpg`),
+      type: "jpeg",
+      quality: 82,
+      animations: "allow",
+      timeout: 60_000,
+    });
+  };
+}

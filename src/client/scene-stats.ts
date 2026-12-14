@@ -8,7 +8,13 @@ export interface SceneCounts {
   programs: number;
 }
 
+export interface DrawLoad {
+  calls: number;
+  triangles: number;
+}
+
 export interface SceneSnapshot extends SceneCounts {
+  busiest: DrawLoad;
   frames: number;
   dpr: number;
   p50: number;
@@ -100,7 +106,11 @@ export function createFrameSampler(capacity = WINDOW) {
   let frames = 0;
   let max = 0;
 
-  return (counts: SceneCounts, frameMs: number, dpr: number): SceneSnapshot => {
+  return (
+    counts: SceneCounts,
+    frameMs: number,
+    dpr: number,
+  ): Omit<SceneSnapshot, "busiest"> => {
     frames += 1;
     max = Math.max(max, frameMs);
     times.push(frameMs);
@@ -141,6 +151,7 @@ export function openSceneStats({
   const opened = now();
   const owner = {};
   let published = Number.NEGATIVE_INFINITY;
+  let busiest: DrawLoad = { calls: 0, triangles: 0 };
 
   publisher = owner;
 
@@ -157,7 +168,17 @@ export function openSceneStats({
     info.reset();
     draw();
     const end = now();
-    const snapshot = sample(readCounts(info), interval ?? end - start, dpr);
+    const counts = readCounts(info);
+
+    busiest = {
+      calls: Math.max(busiest.calls, counts.calls),
+      triangles: Math.max(busiest.triangles, counts.triangles),
+    };
+
+    const snapshot = {
+      ...sample(counts, interval ?? end - start, dpr),
+      busiest,
+    };
 
     if (publisher !== owner) {
       return;
@@ -176,6 +197,7 @@ export function openSceneStats({
     }
 
     published = end;
+    busiest = { calls: 0, triangles: 0 };
     publish(JSON.stringify(snapshot));
     sceneStatsStore.setState({ snapshot });
   };

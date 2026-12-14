@@ -8,7 +8,7 @@ import {
   type EndingOutcome,
 } from "../src/components/table/table-fixtures";
 import { hiddenTitle } from "./quest-table";
-import { holdClock, STAGE_TIMEOUT } from "./room-helpers";
+import { STAGE_TIMEOUT } from "./room-helpers";
 
 const CODE = "KNGT";
 const CUE_LOG = "data-cue-log";
@@ -28,10 +28,18 @@ export interface Frame {
   cues: string | null;
 }
 
+const FROZEN = Date.parse("2026-12-01T20:00:00Z");
+const SETTLE = 4000;
+const STEP = 100;
+const LAYOUT_SETTLE = 300;
+
 export async function mockedRoom(
   page: Page,
   first: RoomView,
-  { clock = false }: { clock?: boolean } = {},
+  {
+    clock = false,
+    stats = false,
+  }: { clock?: boolean | "frozen"; stats?: boolean } = {},
 ): Promise<Mocked> {
   let send: ((view: RoomView) => void) | null = null;
 
@@ -89,12 +97,28 @@ export async function mockedRoom(
     });
   });
 
-  if (clock) {
+  if (clock === "frozen") {
+    await page.clock.install({ time: FROZEN });
+    await page.clock.pauseAt(FROZEN + 1000);
+  } else if (clock) {
     await page.clock.install();
   }
 
-  await page.goto(`/room/${CODE}`);
+  await page.goto(`/room/${CODE}${stats ? "?stats=1" : ""}`);
   await expect(page.locator("main[data-step]")).toBeVisible(STAGE_TIMEOUT);
+
+  if (clock === "frozen") {
+    await expect(page.locator("[data-stage-host] canvas")).toBeVisible(
+      STAGE_TIMEOUT,
+    );
+    await page.evaluate(async () => {
+      await Promise.all([...document.fonts].map((face) => face.load()));
+    });
+
+    for (let at = 0; at < SETTLE; at += STEP) {
+      await page.clock.fastForward(STEP);
+    }
+  }
 
   return { page, send: (view) => send?.(view) };
 }
@@ -106,7 +130,12 @@ function steadyStyles(markup: string): string {
       const kept = rules
         .split(";")
         .map((rule) => rule.trim())
-        .filter((rule) => rule && !rule.startsWith("transform:"))
+        .filter(
+          (rule) =>
+            rule &&
+            !rule.startsWith("transform:") &&
+            !rule.startsWith("z-index:"),
+        )
         .toSorted();
 
       return `style="${kept.join("; ")}"`;
@@ -149,19 +178,77 @@ export async function startEnding(
   page: Page,
   outcome: EndingOutcome,
   host = false,
+  stats = false,
 ): Promise<Mocked> {
   const room = await mockedRoom(page, assassinationView(host), {
-    clock: true,
+    clock: "frozen",
+    stats,
   });
 
   await expect(page.locator("main[data-step='assassination']")).toBeVisible(
     STAGE_TIMEOUT,
   );
-  await holdClock(page);
   room.send(endingView(outcome, host));
   await expect(page.locator("main[data-step='game_over']")).toBeVisible(
     STAGE_TIMEOUT,
   );
+  await expect.poll(() => staleInsets(page), STAGE_TIMEOUT).toBe(false);
+  await settleLayout(page);
 
   return room;
+}
+
+async function settleLayout(page: Page): Promise<void> {
+  let last = "";
+
+  await expect
+    .poll(
+      async () => {
+        await finishTransitions(page);
+        await page.waitForTimeout(LAYOUT_SETTLE);
+        const now = await layoutPrint(page);
+        const still = now === last;
+
+        last = now;
+
+        return still;
+      },
+      { ...STAGE_TIMEOUT, intervals: [0] },
+    )
+    .toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("resize")));
+}
+
+async function layoutPrint(page: Page): Promise<string> {
+  return page.locator("main[data-step]").evaluate((main) => {
+    const slot = main.querySelector("[data-stage-slot]");
+    const box = slot?.getBoundingClientRect();
+
+    return JSON.stringify([
+      main.getAttribute("style"),
+      box && [box.x, box.y, box.width, box.height],
+    ]);
+  });
+}
+
+export async function finishTransitions(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const animation of document.getAnimations()) {
+      if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) {
+        animation.finish();
+      }
+    }
+  });
+}
+
+async function staleInsets(page: Page): Promise<boolean> {
+  return page.locator("main[data-step]").evaluate((main) => {
+    const head = main.querySelector("header");
+    const measured = main.style.getPropertyValue("--head-h");
+
+    return (
+      head !== null &&
+      measured !== `${Math.round(head.getBoundingClientRect().height)}px`
+    );
+  });
 }

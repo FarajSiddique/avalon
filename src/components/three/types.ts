@@ -1,6 +1,7 @@
 import type { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import type { Avatar } from "@/shared/avatar";
-import type { QuestCard } from "@/shared/views";
+import { ROLES, type Alignment } from "@/shared/roles";
+import type { PhaseView, QuestCard } from "@/shared/views";
 import type { Palette } from "./palette";
 
 export interface TablePlayer {
@@ -25,7 +26,50 @@ export interface Flight {
   progress: number;
 }
 
-export type TableShot = "role" | "table" | "team" | "cards" | "portrait";
+export type TableShot =
+  | "role"
+  | "table"
+  | "team"
+  | "cards"
+  | "portrait"
+  | "named"
+  | "merlin"
+  | "wide";
+
+export type GameOverPhase = Extract<PhaseView, { name: "game_over" }>;
+
+export interface TableEnding {
+  phase: GameOverPhase;
+  elapsed: () => number;
+}
+
+export interface EndingCast {
+  kind: "merlin" | "short";
+  winner: Alignment;
+  assassinId: string | null;
+  namedId: string | null;
+  merlinId: string | null;
+  evilIds: ReadonlyArray<string>;
+  goodIds: ReadonlyArray<string>;
+}
+
+export function endingCast(phase: GameOverPhase): EndingCast {
+  const seats = Object.entries(phase.roles);
+  const idOf = (role: string) => seats.find(([, r]) => r === role)?.[0] ?? null;
+  const side = (alignment: Alignment) =>
+    seats.filter(([, r]) => ROLES[r].alignment === alignment).map(([id]) => id);
+  const namedId = phase.assassinTargetId;
+
+  return {
+    kind: namedId === null ? "short" : "merlin",
+    winner: phase.winner,
+    assassinId: idOf("assassin"),
+    namedId,
+    merlinId: idOf("merlin"),
+    evilIds: side("evil"),
+    goodIds: side("good"),
+  };
+}
 
 export interface TablePlay {
   shot: TableShot;
@@ -37,6 +81,7 @@ export interface TablePlay {
   skipped?: boolean;
   mark?: { id: string; solid: boolean; tone?: "fail" | "lady" } | null;
   waiting?: boolean;
+  ending?: TableEnding | null;
 }
 
 interface Frame {

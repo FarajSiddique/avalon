@@ -11,7 +11,12 @@ import {
   Vector3,
 } from "three";
 import { avatarKey } from "@/shared/avatar";
-import { EmblemTextures, figure, type Figure } from "./avatar";
+import {
+  EmblemTextures,
+  figure,
+  type Figure,
+  type FigureMotion,
+} from "./avatar";
 import { at as nth } from "./guards";
 import type { Bin } from "./kit";
 import type { Palette } from "./palette";
@@ -71,6 +76,7 @@ export class Seating {
   private ghosts = 0;
   private anchorMap = new Map<string, Vector3>();
   ringLook: ((id: string) => RingLook) | null = null;
+  motion: ((id: string) => FigureMotion | null) | null = null;
 
   constructor(
     private p: Palette,
@@ -361,14 +367,22 @@ export class Seating {
     const eased = t >= 1 ? 1 : 1 + (k + 1) * (t - 1) ** 3 + k * (t - 1) ** 2;
     const g = seat.figure.group;
     const bob = Math.sin(time * 1.6 + seat.phase) * 0.025 * t;
+    const move = this.motion?.(seat.player.id) ?? null;
 
-    g.position.y = risen(eased) + bob;
-    g.scale.setScalar(Math.max(0.001, SCALE * Math.min(1.05, eased)));
+    g.position.y = risen(eased) + bob + (move?.lift ?? 0);
+    g.scale.setScalar(
+      Math.max(0.001, SCALE * Math.min(1.05, eased) * (move?.scale ?? 1)),
+    );
     const a = nth(this.angles, seat.seat);
 
-    g.rotation.y =
+    g.rotation.set(
+      move?.tilt ?? 0,
       Math.atan2(-Math.cos(a), -Math.sin(a)) +
-      Math.sin(time * 0.45 + seat.phase) * 0.18 * t;
+        Math.sin(time * 0.45 + seat.phase) * 0.18 * t +
+        (move?.spin ?? 0),
+      0,
+      "YXZ",
+    );
 
     return eased;
   }

@@ -52,6 +52,55 @@ export function openingLine(view: GameView, naming: Naming): string {
   return `${assassin} names ${nameOf(view, naming.targetId)}.`;
 }
 
+export interface EndingBeat {
+  struck: boolean;
+  merlin: boolean;
+}
+
+export function endingCaption(
+  view: GameView,
+  phase: GameOver,
+  beat: EndingBeat,
+): string {
+  const naming = namingOf(phase);
+
+  if (!naming) {
+    return "";
+  }
+
+  if (!beat.struck) {
+    return openingLine(view, naming);
+  }
+
+  if (phase.winner === "evil") {
+    return merlinId(phase) === view.you.id
+      ? "You are found."
+      : "Merlin is found.";
+  }
+
+  if (beat.merlin) {
+    const merlin = merlinId(phase);
+
+    return merlin === view.you.id
+      ? "You were Merlin."
+      : `${nameOf(view, merlin)} was Merlin.`;
+  }
+
+  const named = nameOf(view, naming.targetId);
+
+  if (naming.assassinId === view.you.id) {
+    return `${named} fooled you.`;
+  }
+
+  const assassin = naming.assassinId
+    ? nameOf(view, naming.assassinId)
+    : "the Assassin";
+
+  return naming.targetId === view.you.id
+    ? `You fooled ${assassin}.`
+    : `${named} fooled ${assassin}.`;
+}
+
 export function verdictLine(view: GameView, phase: GameOver): string {
   const reasons: Record<WinReason, () => string> = {
     merlin_survived: () =>

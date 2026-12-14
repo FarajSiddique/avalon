@@ -1,11 +1,18 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
-import { closePlayers, newPlayer, onStage } from "./room-helpers";
+import {
+  closePlayers,
+  holdClock,
+  newPlayer,
+  onStage,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
 import {
   expectNoGameData,
   NARROW,
+  readStats,
   settledCounts,
   statsTable,
   WIDE,
@@ -24,21 +31,38 @@ const sceneSchema = z.object({
   team_building: countsSchema,
   assassination: countsSchema,
   game_over: countsSchema,
-  ending_peak: z.string(),
+  ending_peak: countsSchema,
 });
 const budgetSchema = z.object({
   tolerance: z.number(),
   scenes: z.record(z.string(), sceneSchema),
 });
 
-const CHECKPOINTS = ["team_building", "assassination", "game_over"] as const;
+const CHECKPOINTS = [
+  "team_building",
+  "assassination",
+  "game_over",
+  "ending_peak",
+] as const;
+
+const STEP = 100;
+const BEFORE_STRIKE = 2000;
+const PAST_END = 6500;
 
 type Checkpoint = (typeof CHECKPOINTS)[number];
 type Counts = z.infer<typeof countsSchema>;
 type Measured = Record<string, Partial<Record<Checkpoint, Counts>>>;
 
-const ENDING_STUB =
-  "pending: PR 3 seeks the ending to its peak and sets this budget";
+async function frameAfter(page: Page, ms: number) {
+  await page.clock.fastForward(ms);
+  const snapshot = await readStats(page);
+
+  if (!snapshot) {
+    throw new Error("The scene stats disappeared");
+  }
+
+  return snapshot;
+}
 
 function readBudget() {
   return budgetSchema.parse(JSON.parse(readFileSync(budgetPath, "utf8")));
@@ -83,9 +107,10 @@ function writeBudget(measured: Measured): void {
   const budget = readBudget();
 
   for (const [scene, checkpoints] of Object.entries(measured)) {
-    const { team_building, assassination, game_over } = checkpoints;
+    const { team_building, assassination, game_over, ending_peak } =
+      checkpoints;
 
-    if (!team_building || !assassination || !game_over) {
+    if (!team_building || !assassination || !game_over || !ending_peak) {
       throw new Error(`${scene} is missing a checkpoint`);
     }
 
@@ -93,7 +118,7 @@ function writeBudget(measured: Measured): void {
       team_building,
       assassination,
       game_over,
-      ending_peak: budget.scenes[scene]?.ending_peak ?? ENDING_STUB,
+      ending_peak,
     };
   }
 
@@ -128,10 +153,22 @@ for (const seats of [5, 7, 10]) {
   test(`scene cost stays in budget with ${seats} seats`, async ({
     browser,
   }) => {
-    test.setTimeout(360_000);
+    test.setTimeout(720_000);
     const viewports = [NARROW, WIDE];
-    const table = await statsTable(browser, seats, viewports);
+    const table = await statsTable(browser, seats, viewports, {}, true);
     const measured: Measured = {};
+
+    const keep = (scene: string, checkpoint: Checkpoint, counts: Counts) => {
+      const kept = measured[scene]?.[checkpoint];
+
+      measured[scene] = {
+        ...measured[scene],
+        [checkpoint]: {
+          calls: Math.max(counts.calls, kept?.calls ?? 0),
+          triangles: Math.max(counts.triangles, kept?.triangles ?? 0),
+        },
+      };
+    };
 
     const record = async (checkpoint: Checkpoint) => {
       for (const [index, page] of table.pages.entries()) {
@@ -140,21 +177,76 @@ for (const seats of [5, 7, 10]) {
         const counts = await settledCounts(page);
 
         await expectNoGameData(page);
+        keep(scene, checkpoint, counts);
 
-        measured[scene] = {
-          ...measured[scene],
-          [checkpoint]: { calls: counts.calls, triangles: counts.triangles },
-        };
+        if (checkpoint === "game_over") {
+          keep(scene, "ending_peak", counts);
+        }
+      }
+    };
+
+    const playEnding = async (merlin: boolean) => {
+      for (const page of table.pages) {
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await holdClock(page);
+      }
+
+      await table.name(merlin);
+
+      for (const [index, page] of table.pages.entries()) {
+        const width = viewports[index]?.width ?? 0;
+        const scene = `${seats} seats, ${width} px`;
+        const ending = merlin ? "hit" : "miss";
+
+        await expect(page.locator("main[data-step='game_over']")).toBeVisible(
+          STAGE_TIMEOUT,
+        );
+        let last = await frameAfter(page, STEP);
+        let compiled = last.programs;
+        let fresh = false;
+
+        for (let at = STEP; at < PAST_END || !fresh; at += STEP) {
+          const frame = await frameAfter(page, STEP);
+
+          fresh = frame.frames !== last.frames;
+
+          if (fresh) {
+            keep(scene, "ending_peak", frame.busiest);
+          }
+
+          if (at < BEFORE_STRIKE) {
+            compiled = frame.programs;
+          } else {
+            expect(
+              frame.programs,
+              `${scene}: a shader compiled ${at} ms into the ${ending}`,
+            ).toBe(compiled);
+          }
+
+          last = frame;
+        }
+
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.clock.resume();
       }
     };
 
     await table.confirmAll();
     await record("team_building");
-    await table.winQuests(3);
-    await table.onStep("assassination");
-    await record("assassination");
-    await table.assassinate(true);
-    await record("game_over");
+
+    for (const merlin of [true, false]) {
+      if (!merlin) {
+        await table.backToLobby();
+        await table.startAgain();
+        await table.confirmAll();
+      }
+
+      await table.winQuests(3);
+      await table.onStep("assassination");
+      await record("assassination");
+      await playEnding(merlin);
+      await record("game_over");
+    }
 
     test.info().annotations.push({
       type: "scene cost",

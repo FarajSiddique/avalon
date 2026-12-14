@@ -235,6 +235,9 @@
   --art-dawn-low: var(--starlit-amber-300);
   --art-dawn-high: var(--starlit-pink-300);
   --art-eclipse: var(--starlit-night-950);
+  --art-good: var(--good);
+  --art-evil: var(--evil);
+  --art-charm: var(--starlit-gold-300);
 
   color-scheme: dark;
 }

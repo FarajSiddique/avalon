@@ -134,7 +134,7 @@ describe("the ending clock", () => {
     const clock = new EndingClock(script, page.host);
     const stop = clock.subscribe(() => {});
 
-    page.advance(5000);
+    page.advance(6000);
 
     expect(clock.read()).toBe(script.beats.end);
     expect(page.heard).toEqual(script.cues);
@@ -161,12 +161,15 @@ describe("the ending clock", () => {
 
     expect(clock.read()).toBe(beatAt4);
     expect(beatAt4).toBeGreaterThan(ENDING_OPENING.strike);
-    expect(page.heard).toEqual([{ cue: "assassin-strike", at: 0 }]);
+    expect(page.heard).toEqual([
+      { cue: "charm-rise", at: 0 },
+      { cue: "good-wins", at: 4000 },
+    ]);
 
     page.advance(2000);
 
     expect(clock.read()).toBe(script.beats.end);
-    expect(page.heard).toEqual([{ cue: "assassin-strike", at: 0 }]);
+    expect(page.heard.map((h) => h.cue)).toEqual(["charm-rise", "good-wins"]);
     stop();
   });
 
@@ -184,8 +187,8 @@ describe("the ending clock", () => {
 
     expect(clock.read()).toBe(script.beats.strike);
     expect(page.heard.map((h) => h.cue)).toEqual([
+      "charm-rise",
       "assassin-strike",
-      "evil-wins",
     ]);
     stop();
   });
@@ -197,6 +200,6 @@ describe("the ending clock", () => {
 
     stop();
 
-    expect(page.stopped).toEqual(["assassin-strike"]);
+    expect(page.stopped).toEqual(["charm-rise"]);
   });
 });

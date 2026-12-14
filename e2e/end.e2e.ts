@@ -20,7 +20,14 @@ import {
   sendRequest,
   STAGE_TIMEOUT,
 } from "./room-helpers";
-import { frame, mockedRoom, startEnding, type Frame } from "./mock-room";
+import {
+  finishTransitions,
+  frame,
+  mockedRoom,
+  startEnding,
+  type Frame,
+} from "./mock-room";
+import { readStats } from "./scene-stats";
 import { cut, restore, socketSwitch } from "./socket-switch";
 
 test.afterEach(closePlayers);
@@ -395,39 +402,22 @@ test("the assassination, both endings and back to the lobby", async ({
 
   for (const height of [844, 664]) {
     await fitted.setViewportSize({ width: 390, height });
-    await expect
-      .poll(() => endLayout(fitted))
-      .toEqual({ overlap: false, gap: 0 });
+    await expect.poll(() => endLayout(fitted)).toEqual({ gap: 0 });
   }
 });
 
 async function endLayout(page: Page) {
   return page.evaluate(() => {
-    const [moon, sound, sheet] = [
-      ".sl-ending__moon",
-      ".sl-soundtoggle",
-      ".sl-sheet",
-    ].map((selector) => {
-      const found = document.querySelector(selector);
+    const sheet = document.querySelector(".sl-sheet");
 
-      if (!found) {
-        throw new Error(`No ${selector}`);
-      }
-
-      return found.getBoundingClientRect();
-    });
-
-    if (!moon || !sound || !sheet) {
-      throw new Error("Missing end layout");
+    if (!sheet) {
+      throw new Error("No .sl-sheet");
     }
 
     return {
-      overlap:
-        moon.left < sound.right &&
-        sound.left < moon.right &&
-        moon.top < sound.bottom &&
-        sound.top < moon.bottom,
-      gap: Math.round(window.innerHeight - sheet.bottom),
+      gap: Math.round(
+        window.innerHeight - sheet.getBoundingClientRect().bottom,
+      ),
     };
   });
 }
@@ -450,8 +440,11 @@ async function playEnding(
   let at = 0;
 
   for (const seek of seeks) {
-    await page.clock.fastForward(seek - at);
-    at = seek;
+    for (; at < seek; at += 100) {
+      await finishTransitions(page);
+      await page.clock.fastForward(100);
+    }
+
     frames.push(await frame(page, seek));
   }
 
@@ -484,8 +477,153 @@ test("a hit and a miss look, read and sound the same until the strike", async ({
 
   expect(struckHit[0]?.title).toBe("Evil wins · Avalon");
   expect(struckMiss[0]?.title).toBe("Good wins · Avalon");
-  expect(struckHit[0]?.cues).toBe("assassin-strike,evil-wins");
-  expect(struckMiss[0]?.cues).toBe("assassin-strike,good-wins");
+  expect(struckHit[0]?.cues).toBe("charm-rise,assassin-strike");
+  expect(struckMiss[0]?.cues).toBe("charm-rise,rebound");
+});
+
+const STILL_TEMPO = "1000000";
+const STRUCK = [2300, 2600, 3000, 3400, 3800, 4200, 4600, 5000, 5600];
+const NOISE = 0.02;
+const DRIFT = 32;
+const CANVAS_ONLY = {
+  animations: "allow",
+  style:
+    "* { visibility: hidden !important; } [data-stage-host] canvas { visibility: visible !important; }",
+} as const;
+const CONTROL = 3400;
+
+async function pixelsApart(page: Page, a: Buffer, b: Buffer) {
+  return page.evaluate(
+    async ({ pngs, drift }) => {
+      const decoded = await Promise.all(
+        pngs.map(async (png) => {
+          const blob = await (
+            await fetch(`data:image/png;base64,${png}`)
+          ).blob();
+          const bitmap = await createImageBitmap(blob);
+          const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+          const context = canvas.getContext("2d");
+
+          if (!context) {
+            throw new Error("No 2D context");
+          }
+
+          context.drawImage(bitmap, 0, 0);
+
+          return context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+        }),
+      );
+      const [first, second] = decoded;
+
+      if (!first || !second || first.length !== second.length) {
+        return 1;
+      }
+
+      let apart = 0;
+
+      for (let i = 0; i < first.length; i += 4) {
+        const channels = [0, 1, 2].map((channel) =>
+          Math.abs((first[i + channel] ?? 0) - (second[i + channel] ?? 0)),
+        );
+
+        if (Math.max(...channels) > drift) {
+          apart += 1;
+        }
+      }
+
+      return apart / (first.length / 4);
+    },
+    { pngs: [a.toString("base64"), b.toString("base64")], drift: DRIFT },
+  );
+}
+
+async function sceneThrough(
+  browser: Parameters<typeof newPlayer>[0],
+  outcome: EndingOutcome,
+) {
+  const { page, context } = await newPlayer(browser, {
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "no-preference",
+  });
+
+  await page.addInitScript((tempo) => {
+    document.documentElement.style.setProperty("--ambient-tempo", tempo);
+  }, STILL_TEMPO);
+  await startEnding(page, outcome, false, true);
+
+  const canvas = page.locator("[data-stage-host] canvas");
+  const drawn: Array<Buffer> = [];
+  let at = 0;
+  let shown = (await readStats(page))?.frames ?? 0;
+
+  for (const seek of SEEKS) {
+    for (; at < seek; at += 100) {
+      await finishTransitions(page);
+      await page.clock.fastForward(100);
+    }
+
+    const frames = (await readStats(page))?.frames ?? 0;
+
+    expect(frames, `a new frame drawn by ${seek} ms`).toBeGreaterThan(shown);
+    shown = frames;
+    drawn.push(await canvas.screenshot(CANVAS_ONLY));
+  }
+
+  const programs = async () => (await readStats(page))?.programs ?? -1;
+  const before = await programs();
+  const after: Array<number> = [];
+  let struck = drawn[0];
+
+  for (const seek of STRUCK) {
+    await page.clock.fastForward(seek - at);
+    at = seek;
+    after.push(await programs());
+
+    if (seek === CONTROL) {
+      struck = await canvas.screenshot(CANVAS_ONLY);
+    }
+  }
+
+  await context.close();
+
+  return { drawn, struck, before, after };
+}
+
+test("the scene draws a hit and a miss the same until the strike and compiles nothing at it", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+
+  const hit = await sceneThrough(browser, "hit");
+  const miss = await sceneThrough(browser, "miss");
+  const { page } = await newPlayer(browser, {});
+
+  for (const [index, seek] of SEEKS.entries()) {
+    const [a, b] = [hit.drawn[index], miss.drawn[index]];
+
+    if (!a || !b) {
+      throw new Error(`No canvas at ${seek} ms`);
+    }
+
+    expect(
+      await pixelsApart(page, a, b),
+      `the share of canvas pixels apart at ${seek} ms`,
+    ).toBeLessThan(NOISE);
+  }
+
+  if (!hit.struck || !miss.struck) {
+    throw new Error(`No canvas at ${CONTROL} ms`);
+  }
+
+  expect(
+    await pixelsApart(page, hit.struck, miss.struck),
+    `the share of canvas pixels apart at ${CONTROL} ms`,
+  ).toBeGreaterThan(NOISE * 5);
+
+  for (const { before, after } of [hit, miss]) {
+    expect(before).toBeGreaterThan(0);
+    expect(after).toEqual(after.map(() => before));
+  }
 });
 
 test("the host waits for their own ending, skips it and replays it", async ({
@@ -525,7 +663,7 @@ test("the host waits for their own ending, skips it and replays it", async ({
   await expect(lobby).toHaveCount(0);
   await expect(page.locator("[data-verdict='pending']")).toBeVisible();
 
-  await page.clock.fastForward(5000);
+  await page.clock.fastForward(6000);
   await expect(lobby).toBeVisible();
   await expect(page.locator("[data-verdict-heading]")).toBeFocused();
 });
@@ -545,12 +683,12 @@ test("a phone still playing finishes its ending before it flies to the lobby", a
   await page.clock.fastForward(500);
   await expect(page.locator("main[data-step='game_over']")).toBeVisible();
 
-  await page.clock.fastForward(2100);
+  await page.clock.fastForward(2600);
   await expect(page.locator("[data-verdict]")).toHaveAttribute(
     "data-verdict",
     "evil",
   );
-  await page.clock.fastForward(1000);
+  await page.clock.fastForward(1500);
   await expect(page.locator("main[data-step='game_over']")).toHaveCount(
     0,
     STAGE_TIMEOUT,

@@ -329,11 +329,14 @@ for (const viewport of VIEWPORTS) {
     for (const outcome of ["hit", "miss"] as const) {
       test(`4c the charm ${outcome}`, async ({ browser }) => {
         test.setTimeout(600_000);
+        const filmed = viewport.width < 600;
         const { context, page } = await newPlayer(browser, {
           viewport,
-          deviceScaleFactor: viewport.width < 600 ? 2 : 1,
+          deviceScaleFactor: filmed ? 2 : 1,
           reducedMotion: "no-preference",
-          recordVideo: { dir: test.info().outputPath("raw"), size: viewport },
+          ...(filmed && {
+            recordVideo: { dir: test.info().outputPath("raw"), size: viewport },
+          }),
         });
         const frame = frameCapturer(viewport.width);
         const replay = round(page).getByRole("button", {
@@ -341,11 +344,15 @@ for (const viewport of VIEWPORTS) {
         });
 
         await startEnding(page, outcome, true);
-        await page.clock.resume();
-        await expect(replay).toBeVisible({ timeout: 30_000 });
-        await page.waitForTimeout(1500);
-        await holdClock(page);
-        await replay.dispatchEvent("click");
+
+        if (filmed) {
+          await page.clock.resume();
+          await expect(replay).toBeVisible({ timeout: 30_000 });
+          await page.waitForTimeout(1500);
+          await holdClock(page);
+          await replay.dispatchEvent("click");
+        }
+
         await expect(
           round(page).getByRole("button", { name: "Skip" }),
         ).toBeVisible(STAGE_TIMEOUT);

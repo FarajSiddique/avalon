@@ -33,12 +33,13 @@ import {
   campfire,
   castle,
   jitter,
+  mergeByMaterial,
   pine,
   rock,
   standard,
   wavePennants,
 } from "../props";
-import { at as nth } from "../guards";
+import { isMesh, at as nth } from "../guards";
 import { Seating } from "../seating";
 import type {
   ConceptScene,
@@ -114,6 +115,7 @@ export const createStarTable: CreateConcept = ({
   scene.add(front);
 
   scene.add(clearing(bin, p));
+  const trees: Array<Mesh> = [];
 
   for (let i = 0; i < (lite ? 50 : 90); i++) {
     const a = random() * Math.PI * 2;
@@ -127,6 +129,7 @@ export const createStarTable: CreateConcept = ({
 
     tree.position.set(Math.cos(a) * r, -0.3, Math.sin(a) * r);
     scene.add(tree);
+    trees.push(tree);
   }
 
   const keep = castle(bin, p, p["hill-2"], 21);
@@ -138,6 +141,10 @@ export const createStarTable: CreateConcept = ({
   keepHill.scale.set(1.4, 0.45, 1);
   keepHill.position.set(0, -3, -80);
   scene.add(keepHill, keep);
+
+  if (low) {
+    mergeStaticBackdrop(trees, keep);
+  }
 
   const stone = standard(bin, p.stone);
   const shade = standard(bin, p["stone-shade"]);
@@ -569,6 +576,25 @@ export const createStarTable: CreateConcept = ({
       bin.dispose();
     },
   };
+
+  function mergeStaticBackdrop(pines: Array<Mesh>, castleGroup: Group): void {
+    const pineMaterial = nth(pines, 0).material;
+
+    mergeByMaterial(
+      bin,
+      scene,
+      pines,
+      Array.isArray(pineMaterial) ? undefined : pineMaterial,
+    );
+    const stonework: Array<Mesh> = [];
+
+    castleGroup.traverse((node) => {
+      if (isMesh(node) && node.name !== "pennant") {
+        stonework.push(node);
+      }
+    });
+    mergeByMaterial(bin, scene, stonework);
+  }
 
   function frame(b: number): void {
     frameCamera(camera, layout, {

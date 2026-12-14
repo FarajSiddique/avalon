@@ -99,8 +99,7 @@ export class EndingView {
   private shieldLevel: IUniform<number> = { value: 0 };
   private shieldPhase: IUniform<number> = { value: 0 };
   private pulses: Array<{ mesh: Mesh; material: MeshBasicMaterial }> = [];
-  private shards: InstancedMesh;
-  private shardMat: MeshBasicMaterial;
+  private shards: InstancedMesh | null;
   private shardPlan: Array<Shard> = [];
   private eclipse = new Group();
   private eclipseRing: Mesh;
@@ -126,7 +125,7 @@ export class EndingView {
     bin: Bin,
     scene: Scene,
     private seating: Seating,
-    private withShards = true,
+    withShards = true,
   ) {
     this.gold = p.charm.clone().multiplyScalar(1.6);
     this.good = p.good.clone().multiplyScalar(1.5);
@@ -216,38 +215,7 @@ export class EndingView {
       this.pulses.push({ mesh, material });
     }
 
-    this.shardMat = bin.add(
-      new MeshBasicMaterial({
-        transparent: true,
-        blending: AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    this.shards = new InstancedMesh(
-      bin.add(new OctahedronGeometry(0.07)),
-      this.shardMat,
-      SHARDS,
-    );
-    this.shards.name = "ending-shards";
-    this.shards.frustumCulled = false;
-    const random = seededRandom(73);
-
-    for (let i = 0; i < SHARDS; i++) {
-      const theta = random() * Math.PI * 2;
-      const lift = 0.25 + random() * 0.75;
-      const flat = Math.sqrt(1 - lift * lift);
-
-      this.shardPlan.push({
-        dir: new Vector3(Math.cos(theta) * flat, lift, Math.sin(theta) * flat),
-        speed: 2.4e-3 + random() * 4.2e-3,
-        delay: random() * PULSE_GAP,
-        spin: random() * Math.PI * 2,
-        size: 0.6 + random() * 0.8,
-        late: i % 2 === 1,
-      });
-      this.shards.setColorAt(i, this.cream);
-      this.shards.setMatrixAt(i, this.matrix.identity());
-    }
+    this.shards = withShards ? this.makeShards(bin) : null;
 
     this.eclipseDiscMat = bin.add(
       new MeshBasicMaterial({ color: p.eclipse, fog: false }),
@@ -289,7 +257,7 @@ export class EndingView {
       this.charm,
       this.seal,
       this.shield,
-      this.shards,
+      ...(this.shards ? [this.shards] : []),
       this.eclipse,
       this.dawn,
       ...this.pulses.map((pulse) => pulse.mesh),
@@ -513,9 +481,47 @@ export class EndingView {
     return dissolve(gone * (1 - back));
   }
 
+  private makeShards(bin: Bin): InstancedMesh {
+    const material = bin.add(
+      new MeshBasicMaterial({
+        transparent: true,
+        blending: AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    const shards = new InstancedMesh(
+      bin.add(new OctahedronGeometry(0.07)),
+      material,
+      SHARDS,
+    );
+
+    shards.name = "ending-shards";
+    shards.frustumCulled = false;
+    const random = seededRandom(73);
+
+    for (let i = 0; i < SHARDS; i++) {
+      const theta = random() * Math.PI * 2;
+      const lift = 0.25 + random() * 0.75;
+      const flat = Math.sqrt(1 - lift * lift);
+
+      this.shardPlan.push({
+        dir: new Vector3(Math.cos(theta) * flat, lift, Math.sin(theta) * flat),
+        speed: 2.4e-3 + random() * 4.2e-3,
+        delay: random() * PULSE_GAP,
+        spin: random() * Math.PI * 2,
+        size: 0.6 + random() * 0.8,
+        late: i % 2 === 1,
+      });
+      shards.setColorAt(i, this.cream);
+      shards.setMatrixAt(i, this.matrix.identity());
+    }
+
+    return shards;
+  }
+
   dispose(): void {
     this.group.removeFromParent();
-    this.shards.dispose();
+    this.shards?.dispose();
     this.beads.dispose();
   }
 
@@ -532,17 +538,23 @@ export class EndingView {
       pulse.material.color.copy(tone);
     }
 
+    const shards = this.shards;
+
+    if (!shards) {
+      return;
+    }
+
     for (let i = 0; i < SHARDS; i++) {
       const pick = i % 5;
 
-      this.shards.setColorAt(
+      shards.setColorAt(
         i,
         pick < 3 ? tone : pick === 3 ? this.gold : this.cream,
       );
     }
 
-    if (this.shards.instanceColor) {
-      this.shards.instanceColor.needsUpdate = true;
+    if (shards.instanceColor) {
+      shards.instanceColor.needsUpdate = true;
     }
   }
 
@@ -683,9 +695,9 @@ export class EndingView {
   }
 
   private updateShards(t: number, strike: number, good: boolean): void {
-    if (!this.withShards) {
-      this.shards.visible = false;
+    const shards = this.shards;
 
+    if (!shards) {
       return;
     }
 
@@ -707,7 +719,7 @@ export class EndingView {
 
       if (s <= 0 || k >= 1) {
         this.matrix.makeScale(0, 0, 0);
-        this.shards.setMatrixAt(i, this.matrix);
+        shards.setMatrixAt(i, this.matrix);
         continue;
       }
 
@@ -735,11 +747,11 @@ export class EndingView {
 
       this.size.set(fade, fade * (good ? 1.66 : SHARD_STRETCH), fade);
       this.matrix.compose(this.spot, this.turn, this.size);
-      this.shards.setMatrixAt(i, this.matrix);
+      shards.setMatrixAt(i, this.matrix);
     }
 
-    this.shards.visible = shown;
-    this.shards.instanceMatrix.needsUpdate = shown;
+    shards.visible = shown;
+    shards.instanceMatrix.needsUpdate = shown;
   }
 
   private updateSky(

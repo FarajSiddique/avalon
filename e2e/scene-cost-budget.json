@@ -88,25 +88,25 @@
       },
       "ending_peak": {
         "calls": 312,
-        "triangles": 47138
+        "triangles": 47204
       }
     },
     "10 seats, 390 px, low": {
       "team_building": {
-        "calls": 252,
-        "triangles": 37970
+        "calls": 224,
+        "triangles": 38762
       },
       "assassination": {
-        "calls": 225,
-        "triangles": 36800
+        "calls": 217,
+        "triangles": 38912
       },
       "game_over": {
-        "calls": 299,
-        "triangles": 41078
+        "calls": 229,
+        "triangles": 42596
       },
       "ending_peak": {
-        "calls": 299,
-        "triangles": 44630
+        "calls": 244,
+        "triangles": 46412
       }
     },
     "10 seats, 1440 px": {

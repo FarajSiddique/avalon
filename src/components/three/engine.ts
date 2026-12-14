@@ -21,6 +21,7 @@ import { gpuName, openSceneStats, statsRequested } from "@/client/scene-stats";
 import { hasWebGL2 } from "@/client/webgl";
 import { isHtmlElement, at as nth, need } from "./guards";
 import { readPalette } from "./palette";
+import { endingPlaying } from "./types";
 import type {
   ConceptScene,
   CreateConcept,
@@ -235,14 +236,26 @@ export async function mountStarTable(
     const composer = new EffectComposer(renderer);
     const bloom = new UnrealBloomPass(new Vector2(256, 256), 0, 0, 0);
 
+    const output = new OutputPass();
+
     composer.addPass(new RenderPass(scene.scene, scene.camera));
     composer.addPass(bloom);
-    composer.addPass(new OutputPass());
+    composer.addPass(output);
     bloom.strength = scene.bloom.strength;
     bloom.radius = scene.bloom.radius;
     bloom.threshold = scene.bloom.threshold;
 
-    return { composer, bloom };
+    return {
+      composer,
+      bloom,
+      render: () => composer.render(),
+      dispose: () => {
+        composer.dispose();
+        bloom.dispose();
+        bloom.materialHighPassFilter.dispose();
+        output.dispose();
+      },
+    };
   };
 
   let { stats, concept, post } = build();
@@ -467,8 +480,7 @@ export async function mountStarTable(
   const rebuild = () => {
     stats?.close();
     concept.dispose();
-    post?.composer.dispose();
-    post?.bloom.dispose();
+    post?.dispose();
     ({ stats, concept, post } = build());
     concept.setPlay?.(play);
     concept.settle?.();
@@ -706,7 +718,7 @@ export async function mountStarTable(
 
   const draw = () => {
     if (post) {
-      post.composer.render();
+      post.render();
     } else {
       renderer.render(concept.scene, concept.camera);
     }
@@ -746,7 +758,7 @@ export async function mountStarTable(
     pointer.y += (target.y - pointer.y) * ease;
     concept.update({ time, dt, pointer, ...frameInfo() });
     renderOnce(elapsed * 1000);
-    const step = probe?.frame(elapsed * 1000, play?.ending !== undefined);
+    const step = probe?.frame(elapsed * 1000, endingPlaying(play));
 
     if (step) {
       tier = step;
@@ -929,8 +941,7 @@ export async function mountStarTable(
     canvas.removeEventListener("webglcontextrestored", onRestored);
     stats?.close();
     concept.dispose();
-    post?.composer.dispose();
-    post?.bloom.dispose();
+    post?.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
     canvas.remove();

@@ -16,20 +16,20 @@ export function StageRecovery() {
     <section
       role="status"
       data-stage-recovery={status}
-      className="sl-panel fixed inset-x-4 top-[10.5rem] z-40 mx-auto max-w-[26rem] p-3 text-center lg:top-[6.25rem] lg:p-4"
+      className="pointer-events-none absolute top-[calc(2.75rem+0.625rem-6px+44px+0.375rem)] right-4 z-40 flex max-w-[12.5rem] flex-col items-end gap-1.5 text-right lg:top-6 lg:right-[29rem]"
     >
-      <p className="font-display text-[1.125rem] leading-tight font-medium lg:text-[1.25rem]">
-        {stalled ? "The 3D table is still away" : "Bringing the table back"}
+      <p className="bg-well border-line-strong rounded-full border px-3 py-1 text-[0.8125rem] leading-tight font-bold">
+        {stalled ? "3D table still away" : "Bringing the table back"}
       </p>
-      <p className="text-ink-muted mt-1 text-[0.875rem] leading-snug lg:text-[0.9375rem]">
+      <p className="sr-only">
         {stalled
-          ? "The game below still works. Your seat is kept."
-          : "Your device reset its graphics. The game goes on below."}
+          ? "The game still works and your seat is kept."
+          : "Your device reset its graphics. The game goes on."}
       </p>
       {stalled ? (
         <button
           type="button"
-          className="sl-btn sl-btn--primary mt-3 w-full"
+          className="sl-btn sl-btn--primary pointer-events-auto px-5 [--button-height:2.75rem]"
           onClick={reloadTable}
         >
           Reload table

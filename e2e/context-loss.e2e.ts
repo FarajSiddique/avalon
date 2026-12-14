@@ -3,6 +3,7 @@ import { tableViews } from "../src/components/table/table-fixtures";
 import { mockedRoom, startEnding } from "./mock-room";
 import { round } from "./quest-table";
 import { loseContext, restoreContext, STALL_MS } from "./lose-context";
+import { dropWebGL } from "./no-webgl";
 import { closePlayers, newPlayer, STAGE_TIMEOUT } from "./room-helpers";
 import { NARROW, readStats, settledCounts, statsTable } from "./scene-stats";
 
@@ -98,7 +99,7 @@ test("a table that stays away for 3 s offers to reload it and the sheet keeps wo
   const reload = stalled.getByRole("button", { name: "Reload table" });
 
   await expect(stalled).toBeVisible();
-  await expect(stalled).toContainText("The 3D table is still away");
+  await expect(stalled).toContainText("3D table still away");
 
   const box = await reload.boundingBox();
 
@@ -114,6 +115,64 @@ test("a table that stays away for 3 s offers to reload it and the sheet keeps wo
   await waitForRecovery(page);
   await expect(page.locator("[data-stage-host] canvas")).toHaveCount(1);
   await expectDrawingAgain(page);
+});
+
+test("a reload that cannot get new graphics keeps the room and offers to reload again", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    viewport: NARROW,
+    reducedMotion: "no-preference",
+  });
+
+  await startEnding(page, "hit", true, true);
+  await loseContext(page);
+  await expect(page.locator("[data-stage-recovery='lost']")).toBeVisible(
+    STAGE_TIMEOUT,
+  );
+  await page.clock.fastForward(STALL_MS);
+  await dropWebGL(page);
+
+  await page.getByRole("button", { name: "Reload table" }).click();
+
+  await expect(page.locator("[data-stage-recovery='stalled']")).toBeVisible(
+    STAGE_TIMEOUT,
+  );
+  await expect(page.locator("[data-no-webgl]")).toHaveCount(0);
+  await expect(
+    round(page).getByRole("button", { name: "Back to lobby" }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Reload table" }),
+  ).toBeVisible();
+});
+
+test("the reload control leaves the room's controls tappable on a short phone", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    viewport: { width: 390, height: 667 },
+    reducedMotion: "no-preference",
+  });
+
+  await mockedRoom(page, tableViews.propose, { clock: "frozen", stats: true });
+  await expect(
+    page.getByRole("button", { name: "Propose this team" }),
+  ).toBeVisible(STAGE_TIMEOUT);
+
+  await loseContext(page);
+  await page.clock.fastForward(STALL_MS);
+  await expect(
+    page.getByRole("button", { name: "Reload table" }),
+  ).toBeVisible();
+
+  for (const name of [/Quests/, /Vote history/]) {
+    const row = page.getByRole("button", { name });
+
+    await row.click();
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    await row.click();
+  }
 });
 
 test("a graphics reset during team building keeps the team pick and recovers", async ({

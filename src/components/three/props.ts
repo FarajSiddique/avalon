@@ -9,9 +9,11 @@ import {
   DoubleSide,
   Group,
   IcosahedronGeometry,
+  type Material,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  type Object3D,
   PlaneGeometry,
   PointLight,
   Vector3,
@@ -389,6 +391,43 @@ export function rock(
   const g = jitter(new IcosahedronGeometry(size, 1), size * 0.45, seed);
 
   return new Mesh(bin.add(g), mat);
+}
+
+export function mergeByMaterial(
+  bin: Bin,
+  parent: Object3D,
+  meshes: ReadonlyArray<Mesh>,
+  shared?: Material,
+): void {
+  const groups = new Map<Material, Array<BufferGeometry>>();
+
+  for (const mesh of meshes) {
+    if (Array.isArray(mesh.material)) {
+      throw new Error("A backdrop mesh has more than one material");
+    }
+
+    mesh.updateWorldMatrix(true, false);
+    const key = shared ?? mesh.material;
+    const parts = groups.get(key) ?? [];
+
+    parts.push(mesh.geometry.clone().applyMatrix4(mesh.matrixWorld));
+    groups.set(key, parts);
+    mesh.removeFromParent();
+  }
+
+  for (const [key, parts] of groups) {
+    const merged = mergeGeometries(parts);
+
+    for (const part of parts) {
+      part.dispose();
+    }
+
+    if (!merged) {
+      throw new Error("The backdrop parts do not merge");
+    }
+
+    parent.add(new Mesh(bin.add(merged), key));
+  }
 }
 
 export { noise2 };

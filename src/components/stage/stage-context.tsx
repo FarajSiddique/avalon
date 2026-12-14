@@ -41,6 +41,7 @@ export interface StageValue {
   leaving: boolean;
   status: StageStatus;
   mount: number;
+  reloading: boolean;
   reloadTable: () => void;
   phase: StagePhase | null;
   setSlot: (update: (slot: StageSlot | null) => StageSlot | null) => void;
@@ -72,7 +73,8 @@ function createStageStore(isNextInFlow: IsNextInFlow): StageStore {
     leaving: false,
     status: "idle",
     mount: 0,
-    reloadTable: () => set((s) => ({ mount: s.mount + 1 })),
+    reloading: false,
+    reloadTable: () => set((s) => ({ mount: s.mount + 1, reloading: true })),
     phase: null,
     play: null,
     tagLayer: null,
@@ -102,7 +104,11 @@ function createStageStore(isNextInFlow: IsNextInFlow): StageStore {
       set((s) => {
         const status = typeof next === "function" ? next(s.status) : next;
 
-        return status === s.status ? s : { status };
+        if (status === s.status) {
+          return s;
+        }
+
+        return status === "running" ? { status, reloading: false } : { status };
       }),
     setPhase: (phase) => set((s) => (phase === s.phase ? s : { phase })),
     setPlay: (play) => set((s) => (play === s.play ? s : { play })),

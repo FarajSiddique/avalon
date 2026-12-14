@@ -108,6 +108,12 @@ function LiveStage() {
       let unfollow = noop;
       let stall = 0;
 
+      const fail = () => {
+        if (!cancelled) {
+          setStatus(store.getState().reloading ? "stalled" : "failed");
+        }
+      };
+
       setStatus("loading");
       void import("../three/engine")
         .then(({ mountStarTable }) =>
@@ -156,7 +162,7 @@ function LiveStage() {
           }
 
           if (!controls) {
-            setStatus("failed");
+            fail();
 
             return;
           }
@@ -175,11 +181,7 @@ function LiveStage() {
             status === "lost" || status === "stalled" ? status : "running",
           );
         })
-        .catch(() => {
-          if (!cancelled) {
-            setStatus("failed");
-          }
-        });
+        .catch(fail);
 
       return () => {
         cancelled = true;

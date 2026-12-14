@@ -9,6 +9,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { gpuName, openSceneStats, statsRequested } from "@/client/scene-stats";
 import { hasWebGL2 } from "@/client/webgl";
 import { isHtmlElement, at as nth, need } from "./guards";
 import { readPalette } from "./palette";
@@ -184,6 +185,14 @@ export async function mountStarTable(
     undefined;
   let players: ReadonlyArray<TablePlayer> | null = options.players ?? null;
   let play: TablePlay | null = null;
+  const stats = statsRequested(window.location.search)
+    ? openSceneStats({
+        info: renderer.info,
+        gpu: gpuName(renderer.getContext()),
+        tier: lite ? "lite" : "full",
+        publish: (json) => mark("sceneStats", json),
+      })
+    : null;
   const concept: ConceptScene = create({
     renderer,
     palette: readPalette(themeEl),
@@ -652,8 +661,13 @@ export async function mountStarTable(
     mark("seated", String(concept.seated?.() ?? 0));
   };
 
-  const renderOnce = () => {
-    composer.render();
+  const renderOnce = (interval: number | null = null) => {
+    if (stats) {
+      stats.render(() => composer.render(), renderer.getPixelRatio(), interval);
+    } else {
+      composer.render();
+    }
+
     placeTags();
   };
 
@@ -676,7 +690,7 @@ export async function mountStarTable(
     pointer.x += (target.x - pointer.x) * ease;
     pointer.y += (target.y - pointer.y) * ease;
     concept.update({ time, dt, pointer, ...frameInfo() });
-    renderOnce();
+    renderOnce(elapsed * 1000);
   };
 
   const still = () => {
@@ -838,6 +852,7 @@ export async function mountStarTable(
     motion.removeEventListener("change", sync);
     window.removeEventListener("pointermove", onPointer);
     canvas.removeEventListener("webglcontextlost", onLost);
+    stats?.close();
     concept.dispose();
     composer.dispose();
     renderer.dispose();

@@ -325,10 +325,11 @@ avalon/
 │   │   ├── webgl.ts, use-webgl-gate.ts  The 3D gate's check, asked once per page
 │   │   ├── app-flow.ts          The real app's "next step" rule: the landing to a room flies
 │   │   ├── use-hold-to-reveal.ts  Press-and-hold privacy behaviour
+│   │   ├── scene-stats.ts       The `?stats=1` scene cost readout: per-frame counts and frame times
 │   │   ├── avatar.ts, use-avatar.ts  How a look is shown (labels, art tokens) and the saved choice
 │   │   └── sound/               Synthesised sound cues and ambience
 ├── e2e/                         Playwright: *.e2e.ts (behaviour), *.shots.ts (screenshots)
-├── scripts/                     contrast.mjs (WCAG checker), restart-check.mjs (rooms survive a restart)
+├── scripts/                     contrast.mjs (WCAG checker), restart-check.mjs (rooms survive a restart), rehearse.mjs (bots for a phone test)
 ├── bruno/                       Bruno collection for HTTP endpoints
 └── docs/                        This document and the design specs
 ```
@@ -1117,6 +1118,50 @@ The room object is tested through real browsers and a real local Worker, not
 with a mocked runtime. `pnpm lint`, `pnpm typecheck`, `pnpm test`,
 `pnpm build`, `pnpm test:e2e` and `pnpm test:restart` run in GitHub Actions on
 every pull request (`.github/workflows/ci.yml`).
+
+### Scene cost
+
+The Star Table is the heaviest thing a phone runs, so its cost is measured and
+held, not guessed.
+
+- **The readout.** Add `?stats=1` to any address (`/?stats=1`,
+  `/room/CODE?stats=1`). The engine reads the flag once when the scene mounts.
+  A strip at the top of the screen then shows the GPU name, the tier (`lite`
+  below 600 px on the short side, with its pixel ratio cap), draw calls and
+  triangles for one whole composited frame, frame time p50 and p95 over the
+  last 240 frames, the longest frame, GPU objects (geometries, textures,
+  programs), the latest main-thread long task (50 ms or more, with when it
+  happened), and the time to the first frame. `[data-stage-host]` carries
+  part of this as `data-scene-stats` (JSON): draw calls, triangles, GPU
+  objects, frame p50, p95 and longest, the frame count and the pixel ratio.
+  The GPU name, tier, long task and build time are on the strip only.
+  The strip is `aria-hidden`, takes no taps, and shows no names or roles.
+  Without the flag nothing is measured and nothing is drawn
+  (`src/client/scene-stats.ts`, `src/components/stage/stats-overlay.tsx`).
+- **The budget.** `e2e/scene-cost.e2e.ts` plays 5, 7 and 10 seat games with a
+  390 px and a 1440 px scene page and reads draw calls and triangles at team
+  building, the assassination and game over. It fails when one rises more
+  than the tolerance (5%) above `e2e/scene-cost-budget.json`. A fall never
+  fails. Looks are pinned per name so the counts repeat exactly.
+- **The ratchet.** When a rise is intended, run
+  `SCENE_BUDGET_UPDATE=1 pnpm test:e2e e2e/scene-cost.e2e.ts`, commit the new
+  `e2e/scene-cost-budget.json`, and say why in the pull request. When a change
+  makes the scene cheaper, run the same command so the budget follows it down.
+- **Repeat games.** `e2e/repeat-games.e2e.ts` plays three games in one room on
+  one page and checks that geometries, textures and programs are the same
+  after games 1 and 3, and that the heap after garbage collection grows by at
+  most 10%.
+- **CI numbers are counts, not speed.** CI draws in software (SwiftShader), so
+  only counts are trusted there. Frame times come from a real GPU: Playwright
+  with `channel: "chromium"` and GPU flags (the readout must name the real
+  GPU, for example "ANGLE Metal Renderer"), or a real phone.
+- **A real phone.** `pnpm rehearse --url <address> --seats 10` creates a room
+  with bots over plain sockets and prints a join link with `?stats=1` for the
+  phone. The bots ready up, confirm, propose Good teams, approve and play
+  Success. At the assassination, press `m` to name Merlin or `d` for a decoy;
+  after the game, `r` goes back to the lobby for another game and `q` quits.
+  The phone still votes, confirms and readies itself. Use a pull request's
+  preview address so the phone can reach it.
 
 ## What happened to the decisions in `plans/01-lobby-endpoints.md`
 

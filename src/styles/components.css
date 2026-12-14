@@ -108,6 +108,44 @@
     overflow: hidden;
   }
 
+  .sl-stats {
+    position: fixed;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 50;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.6rem;
+    justify-content: center;
+    padding: 2px 0.5rem;
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--canvas) 80%, transparent);
+    color: var(--ink-muted);
+    font-family: var(--body-font);
+    font-size: 0.5625rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+    pointer-events: none;
+  }
+
+  .sl-stats__item {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sl-stats__item--gpu {
+    max-width: 16rem;
+  }
+
+  .sl-stats__label {
+    margin-right: 0.25em;
+    color: var(--ink);
+    font-weight: 800;
+  }
+
   .sl-stage-tags {
     position: absolute;
     inset: 0;

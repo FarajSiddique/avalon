@@ -6,6 +6,7 @@
     "dev": "vite dev --port 3000",
     "build": "vite build",
     "start": "vite preview --port 3000",
+    "rehearse": "node scripts/rehearse.mjs",
     "deploy": "pnpm build && wrangler deploy",
     "cf-typegen": "wrangler types",
     "lint": "wrangler types > /dev/null && oxlint --deny-warnings && node scripts/comments.mjs check",

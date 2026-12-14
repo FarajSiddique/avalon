@@ -117,6 +117,12 @@ export const GROUPS = {
     "src/components/table/lady-*.{ts,tsx}",
     "src/components/table/use-lady-pick.ts",
   ],
+  "@stats": [
+    "e2e/stats.shots.ts",
+    "e2e/scene-stats.ts",
+    "src/components/stage/stats-overlay.tsx",
+    "src/client/scene-stats.ts",
+  ],
   "@7-timer": TIMER,
   "@7-timeout": TIMER,
 } satisfies Record<string, ReadonlyArray<string>>;

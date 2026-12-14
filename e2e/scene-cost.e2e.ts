@@ -38,7 +38,7 @@ type Counts = z.infer<typeof countsSchema>;
 type Measured = Record<string, Partial<Record<Checkpoint, Counts>>>;
 
 const ENDING_STUB =
-  "pending: PR 2 adds an ending seek, and PR 3 sets this budget";
+  "pending: PR 3 seeks the ending to its peak and sets this budget";
 
 function readBudget() {
   return budgetSchema.parse(JSON.parse(readFileSync(budgetPath, "utf8")));

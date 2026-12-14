@@ -14,7 +14,7 @@
         "calls": 228,
         "triangles": 29394
       },
-      "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
+      "ending_peak": "pending: PR 3 seeks the ending to its peak and sets this budget"
     },
     "5 seats, 1440 px": {
       "team_building": {
@@ -29,7 +29,7 @@
         "calls": 177,
         "triangles": 28514
       },
-      "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
+      "ending_peak": "pending: PR 3 seeks the ending to its peak and sets this budget"
     },
     "7 seats, 390 px": {
       "team_building": {
@@ -44,7 +44,7 @@
         "calls": 254,
         "triangles": 32496
       },
-      "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
+      "ending_peak": "pending: PR 3 seeks the ending to its peak and sets this budget"
     },
     "7 seats, 1440 px": {
       "team_building": {
@@ -59,7 +59,7 @@
         "calls": 205,
         "triangles": 31632
       },
-      "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
+      "ending_peak": "pending: PR 3 seeks the ending to its peak and sets this budget"
     },
     "10 seats, 390 px": {
       "team_building": {
@@ -74,7 +74,7 @@
         "calls": 290,
         "triangles": 37112
       },
-      "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
+      "ending_peak": "pending: PR 3 seeks the ending to its peak and sets this budget"
     },
     "10 seats, 1440 px": {
       "team_building": {
@@ -89,7 +89,7 @@
         "calls": 239,
         "triangles": 36220
       },
-      "ending_peak": "pending: PR 2 adds an ending seek, and PR 3 sets this budget"
+      "ending_peak": "pending: PR 3 seeks the ending to its peak and sets this budget"
     }
   }
 }

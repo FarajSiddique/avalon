@@ -6,6 +6,7 @@ import { loadSavedAvatar } from "@/client/use-avatar";
 import { useHydrated } from "@/client/use-hydrated";
 import { useWebGLGate } from "@/client/use-webgl-gate";
 import {
+  sceneDown,
   useStageStatus,
   useStageStore,
 } from "@/components/stage/stage-context";
@@ -50,7 +51,7 @@ export function StartForm() {
   function fly(path: FlightPath, code: string) {
     const { depart, status } = stage.getState();
     const still =
-      status === "failed" ||
+      sceneDown(status) ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     if (status !== "failed") {

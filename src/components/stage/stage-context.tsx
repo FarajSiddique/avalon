@@ -24,7 +24,12 @@ export interface StageSlot {
   shot?: "portrait";
 }
 
-export type StageStatus = "idle" | "loading" | "running" | "failed";
+export type StageStatus =
+  "idle" | "loading" | "running" | "lost" | "stalled" | "failed";
+
+export function sceneDown(status: StageStatus): boolean {
+  return status === "lost" || status === "stalled" || status === "failed";
+}
 
 type Picker = (clientX: number, clientY: number) => string | null;
 
@@ -35,6 +40,9 @@ export interface StageValue {
   flight: FlightPath | null;
   leaving: boolean;
   status: StageStatus;
+  mount: number;
+  reloading: boolean;
+  reloadTable: () => void;
   phase: StagePhase | null;
   setSlot: (update: (slot: StageSlot | null) => StageSlot | null) => void;
   setPlayers: (players: ReadonlyArray<TablePlayer>) => void;
@@ -64,6 +72,9 @@ function createStageStore(isNextInFlow: IsNextInFlow): StageStore {
     flight: null,
     leaving: false,
     status: "idle",
+    mount: 0,
+    reloading: false,
+    reloadTable: () => set((s) => ({ mount: s.mount + 1, reloading: true })),
     phase: null,
     play: null,
     tagLayer: null,
@@ -93,7 +104,11 @@ function createStageStore(isNextInFlow: IsNextInFlow): StageStore {
       set((s) => {
         const status = typeof next === "function" ? next(s.status) : next;
 
-        return status === s.status ? s : { status };
+        if (status === s.status) {
+          return s;
+        }
+
+        return status === "running" ? { status, reloading: false } : { status };
       }),
     setPhase: (phase) => set((s) => (phase === s.phase ? s : { phase })),
     setPlay: (play) => set((s) => (play === s.play ? s : { play })),
@@ -134,6 +149,10 @@ export function useStage(): StageValue {
 
 export function useStageStatus(): StageStatus {
   return useStore(useStageStore(), (s) => s.status);
+}
+
+export function useSceneDown(): boolean {
+  return useStore(useStageStore(), (s) => sceneDown(s.status));
 }
 
 export function useStageSlot(

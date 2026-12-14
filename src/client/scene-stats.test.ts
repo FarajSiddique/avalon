@@ -117,7 +117,7 @@ describe("openSceneStats", () => {
     const stats = openSceneStats({
       info,
       gpu: "Test GPU",
-      tier: "lite",
+      tier: "standard",
       publish: (json) => published.push(json),
       now: clock(100, 110, 130),
     });
@@ -149,7 +149,7 @@ describe("openSceneStats", () => {
     });
     expect(sceneStatsStore.getState()).toMatchObject({
       enabled: true,
-      profile: { gpu: "Test GPU", tier: "lite", buildMs: 30 },
+      profile: { gpu: "Test GPU", tier: "standard", buildMs: 30 },
       snapshot: { calls: 156 },
     });
 
@@ -164,7 +164,7 @@ describe("openSceneStats", () => {
     const stats = openSceneStats({
       info,
       gpu: "g",
-      tier: "full",
+      tier: "high",
       publish: (json) => published.push(json),
       now: clock(0, 0, 1, 10, 11, 20, 21, 30, 31, 300, 301),
     });
@@ -185,7 +185,7 @@ describe("openSceneStats", () => {
     const stats = openSceneStats({
       info,
       gpu: "g",
-      tier: "full",
+      tier: "high",
       publish: (json) => published.push(json),
       now: clock(0, 0, 1, 10, 11, 20, 21, 300, 301, 310, 311, 600, 601),
     });
@@ -218,13 +218,13 @@ describe("openSceneStats", () => {
     const first = openSceneStats({
       info: fakeInfo(),
       gpu: "old",
-      tier: "full",
+      tier: "high",
       publish: () => {},
     });
     const second = openSceneStats({
       info: fakeInfo(),
       gpu: "new",
-      tier: "full",
+      tier: "high",
       publish: () => {},
     });
 

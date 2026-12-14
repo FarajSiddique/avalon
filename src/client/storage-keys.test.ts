@@ -5,6 +5,7 @@ import {
   SAVED_LOOK_KEY,
   SEAT_KEY_PREFIX,
   SOUND_STORAGE_KEY,
+  TIER_STORAGE_KEY,
 } from "./storage-keys";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -67,6 +68,13 @@ describe("a storage key is written in one module", () => {
     expect(
       copiesOf(SOUND_STORAGE_KEY, "src/client/storage-keys.ts"),
       `Import SOUND_STORAGE_KEY from @/client/storage-keys instead of writing ${SOUND_STORAGE_KEY} by hand.`,
+    ).toEqual([]);
+  });
+
+  it("the remembered quality tier goes through TIER_STORAGE_KEY", () => {
+    expect(
+      copiesOf(TIER_STORAGE_KEY, "src/client/storage-keys.ts"),
+      `Import TIER_STORAGE_KEY from @/client/storage-keys instead of writing ${TIER_STORAGE_KEY} by hand.`,
     ).toEqual([]);
   });
 });

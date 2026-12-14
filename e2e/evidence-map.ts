@@ -135,6 +135,13 @@ export const GROUPS = {
     "src/components/stage/stats-overlay.tsx",
     "src/client/scene-stats.ts",
   ],
+  "@8-recovery": [
+    "e2e/recovery.shots.ts",
+    "e2e/lose-context.ts",
+    "e2e/mock-room.ts",
+    "src/components/table/table-fixtures.ts",
+    "src/components/table/{end-screen,game-over-panel}.tsx",
+  ],
   "@7-timer": TIMER,
   "@7-timeout": TIMER,
 } satisfies Record<string, ReadonlyArray<string>>;

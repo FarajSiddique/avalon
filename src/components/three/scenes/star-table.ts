@@ -33,12 +33,13 @@ import {
   campfire,
   castle,
   jitter,
+  mergeBackdrop,
   pine,
   rock,
   standard,
   wavePennants,
 } from "../props";
-import { at as nth } from "../guards";
+import { isMesh, at as nth } from "../guards";
 import { Seating } from "../seating";
 import type {
   ConceptScene,
@@ -71,6 +72,7 @@ export const createStarTable: CreateConcept = ({
   renderer,
   palette: p,
   lite,
+  low,
   displayFont,
 }) => {
   const bin = new Bin();
@@ -112,7 +114,10 @@ export const createStarTable: CreateConcept = ({
   front.position.set(0, 14, 18);
   scene.add(front);
 
-  scene.add(clearing(bin, p));
+  const ground = clearing(bin, p);
+
+  scene.add(ground);
+  const trees: Array<Mesh> = [];
 
   for (let i = 0; i < (lite ? 50 : 90); i++) {
     const a = random() * Math.PI * 2;
@@ -126,6 +131,7 @@ export const createStarTable: CreateConcept = ({
 
     tree.position.set(Math.cos(a) * r, -0.3, Math.sin(a) * r);
     scene.add(tree);
+    trees.push(tree);
   }
 
   const keep = castle(bin, p, p["hill-2"], 21);
@@ -186,6 +192,13 @@ export const createStarTable: CreateConcept = ({
 
   fire.object.position.y = 1.12;
   table.add(fire.object);
+
+  if (low) {
+    mergeStaticBackdrop(
+      [ground, ...trees, keepHill, top, plinth, hearth],
+      keep,
+    );
+  }
 
   const runeTexture = runeMap(bin);
   const seats: Array<{
@@ -351,10 +364,10 @@ export const createStarTable: CreateConcept = ({
   );
 
   const play = new TablePlayView(p, bin, scene, seating, displayFont);
-  const ending = new EndingView(p, bin, scene, seating);
+  const ending = new EndingView(p, bin, scene, seating, !low);
 
   seating.motion = (id) => ending.motion(id);
-  ending.prepare(renderer, camera, scene);
+  ending.prepare(renderer, camera, scene, !low);
   const fireScale = fire.object.scale.x;
 
   let layout: Layout = { width: 1, height: 1, aspect: 1, wide: false };
@@ -568,6 +581,17 @@ export const createStarTable: CreateConcept = ({
       bin.dispose();
     },
   };
+
+  function mergeStaticBackdrop(statics: Array<Mesh>, castleGroup: Group): void {
+    const stonework: Array<Mesh> = [];
+
+    castleGroup.traverse((node) => {
+      if (isMesh(node) && node.name !== "pennant") {
+        stonework.push(node);
+      }
+    });
+    mergeBackdrop(bin, scene, [...statics, ...stonework]);
+  }
 
   function frame(b: number): void {
     frameCamera(camera, layout, {

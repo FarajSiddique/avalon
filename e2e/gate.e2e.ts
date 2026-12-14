@@ -83,7 +83,7 @@ test("a seated guest who reopens without WebGL is away, not reseated", async ({
   expect(sockets.opened).toBe(0);
 });
 
-test("a context lost after joining shows Reload and keeps the seat", async ({
+test("a context lost after joining offers to reload the table and keeps the seat", async ({
   browser,
 }) => {
   const host = await newPlayer(browser);
@@ -103,11 +103,23 @@ test("a context lost after joining shows Reload and keeps the seat", async ({
   });
 
   expect(lost).toBe(true);
-  await expect(notice(guest.page)).toBeVisible();
-  await expect(
-    guest.page.getByRole("button", { name: "Reload" }),
-  ).toBeVisible();
-  await guest.page.waitForTimeout(1000);
+  await expect(guest.page.locator("[data-stage-recovery]")).toBeVisible();
+  await expect(notice(guest.page)).toHaveCount(0);
+  await expect(players(guest.page)).toHaveCount(2);
+
+  const reload = guest.page.getByRole("button", { name: "Reload table" });
+
+  await expect(reload).toBeVisible({ timeout: 15_000 });
+  await expect(players(host.page).nth(1)).toHaveAttribute(
+    "data-connected",
+    "true",
+  );
+
+  await reload.click();
+  await expect(guest.page.locator("[data-stage-recovery]")).toHaveCount(0, {
+    timeout: 30_000,
+  });
+  await expect(notice(guest.page)).toHaveCount(0);
   await expect(players(host.page).nth(1)).toHaveAttribute(
     "data-connected",
     "true",

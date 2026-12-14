@@ -1,4 +1,5 @@
 import { createDevStore } from "./dev-store";
+import type { Tier } from "./quality-tier";
 
 export interface SceneCounts {
   calls: number;
@@ -24,7 +25,7 @@ export interface SceneSnapshot extends SceneCounts {
 
 export interface SceneProfile {
   gpu: string;
-  tier: "lite" | "full";
+  tier: Tier;
   buildMs: number | null;
 }
 

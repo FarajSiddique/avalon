@@ -2,6 +2,7 @@ import type { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import type { Avatar } from "@/shared/avatar";
 import { ROLES, type Alignment } from "@/shared/roles";
 import type { PhaseView, QuestCard } from "@/shared/views";
+import { endingScript } from "@/components/table/timelines";
 import type { Palette } from "./palette";
 
 export interface TablePlayer {
@@ -110,6 +111,7 @@ interface SceneContext {
   renderer: WebGLRenderer;
   palette: Palette;
   lite: boolean;
+  low: boolean;
   displayFont?: string;
 }
 
@@ -130,3 +132,11 @@ export interface ConceptScene {
 }
 
 export type CreateConcept = (ctx: SceneContext) => ConceptScene;
+
+export function endingPlaying(play: TablePlay | null): boolean {
+  const ending = play?.ending;
+
+  return ending
+    ? ending.elapsed() < endingScript(ending.phase).beats.end
+    : false;
+}

@@ -319,7 +319,7 @@ export class EndingView {
       { frustumCulled: boolean; visible: boolean }
     >();
 
-    this.group.traverse((object) => {
+    scene.traverse((object) => {
       kept.set(object, {
         frustumCulled: object.frustumCulled,
         visible: object.visible,

@@ -222,7 +222,6 @@ export function TableShell({
   actions,
   peek,
   rootProps,
-  backdrop,
   timer,
   announce,
 }: {
@@ -248,7 +247,6 @@ export function TableShell({
     onPointerDown?: () => void;
     "data-skip"?: boolean;
   };
-  backdrop?: ReactNode;
   timer?: ReactNode;
   announce?: string;
 }) {
@@ -364,7 +362,6 @@ export function TableShell({
       }}
       onPointerDown={rootProps?.onPointerDown}
     >
-      {backdrop}
       <div
         ref={focus}
         data-stage-slot="table"

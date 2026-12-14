@@ -402,7 +402,7 @@ test("the assassination, both endings and back to the lobby", async ({
 
   for (const height of [844, 664]) {
     await fitted.setViewportSize({ width: 390, height });
-    await expect.poll(() => endLayout(fitted)).toEqual({ sky: 0, gap: 0 });
+    await expect.poll(() => endLayout(fitted)).toEqual({ gap: 0 });
   }
 });
 
@@ -415,7 +415,6 @@ async function endLayout(page: Page) {
     }
 
     return {
-      sky: document.querySelectorAll(".sl-ending__moon").length,
       gap: Math.round(
         window.innerHeight - sheet.getBoundingClientRect().bottom,
       ),
@@ -550,31 +549,30 @@ async function sceneThrough(
   await page.addInitScript((tempo) => {
     document.documentElement.style.setProperty("--ambient-tempo", tempo);
   }, STILL_TEMPO);
-  const room = await mockedRoom(page, assassinationView(false), {
-    clock: "frozen",
-    stats: true,
-  });
-
-  await expect(page.locator("main[data-step='assassination']")).toBeVisible(
-    STAGE_TIMEOUT,
-  );
-  room.send(endingView(outcome, false));
-  await expect(page.locator("main[data-step='game_over']")).toBeVisible(
-    STAGE_TIMEOUT,
-  );
-
-  for (let at = 0; at < 2000; at += 100) {
-    await page.clock.fastForward(100);
-  }
+  await startEnding(page, outcome, false, true);
 
   const canvas = page.locator("[data-stage-host] canvas");
-  const drawn = await canvas.screenshot(CANVAS_ONLY);
+  const drawn: Array<Buffer> = [];
+  let at = 0;
+  let shown = (await readStats(page))?.frames ?? 0;
+
+  for (const seek of SEEKS) {
+    for (; at < seek; at += 100) {
+      await finishTransitions(page);
+      await page.clock.fastForward(100);
+    }
+
+    const frames = (await readStats(page))?.frames ?? 0;
+
+    expect(frames, `a new frame drawn by ${seek} ms`).toBeGreaterThan(shown);
+    shown = frames;
+    drawn.push(await canvas.screenshot(CANVAS_ONLY));
+  }
+
   const programs = async () => (await readStats(page))?.programs ?? -1;
   const before = await programs();
   const after: Array<number> = [];
-  let at = 2000;
-
-  let struck = drawn;
+  let struck = drawn[0];
 
   for (const seek of STRUCK) {
     await page.clock.fastForward(seek - at);
@@ -599,11 +597,24 @@ test("the scene draws a hit and a miss the same until the strike and compiles no
   const hit = await sceneThrough(browser, "hit");
   const miss = await sceneThrough(browser, "miss");
   const { page } = await newPlayer(browser, {});
-  const apart = await pixelsApart(page, hit.drawn, miss.drawn);
 
-  expect(apart, "the share of canvas pixels apart at 2000 ms").toBeLessThan(
-    NOISE,
-  );
+  for (const [index, seek] of SEEKS.entries()) {
+    const [a, b] = [hit.drawn[index], miss.drawn[index]];
+
+    if (!a || !b) {
+      throw new Error(`No canvas at ${seek} ms`);
+    }
+
+    expect(
+      await pixelsApart(page, a, b),
+      `the share of canvas pixels apart at ${seek} ms`,
+    ).toBeLessThan(NOISE);
+  }
+
+  if (!hit.struck || !miss.struck) {
+    throw new Error(`No canvas at ${CONTROL} ms`);
+  }
+
   expect(
     await pixelsApart(page, hit.struck, miss.struck),
     `the share of canvas pixels apart at ${CONTROL} ms`,

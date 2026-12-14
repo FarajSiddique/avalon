@@ -7,14 +7,10 @@ import { MAX_REJECTIONS } from "@/shared/constants";
 import type { ProtocolError } from "@/shared/protocol";
 import type { GameView, PlayerId } from "@/shared/views";
 import { IconArrowRight, IconEye, IconTarget } from "@/components/ui/icons";
-import {
-  useStagePlayers,
-  useStageStatus,
-} from "@/components/stage/stage-context";
+import { useStagePlayers } from "@/components/stage/stage-context";
 import type { SeatMark } from "@/components/stage/stage-tags";
 import type { TablePlay } from "@/components/three/types";
 import { CandidateList } from "./candidate-list";
-import { EndingSky } from "./ending-sky";
 import {
   assassinationWords,
   endingCaption,
@@ -144,7 +140,6 @@ export function EndScreen({
 }) {
   const players = useTablePlayers(view);
   const ending = reveal?.kind === "ending" ? reveal : null;
-  const lost = useStageStatus() === "failed";
 
   useStagePlayers(players);
   useTurnTitle(turnTitle(view, ending?.struck ?? true));
@@ -576,14 +571,6 @@ export function EndScreen({
               "data-skip": !motion,
             }
           : undefined
-      }
-      backdrop={
-        over && !card && struck && lost ? (
-          <EndingSky
-            winner={over.winner}
-            playing={ending?.played === true && !ending.skipped}
-          />
-        ) : null
       }
       announce={announce}
       peek={shown.peek}

@@ -42,7 +42,10 @@ export interface Viewport {
 export const NARROW: Viewport = { width: 390, height: 844 };
 export const WIDE: Viewport = { width: 1440, height: 900 };
 
+const loadSchema = z.object({ calls: z.number(), triangles: z.number() });
+
 const snapshotSchema = z.object({
+  busiest: loadSchema,
   calls: z.number(),
   triangles: z.number(),
   geometries: z.number(),

@@ -278,7 +278,7 @@ Motion in the vale has one job: say what just happened, whose turn it is, or tha
 | Quest result | The crown passes            | The crown lifts, arcs over and lands on the next seat clockwise                                                                                                                                                                   | 620ms (at 2.35s in the result)                                                 | travel              | `crown-pass`                                                                   | Yes                                   | Crown on the new leader                     |
 | End of game  | The Assassin choosing       | A dashed coral ring moves from Good seat to Good seat, then snaps solid on the one named                                                                                                                                          | 320ms moves about 450ms apart; strike 420ms                                    | ease-out, spring    | `assassin-aim`, `assassin-strike`                                              | Gallery (no screen yet)               | Ring on the named seat                      |
 | End of game  | The opening                 | The Assassin's charm, a gold ring of rune lights, rises from the named figure and turns over the table; the seal at its heart tightens; a caption says who named whom, alike for a hit or a miss; the title says only game over   | 2.2s; the strike at 2.2s; none when nobody was named                           | ease-out, travel    | `charm-rise` at 0                                                              | Yes                                   | Final frame of the branch shown, still      |
-| End of game  | Good wins                   | A teal shield closes round the named figure, the charm recoils and flies to the real Merlin, the seal re-forms, its shards split away, a dawn glow rises behind the trees, the winners hop, the verdict rises                     | From the strike: shield at once; Merlin at 0.7s; verdict at 1.8s; end at 3.3s  | ease-out, spring    | `rebound` at the strike, `good-wins` at the verdict                            | Yes                                   | Shield, charm on Merlin and dawn shown      |
+| End of game  | Good wins                   | A teal shield closes round the named figure, the charm recoils and flies to the real Merlin, the seal re-forms, its shards split away, a dawn glow rises behind the trees, the winners hop, the verdict rises                     | From the strike: shield at once; Merlin at 0.7s; verdict at 1.8s; end at 3.3s  | ease-out, spring    | `rebound` at the strike, `good-wins` at the verdict                            | Yes                                   | Dawn shown                                  |
 | End of game  | Evil wins                   | The seal collapses into coral shards, three coral rings pulse out, Merlin dissolves and re-forms, an eclipse rises over the trees with a coral ring, the camera pulls back to the whole table, the winners hop, the verdict rises | From the strike: eclipse at 0.3s; Merlin at 0.7s; verdict at 1.8s; end at 3.3s | ease-in, travel     | `assassin-strike` at the strike, `eclipse` at 0.3s, `evil-wins` at the verdict | Yes                                   | Eclipse and wide table shown                |
 | End of game  | Evil wins, no assassination | The eclipse rises over the trees, the verdict rises                                                                                                                                                                               | 2.5s; verdict at 1.0s                                                          | travel              | `eclipse` at 0, `evil-wins` at 1.0s                                            | Yes                                   | Eclipse shown                               |
 | Connection   | Away, and back              | The seat's star dims and its edge turns dashed, "Away" with a moon pops in; on return it brightens                                                                                                                                | 420ms fade; label 250ms                                                        | ease-out, spring    | `away`, `back`                                                                 | Tags support it; mock has nobody away | Shown at once                               |
@@ -559,17 +559,21 @@ after joining adds a Reload button.
     its seal, the shard pool, the teal shield, the eclipse and the coral pulse
     rings are built when the table mounts. The whole scene, both branches
     included, is compiled then against an offscreen render target like the
-    composer's and drawn once, so nothing compiles or uploads at the strike. The script is driven by the ending's clock, on
-    every phone the same way. The camera holds on the named figure, then on
+    composer's and drawn once with nothing culled, so nothing compiles or
+    uploads its first buffers at the strike. The script is driven by the
+    ending's clock, on every phone the same way. The camera holds on the named figure, then on
     Merlin, then pulls back wide for the eclipse (`table-shots.ts`). The
     first 2.2s draw the same pixels for a hit and a miss. Colours come from
     `--art-good` (teal), `--art-evil` (coral, never pink) and `--art-charm`
     (gold). Under reduced motion the scene shows the branch's final frame,
-    still. The flat `EndingSky` drawing renders only when WebGL is lost.
+    still. If WebGL is lost, the Reload notice replaces the room, as on
+    every room screen.
   - _Draw calls._ Each pine is one mesh with vertex colours (its trunk and
     three tiers merged), so the treeline in the wide end shot costs one call
-    a tree. `e2e/scene-cost-budget.json` records `ending_peak`, the most
-    calls in any 100ms step of the ending, at 5, 7 and 10 seats.
+    a tree. `e2e/scene-cost-budget.json` records `ending_peak`, the busiest
+    frame of a hit and of a miss, at 5, 7 and 10 seats. The `?stats=1`
+    readout carries that frame as `busiest` (the most calls since the last
+    readout).
 - **Tuning values.** Values that were hardcoded are tokens at their old
   values, in the "Tuning values" block of `src/styles/tokens.css`: Fraunces SOFT and
   WONK, display, eyebrow, button and label weights and tracking, panel

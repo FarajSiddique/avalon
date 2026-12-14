@@ -178,9 +178,11 @@ export async function startEnding(
   page: Page,
   outcome: EndingOutcome,
   host = false,
+  stats = false,
 ): Promise<Mocked> {
   const room = await mockedRoom(page, assassinationView(host), {
     clock: "frozen",
+    stats,
   });
 
   await expect(page.locator("main[data-step='assassination']")).toBeVisible(
@@ -191,10 +193,42 @@ export async function startEnding(
     STAGE_TIMEOUT,
   );
   await expect.poll(() => staleInsets(page)).toBe(false);
-  await finishTransitions(page);
-  await page.waitForTimeout(LAYOUT_SETTLE);
+  await settleLayout(page);
 
   return room;
+}
+
+async function settleLayout(page: Page): Promise<void> {
+  let last = "";
+
+  await expect
+    .poll(
+      async () => {
+        await finishTransitions(page);
+        await page.waitForTimeout(LAYOUT_SETTLE);
+        const now = await layoutPrint(page);
+        const still = now === last;
+
+        last = now;
+
+        return still;
+      },
+      { intervals: [0], timeout: 15_000 },
+    )
+    .toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("resize")));
+}
+
+async function layoutPrint(page: Page): Promise<string> {
+  return page.locator("main[data-step]").evaluate((main) => {
+    const slot = main.querySelector("[data-stage-slot]");
+    const box = slot?.getBoundingClientRect();
+
+    return JSON.stringify([
+      main.getAttribute("style"),
+      box && [box.x, box.y, box.width, box.height],
+    ]);
+  });
 }
 
 export async function finishTransitions(page: Page): Promise<void> {

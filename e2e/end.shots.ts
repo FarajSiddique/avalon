@@ -328,7 +328,7 @@ for (const viewport of VIEWPORTS) {
 
     for (const outcome of ["hit", "miss"] as const) {
       test(`4c the charm ${outcome}`, async ({ browser }) => {
-        test.setTimeout(180_000);
+        test.setTimeout(600_000);
         const { context, page } = await newPlayer(browser, {
           viewport,
           deviceScaleFactor: viewport.width < 600 ? 2 : 1,

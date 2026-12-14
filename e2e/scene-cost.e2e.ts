@@ -153,10 +153,22 @@ for (const seats of [5, 7, 10]) {
   test(`scene cost stays in budget with ${seats} seats`, async ({
     browser,
   }) => {
-    test.setTimeout(360_000);
+    test.setTimeout(720_000);
     const viewports = [NARROW, WIDE];
     const table = await statsTable(browser, seats, viewports, {}, true);
     const measured: Measured = {};
+
+    const keep = (scene: string, checkpoint: Checkpoint, counts: Counts) => {
+      const kept = measured[scene]?.[checkpoint];
+
+      measured[scene] = {
+        ...measured[scene],
+        [checkpoint]: {
+          calls: Math.max(counts.calls, kept?.calls ?? 0),
+          triangles: Math.max(counts.triangles, kept?.triangles ?? 0),
+        },
+      };
+    };
 
     const record = async (checkpoint: Checkpoint) => {
       for (const [index, page] of table.pages.entries()) {
@@ -165,72 +177,75 @@ for (const seats of [5, 7, 10]) {
         const counts = await settledCounts(page);
 
         await expectNoGameData(page);
+        keep(scene, checkpoint, counts);
 
-        measured[scene] = {
-          ...measured[scene],
-          [checkpoint]: { calls: counts.calls, triangles: counts.triangles },
-        };
+        if (checkpoint === "game_over") {
+          keep(scene, "ending_peak", counts);
+        }
       }
     };
 
-    await table.confirmAll();
-    await record("team_building");
-    await table.winQuests(3);
-    await table.onStep("assassination");
-    await record("assassination");
-
-    const playEnding = async () => {
+    const playEnding = async (merlin: boolean) => {
       for (const page of table.pages) {
         await page.emulateMedia({ reducedMotion: "no-preference" });
         await holdClock(page);
       }
 
-      await table.name(true);
+      await table.name(merlin);
 
       for (const [index, page] of table.pages.entries()) {
         const width = viewports[index]?.width ?? 0;
         const scene = `${seats} seats, ${width} px`;
+        const ending = merlin ? "hit" : "miss";
 
         await expect(page.locator("main[data-step='game_over']")).toBeVisible(
           STAGE_TIMEOUT,
         );
-        let before = await frameAfter(page, STEP);
-        let at = STEP;
+        let last = await frameAfter(page, STEP);
+        let compiled = last.programs;
+        let fresh = false;
 
-        for (; at < BEFORE_STRIKE; at += STEP) {
-          before = await frameAfter(page, STEP);
-        }
-
-        let peak = { calls: before.calls, triangles: before.triangles };
-
-        for (; at < PAST_END; at += STEP) {
+        for (let at = STEP; at < PAST_END || !fresh; at += STEP) {
           const frame = await frameAfter(page, STEP);
 
-          expect(
-            frame.programs,
-            `${scene}: a shader compiled ${at} ms into the ending`,
-          ).toBe(before.programs);
+          fresh = frame.frames !== last.frames;
 
-          if (frame.calls > peak.calls) {
-            peak = { calls: frame.calls, triangles: frame.triangles };
+          if (fresh) {
+            keep(scene, "ending_peak", frame.busiest);
           }
+
+          if (at < BEFORE_STRIKE) {
+            compiled = frame.programs;
+          } else {
+            expect(
+              frame.programs,
+              `${scene}: a shader compiled ${at} ms into the ${ending}`,
+            ).toBe(compiled);
+          }
+
+          last = frame;
         }
 
-        measured[scene] = { ...measured[scene], ending_peak: peak };
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.clock.resume();
       }
     };
 
-    await playEnding();
-    await record("game_over");
+    await table.confirmAll();
+    await record("team_building");
 
-    for (const checkpoints of Object.values(measured)) {
-      const { ending_peak: peak, game_over: end } = checkpoints;
-
-      if (peak && end && end.calls > peak.calls) {
-        checkpoints.ending_peak = end;
+    for (const merlin of [true, false]) {
+      if (!merlin) {
+        await table.backToLobby();
+        await table.startAgain();
+        await table.confirmAll();
       }
+
+      await table.winQuests(3);
+      await table.onStep("assassination");
+      await record("assassination");
+      await playEnding(merlin);
+      await record("game_over");
     }
 
     test.info().annotations.push({

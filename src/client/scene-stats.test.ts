@@ -179,6 +179,39 @@ describe("openSceneStats", () => {
     stats.close();
   });
 
+  it("reports the busiest frame since the last readout", () => {
+    const info = fakeInfo();
+    const published: Array<string> = [];
+    const stats = openSceneStats({
+      info,
+      gpu: "g",
+      tier: "full",
+      publish: (json) => published.push(json),
+      now: clock(0, 0, 1, 10, 11, 20, 21, 300, 301, 310, 311, 600, 601),
+    });
+
+    const draw = (calls: number) => () => {
+      info.render.calls = calls;
+      info.render.triangles = calls * 10;
+    };
+
+    stats.render(draw(100), 1, null);
+    stats.render(draw(340), 1, 16);
+    stats.render(draw(120), 1, 16);
+    stats.render(draw(110), 1, 16);
+    stats.render(draw(90), 1, 16);
+    stats.render(draw(80), 1, 16);
+
+    const readouts = JSON.parse(`[${published.join(",")}]`);
+
+    expect(readouts).toMatchObject([
+      { calls: 100, busiest: { calls: 100, triangles: 1000 } },
+      { calls: 110, busiest: { calls: 340, triangles: 3400 } },
+      { calls: 80, busiest: { calls: 90, triangles: 900 } },
+    ]);
+    stats.close();
+  });
+
   it("leaves the store to the newest mount", () => {
     const first = openSceneStats({
       info: fakeInfo(),

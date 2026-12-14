@@ -303,7 +303,7 @@ for (const viewport of VIEWPORTS) {
       ).toBeVisible(STAGE_TIMEOUT);
       await full(page, "46-end-ending-opening-skip");
       await page.emulateMedia({ reducedMotion: "no-preference" });
-      await page.keyboard.press("Escape");
+      await round(page).getByRole("button", { name: "Skip" }).click();
       await expect(
         round(page).getByRole("button", { name: "Replay ending" }),
       ).toBeVisible(STAGE_TIMEOUT);

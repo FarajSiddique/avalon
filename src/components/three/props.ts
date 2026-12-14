@@ -30,7 +30,7 @@ import {
   noise2,
   seededRandom,
 } from "./kit";
-import { isMesh } from "./guards";
+import { isMesh, isStandardMaterial } from "./guards";
 import type { Palette } from "./palette";
 
 export function standard(
@@ -393,41 +393,112 @@ export function rock(
   return new Mesh(bin.add(g), mat);
 }
 
-export function mergeByMaterial(
+export function mergeBackdrop(
   bin: Bin,
   parent: Object3D,
   meshes: ReadonlyArray<Mesh>,
-  shared?: Material,
 ): void {
+  const painted = standard(bin, new Color(1, 1, 1), { vertexColors: true });
+  const paintable: Array<BufferGeometry> = [];
   const groups = new Map<Material, Array<BufferGeometry>>();
 
   for (const mesh of meshes) {
-    if (Array.isArray(mesh.material)) {
+    const material = mesh.material;
+
+    if (Array.isArray(material)) {
       throw new Error("A backdrop mesh has more than one material");
     }
 
-    mesh.updateWorldMatrix(true, false);
-    const key = shared ?? mesh.material;
-    const parts = groups.get(key) ?? [];
-
-    parts.push(mesh.geometry.clone().applyMatrix4(mesh.matrixWorld));
-    groups.set(key, parts);
-    mesh.removeFromParent();
-  }
-
-  for (const [key, parts] of groups) {
-    const merged = mergeGeometries(parts);
-
-    for (const part of parts) {
-      part.dispose();
+    if (sharesLight(material, painted)) {
+      paintable.push(paint(placed(mesh), material.color));
+      continue;
     }
 
-    if (!merged) {
-      throw new Error("The backdrop parts do not merge");
-    }
+    const parts = groups.get(material) ?? [];
 
-    parent.add(new Mesh(bin.add(merged), key));
+    parts.push(placed(mesh));
+    groups.set(material, parts);
   }
+
+  mergeParts(bin, parent, painted, paintable);
+
+  for (const [material, parts] of groups) {
+    mergeParts(bin, parent, material, parts);
+  }
+}
+
+function sharesLight(
+  material: Material,
+  painted: MeshStandardMaterial,
+): material is MeshStandardMaterial {
+  return (
+    isStandardMaterial(material) &&
+    material.map === null &&
+    material.flatShading === painted.flatShading &&
+    material.roughness === painted.roughness &&
+    material.metalness === painted.metalness &&
+    material.emissive.equals(painted.emissive) &&
+    !material.transparent
+  );
+}
+
+function placed(mesh: Mesh): BufferGeometry {
+  mesh.updateWorldMatrix(true, false);
+  const part = mesh.geometry.index
+    ? mesh.geometry.toNonIndexed()
+    : mesh.geometry.clone();
+
+  mesh.removeFromParent();
+
+  return part.applyMatrix4(mesh.matrixWorld);
+}
+
+function paint(part: BufferGeometry, tint: Color): BufferGeometry {
+  const count = part.getAttribute("position").count;
+  const own = part.getAttribute("color");
+  const colors = new Float32Array(count * 3);
+
+  for (let i = 0; i < count; i++) {
+    colors.set(
+      [
+        (own ? own.getX(i) : 1) * tint.r,
+        (own ? own.getY(i) : 1) * tint.g,
+        (own ? own.getZ(i) : 1) * tint.b,
+      ],
+      i * 3,
+    );
+  }
+
+  for (const name of Object.keys(part.attributes)) {
+    if (name !== "position" && name !== "normal") {
+      part.deleteAttribute(name);
+    }
+  }
+
+  return part.setAttribute("color", new BufferAttribute(colors, 3));
+}
+
+function mergeParts(
+  bin: Bin,
+  parent: Object3D,
+  material: Material,
+  parts: ReadonlyArray<BufferGeometry>,
+): void {
+  if (parts.length === 0) {
+    return;
+  }
+
+  const merged = mergeGeometries([...parts]);
+
+  for (const part of parts) {
+    part.dispose();
+  }
+
+  if (!merged) {
+    throw new Error("The backdrop parts do not merge");
+  }
+
+  parent.add(new Mesh(bin.add(merged), material));
 }
 
 export { noise2 };

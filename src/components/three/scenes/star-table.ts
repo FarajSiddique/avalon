@@ -33,7 +33,7 @@ import {
   campfire,
   castle,
   jitter,
-  mergeByMaterial,
+  mergeBackdrop,
   pine,
   rock,
   standard,
@@ -114,7 +114,9 @@ export const createStarTable: CreateConcept = ({
   front.position.set(0, 14, 18);
   scene.add(front);
 
-  scene.add(clearing(bin, p));
+  const ground = clearing(bin, p);
+
+  scene.add(ground);
   const trees: Array<Mesh> = [];
 
   for (let i = 0; i < (lite ? 50 : 90); i++) {
@@ -141,10 +143,6 @@ export const createStarTable: CreateConcept = ({
   keepHill.scale.set(1.4, 0.45, 1);
   keepHill.position.set(0, -3, -80);
   scene.add(keepHill, keep);
-
-  if (low) {
-    mergeStaticBackdrop(trees, keep);
-  }
 
   const stone = standard(bin, p.stone);
   const shade = standard(bin, p["stone-shade"]);
@@ -194,6 +192,13 @@ export const createStarTable: CreateConcept = ({
 
   fire.object.position.y = 1.12;
   table.add(fire.object);
+
+  if (low) {
+    mergeStaticBackdrop(
+      [ground, ...trees, keepHill, top, plinth, hearth],
+      keep,
+    );
+  }
 
   const runeTexture = runeMap(bin);
   const seats: Array<{
@@ -577,15 +582,7 @@ export const createStarTable: CreateConcept = ({
     },
   };
 
-  function mergeStaticBackdrop(pines: Array<Mesh>, castleGroup: Group): void {
-    const pineMaterial = nth(pines, 0).material;
-
-    mergeByMaterial(
-      bin,
-      scene,
-      pines,
-      Array.isArray(pineMaterial) ? undefined : pineMaterial,
-    );
+  function mergeStaticBackdrop(statics: Array<Mesh>, castleGroup: Group): void {
     const stonework: Array<Mesh> = [];
 
     castleGroup.traverse((node) => {
@@ -593,7 +590,7 @@ export const createStarTable: CreateConcept = ({
         stonework.push(node);
       }
     });
-    mergeByMaterial(bin, scene, stonework);
+    mergeBackdrop(bin, scene, [...statics, ...stonework]);
   }
 
   function frame(b: number): void {

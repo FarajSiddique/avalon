@@ -86,20 +86,20 @@ describe("input cleanup", () => {
   });
 
   it.each([
-    ["Zoë", "Zoë"],
-    ["José", "José"],
-    ["Ramón Nuñez", "Ramón Nuñez"],
-    ["한별", "한별"],
+    ["Zoë", "Zoe\u0308"],
+    ["José", "Jose\u0301"],
+    ["Ramón Nuñez", "Ramo\u0301n Nun\u0303ez"],
+    ["한별", "\u1112\u1161\u11ab\u1107\u1167\u11af"],
   ])(
-    "joins the separate accent marks of %j into the letter, as %s",
-    (typed, shown) => {
+    "joins %s typed with separate accent marks or jamo into whole letters",
+    (shown, typed) => {
       expect(normalizeName(typed)).toBe(shown);
       expect(NAME_PATTERN.test(normalizeName(typed))).toBe(true);
     },
   );
 
   it("still refuses a filler with an accent mark, which shows as a lone mark", () => {
-    expect(NAME_PATTERN.test(normalizeName("ㅤ̈"))).toBe(false);
+    expect(NAME_PATTERN.test(normalizeName("\u3164\u0308"))).toBe(false);
   });
 
   it("normalizes typed room codes", () => {

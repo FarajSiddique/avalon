@@ -23,7 +23,7 @@ function lobby(
     stage: "lobby",
     code: "ABCD",
     players: ids.map((id, index) => seat(id, index === 0)),
-    settings: { optionalRoles: [], ladyOfTheLake: false },
+    settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
     you: { id: you, isHost: you === ids[0] },
     startBlockers: blocked ? [{ kind: "too_few_players", needed: 5 }] : [],
   };
@@ -51,6 +51,8 @@ function game(from: LobbyView): GameView {
     proposals: [],
     ladyHolderId: null,
     ladyLog: [],
+    turn: null,
+    timeouts: [],
   };
 }
 

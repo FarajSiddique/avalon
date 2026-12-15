@@ -141,7 +141,7 @@ describe("the ending clock", () => {
     stop();
   });
 
-  it("reads the wall clock after a hidden tab, lands on the 4 s beat and drops late cues", () => {
+  it("reads the wall clock after a hidden tab, lands on the latest beat and drops late cues", () => {
     const page = fakePage();
     const script = endingScript(phaseOf("miss"));
     const clock = new EndingClock(script, page.host);
@@ -149,24 +149,24 @@ describe("the ending clock", () => {
 
     page.advance(1000);
     page.hide();
-    page.advance(3000);
+    page.advance(2000);
 
     expect(clock.read()).toBe(script.beats.solid);
 
     page.show();
 
-    const beatAt4 = Math.max(
-      ...Object.values(script.beats).filter((b) => b <= 4000),
+    const beatAt3 = Math.max(
+      ...Object.values(script.beats).filter((b) => b <= 3000),
     );
 
-    expect(clock.read()).toBe(beatAt4);
-    expect(beatAt4).toBeGreaterThan(ENDING_OPENING.strike);
+    expect(clock.read()).toBe(beatAt3);
+    expect(beatAt3).toBeGreaterThan(ENDING_OPENING.strike);
     expect(page.heard).toEqual([
       { cue: "charm-rise", at: 0 },
-      { cue: "good-wins", at: 4000 },
+      { cue: "good-wins", at: 3000 },
     ]);
 
-    page.advance(2000);
+    page.advance(3000);
 
     expect(clock.read()).toBe(script.beats.end);
     expect(page.heard.map((h) => h.cue)).toEqual(["charm-rise", "good-wins"]);

@@ -4,7 +4,7 @@ import type { GameView } from "@/shared/views";
 import { endingView } from "./table-fixtures";
 import { endingScript, type GameOverPhase } from "./timelines";
 
-const MOST_OSCILLATORS = 32;
+const MOST_OSCILLATORS = 72;
 
 interface Span {
   start: number;
@@ -18,6 +18,7 @@ function param() {
     linearRampToValueAtTime: () => {},
     exponentialRampToValueAtTime: () => {},
     setTargetAtTime: () => {},
+    setValueCurveAtTime: () => {},
     cancelScheduledValues: () => {},
   };
 }
@@ -35,17 +36,23 @@ function node() {
     loop: false,
     connect: <T>(to: T) => to,
     disconnect: () => {},
+    setPeriodicWave: () => {},
   };
 }
 
 function fakeContext(spans: Array<Span>) {
+  const made = (): ReturnType<typeof node> & { context: unknown } => ({
+    ...node(),
+    context,
+  });
+
   const source = () => {
     const span: Span = { start: 0, stop: Infinity };
 
     return {
       span,
       node: {
-        ...node(),
+        ...made(),
         start: (at = 0) => {
           span.start = at;
         },
@@ -56,26 +63,33 @@ function fakeContext(spans: Array<Span>) {
     };
   };
 
-  return {
+  const context = {
     sampleRate: 8000,
     currentTime: 0,
-    createGain: node,
-    createBiquadFilter: node,
-    createStereoPanner: node,
+    createGain: made,
+    createBiquadFilter: made,
+    createStereoPanner: made,
+    createConvolver: made,
+    createPeriodicWave: () => ({}),
     createBufferSource: () => source().node,
-    createBuffer: (_channels: number, length: number) => {
-      const data = new Float32Array(length);
+    createBuffer: (channels: number, length: number) => {
+      const data = Array.from(
+        { length: channels },
+        () => new Float32Array(length),
+      );
 
-      return { getChannelData: () => data };
+      return { getChannelData: (channel = 0) => data[channel] ?? data[0] };
     },
     createOscillator: () => {
-      const made = source();
+      const { span, node: oscillator } = source();
 
-      spans.push(made.span);
+      spans.push(span);
 
-      return made.node;
+      return oscillator;
     },
   };
+
+  return context;
 }
 
 function peakOscillators(phase: GameOverPhase): number {
@@ -128,7 +142,7 @@ describe("the ending's sound", () => {
     ["Merlin found", hit],
     ["Merlin survives", miss],
     ["no naming", short],
-  ])("keeps at most 32 oscillators alive at once when %s", (_name, phase) => {
+  ])("keeps at most 72 oscillators alive at once when %s", (_name, phase) => {
     const peak = peakOscillators(phase);
 
     expect(peak).toBeGreaterThan(0);

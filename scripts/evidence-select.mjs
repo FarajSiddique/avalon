@@ -47,6 +47,7 @@ export function matches(glob, file) {
 export function selectGroups(files, map = { all: ALL, groups: GROUPS }) {
   const names = Object.keys(map.groups);
   const why = [];
+  const mapped = new Set();
   let everything = null;
 
   for (const file of files) {
@@ -54,15 +55,19 @@ export function selectGroups(files, map = { all: ALL, groups: GROUPS }) {
       continue;
     }
 
+    const hit = names.filter((name) =>
+      map.groups[name].some((glob) => matches(glob, file)),
+    );
+
+    for (const name of hit) {
+      mapped.add(name);
+    }
+
     if (map.all.some((glob) => matches(glob, file))) {
       why.push({ file, groups: names, reason: "shared by every screen" });
       everything ??= file;
       continue;
     }
-
-    const hit = names.filter((name) =>
-      map.groups[name].some((glob) => matches(glob, file)),
-    );
 
     if (hit.length > 0) {
       why.push({ file, groups: hit, reason: "mapped" });
@@ -73,9 +78,6 @@ export function selectGroups(files, map = { all: ALL, groups: GROUPS }) {
   }
 
   const chosen = new Set(why.flatMap((w) => w.groups));
-  const mapped = new Set(
-    why.filter((w) => w.reason === "mapped").flatMap((w) => w.groups),
-  );
 
   return {
     groups: names.filter((n) => chosen.has(n)),

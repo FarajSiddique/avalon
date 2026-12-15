@@ -19,6 +19,7 @@ import {
   Vector3,
 } from "three";
 import {
+  bakeClouds,
   Bin,
   frameCamera,
   glowSprite,
@@ -31,11 +32,8 @@ import {
 } from "../kit";
 import {
   campfire,
-  castle,
   jitter,
   mergeBackdrop,
-  pine,
-  rock,
   standard,
   wavePennants,
 } from "../props";
@@ -62,13 +60,14 @@ import {
 } from "./table-shots";
 import { EndingView } from "./ending-view";
 import { lightLevels } from "./star-table-lighting";
+import { flightOrbit, heroOrbit, makeOrbit } from "./star-table-orbit";
 import {
-  clearing,
   constellations,
   moonbeam,
   runeMap,
   shootingStar,
 } from "./star-table-world";
+import { stronghold, vale } from "./vale";
 
 const SEATS = 10;
 
@@ -89,7 +88,7 @@ export const createStarTable: CreateConcept = ({
   const random = seededRandom(5);
 
   scene.add(
-    skyDome(bin, p, {
+    skyDome(bin, p, bakeClouds(bin, renderer), {
       glowDir: new Vector3(0, 1, 0),
       glowColor: p["cloud-deep"],
     }),
@@ -132,36 +131,13 @@ export const createStarTable: CreateConcept = ({
   front.position.set(0, 14, 18);
   scene.add(front);
 
-  const ground = clearing(bin, p);
+  const land = vale(bin, p, lite);
 
-  scene.add(ground);
-  const trees: Array<Mesh> = [];
+  scene.add(land);
+  const { keep, hill: keepHill } = stronghold(bin, p);
 
-  for (let i = 0; i < (lite ? 50 : 90); i++) {
-    const a = random() * Math.PI * 2;
-
-    if (Math.abs(a - Math.PI * 1.5) < 0.22) {
-      continue;
-    }
-
-    const r = 27 + random() * 20;
-    const tree = pine(bin, p, 8 + random() * 7 + (r - 27) * 0.3, i + 3);
-
-    tree.position.set(Math.cos(a) * r, -0.3, Math.sin(a) * r);
-    scene.add(tree);
-    trees.push(tree);
-  }
-
-  const keep = castle(bin, p, p["hill-2"], 21);
-
-  keep.scale.setScalar(4);
-  keep.position.set(0, 1, -78);
-  const keepHill = rock(bin, standard(bin, p["hill-3"]), 16, 9);
-
-  keepHill.scale.set(1.4, 0.45, 1);
-  keepHill.position.set(0, -3, -80);
   scene.add(keepHill, keep);
-  const scenery = [ground, ...trees, keepHill];
+  const scenery = [...land.scenery, keepHill];
 
   const stone = standard(bin, p.stone);
   const shade = standard(bin, p["stone-shade"]);
@@ -393,6 +369,8 @@ export const createStarTable: CreateConcept = ({
   const heroLook = new Vector3(0, 6.2, 0);
   const lobbyLook = new Vector3(0, 1.5, -0.7);
   let turns = 0;
+  const hero = makeOrbit();
+  const flown = makeOrbit();
   const framed = makePose();
   const scripted = makePose();
   const target = makePose();
@@ -494,34 +472,28 @@ export const createStarTable: CreateConcept = ({
       hemisphere.intensity = lit.hemisphere;
       moonLight.intensity = lit.moon;
       rim.intensity = lit.rim;
+      land.dim(night);
+      keep.dim(night);
       frame(b);
-      const heroAz = -0.4 + time * 0.03 + pointer.x * 0.45;
-      const heroDist = layout.aspect < 1 ? 24 : 20;
-      const heroH = 6.5 + pointer.y * 1.8 + Math.sin(time * 0.08) * 0.5;
+      heroOrbit(time, pointer, layout.aspect, hero);
 
       if (b <= 0 || b >= 1) {
-        turns = Math.round((heroAz - framed.az) / (Math.PI * 2));
+        turns = Math.round((hero.az - framed.az) / (Math.PI * 2));
       }
 
-      const fromAz = heroAz - turns * Math.PI * 2;
-      const bow = Math.sin(Math.PI * b);
+      hero.az -= turns * Math.PI * 2;
       const path = flight?.path;
-      const lift = path === "create" ? 15 : path === "join" ? -3.5 : 2;
-      const reach = path === "create" ? -7 : path === "join" ? 3 : 3;
-      const swing = path === "join" ? 1.1 : 0;
-      const az = mix(fromAz, framed.az, b) + swing * bow;
-      const distance = mix(heroDist, framed.dist, b) + reach * bow;
-      const height = Math.max(2.4, mix(heroH, framed.height, b) + lift * bow);
 
+      flightOrbit(hero, framed, b, path, flown);
       camera.position.set(
-        Math.sin(az) * distance,
-        height,
-        Math.cos(az) * distance,
+        Math.sin(flown.az) * flown.dist,
+        flown.height,
+        Math.cos(flown.az) * flown.dist,
       );
       look.lerpVectors(heroLook, framed.look, b);
 
       if (path === "create") {
-        look.y += 1.5 * bow;
+        look.y += 1.5 * Math.sin(Math.PI * b);
       }
 
       camera.lookAt(look);

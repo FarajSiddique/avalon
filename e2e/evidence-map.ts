@@ -27,9 +27,9 @@ export const ALL: ReadonlyArray<string> = [
 const TABLE = [
   "src/components/room/game-screen.tsx",
   "src/components/role/role-peek.tsx",
-  "src/components/table/{table-screen,table-shell,scoreboard,quest-track,team-list,vote-history,locked-note}.tsx",
-  "src/components/table/{game-words,summaries,timelines,use-table-players,use-sheet,use-table-reveal,use-leader-draft}.ts",
-  "src/components/table/table-stage.css",
+  "src/components/table/{table-screen,table-shell,scoreboard,quest-track,team-list,vote-history,locked-note,panel-fold-bar}.tsx",
+  "src/components/table/{game-words,summaries,timelines,use-table-players,use-sheet,use-table-reveal,use-leader-draft,use-panel-fold}.ts",
+  "src/components/table/{table-stage,panel-fold-bar}.css",
   "src/components/three/scenes/table-*.ts",
 ];
 
@@ -71,7 +71,13 @@ export const GROUPS = {
     "src/components/table/{end-screen,ending-sky,game-over-panel}.tsx",
     "src/components/table/end-words.ts",
   ],
-  "@3b-vote": ["e2e/vote.shots.ts", "e2e/game-capture.ts", ...TABLE, ...VOTE],
+  "@3b-vote": [
+    "e2e/vote.shots.ts",
+    "e2e/panel-fold.shots.ts",
+    "e2e/game-capture.ts",
+    ...TABLE,
+    ...VOTE,
+  ],
   "@3c-quest": [
     "e2e/quest.shots.ts",
     "e2e/quest-table.ts",

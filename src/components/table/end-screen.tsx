@@ -14,6 +14,7 @@ import { CandidateList } from "./candidate-list";
 import {
   assassinationWords,
   endingCaption,
+  hostResetLine,
   hostWaitLine,
   nameButton,
   verdictTitle,
@@ -102,27 +103,6 @@ function StatusLine({
   );
 }
 
-function GhostButton({
-  children,
-  onClick,
-  data,
-}: {
-  children: string;
-  onClick: () => void;
-  data: string;
-}) {
-  return (
-    <button
-      type="button"
-      className="sl-btn sl-btn--ghost w-full"
-      onClick={onClick}
-      data-ending-action={data}
-    >
-      {children}
-    </button>
-  );
-}
-
 export function EndScreen({
   view,
   phase,
@@ -130,6 +110,7 @@ export function EndScreen({
   reveal,
   error,
   finalLead = null,
+  onward,
   link,
 }: {
   view: GameView;
@@ -138,6 +119,7 @@ export function EndScreen({
   reveal: Reveal | null;
   error: ProtocolError | null;
   finalLead?: FinalLead | null;
+  onward?: () => void;
   link: number;
 }) {
   const players = useTablePlayers(view);
@@ -435,16 +417,24 @@ export function EndScreen({
     const host = view.you.isHost;
     const moving = ending?.moving ?? false;
     const title = verdict ? verdictTitle(phase.winner) : "The game is over";
-    const endingButton = ending?.moving ? (
-      <GhostButton onClick={ending.skip} data="skip">
+    const skipButton = ending?.moving ? (
+      <button
+        type="button"
+        className="sl-btn sl-btn--ghost w-full"
+        onClick={ending.skip}
+      >
         Skip
-      </GhostButton>
-    ) : ending ? (
-      <GhostButton onClick={ending.replay} data="replay">
-        Replay ending
-      </GhostButton>
+      </button>
     ) : null;
-    const actions = host ? (
+    const waitLine = onward ? hostResetLine(view) : hostWaitLine(view);
+    const actions = onward ? (
+      moving ? null : (
+        <>
+          <StatusLine live={false}>{waitLine}</StatusLine>
+          <PrimaryButton onClick={onward}>Back to lobby</PrimaryButton>
+        </>
+      )
+    ) : host ? (
       moving ? null : (
         <div className="flex flex-col gap-1.5">
           <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
@@ -455,7 +445,7 @@ export function EndScreen({
       )
     ) : (
       <>
-        <StatusLine live={false}>{hostWaitLine(view)}</StatusLine>
+        <StatusLine live={false}>{waitLine}</StatusLine>
         <button
           type="button"
           className="sl-btn sl-btn--ghost w-full"
@@ -494,7 +484,7 @@ export function EndScreen({
               {error.message}
             </p>
           ) : null}
-          {endingButton}
+          {skipButton}
           {actions}
         </>
       ),
@@ -504,11 +494,12 @@ export function EndScreen({
           ? caption || title
           : host
             ? "Back to lobby when you are ready"
-            : hostWaitLine(view),
-        action:
-          host && !moving ? (
-            <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
-          ) : undefined,
+            : waitLine,
+        action: moving ? undefined : onward ? (
+          <PrimaryButton onClick={onward}>Back to lobby</PrimaryButton>
+        ) : host ? (
+          <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
+        ) : undefined,
       },
     };
   }

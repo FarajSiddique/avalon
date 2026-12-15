@@ -13,11 +13,13 @@ export function GameScreen({
   link,
   client,
   error,
+  onward,
 }: {
   view: GameView;
   link: number;
   client: RoomClient;
   error: ProtocolError | null;
+  onward?: () => void;
 }) {
   const { phase } = view;
   const reveal = useTableReveal(view, link);
@@ -57,6 +59,7 @@ export function GameScreen({
           reveal={reveal}
           error={error}
           finalLead={finalLead}
+          onward={onward}
           link={link}
         />
       );

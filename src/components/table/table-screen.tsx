@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import type { RoomClient } from "@/client/room-client";
 import { play, type CueName } from "@/client/sound";
 import { useChangeCue } from "@/client/use-change-cue";
@@ -30,6 +30,9 @@ import { VoteRevealCard } from "./vote-reveal-card";
 import { tallyOf } from "./vote-history";
 import { TimeoutNotice } from "./timeout-notice";
 import { TurnTimer } from "./turn-timer";
+import { PanelFoldBar } from "./panel-fold-bar";
+import { usePanelFold } from "./use-panel-fold";
+import { useWide } from "@/client/use-wide";
 import { CutText } from "./cut-text";
 import {
   TIMES_UP_HINT,
@@ -52,6 +55,12 @@ export type TablePhase = Extract<
   GameView["phase"],
   { name: "team_building" | "team_vote" | "quest" }
 >;
+
+const FOLD_NAMES: Record<TablePhase["name"], string> = {
+  team_building: "the team pick",
+  team_vote: "the vote",
+  quest: "the quest",
+};
 
 const STEP_LABELS: Record<TablePhase["name"], string> = {
   team_building: "Team proposal",
@@ -291,6 +300,9 @@ export function TableScreen({
       : phase.name === "team_vote"
         ? yourVote === null
         : phase.onTeam && !hand.played;
+  const fold = usePanelFold(`${phase.name}:${round}`, acting);
+  const foldId = useId();
+  const wide = useWide();
   const remaining = useTurnClock(view.turn);
   const reduced = useReducedMotion();
   const seconds = remaining === null ? null : remaining / 1000;
@@ -539,15 +551,16 @@ export function TableScreen({
       </p>
     ) : null;
   const total = (view.settings.turnTimer ?? 0) * 1000;
-  const timer =
-    remaining !== null && seconds !== null && total > 0 ? (
-      <TurnTimer
-        remaining={remaining}
-        total={total}
-        label={timerLabel(view, phase.name, acting, seconds)}
-        stepped={reduced}
-      />
-    ) : null;
+  const timerProps =
+    remaining !== null && seconds !== null && total > 0
+      ? {
+          remaining,
+          total,
+          label: timerLabel(view, phase.name, acting, seconds),
+          stepped: reduced,
+        }
+      : null;
+  const timer = timerProps ? <TurnTimer {...timerProps} /> : null;
   const leadWords = leadShown
     ? leadNotice(view, leadShown.timeout, leadShown.rejections)
     : null;
@@ -655,6 +668,22 @@ export function TableScreen({
     phase.name === "quest" && hand.toPlay
       ? "Pull up to play yours"
       : status || words.body;
+  const foldable = !wide && !layer && !leadShown && !line;
+  const bar = foldable ? (
+    <PanelFoldBar
+      view={view}
+      name={FOLD_NAMES[phase.name]}
+      controls={foldId}
+      folded={fold.folded}
+      yours={acting}
+      onToggle={fold.toggle}
+      timer={timerProps}
+      title={words.title}
+      state={peekState}
+    />
+  ) : (
+    timer
+  );
 
   return (
     <TableShell
@@ -699,8 +728,9 @@ export function TableScreen({
             }
           : undefined
       }
-      timer={timer}
+      timer={bar}
       announce={announce}
+      fold={foldable ? { id: foldId, folded: fold.folded } : undefined}
       peek={
         layer && revealPeek
           ? {

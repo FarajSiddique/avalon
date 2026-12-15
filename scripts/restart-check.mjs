@@ -83,6 +83,25 @@ const browser = await chromium.launch({
 const onStage = (page) =>
   page.locator("[data-stage-host][data-stage]").waitFor({ timeout: 60_000 });
 
+async function tapToLobby(page) {
+  const lobby = page.locator("[data-stage-host][data-stage='lobby']");
+  const next = page
+    .getByRole("button", { name: "Continue", exact: true })
+    .or(page.getByRole("button", { name: "Back to lobby" }));
+
+  for (let tap = 0; tap < 20; tap += 1) {
+    await lobby.or(next).first().waitFor({ timeout: 20_000 });
+
+    if (await lobby.isVisible()) {
+      return;
+    }
+
+    await next.first().click();
+  }
+
+  check(false, "the page never reached the lobby after the reset");
+}
+
 try {
   const motion = { reducedMotion: "reduce" };
   const host = await (await browser.newContext(motion)).newPage();
@@ -105,6 +124,8 @@ try {
   await playToReset(base, code, [host, guest]);
 
   for (const page of [host, guest]) {
+    await tapToLobby(page);
+
     try {
       await page.waitForFunction(
         () => document.querySelectorAll('[data-testid="player"]').length === 2,

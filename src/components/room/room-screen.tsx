@@ -7,7 +7,10 @@ import { useWebGLGate } from "@/client/use-webgl-gate";
 import { useStageSlot, useStageStatus } from "@/components/stage/stage-context";
 import { NoWebGLNotice } from "@/components/ui/no-webgl-notice";
 import { LobbyScreen } from "@/components/lobby/lobby-screen";
-import { useEndingPlaying } from "@/components/table/ending-hold";
+import {
+  useEndingPlaying,
+  useEndingUnseen,
+} from "@/components/table/ending-hold";
 import { IconArrowRight, IconRing, IconStar } from "@/components/ui/icons";
 import { normalizeName } from "@/shared/constants";
 import { ConnectionStatus } from "./connection-status";
@@ -15,6 +18,11 @@ import { GameScreen } from "./game-screen";
 import { HostNotice } from "./host-notice";
 import { closedMessage } from "@/shared/copy";
 import type { GameView, RoomCode } from "@/shared/views";
+
+interface KeptEnding {
+  view: GameView;
+  left: boolean;
+}
 
 export function RoomScreen({ code }: { code: RoomCode }) {
   const gate = useWebGLGate();
@@ -32,7 +40,9 @@ function RoomSession({ code }: { code: RoomCode }) {
   const seated = room.status === "seated" && room.view !== null;
   const behind = useRef<HTMLDivElement>(null);
   const playing = useEndingPlaying();
+  const unseen = useEndingUnseen();
   const [ending, setEnding] = useState<GameView | null>(null);
+  const [kept, setKept] = useState<KeptEnding | null>(null);
   const live = room.view;
 
   if (live?.stage === "game") {
@@ -43,7 +53,18 @@ function RoomSession({ code }: { code: RoomCode }) {
     }
   }
 
-  const view = live?.stage === "lobby" && ending && playing ? ending : live;
+  const reset = live?.stage === "lobby" ? ending : null;
+  let keeping = kept;
+
+  if (reset && unseen && kept?.view !== reset) {
+    keeping = { view: reset, left: false };
+    setKept(keeping);
+  }
+
+  const waiting = reset !== null && keeping?.view === reset && !keeping.left;
+  const view = reset && (playing || waiting) ? reset : live;
+  const onward =
+    reset && waiting ? () => setKept({ view: reset, left: true }) : undefined;
 
   useAmbience(seated && !stageFailed);
 
@@ -80,6 +101,7 @@ function RoomSession({ code }: { code: RoomCode }) {
           link={room.link}
           client={room.client}
           error={room.error}
+          onward={onward}
         />
         {notice}
       </>

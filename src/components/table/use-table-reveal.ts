@@ -11,7 +11,7 @@ import type {
   QuestCard,
   QuestView,
 } from "@/shared/views";
-import { holdForEnding } from "./ending-hold";
+import { holdForEnding, holdUnseenEnding } from "./ending-hold";
 import { questCards } from "./quest-cards";
 import {
   cardTurns,
@@ -471,7 +471,6 @@ export interface EndingReveal extends RevealBase {
   turned: boolean;
   played: boolean;
   elapsed: () => number;
-  replay: () => void;
 }
 
 export type Reveal = TableReveal | EndingReveal;
@@ -574,15 +573,6 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
       })),
     [],
   );
-  const replay = useCallback(
-    () =>
-      setHeld((h) =>
-        h.seen.phase.name === "game_over" && h.queue.length === 0
-          ? { ...h, open: endingOpen(h.seen.phase, h.seen) }
-          : h,
-      ),
-    [],
-  );
   const playing =
     open?.kind === "ending" &&
     !open.skipped &&
@@ -590,8 +580,16 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
     !down &&
     !endingFrame(open.script, reached).done;
   const hold = useMemo(() => keyedSkip(skip), [skip]);
+  const unseen =
+    view.phase.name === "game_over" &&
+    queue.some((queued) => queued.kind === "ending");
 
   useSyncExternalStore(playing ? hold : noSubscription, noSnapshot, noSnapshot);
+  useSyncExternalStore(
+    unseen ? holdUnseenEnding : noSubscription,
+    noSnapshot,
+    noSnapshot,
+  );
 
   if (!open) {
     const { phase } = view;
@@ -614,7 +612,6 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
           turned: true,
           played: false,
           elapsed: ENDED,
-          replay,
         }
       : null;
   }
@@ -665,7 +662,6 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
       moving: playing,
       played: true,
       elapsed: done ? ENDED : open.elapsed,
-      replay,
     };
   }
 

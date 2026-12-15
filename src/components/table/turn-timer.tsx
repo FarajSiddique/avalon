@@ -3,27 +3,33 @@ import { IconHourglass, IconHourglassFilled } from "@/components/ui/icons";
 import { clockText, timerStage } from "./timer-words";
 import "./turn-timer.css";
 
+export interface TurnTimerProps {
+  remaining: number;
+  total: number;
+  label: string;
+  stepped: boolean;
+}
+
 export function TurnTimer({
   remaining,
   total,
   label,
   stepped,
-}: {
-  remaining: number;
-  total: number;
-  label: string;
-  stepped: boolean;
-}) {
+  id,
+  bare = false,
+}: TurnTimerProps & { id?: string; bare?: boolean }) {
   const seconds = Math.ceil(remaining / 1000);
   const stage = timerStage(seconds);
   const clock = clockText(seconds);
   const left = stepped ? seconds * 1000 : remaining;
   const fraction = total > 0 ? Math.min(1, left / total) : 0;
   const Glass = stage === "last" ? IconHourglassFilled : IconHourglass;
+  const Root = bare ? "span" : "div";
 
   return (
-    <div
-      className="sl-turn-timer"
+    <Root
+      id={id}
+      className={bare ? "sl-turn-timer sl-turn-timer--bare" : "sl-turn-timer"}
       role="timer"
       aria-live="off"
       aria-label={`${clock} ${label}`}
@@ -41,6 +47,6 @@ export function TurnTimer({
       <span className="sl-turn-timer__track" aria-hidden="true">
         <span className="sl-turn-timer__left" />
       </span>
-    </div>
+    </Root>
   );
 }

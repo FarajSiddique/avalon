@@ -1,0 +1,110 @@
+@layer components {
+  .sl-panel-fold {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 3rem;
+    padding-right: 0.75rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--corner-md);
+    background: var(--well);
+    color: var(--ink);
+    text-align: left;
+  }
+
+  .sl-panel-fold[data-yours][data-panel-fold="folded"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 30%, transparent);
+  }
+
+  .sl-panel-fold:has([data-turn-timer="last"]) {
+    border-color: var(--warning);
+  }
+
+  .sl-panel-fold:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .sl-turn-timer--bare,
+  .sl-turn-timer--bare[data-turn-timer="last"] {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    animation: none;
+  }
+
+  .sl-turn-timer--bare .sl-turn-timer__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sl-panel-fold__line {
+    flex: 1;
+    min-width: 0;
+    padding: 0.5rem 0 0.5rem 0.75rem;
+    overflow: hidden;
+    color: var(--ink-muted);
+    font-size: 0.9375rem;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sl-panel-fold__yours {
+    flex: none;
+    padding: 0.0625rem 0.5rem;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 0.75rem;
+    font-weight: 800;
+  }
+
+  .sl-panel-fold__word {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.1875rem;
+    color: var(--ink-muted);
+    font-size: 0.875rem;
+    font-weight: 800;
+  }
+
+  .sl-panel-fold__chevron {
+    transition: transform 280ms var(--ease-out);
+  }
+
+  .sl-panel-fold[data-panel-fold="folded"] .sl-panel-fold__chevron {
+    transform: rotate(180deg);
+  }
+
+  .sl-panel-fold__body {
+    display: grid;
+    grid-template-rows: 1fr;
+    min-height: 0;
+    visibility: visible;
+    transition:
+      grid-template-rows 320ms var(--ease-out),
+      visibility 0s linear 0s;
+  }
+
+  .sl-panel-fold__body[data-folded] {
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    transition:
+      grid-template-rows 320ms var(--ease-out),
+      visibility 0s linear 320ms;
+  }
+
+  .sl-panel-fold__inner {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+}

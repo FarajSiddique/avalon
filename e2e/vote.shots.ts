@@ -109,6 +109,14 @@ for (const viewport of VIEWPORTS) {
       await expect(lead.locator("[data-waiting]")).toHaveText("2 of 2 chosen");
       await capture(lead, "12-build-leader-complete");
 
+      if (viewport.width < 1024) {
+        const fold = watch.locator("[data-panel-fold]");
+
+        await expect(fold).toHaveAttribute("aria-expanded", "false");
+        await fold.click();
+        await expect(fold).toHaveAttribute("aria-expanded", "true");
+      }
+
       await expect(
         watch
           .getByRole("list", { name: "Team" })

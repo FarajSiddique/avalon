@@ -39,6 +39,15 @@ describe("selectGroups", () => {
     expect(selectGroups(["src/styles/tokens.css"]).direct).toEqual([]);
   });
 
+  test("a file a group lists is direct for it even when every screen shares it", () => {
+    const shared = "src/components/three/scene-settings.ts";
+    const picked = selectGroups([shared]);
+
+    expect(picked.groups).toEqual(EVERY);
+    expect(picked.everything).toBe(shared);
+    expect(picked.direct).toEqual(["@199-lighting"]);
+  });
+
   test("a server-only change runs nothing", () => {
     const picked = selectGroups([
       "src/server/room/room-object.ts",

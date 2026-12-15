@@ -1046,10 +1046,10 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
     (`pnpm test:cpu`) against the live site. A red `cpu-check` means the new
     version is live and over budget, not that the deploy failed.
 
-  A failure turns the run red; it does not roll back. Deploys queue, so a
-  second merge waits for the running deploy to finish. The CPU check has its
-  own queue, so two never overlap, but the next merge's deploy can go live
-  while one is measuring.
+  A failure turns the run red; it does not roll back. Runs on `main` queue
+  whole (the workflow's concurrency group), so the next merge's run, and its
+  deploy, starts only after `cpu-check` has finished. A second CPU round
+  delays it by about a minute.
 
 - **Browser tests run in four shards.** Every test draws the 3D table in
   software (the room needs WebGL, see the 3D gate), which is several times

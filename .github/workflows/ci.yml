@@ -322,7 +322,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           browser: "true"
-      - name: Wait for the live site to serve the new version
+      - name: Wait until the live site serves its page, assets and health check
         run: node scripts/wait-ready.mjs --url "$PRODUCTION_URL"
       - name: Smoke tests against the live site
         run: pnpm test:smoke
@@ -340,9 +340,6 @@ jobs:
     if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    concurrency:
-      group: cpu-check-production
-      cancel-in-progress: false
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -350,7 +347,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - name: Wait for the live site to serve the new version
+      - name: Wait until the live site serves its page, assets and health check
         run: node scripts/wait-ready.mjs --url "$PRODUCTION_URL"
       - name: CPU check against the live site
         run: node scripts/cpu-check.mjs --url "$PRODUCTION_URL" --worker avalon --paths /,/room/ZZZZ

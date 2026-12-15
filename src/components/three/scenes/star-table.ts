@@ -32,10 +32,8 @@ import {
 } from "../kit";
 import {
   campfire,
-  castle,
   jitter,
   mergeBackdrop,
-  rock,
   standard,
   wavePennants,
 } from "../props";
@@ -67,7 +65,7 @@ import {
   runeMap,
   shootingStar,
 } from "./star-table-world";
-import { vale } from "./vale";
+import { stronghold, vale } from "./vale";
 
 const SEATS = 10;
 
@@ -134,14 +132,8 @@ export const createStarTable: CreateConcept = ({
   const land = vale(bin, p, lite);
 
   scene.add(land);
-  const keep = castle(bin, p, p["hill-2"], 21);
+  const { keep, hill: keepHill } = stronghold(bin, p);
 
-  keep.scale.setScalar(3.9);
-  keep.position.set(0, 7.8, -70);
-  const keepHill = rock(bin, standard(bin, p["hill-3"]), 16, 9);
-
-  keepHill.scale.set(1.4, 0.45, 1);
-  keepHill.position.set(0, 0.5, -72);
   scene.add(keepHill, keep);
   const scenery = [...land.scenery, keepHill];
 

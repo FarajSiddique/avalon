@@ -20,7 +20,7 @@ import {
 } from "../kit";
 import { Model } from "../model";
 import type { Palette } from "../palette";
-import { standard } from "../props";
+import { type Castle, castle, rock, standard } from "../props";
 
 const TAU = 2 * Math.PI;
 
@@ -430,6 +430,26 @@ export class Vale extends Group {
     this.lights.glass.color.copy(this.glass).multiplyScalar(level);
     this.lights.halos.opacity.value = HALO_OPACITY * level;
   }
+}
+
+export const KEEP_SEAT = 6.8;
+
+export interface Stronghold {
+  keep: Castle;
+  hill: Mesh;
+}
+
+export function stronghold(bin: Bin, p: Palette): Stronghold {
+  const keep = castle(bin, p, p["hill-2"], 21);
+
+  keep.scale.setScalar(3.9);
+  keep.position.set(0, KEEP_SEAT, -70);
+  const hill = rock(bin, standard(bin, p["hill-3"]), 16, 9);
+
+  hill.scale.set(1.4, 0.45, 1);
+  hill.position.set(0, 0.5, -72);
+
+  return { keep, hill };
 }
 
 export function vale(bin: Bin, p: Palette, lite: boolean): Vale {

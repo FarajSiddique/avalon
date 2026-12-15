@@ -5,7 +5,9 @@ import {
   type Material,
   type Mesh,
   type Object3D,
+  Raycaster,
   type Texture,
+  Vector3,
 } from "three";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import {
@@ -16,12 +18,14 @@ import {
 } from "../guards";
 import { Bin } from "../kit";
 import type { Palette } from "../palette";
-import { castle, mergeBackdrop, rock, standard, wavePennants } from "../props";
+import { castle, mergeBackdrop, wavePennants } from "../props";
 import {
   CAMERA_CLEARANCE,
   groundY,
+  KEEP_SEAT,
   LANTERNS,
   PLAY_RADIUS,
+  stronghold,
   type Vale,
   vale,
 } from "./vale";
@@ -356,16 +360,49 @@ describe("the castle", () => {
   });
 });
 
+describe("the keep on its hill", () => {
+  it("stands every wall and tower foot on the hill or the vale", () => {
+    const bin = new Bin();
+    const { keep, hill } = stronghold(bin, palette);
+    const ground = named(vale(bin, palette, false), "clearing");
+    const caster = new Raycaster();
+    const down = new Vector3(0, -1, 0);
+    const gaps: Array<number> = [];
+
+    keep.updateWorldMatrix(true, true);
+    hill.updateWorldMatrix(true, false);
+
+    for (const part of meshes(keep).filter((m) => m.name !== "pennant")) {
+      const pos = part.geometry.getAttribute("position");
+      const foot = new Vector3();
+
+      for (let i = 0; i < pos.count; i++) {
+        foot.fromBufferAttribute(pos, i);
+        part.localToWorld(foot);
+
+        if (Math.abs(foot.y - KEEP_SEAT) > 0.01) {
+          continue;
+        }
+
+        caster.set(new Vector3(foot.x, 100, foot.z), down);
+        const [hit] = caster.intersectObjects([hill, ground]);
+
+        gaps.push(foot.y - (hit?.point.y ?? -Infinity));
+      }
+    }
+
+    expect(gaps.length).toBeGreaterThan(20);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(0);
+  });
+});
+
 describe("the low tier backdrop", () => {
   it("merges the vale and keep without losing vertex colours or shading", () => {
     const bin = new Bin();
     const scene = new Group();
     const land = vale(bin, palette, true);
-    const keep = castle(bin, palette, new Color(0.3, 0.3, 0.4), 21);
-    const hill = rock(bin, standard(bin, palette["hill-3"]), 16, 9);
+    const { keep, hill } = stronghold(bin, palette);
 
-    keep.scale.setScalar(3.9);
-    keep.position.set(0, 7.8, -70);
     scene.add(land, keep, hill);
     const stonework = meshes(keep).filter((m) => m.name !== "pennant");
     const statics = [...land.scenery, hill, ...stonework];

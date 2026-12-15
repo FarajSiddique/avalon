@@ -3,8 +3,9 @@ import { startAmbience, type AmbienceHandle } from "./ambience";
 import { CUES, renderCue, type CueName, type CueOptions } from "./cues";
 import { createMasterChain } from "./master";
 
-const MAX_VOICES = 8;
+const MAX_VOICES = 12;
 const DOUBLE_TRIGGER = 0.04;
+const LIMITER_SETTLE = 0.15;
 
 export interface CueHandle {
   stop: () => void;
@@ -26,6 +27,7 @@ type ActivationNavigator = Navigator & {
 let enabled: boolean | null = null;
 let context: AudioContext | null = null;
 let master: GainNode | null = null;
+let masterBorn = 0;
 let voices: Array<Voice> = [];
 const lastPlayed = new Map<string, number>();
 const listeners = new Set<() => void>();
@@ -71,17 +73,20 @@ function audio(): { context: AudioContext; master: GainNode } | null {
 
     try {
       context = new Ctor({ latencyHint: "interactive" });
-      master = createMasterChain(context);
     } catch {
       context = null;
-      master = null;
 
       return null;
     }
   }
 
   if (!master) {
-    return null;
+    try {
+      master = createMasterChain(context);
+      masterBorn = context.currentTime;
+    } catch {
+      return null;
+    }
   }
 
   if (context.state === "suspended") {
@@ -112,6 +117,31 @@ function release(voice: Voice, fade: number): void {
     },
     fade * 1000 + 60,
   );
+}
+
+function silence(): void {
+  const old = master;
+
+  voices.forEach((voice) => release(voice, 0.08));
+  voices = [];
+  lastPlayed.clear();
+  syncAmbience();
+  master = null;
+
+  if (!context || !old) {
+    return;
+  }
+
+  try {
+    old.gain.cancelScheduledValues(context.currentTime);
+    old.gain.setTargetAtTime(0, context.currentTime, 0.02);
+  } catch {}
+
+  window.setTimeout(() => {
+    try {
+      old.disconnect();
+    } catch {}
+  }, 150);
 }
 
 function unlock(): void {
@@ -167,9 +197,7 @@ export function setEnabled(on: boolean): void {
       play("sound-on");
       syncAmbience();
     } else {
-      voices.forEach((voice) => release(voice, 0.08));
-      voices = [];
-      syncAmbience();
+      silence();
     }
   } catch {}
 
@@ -222,10 +250,14 @@ export function play(cue: CueName, options: CueOptions = {}): CueHandle {
 
     const spec = CUES[cue];
     const at = now + 0.01 + delay;
-    const bus = live.context.createGain();
-
-    bus.connect(live.master);
-    renderCue(live.context, bus, cue, at, index);
+    const bus = renderCue(
+      live.context,
+      live.master,
+      cue,
+      at,
+      index,
+      at - masterBorn >= LIMITER_SETTLE,
+    );
     const voice: Voice = { bus, end: at + spec.length + 0.05, done: false };
 
     voices.push(voice);
@@ -255,16 +287,22 @@ export function play(cue: CueName, options: CueOptions = {}): CueHandle {
 }
 
 function syncAmbience(): void {
-  const want = ambienceWanted > 0 && isEnabled();
+  const want = ambienceWanted > 0 && isEnabled() && !document.hidden;
 
-  if (want && !ambience) {
-    const live = audio();
+  try {
+    if (want && !ambience) {
+      const live = audio();
 
-    if (live) {
-      ambience = startAmbience(live.context, live.master);
+      if (live) {
+        ambience = startAmbience(live.context, live.master);
+      }
+    } else if (!want && ambience) {
+      const fading = ambience;
+
+      ambience = null;
+      fading.stop(isEnabled() && !document.hidden ? undefined : 0.08);
     }
-  } else if (!want && ambience) {
-    ambience.stop();
+  } catch {
     ambience = null;
   }
 }
@@ -274,11 +312,12 @@ export function startAmbienceLoop(): void {
     return;
   }
 
-  ambienceWanted += 1;
+  if (ambienceWanted === 0) {
+    document.addEventListener("visibilitychange", syncAmbience);
+  }
 
-  try {
-    syncAmbience();
-  } catch {}
+  ambienceWanted += 1;
+  syncAmbience();
 }
 
 export function stopAmbienceLoop(): void {
@@ -288,7 +327,9 @@ export function stopAmbienceLoop(): void {
 
   ambienceWanted = Math.max(0, ambienceWanted - 1);
 
-  try {
-    syncAmbience();
-  } catch {}
+  if (ambienceWanted === 0) {
+    document.removeEventListener("visibilitychange", syncAmbience);
+  }
+
+  syncAmbience();
 }

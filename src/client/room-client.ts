@@ -17,8 +17,10 @@ import {
   loadToken,
   rememberKicked,
   saveToken,
+  takeNewSeat,
   wasKicked,
 } from "./session";
+import { roomCues } from "./room-cues";
 import { play } from "./sound";
 import { loadSavedAvatar } from "./use-avatar";
 
@@ -52,6 +54,7 @@ export class RoomClient {
   private subscribers = 0;
   private readonly removed: boolean;
   private opened = 0;
+  private tookSeat = false;
 
   constructor(private readonly code: RoomCode) {
     this.removed = wasKicked(code);
@@ -102,6 +105,7 @@ export class RoomClient {
 
   readonly join = (name: string): void => {
     this.set({ error: null });
+    this.tookSeat = true;
     const avatar = loadSavedAvatar();
 
     void this.connection
@@ -111,6 +115,8 @@ export class RoomClient {
           saveToken(result.data.code, result.data.token);
         } else {
           const gone = result.error.code === "ROOM_NOT_FOUND";
+
+          this.tookSeat = false;
 
           this.set({
             error: result.error,
@@ -192,9 +198,11 @@ export class RoomClient {
   }
 
   private readonly onState = (view: RoomView): void => {
-    const { view: before, notice } = this.store.getState();
+    const { view: before, notice, link } = this.store.getState();
     const text = hostChangeNotice(before, view);
+    const tookSeat = takeNewSeat(this.code) || this.tookSeat;
 
+    this.tookSeat = false;
     this.set({
       status: "seated",
       view,
@@ -202,16 +210,10 @@ export class RoomClient {
       notice: text ? { text, id: (notice?.id ?? 0) + 1 } : notice,
       link: this.opened,
     });
-
-    if (
-      before?.stage === "lobby" &&
-      view.stage === "lobby" &&
-      view.you.isHost &&
-      before.startBlockers.length > 0 &&
-      view.startBlockers.length === 0
-    ) {
-      play("all-ready");
-    }
+    roomCues(before, view, {
+      relinked: link !== this.opened,
+      tookSeat,
+    }).forEach(({ cue, index }) => play(cue, { index }));
   };
 
   private set(patch: Partial<RoomSnapshot>): void {

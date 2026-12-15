@@ -105,7 +105,9 @@ export async function mockedRoom(
   }
 
   await page.goto(`/room/${CODE}${stats ? "?stats=1" : ""}`);
-  await expect(page.locator("main[data-step]")).toBeVisible(STAGE_TIMEOUT);
+  await expect(
+    page.locator("main[data-step], main[data-role-stage]"),
+  ).toBeVisible(STAGE_TIMEOUT);
 
   if (clock === "frozen") {
     await expect(page.locator("[data-stage-host] canvas")).toBeVisible(

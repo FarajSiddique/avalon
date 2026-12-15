@@ -17,6 +17,16 @@ export function saveToken(code: RoomCode, token: string): void {
   } catch {}
 }
 
+const newSeats = new Set<RoomCode>();
+
+export function markNewSeat(code: RoomCode): void {
+  newSeats.add(code);
+}
+
+export function takeNewSeat(code: RoomCode): boolean {
+  return newSeats.delete(code);
+}
+
 export function clearToken(code: RoomCode): void {
   try {
     window.localStorage.removeItem(seatKey(code));

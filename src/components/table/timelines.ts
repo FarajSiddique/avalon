@@ -58,6 +58,18 @@ export const SHORT_ENDING = {
 
 export const LATE_CUE = 250;
 
+export const VERDICT_ACCENT: Record<Alignment, number> = {
+  good: 1200,
+  evil: 1300,
+};
+
+export function verdictCue(winner: Alignment, verdict: number): TimedCue {
+  return {
+    cue: winner === "good" ? "good-wins" : "evil-wins",
+    at: Math.max(0, verdict - VERDICT_ACCENT[winner]),
+  };
+}
+
 export interface EndingBeats {
   solid: number;
   strike: number;
@@ -119,11 +131,7 @@ function branch(start: EndingScript, winner: Alignment): EndingScript {
       roles,
       end: strike + ENDING_BRANCH.end,
     },
-    cues: [
-      ...start.cues,
-      ...struck,
-      { cue: winner === "good" ? "good-wins" : "evil-wins", at: verdict },
-    ],
+    cues: [...start.cues, ...struck, verdictCue(winner, verdict)],
   };
 }
 
@@ -136,10 +144,7 @@ const SHORT: EndingScript = {
     roles: SHORT_ENDING.roles,
     end: SHORT_ENDING.end,
   },
-  cues: [
-    { cue: "eclipse", at: 0 },
-    { cue: "evil-wins", at: SHORT_ENDING.verdict },
-  ],
+  cues: [{ cue: "eclipse", at: 0 }, verdictCue("evil", SHORT_ENDING.verdict)],
 };
 
 export function endingScript(phase: GameOverPhase): EndingScript {

@@ -1,5 +1,5 @@
-export { CUE_NAMES, CUES, renderCue } from "./cues";
-export type { CueName, CueOptions } from "./cues";
+export { CUE_NAMES, CUES, renderCue, roleStars } from "./cues";
+export type { CueName, CueOptions, StarCue } from "./cues";
 export { createMasterChain, MASTER_LEVEL } from "./master";
 export { startAmbience } from "./ambience";
 export type { AmbienceHandle } from "./ambience";

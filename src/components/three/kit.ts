@@ -4,18 +4,24 @@ import {
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
+  ClampToEdgeWrapping,
   type Color,
   DoubleSide,
   Group,
+  LinearFilter,
   Mesh,
+  OrthographicCamera,
   PlaneGeometry,
   Points,
+  RepeatWrapping,
+  RGFormat,
   ShaderMaterial,
   SphereGeometry,
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
   UniformsLib,
+  UnsignedByteType,
   UniformsUtils,
   type Camera,
   type IUniform,
@@ -23,6 +29,8 @@ import {
   type Object3D,
   type Texture,
   Vector3,
+  WebGLRenderTarget,
+  type WebGLRenderer,
 } from "three";
 import { seededRandom } from "@/components/art/seeded";
 import { at, context2d } from "./guards";
@@ -291,9 +299,69 @@ export function glowBillboards(
   return { object: new Mesh(geometry, material), opacity: level };
 }
 
+const CLOUD_LOW = -0.05;
+const CLOUD_HIGH = 0.55;
+const CLOUD_UV = /* glsl */ `
+  const float CLOUD_LOW = ${CLOUD_LOW.toFixed(2)};
+  const float CLOUD_HIGH = ${CLOUD_HIGH.toFixed(2)};
+  const float TURN = 6.28318530718;
+`;
+
+export function bakeClouds(bin: Bin, renderer: WebGLRenderer): Texture {
+  const target = bin.add(
+    new WebGLRenderTarget(4096, 512, {
+      format: RGFormat,
+      type: UnsignedByteType,
+      minFilter: LinearFilter,
+      magFilter: LinearFilter,
+      wrapS: RepeatWrapping,
+      wrapT: ClampToEdgeWrapping,
+      generateMipmaps: false,
+      depthBuffer: false,
+    }),
+  );
+  const painter = new ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      ${CLOUD_UV}
+      ${GLSL_NOISE}
+      varying vec2 vUv;
+      void main() {
+        float az = (vUv.x - 0.5) * TURN;
+        float h = mix(CLOUD_LOW, CLOUD_HIGH, vUv.y);
+        float across = sqrt(1.0 - h * h);
+        vec2 sky = vec2(cos(az), sin(az)) * across / max(0.35, h + 0.64);
+        float vapour = fbm(5.0 * sky + 0.6 * fbm(sky * 7.0));
+        float cloud = fbm(sky * 16.0 + vapour * 1.7);
+        gl_FragColor = vec4(vapour, cloud, 0.0, 1.0);
+      }
+    `,
+  });
+  const canvas = new Mesh(new PlaneGeometry(2, 2), painter);
+  const previous = renderer.getRenderTarget();
+
+  canvas.frustumCulled = false;
+  renderer.setRenderTarget(target);
+  renderer.render(canvas, new OrthographicCamera());
+  renderer.setRenderTarget(previous);
+  canvas.geometry.dispose();
+  painter.dispose();
+
+  return target.texture;
+}
+
 export function skyDome(
   bin: Bin,
   p: Palette,
+  clouds: Texture,
   options: { glowDir?: Vector3; glowColor?: Color; radius?: number } = {},
 ): Mesh {
   const material = bin.add(
@@ -301,6 +369,7 @@ export function skyDome(
       side: BackSide,
       depthWrite: false,
       uniforms: {
+        uClouds: { value: clouds },
         uMoon: { value: p.moon },
         uCloud: { value: p["cloud-bright"] },
         uRose: { value: p["cloud-edge-dim"] },
@@ -323,7 +392,8 @@ export function skyDome(
       `,
       fragmentShader: /* glsl */ `
         uniform vec3 uTop, uMid, uLow, uHorizon, uGlowDir, uGlow, uCloud, uRose, uMoon;
-        ${GLSL_NOISE}
+        uniform sampler2D uClouds;
+        ${CLOUD_UV}
         varying vec3 vDir;
         float rand(vec2 c) { return fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); }
         void main() {
@@ -335,11 +405,14 @@ export function skyDome(
           float g = max(dot(normalize(vDir), uGlowDir), 0.0);
           c += uGlow * pow(g, 6.0) * 0.35;
           if (h > -0.05) {
-            vec2 sky = d.xz / max(0.35, h + 0.64);
-            float vapour = fbm(5.0 * sky + 0.6 * fbm(sky * 7.0));
+            vec2 baked = texture2D(uClouds, vec2(
+              atan(d.z, d.x) / TURN + 0.5,
+              (h - CLOUD_LOW) / (CLOUD_HIGH - CLOUD_LOW)
+            )).rg;
+            float vapour = baked.r;
             float band = 1.0 - smoothstep(0.0, 0.25, abs(h - 0.21 + 0.08 * d.x));
             c += mix(uCloud, uRose, 0.28) * band * smoothstep(0.32, 0.84, vapour) * 0.52;
-            float cloud = fbm(sky * 16.0 + vapour * 1.7);
+            float cloud = baked.g;
             c += uCloud * smoothstep(0.48, 0.8, cloud) * band * 0.36;
             vec3 moon = normalize(vec3(-0.245, 0.238, -1.0));
             float r = distance(d,moon);

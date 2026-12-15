@@ -19,6 +19,7 @@ import {
   Vector3,
 } from "three";
 import {
+  bakeClouds,
   Bin,
   frameCamera,
   glowSprite,
@@ -87,7 +88,7 @@ export const createStarTable: CreateConcept = ({
   const random = seededRandom(5);
 
   scene.add(
-    skyDome(bin, p, {
+    skyDome(bin, p, bakeClouds(bin, renderer), {
       glowDir: new Vector3(0, 1, 0),
       glowColor: p["cloud-deep"],
     }),

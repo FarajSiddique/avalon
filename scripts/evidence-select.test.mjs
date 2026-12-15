@@ -182,6 +182,8 @@ describe("runnersFor", () => {
       "4c-charm-1440",
       "5c-lady-390",
       "5c-lady-1440",
+      "203-framing-390",
+      "203-framing-1440",
       "7-timer-390",
       "7-timer-1440",
       "7-timeout-390",

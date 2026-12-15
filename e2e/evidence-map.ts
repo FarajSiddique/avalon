@@ -148,6 +148,12 @@ export const GROUPS = {
     "src/components/table/table-fixtures.ts",
     "src/components/table/{end-screen,game-over-panel}.tsx",
   ],
+  "@203-framing": [
+    "e2e/framing.shots.ts",
+    "e2e/game-capture.ts",
+    "src/components/three/scenes/table-shots.ts",
+    "src/components/lobby/{lobby-screen,look-picker}.tsx",
+  ],
   "@7-timer": TIMER,
   "@7-timeout": TIMER,
 } satisfies Record<string, ReadonlyArray<string>>;
@@ -159,6 +165,7 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@4c-end",
   "@4c-charm",
   "@5c-lady",
+  "@203-framing",
   "@7-timer",
   "@7-timeout",
 ];

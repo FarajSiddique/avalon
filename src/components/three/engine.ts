@@ -19,6 +19,7 @@ import {
 } from "@/client/quality-tier";
 import { gpuName, openSceneStats, statsRequested } from "@/client/scene-stats";
 import { hasWebGL2 } from "@/client/webgl";
+import { frameSeconds } from "./frame-clock";
 import { isHtmlElement, at as nth, need } from "./guards";
 import { readPalette } from "./palette";
 import { endingPlaying } from "./types";
@@ -740,7 +741,7 @@ export async function mountStarTable(
 
   const tick = (now: number) => {
     frameId = requestAnimationFrame(tick);
-    const elapsed = (now - last) / 1000;
+    const elapsed = frameSeconds(now, last);
     const dt = Math.min(0.05, elapsed);
 
     last = now;

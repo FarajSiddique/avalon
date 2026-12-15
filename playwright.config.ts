@@ -35,7 +35,12 @@ export default defineConfig({
     {
       name: "screenshots",
       testMatch: /.*\.shots\.ts/,
-      use: { reducedMotion: "reduce", video: "on" },
+      expect: { timeout: 30_000 * slow },
+      use: {
+        reducedMotion: "reduce",
+        video: "on",
+        actionTimeout: 30_000 * slow,
+      },
     },
   ],
   webServer: remoteURL

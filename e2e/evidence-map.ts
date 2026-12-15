@@ -167,6 +167,8 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@5c-lady",
   "@7-timer",
   "@7-timeout",
+  "@3e-long-names",
+  "@199-lighting",
   "@201-finish",
 ];
 

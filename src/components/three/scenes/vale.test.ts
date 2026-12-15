@@ -33,7 +33,13 @@ import {
 } from "./vale";
 import { HEAD, type Seating, STAND, type Standing } from "../seating";
 import type { Layout } from "../types";
-import { flightOrbit, heroOrbit, type Orbit } from "./star-table-orbit";
+import {
+  flightOrbit,
+  heroOrbit,
+  makeOrbit,
+  type Orbit,
+  PINE_CLEARANCE,
+} from "./star-table-orbit";
 import { TablePlayView } from "./table-play";
 import {
   FigureExtents,
@@ -447,6 +453,161 @@ function lanternHits<T extends Orbit>(
   return hits;
 }
 
+const PINE_CELL = 0.5;
+const PINE_REACH = 4;
+const PINE_SPAN = 66;
+const PINE_FLOOR = -4;
+const PINE_LAYERS = 64;
+const HERO_TIMES = [0, 25, 50, 75, 100, 125, 150, 175, 200];
+
+class PineField {
+  private readonly side = (2 * PINE_SPAN) / PINE_CELL;
+  private readonly near = new Float32Array(
+    this.side * this.side * PINE_LAYERS,
+  ).fill(Infinity);
+
+  constructor(roots: ReadonlyArray<Object3D>) {
+    const filled = new Set<number>();
+    const a = new Vector3();
+    const b = new Vector3();
+    const c = new Vector3();
+    const point = new Vector3();
+
+    for (const root of roots) {
+      const pos = named(root, "forest").geometry.getAttribute("position");
+
+      for (let i = 0; i < pos.count; i += 3) {
+        a.fromBufferAttribute(pos, i);
+        b.fromBufferAttribute(pos, i + 1);
+        c.fromBufferAttribute(pos, i + 2);
+        const steps = Math.ceil(
+          Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) /
+            (PINE_CELL / 2),
+        );
+
+        for (let u = 0; u <= steps; u++) {
+          for (let v = 0; u + v <= steps; v++) {
+            point
+              .copy(a)
+              .multiplyScalar(1 - (u + v) / steps)
+              .addScaledVector(b, u / steps)
+              .addScaledVector(c, v / steps);
+            const cell = this.cell(point.x, point.y, point.z);
+
+            if (cell !== undefined) {
+              filled.add(cell);
+            }
+          }
+        }
+      }
+    }
+
+    const offsets: Array<[number, number]> = [];
+
+    for (let dx = -PINE_REACH; dx <= PINE_REACH; dx++) {
+      for (let dy = -PINE_REACH; dy <= PINE_REACH; dy++) {
+        for (let dz = -PINE_REACH; dz <= PINE_REACH; dz++) {
+          const gap = Math.hypot(dx, dy, dz) * PINE_CELL;
+
+          if (gap <= PINE_REACH * PINE_CELL) {
+            offsets.push([(dx * this.side + dz) * PINE_LAYERS + dy, gap]);
+          }
+        }
+      }
+    }
+
+    for (const cell of filled) {
+      for (const [offset, gap] of offsets) {
+        const at = cell + offset;
+
+        if (at >= 0 && at < this.near.length && gap < (this.near[at] ?? 0)) {
+          this.near[at] = gap;
+        }
+      }
+    }
+  }
+
+  gap(orbit: Readonly<Orbit>): number {
+    const cell = this.cell(
+      Math.sin(orbit.az) * orbit.dist,
+      orbit.height,
+      Math.cos(orbit.az) * orbit.dist,
+    );
+
+    return cell === undefined ? Infinity : (this.near[cell] ?? Infinity);
+  }
+
+  private cell(x: number, y: number, z: number): number | undefined {
+    const ix = Math.floor((x + PINE_SPAN) / PINE_CELL);
+    const iz = Math.floor((z + PINE_SPAN) / PINE_CELL);
+    const iy = Math.floor((y - PINE_FLOOR) / PINE_CELL);
+
+    if (
+      ix < 0 ||
+      iz < 0 ||
+      iy < 0 ||
+      ix >= this.side ||
+      iz >= this.side ||
+      iy >= PINE_LAYERS
+    ) {
+      return undefined;
+    }
+
+    return (ix * this.side + iz) * PINE_LAYERS + iy;
+  }
+}
+
+function pineGrazes<T extends Orbit>(
+  pines: PineField,
+  cameras: Iterable<T>,
+): Array<T & { gap: number }> {
+  const hits: Array<T & { gap: number }> = [];
+
+  for (const camera of cameras) {
+    const gap = pines.gap(camera);
+
+    if (gap < PINE_CLEARANCE) {
+      hits.push({ ...camera, gap });
+    }
+  }
+
+  return hits;
+}
+
+function* finelyInto(shots: ReadonlyArray<Framing>): Generator<Framing> {
+  const paths = [undefined, "create", "join", "back"] as const;
+  const seen = new Set<string>();
+  const flown = makeOrbit();
+
+  for (const framed of shots) {
+    const key = `${framed.aspect < 1}:${framed.dist.toFixed(2)}:${framed.height.toFixed(2)}`;
+
+    if (seen.has(key) || framed.dist < CAMERA_CLEARANCE - PINE_CLEARANCE - 3) {
+      continue;
+    }
+
+    seen.add(key);
+
+    for (const y of [-1, 1]) {
+      for (const time of HERO_TIMES) {
+        const hero = heroOrbit(time, { x: 0, y }, framed.aspect);
+
+        for (const path of paths) {
+          for (let blend = 0.01; blend < 1; blend += 0.01) {
+            flightOrbit(hero, framed, blend, path, flown);
+
+            yield {
+              ...flown,
+              shot: `${path ?? "no"} flight at ${blend.toFixed(2)} out of ${framed.shot}`,
+              aspect: framed.aspect,
+            };
+          }
+        }
+      }
+    }
+  }
+}
+
 function glowLevels(root: Object3D): Array<number> {
   const levels: Array<number> = [];
 
@@ -554,6 +715,43 @@ describe("the moonlit vale", () => {
     expect(lanternHits(bands, shots)).toEqual([]);
     expect(lanternHits(bands, flightsInto(shots))).toEqual([]);
   });
+
+  it("keeps the camera over the pines in every flight between the landing and a table shot", () => {
+    const shots = tableShots();
+    const pines = new PineField([high, lite]);
+
+    expect(pineGrazes(pines, cameraSweep())).toEqual([]);
+    expect(pineGrazes(pines, shots)).toEqual([]);
+    expect(pineGrazes(pines, finelyInto(shots)).slice(0, 5)).toEqual([]);
+  }, 60_000);
+
+  it("starts every flight on the landing orbit and ends it on the table shot", () => {
+    const jumps: Array<string> = [];
+
+    for (const framed of tableShots()) {
+      for (const time of HERO_TIMES) {
+        const hero = heroOrbit(time, { x: 0, y: -1 }, framed.aspect);
+
+        for (const path of [undefined, "create", "join", "back"] as const) {
+          for (const [blend, end] of [
+            [0, hero],
+            [1, framed],
+          ] as const) {
+            const flown = flightOrbit(hero, framed, blend, path);
+
+            if (
+              Math.abs(flown.dist - end.dist) > 1e-9 ||
+              Math.abs(flown.height - end.height) > 1e-9
+            ) {
+              jumps.push(`${path ?? "no"} flight at ${blend}: ${framed.shot}`);
+            }
+          }
+        }
+      }
+    }
+
+    expect(jumps.slice(0, 5)).toEqual([]);
+  }, 60_000);
 
   it("keeps the ground and grass under the lowest flight path", () => {
     for (const name of ["clearing", "meadow"]) {

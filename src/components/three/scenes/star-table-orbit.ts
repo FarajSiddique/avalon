@@ -1,4 +1,5 @@
 import type { FlightPath, Pointer } from "../types";
+import { CAMERA_CLEARANCE } from "./vale";
 
 export interface Orbit {
   az: number;
@@ -7,6 +8,11 @@ export interface Orbit {
 }
 
 export const LOWEST_CAMERA = 2.4;
+export const PINE_CLEARANCE = 1.5;
+
+const UNDER_THE_PINES = CAMERA_CLEARANCE - PINE_CLEARANCE;
+const CANOPY_RISE = 5.5;
+const OVER_THE_CANOPY = 21;
 
 export function makeOrbit(): Orbit {
   return { az: 0, dist: 0, height: 0 };
@@ -38,10 +44,16 @@ export function flightOrbit(
   const swing = path === "join" ? 1.1 : 0;
 
   out.az = mix(hero.az, framed.az, blend) + swing * bow;
-  out.dist = mix(hero.dist, framed.dist, blend) + reach * bow;
+  const straight = mix(hero.dist, framed.dist, blend);
+
+  out.dist = Math.min(
+    straight + reach * bow,
+    Math.max(straight, UNDER_THE_PINES),
+  );
   out.height = Math.max(
     LOWEST_CAMERA,
     mix(hero.height, framed.height, blend) + lift * bow,
+    Math.min(OVER_THE_CANOPY, (out.dist - UNDER_THE_PINES) * CANOPY_RISE),
   );
 
   return out;

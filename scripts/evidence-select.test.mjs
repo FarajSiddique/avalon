@@ -52,6 +52,19 @@ describe("selectGroups", () => {
     ]);
   });
 
+  test("the scene stats helper runs the stats screens and the combined scene, directly", () => {
+    const picked = selectGroups(["e2e/scene-stats.ts"]);
+
+    const combined = [
+      "@203-combined",
+      "@203-combined-scene",
+      "@203-combined-motion",
+    ];
+
+    expect(picked.groups).toEqual(["@stats", ...combined]);
+    expect(picked.direct).toEqual(["@stats", ...combined]);
+  });
+
   test("a file a group lists is direct for it even when every screen shares it", () => {
     const shared = "src/components/three/scene-settings.ts";
     const picked = selectGroups([shared]);
@@ -232,6 +245,12 @@ describe("runnersFor", () => {
       "7-timeout-1440",
       "201-finish-390",
       "201-finish-1440",
+      "203-combined-390",
+      "203-combined-1440",
+      "203-combined-scene-390",
+      "203-combined-scene-1440",
+      "203-combined-motion-390",
+      "203-combined-motion-1440",
     ]);
   });
 

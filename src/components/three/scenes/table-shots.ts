@@ -2,6 +2,7 @@ import { Box3, Vector3 } from "three";
 import { isMesh } from "../guards";
 import { HEAD, type Standing, STAND } from "../seating";
 import type { Layout, Pointer, TableShot } from "../types";
+import { PLINTH_RADIUS } from "./round-table";
 
 export interface Pose {
   az: number;
@@ -318,6 +319,25 @@ function closeOn(out: Pose, s: Standing, close: Close, phone: boolean): Pose {
   return out;
 }
 
+const RIM_POINTS = 16;
+const TABLE_RIM: ReadonlyArray<FitPoint> = Array.from(
+  { length: RIM_POINTS },
+  (_, i) => {
+    const a = (i * Math.PI * 2) / RIM_POINTS;
+
+    return {
+      p: new Vector3(
+        Math.sin(a) * PLINTH_RADIUS,
+        0.04,
+        Math.cos(a) * PLINTH_RADIUS,
+      ),
+      top: 10,
+      bottom: 10,
+      side: 10,
+    };
+  },
+);
+
 const TAG_H = 22;
 const TAG_HALF_W = 46;
 
@@ -345,7 +365,9 @@ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
     }
 
     case "table": {
-      const points = figurePoints(standing, () => true);
+      const figures = figurePoints(standing, () => true);
+      const points =
+        phone || layout.aspect < 1 ? [...figures, ...TABLE_RIM] : figures;
 
       return fitPose(out, points, {
         layout,

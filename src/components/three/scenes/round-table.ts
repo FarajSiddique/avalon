@@ -22,6 +22,7 @@ import { tablePattern } from "./table-patterns";
 const turn = 2 * Math.PI;
 const SUNK = -0.05;
 
+export const PLINTH_RADIUS = 4.25;
 export const WAYSTONE_RING = 6.62;
 export const WAYSTONE_DEPTH = 0.7;
 
@@ -43,8 +44,8 @@ export function roundTable(bin: Bin, p: Palette, lite: boolean) {
     shade,
     [
       [0, -0.15],
-      [4.25, -0.15],
-      [4.25, 0.04],
+      [PLINTH_RADIUS, -0.15],
+      [PLINTH_RADIUS, 0.04],
       [4.13, 0.16],
       [3.72, 0.16],
       [3.52, 0.32],

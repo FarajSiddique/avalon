@@ -59,6 +59,7 @@ import {
 } from "./table-shots";
 import { EndingView } from "./ending-view";
 import { lightLevels } from "./star-table-lighting";
+import { flightOrbit, heroOrbit, makeOrbit } from "./star-table-orbit";
 import {
   constellations,
   moonbeam,
@@ -373,6 +374,8 @@ export const createStarTable: CreateConcept = ({
   const heroLook = new Vector3(0, 6.2, 0);
   const lobbyLook = new Vector3(0, 1.5, -0.7);
   let turns = 0;
+  const hero = makeOrbit();
+  const flown = makeOrbit();
   const framed = makePose();
   const scripted = makePose();
   const target = makePose();
@@ -468,33 +471,25 @@ export const createStarTable: CreateConcept = ({
       rim.intensity = lit.rim;
       land.dim(night);
       frame(b);
-      const heroAz = -0.4 + time * 0.03 + pointer.x * 0.45;
-      const heroDist = layout.aspect < 1 ? 24 : 20;
-      const heroH = 6.5 + pointer.y * 1.8 + Math.sin(time * 0.08) * 0.5;
+      heroOrbit(time, pointer, layout.aspect, hero);
 
       if (b <= 0 || b >= 1) {
-        turns = Math.round((heroAz - framed.az) / (Math.PI * 2));
+        turns = Math.round((hero.az - framed.az) / (Math.PI * 2));
       }
 
-      const fromAz = heroAz - turns * Math.PI * 2;
-      const bow = Math.sin(Math.PI * b);
+      hero.az -= turns * Math.PI * 2;
       const path = flight?.path;
-      const lift = path === "create" ? 15 : path === "join" ? -3.5 : 2;
-      const reach = path === "create" ? -7 : path === "join" ? 3 : 3;
-      const swing = path === "join" ? 1.1 : 0;
-      const az = mix(fromAz, framed.az, b) + swing * bow;
-      const distance = mix(heroDist, framed.dist, b) + reach * bow;
-      const height = Math.max(2.4, mix(heroH, framed.height, b) + lift * bow);
 
+      flightOrbit(hero, framed, b, path, flown);
       camera.position.set(
-        Math.sin(az) * distance,
-        height,
-        Math.cos(az) * distance,
+        Math.sin(flown.az) * flown.dist,
+        flown.height,
+        Math.cos(flown.az) * flown.dist,
       );
       look.lerpVectors(heroLook, framed.look, b);
 
       if (path === "create") {
-        look.y += 1.5 * bow;
+        look.y += 1.5 * Math.sin(Math.PI * b);
       }
 
       camera.lookAt(look);

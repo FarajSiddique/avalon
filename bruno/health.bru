@@ -13,6 +13,7 @@ get {
 assert {
   res.status: eq 200
   res.body.status: eq ok
+  res.body.version: isString
 }
 
 tests {
@@ -20,10 +21,17 @@ tests {
     const cacheControl = res.getHeader("cache-control") || "";
     expect(cacheControl).to.not.contain("s-maxage");
   });
+
+  test("names the Worker version and nothing else", function () {
+    expect(Object.keys(res.body).sort()).to.eql(["status", "version"]);
+    expect(res.body.version).to.match(/^[0-9a-f-]{32,36}$/i);
+  });
 }
 
 docs {
-  Liveness check, answered by the Worker.
+  Liveness check, answered by the Worker. `version` is the Worker version
+  that answered (the version metadata binding). After a deploy, CI waits until
+  this matches the version wrangler reported (scripts/wait-ready.mjs).
 
   The app has no other public HTTP API. Creating a room is a server function,
   and everything else goes over the room's WebSocket at /api/socket/CODE (see

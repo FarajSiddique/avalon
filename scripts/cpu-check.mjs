@@ -2,7 +2,12 @@
 
 import { spawn } from "node:child_process";
 import { parseArgs } from "node:util";
-import { parseTailEvents, summarise } from "./lib/cpu-stats.mjs";
+import {
+  judgePath,
+  parseTailEvents,
+  pathsToRemeasure,
+  verdict,
+} from "./lib/cpu-stats.mjs";
 
 const attachMs = 6000;
 const drainMs = 6000;
@@ -17,6 +22,8 @@ const { values } = parseArgs({
     "budget-ms": { type: "string", default: "10" },
     "min-samples": { type: "string", default: "10" },
     "interval-ms": { type: "string", default: "1000" },
+    rounds: { type: "string", default: "2" },
+    "pause-ms": { type: "string", default: "30000" },
   },
 });
 
@@ -37,7 +44,7 @@ function toNumber(name, raw) {
 
 if (!values.url || !values.worker || !values.paths) {
   fail(
-    "Usage: node scripts/cpu-check.mjs --url <base> --worker <name> --paths <comma list> [--requests 30] [--warmup 5] [--budget-ms 10] [--min-samples 10] [--interval-ms 1000]",
+    "Usage: node scripts/cpu-check.mjs --url <base> --worker <name> --paths <comma list> [--requests 30] [--warmup 5] [--budget-ms 10] [--min-samples 10] [--interval-ms 1000] [--rounds 2] [--pause-ms 30000]",
     2,
   );
 }
@@ -53,6 +60,9 @@ const warmup = toNumber("warmup", values.warmup);
 const budgetMs = toNumber("budget-ms", values["budget-ms"]);
 const minSamples = toNumber("min-samples", values["min-samples"]);
 const intervalMs = toNumber("interval-ms", values["interval-ms"]);
+const rounds = Math.max(1, Math.floor(toNumber("rounds", values.rounds)));
+const pauseMs = toNumber("pause-ms", values["pause-ms"]);
+const limits = { budgetMs, minSamples };
 
 function sleep(ms) {
   return new Promise((resolve) => {
@@ -72,8 +82,8 @@ async function hit(path) {
   }
 }
 
-async function hitEach(count) {
-  for (const path of paths) {
+async function hitEach(targets, count) {
+  for (const path of targets) {
     for (let i = 0; i < count; i += 1) {
       await hit(path);
       await sleep(intervalMs);
@@ -135,15 +145,65 @@ if (exited) {
 }
 
 console.log(`Warming up: ${warmup} request(s) per path.`);
-await hitEach(warmup);
+await hitEach(paths, warmup);
 
-const measuredFrom = output.length;
+function printRound(round, rows) {
+  console.log("");
+  console.log(
+    `Round ${round} of at most ${rounds}: CPU time per request (budget: 90th percentile at most ${budgetMs} ms)`,
+  );
+  console.log("");
+  console.log(
+    "| Path | Samples | Median | 90th percentile | Slowest | Result |",
+  );
+  console.log(
+    "| ---- | ------: | -----: | --------------: | ------: | ------ |",
+  );
 
-console.log(
-  `Measuring: ${requests} request(s) per path, one at a time, ${intervalMs} ms apart.`,
-);
-await hitEach(requests);
-await sleep(drainMs);
+  for (const { path, stats, result } of rows) {
+    console.log(
+      `| \`${path}\` | ${stats.count} | ${stats.median} ms | ${stats.p90} ms | ${stats.max} ms | ${result} |`,
+    );
+  }
+
+  console.log("");
+
+  for (const { path, series, colos } of rows) {
+    const where = colos.length > 0 ? ` (colo ${colos.join(", ")})` : "";
+
+    console.log(
+      `\`${path}\` in the order served, ms${where}: ${series.join(" ")}`,
+    );
+  }
+}
+
+const measured = [];
+let pending = paths;
+
+for (let round = 1; round <= rounds && pending.length > 0; round += 1) {
+  if (round > 1) {
+    console.log("");
+    console.log(
+      `Over budget: re-measuring ${pending.join(", ")} after ${pauseMs / 1000} s.`,
+    );
+    await sleep(pauseMs);
+  }
+
+  const from = output.length;
+
+  console.log(
+    `Measuring: ${requests} request(s) per path, one at a time, ${intervalMs} ms apart.`,
+  );
+  await hitEach(pending, requests);
+  await sleep(drainMs);
+
+  const events = parseTailEvents(output.slice(from));
+  const rows = pending.map((path) => judgePath(path, events, limits));
+
+  printRound(round, rows);
+  measured.push(rows);
+  pending = pathsToRemeasure(rows);
+}
 
 stopTail("SIGINT");
 await Promise.race([tailClosed, sleep(5000)]);
@@ -152,68 +212,16 @@ if (!exited) {
   stopTail("SIGKILL");
 }
 
-const events = parseTailEvents(output.slice(measuredFrom));
-
-const rows = paths.map((path) => {
-  const matching = events.filter((event) => event.path === path);
-  const stats = summarise(matching.map((event) => event.cpuTime));
-  const exceeded = matching.some((event) => event.outcome === "exceededCpu");
-  let result = "pass";
-
-  if (stats.count < minSamples) {
-    result = "too few samples";
-  } else if (exceeded) {
-    result = "exceeded CPU";
-  } else if (stats.p90 > budgetMs) {
-    result = "over budget";
-  }
-
-  return { path, stats, exceeded, result };
-});
-
-console.log("");
-console.log(
-  `CPU time per request (budget: 90th percentile at most ${budgetMs} ms)`,
-);
-console.log("");
-console.log("| Path | Samples | Median | 90th percentile | Slowest | Result |");
-console.log("| ---- | ------: | -----: | --------------: | ------: | ------ |");
-
-for (const { path, stats, result } of rows) {
-  console.log(
-    `| \`${path}\` | ${stats.count} | ${stats.median} ms | ${stats.p90} ms | ${stats.max} ms | ${result} |`,
-  );
-}
-
 console.log("");
 
-const short = rows.filter((row) => row.stats.count < minSamples);
+const result = verdict(measured, limits);
 
-if (short.length > 0) {
-  const detail = errors.trim() ? `\nwrangler tail said:\n${errors.trim()}` : "";
-
-  fail(
-    `Too few samples (fewer than ${minSamples}) for: ${short.map((row) => row.path).join(", ")}. The tail may be sampling, or the token may lack tail access.${detail}`,
-    2,
-  );
+if (result.code === 2 && errors.trim()) {
+  fail(`${result.message}\nwrangler tail said:\n${errors.trim()}`, 2);
 }
 
-const exceededRows = rows.filter((row) => row.exceeded);
-
-if (exceededRows.length > 0) {
-  fail(
-    `A request ran out of CPU (exceededCpu) on: ${exceededRows.map((row) => row.path).join(", ")}.`,
-    1,
-  );
+if (result.code !== 0) {
+  fail(result.message, result.code);
 }
 
-const over = rows.filter((row) => row.stats.p90 > budgetMs);
-
-if (over.length > 0) {
-  fail(
-    `90th percentile over ${budgetMs} ms on: ${over.map((row) => `${row.path} (${row.stats.p90} ms)`).join(", ")}.`,
-    1,
-  );
-}
-
-console.log("Every path is within the CPU budget.");
+console.log(result.message);

@@ -1026,21 +1026,50 @@ Since Part B of `docs/plans/01-standards-and-ci-cd.md`, deploys and previews
 run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
 `wrangler preview` by hand.
 
-- **A merge to `main` deploys.** The owner merging is the approval. The
-  `deploy` job in `.github/workflows/ci.yml` runs after `check` and `e2e`
-  pass and runs the CPU check (`pnpm test:cpu`) against the live site; then
-  `live-e2e` runs the browser tests against it. A failure turns the run red; it
-  does not roll back. Deploys queue, so a second merge waits for the running
-  deploy to finish.
+- **A merge to `main` deploys.** The owner merging is the approval. In
+  `.github/workflows/ci.yml`, after `check` and `e2e` pass:
+
+  ```
+  check ─┐
+  e2e ───┴─ deploy ── live-smoke ── cpu-check
+  ```
+
+  - `deploy` builds, then runs `wrangler deploy` through
+    `scripts/cloudflare-retry.mjs`: when a request to the Cloudflare API
+    fails, it tries again up to three times in all, 20 s apart. It retries
+    nothing else. It passes on the version id wrangler reports.
+  - `live-smoke` waits until the live site serves `/`, its scripts and
+    stylesheets and the chunks they load later, and an `/api/health` that
+    names that version id (`scripts/wait-ready.mjs`), then runs the `@smoke`
+    browser tests against it. `/api/health` reads the id from the
+    `CF_VERSION_METADATA` binding.
+  - `cpu-check` runs after `live-smoke` whenever `deploy` succeeded, so the
+    smoke tests' requests never mix into its samples. It runs the CPU check
+    (`pnpm test:cpu`) against the live site. A red `cpu-check` means the new
+    version is live and over budget, not that the deploy failed.
+
+  A failure turns the run red; it does not roll back. Runs on `main` share
+  the workflow's concurrency group: a running one is never cancelled, so no
+  other deploy goes live while `cpu-check` measures, but only one run waits
+  behind it, and a newer push replaces the waiting one. The replaced commit is
+  then deployed by the newer run, not on its own. A second CPU round holds the
+  queue about a minute longer, so a merge in that window is more likely to be
+  folded into the next one's run.
+
 - **Browser tests run in four shards.** Every test draws the 3D table in
   software (the room needs WebGL, see the 3D gate), which is several times
-  slower on a 4-vCPU runner than on a laptop, so `e2e`, `live-e2e` and
-  `preview-e2e` each split the suite with `--shard=N/4` into parallel jobs.
+  slower on a 4-vCPU runner than on a laptop, so `e2e` splits the suite with
+  `--shard=N/4` into parallel jobs. `live-smoke` and `preview-smoke` run only
+  the `@smoke` tests.
 - **Every pull request from a branch in this repo gets a preview.**
   `.github/workflows/preview.yml` uploads a preview named `pr-<number>`,
-  comments its address on the pull request, and `preview-e2e` runs the
-  browser tests against it. Closing the pull request deletes the preview. Previews do not inherit
-  bindings, so `wrangler.jsonc` repeats the `ROOM` binding under `previews`;
+  comments its address on the pull request, and `preview-smoke` runs the
+  `@smoke` tests against the URL of this push's deployment (wrangler's
+  `deployment_urls`), not the `pr-<number>` address, which can still serve
+  the previous push for a while. It first waits until that deployment serves
+  its page, assets, later chunks and health check (a fresh preview can answer
+  404 or 500 for its own assets for a short while). Closing the pull request deletes the preview. Previews do not inherit
+  bindings, so `wrangler.jsonc` repeats the `ROOM` and `CF_VERSION_METADATA` bindings under `previews`;
   each preview has its own empty set of rooms. Pull requests from forks and
   from Dependabot have no secrets, so they get no preview.
 - **The token** is a Cloudflare API token from the "Edit Cloudflare Workers"
@@ -1051,20 +1080,24 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
 - Dependabot opens grouped update pull requests weekly, and `audit.yml` runs
   `pnpm audit` weekly.
 
-| Step    | What                                                                                                                                                      |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Account | The owner's Cloudflare account, signed in with `wrangler login`.                                                                                          |
-| Deploy  | The `deploy` job on a merge to `main` (`pnpm run deploy`: build, then `wrangler deploy`). The first deploy created the Worker and the `RoomObject` class. |
-| Address | `avalon.hong-ladder.workers.dev`. A custom domain is optional.                                                                                            |
-| Secrets | None in the Worker. GitHub holds `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` for the workflows.                                                    |
-| Check   | `E2E_BASE_URL=https://avalon.hong-ladder.workers.dev pnpm test:e2e` runs the browser tests against the live site.                                         |
+| Step    | What                                                                                                                                                               |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Account | The owner's Cloudflare account, signed in with `wrangler login`.                                                                                                   |
+| Deploy  | The `deploy` job on a merge to `main` (`pnpm build`, then `wrangler deploy` with a bounded retry). The first deploy created the Worker and the `RoomObject` class. |
+| Address | `avalon.hong-ladder.workers.dev`. A custom domain is optional.                                                                                                     |
+| Secrets | None in the Worker. GitHub holds `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` for the workflows.                                                             |
+| Check   | `E2E_BASE_URL=https://avalon.hong-ladder.workers.dev pnpm test:e2e` runs the browser tests against the live site.                                                  |
 
 ### Measured CPU time on the live Worker
 
 Measured on 16 November 2026 with `wrangler tail avalon --format json` while
 requesting each address 30 times. `pnpm test:cpu` (`scripts/cpu-check.mjs`)
 repeats this measurement and runs after every deploy (the tail samples, so counts are a little
-under 30). The free plan allows 10 ms of CPU per request. Cloudflare's limits
+under 30). It passes a path when the 90th percentile is at most 10 ms. A path
+over that is measured again once, after 30 s, and fails only if both rounds
+are over; any `exceededCpu` or too few samples fails at once. Each round prints
+every sample in the order it was served, with the colo. Why two rounds, and
+what that costs, is in `docs/adr/0013-tooling-and-ci.md`. The free plan allows 10 ms of CPU per request. Cloudflare's limits
 page says there is some flexibility for a Worker that runs over infrequently,
 and that one that runs over consistently is stopped with error 1102.
 

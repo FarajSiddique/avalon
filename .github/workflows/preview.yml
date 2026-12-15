@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       url: ${{ steps.preview.outputs.url }}
+      deployment_url: ${{ steps.preview.outputs.deployment_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -39,7 +40,13 @@ jobs:
         run: |
           pnpm exec wrangler preview --name "$PREVIEW_NAME" --json
           url=$(jq -ser 'map(select(.type == "preview")) | last | .preview_urls[0]' "$WRANGLER_OUTPUT_FILE_PATH")
+          deployment=$(jq -sr 'map(select(.type == "preview")) | last | .deployment_urls[0] // empty' "$WRANGLER_OUTPUT_FILE_PATH")
+          if [ -z "$deployment" ]; then
+            echo "::warning::wrangler reported no deployment URL, so the smoke tests use $url, which can still serve the previous push."
+            deployment=$url
+          fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "deployment_url=$deployment" >> "$GITHUB_OUTPUT"
       - name: Comment the address on the pull request
         run: |
           gh pr comment "$PR" --edit-last --create-if-none --body "Preview: $URL"
@@ -57,10 +64,14 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           browser: "true"
-      - name: Smoke tests against the preview
+      - name: Wait until this push's preview deployment serves its page, assets and health check
+        run: node scripts/wait-ready.mjs --url "$E2E_BASE_URL"
+        env:
+          E2E_BASE_URL: ${{ needs.preview.outputs.deployment_url }}
+      - name: Smoke tests against this push's preview deployment
         run: pnpm test:smoke
         env:
-          E2E_BASE_URL: ${{ needs.preview.outputs.url }}
+          E2E_BASE_URL: ${{ needs.preview.outputs.deployment_url }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

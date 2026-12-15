@@ -34,6 +34,19 @@ const SIZES = [
 
 const PHONE = { width: 390, height: 667 };
 
+async function resize(
+  page: Page,
+  viewport: { width: number; height: number },
+): Promise<void> {
+  await page.setViewportSize(viewport);
+  await page.evaluate(
+    () =>
+      new Promise<void>((drawn) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => drawn()));
+      }),
+  );
+}
+
 async function expectReachable(page: Page, button: Locator): Promise<void> {
   await expect(button).toBeVisible();
   await expect
@@ -158,11 +171,11 @@ test("with ten players, every sheet keeps its button on screen", async ({
   await expect(propose).toBeEnabled();
 
   for (const viewport of SIZES) {
-    await lead.setViewportSize(viewport);
+    await resize(lead, viewport);
     await expectReachable(lead, propose);
   }
 
-  await lead.setViewportSize({ width: 1440, height: 720 });
+  await resize(lead, { width: 1440, height: 720 });
   await lead.reload();
   await expect(list.locator("[aria-pressed='true']")).toHaveCount(size);
   const panel = lead.locator("[data-step-panel]");
@@ -193,7 +206,7 @@ test("with ten players, every sheet keeps its button on screen", async ({
     list.getByRole("button", { name: new RegExp(`^${NAMES.at(-1) ?? ""}`) }),
   ).toBeInViewport({ ratio: 1 });
 
-  await lead.setViewportSize(PHONE);
+  await resize(lead, PHONE);
   await expectReachable(lead, propose);
   await propose.click();
   await expect(lead.locator("main[data-step='team_vote']")).toBeVisible(
@@ -214,11 +227,11 @@ test("with ten players, every sheet keeps its button on screen", async ({
   );
 
   for (const viewport of SIZES) {
-    await voting.setViewportSize(viewport);
+    await resize(voting, viewport);
     await expectReachable(voting, approve);
   }
 
-  await voting.setViewportSize(PHONE);
+  await resize(voting, PHONE);
   await approve.click();
 
   for (const player of players.filter((p) => p !== voter)) {
@@ -244,11 +257,11 @@ test("with ten players, every sheet keeps its button on screen", async ({
   );
 
   for (const viewport of SIZES) {
-    await questing.setViewportSize(viewport);
+    await resize(questing, viewport);
     await expectReachable(questing, show);
   }
 
-  await questing.setViewportSize(PHONE);
+  await resize(questing, PHONE);
   await show.focus();
   await questing.keyboard.down("Enter");
   await expectReachable(

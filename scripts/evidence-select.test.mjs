@@ -177,6 +177,8 @@ describe("runnersFor", () => {
       "3b-vote-1440",
       "3c-quest-390",
       "3c-quest-1440",
+      "3e-long-names-390",
+      "3e-long-names-1440",
       "4c-end-390",
       "4c-end-1440",
       "4c-end-more-390",
@@ -185,11 +187,22 @@ describe("runnersFor", () => {
       "4c-charm-1440",
       "5c-lady-390",
       "5c-lady-1440",
+      "199-lighting-390",
+      "199-lighting-1440",
       "7-timer-390",
       "7-timer-1440",
       "7-timeout-390",
       "7-timeout-1440",
     ]);
+  });
+
+  test("a 1440 game runner draws one page at a time, the others two", () => {
+    expect(runners.filter((r) => r.workers === 1).map((r) => r.name)).toEqual(
+      runners.filter((r) => r.name.endsWith("-1440")).map((r) => r.name),
+    );
+    expect(
+      runners.filter((r) => r.workers !== 1).every((r) => r.workers === 2),
+    ).toBe(true);
   });
 
   test("a runner's grep picks the same tests here as in Playwright", () => {

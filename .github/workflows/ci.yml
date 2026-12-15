@@ -103,7 +103,8 @@ jobs:
           install: "true"
       - env:
           GREP: ${{ matrix.runner.grep }}
-        run: pnpm screenshots --grep "$GREP"
+          WORKERS: ${{ matrix.runner.workers }}
+        run: pnpm screenshots --grep "$GREP" --workers="$WORKERS"
       - name: Collect the screenshots, videos and GIFs under flat names
         run: |
           mkdir -p evidence

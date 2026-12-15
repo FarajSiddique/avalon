@@ -337,7 +337,7 @@ jobs:
 
   cpu-check:
     needs: [deploy, live-smoke]
-    if: always() && needs.deploy.result == 'success'
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:

@@ -30,6 +30,7 @@ import {
   noise2,
   seededRandom,
 } from "./kit";
+import { Model } from "./model";
 import { isMesh, isStandardMaterial } from "./guards";
 import type { Palette } from "./palette";
 
@@ -87,63 +88,6 @@ export function jitter(
   return geometry;
 }
 
-function tinted(geometry: BufferGeometry, color: Color): BufferGeometry {
-  const count = geometry.getAttribute("position").count;
-  const colors = new Float32Array(count * 3);
-
-  for (let i = 0; i < count; i++) {
-    colors.set([color.r, color.g, color.b], i * 3);
-  }
-
-  geometry.setAttribute("color", new BufferAttribute(colors, 3));
-
-  return geometry;
-}
-
-export function pine(bin: Bin, p: Palette, height: number, seed = 1): Mesh {
-  const random = seededRandom(seed);
-  const trunk = new CylinderGeometry(
-    height * 0.04,
-    height * 0.06,
-    height * 0.2,
-    6,
-  );
-
-  trunk.translate(0, height * 0.1, 0);
-  const parts = [tinted(trunk, p.trunk)];
-  const tiers = 3;
-
-  for (let i = 0; i < tiers; i++) {
-    const r = height * (0.3 - i * 0.07);
-    const h = height * (0.42 - i * 0.06);
-    const cone = jitter(
-      new ConeGeometry(r, h, 7, 1),
-      height * 0.03,
-      seed * 7 + i,
-    );
-    const color = i === tiers - 1 && random() > 0.5 ? p["tree-light"] : p.tree;
-
-    cone.rotateY(random() * Math.PI);
-    cone.translate(0, height * (0.32 + i * 0.22), 0);
-    parts.push(tinted(cone, color));
-  }
-
-  const merged = mergeGeometries(parts);
-
-  for (const part of parts) {
-    part.dispose();
-  }
-
-  if (!merged) {
-    throw new Error("The pine parts do not merge");
-  }
-
-  return new Mesh(
-    bin.add(merged),
-    standard(bin, new Color(1, 1, 1), { vertexColors: true }),
-  );
-}
-
 export function wavePennants(root: Group, time: number): void {
   root.traverse((node) => {
     if (node.name !== "pennant") {
@@ -170,104 +114,93 @@ export function wavePennants(root: Group, time: number): void {
 export function castle(bin: Bin, p: Palette, tone: Color, seed = 3): Group {
   const group = new Group();
   const random = seededRandom(seed);
-  const stone = standard(bin, tone);
-  const roofMat = standard(bin, tone.clone().multiplyScalar(0.8));
+  const stone = standard(bin, tone, {
+    emissive: tone,
+    emissiveIntensity: 0.28,
+  });
+  const roofMat = standard(bin, p["hill-4"]);
   const lit = bin.add(
-    new MeshBasicMaterial({ color: p.window.clone().multiplyScalar(2.2) }),
+    new MeshBasicMaterial({ color: p.window.clone().multiplyScalar(1.85) }),
   );
-  const pane = bin.add(new PlaneGeometry(0.12, 0.2));
-
-  const windows = (
-    w: number,
-    h: number,
-    d: number,
-    at: Vector3,
-    count: number,
-  ) => {
-    for (let i = 0; i < count; i++) {
-      const m = new Mesh(pane, lit);
-      const side = random() > 0.5 ? 1 : -1;
-
-      m.position.set(
-        at.x + (random() - 0.5) * w * 0.7,
-        at.y + (0.25 + random() * 0.6) * h,
-        at.z + (d / 2 + 0.01) * side,
-      );
-
-      if (side < 0) {
-        m.rotation.y = Math.PI;
-      }
-
-      group.add(m);
-    }
-  };
+  const fabric = bin.add(
+    new MeshBasicMaterial({ color: p["cloud-edge"], side: DoubleSide }),
+  );
+  const model = new Model();
 
   const box = (w: number, h: number, d: number, x: number, z: number) => {
-    const m = new Mesh(bin.add(new BoxGeometry(w, h, d)), stone);
-
-    m.position.set(x, h / 2, z);
-    group.add(m);
-    const merlon = bin.add(new BoxGeometry(0.16, 0.18, 0.16));
+    model.add(stone, new BoxGeometry(w, h, d), x, h / 2, z);
 
     for (let i = -w / 2 + 0.1; i <= w / 2 - 0.1; i += 0.36) {
       for (const dz of [-d / 2 + 0.08, d / 2 - 0.08]) {
-        const c = new Mesh(merlon, stone);
-
-        c.position.set(x + i, h + 0.09, z + dz);
-        group.add(c);
+        model.add(
+          stone,
+          new BoxGeometry(0.16, 0.18, 0.16),
+          x + i,
+          h + 0.09,
+          z + dz,
+        );
       }
     }
 
-    windows(w, h, d, new Vector3(x, 0, z), Math.round(w * 1.5));
+    for (let i = -w / 2 + 0.22; i < w / 2; i += 0.32) {
+      if (random() > 0.27) {
+        model.add(
+          lit,
+          new PlaneGeometry(0.09, 0.18),
+          x + i,
+          h - 0.32,
+          z + d / 2 + 0.02,
+        );
+      }
+    }
   };
 
-  const tower = (r: number, h: number, x: number, z: number, roof = true) => {
-    const t = new Mesh(
-      bin.add(new CylinderGeometry(r, r * 1.08, h, 10)),
-      stone,
-    );
+  const tower = (r: number, h: number, x: number, z: number) => {
+    model.add(stone, new CylinderGeometry(r, r * 1.08, h, 14), x, h / 2, z);
 
-    t.position.set(x, h / 2, z);
-    group.add(t);
-
-    if (roof) {
-      const cone = new Mesh(
-        bin.add(new ConeGeometry(r * 1.3, r * 2.6, 10)),
+    for (const offset of [0.56, 0.94, 1]) {
+      model.add(
         roofMat,
+        new CylinderGeometry(r * 1.16, r * 1.08, 0.08, 14),
+        x,
+        h * offset,
+        z,
       );
-
-      cone.position.set(x, h + r * 1.3, z);
-      group.add(cone);
-      const flagPole = new Mesh(
-        bin.add(new CylinderGeometry(0.02, 0.02, 0.5, 4)),
-        stone,
-      );
-
-      flagPole.position.set(x, h + r * 2.6 + 0.25, z);
-      group.add(flagPole);
-      const flag = new Mesh(
-        bin.add(new PlaneGeometry(0.4, 0.16, 5, 1)),
-        standard(bin, p["cloud-edge"], { flat: false }),
-      );
-
-      flag.material.side = DoubleSide;
-      flag.geometry.translate(0.2, 0, 0);
-      flag.position.set(x, h + r * 2.6 + 0.42, z);
-      flag.name = "pennant";
-      group.add(flag);
     }
 
-    for (let i = 0; i < 2; i++) {
-      const m = new Mesh(pane, lit);
-      const a = random() * Math.PI - Math.PI / 2;
+    model.add(
+      roofMat,
+      new ConeGeometry(r * 1.3, r * 3.5, 14),
+      x,
+      h + r * 1.75,
+      z,
+    );
+    model.add(
+      stone,
+      new CylinderGeometry(0.014, 0.02, 0.5, 5),
+      x,
+      h + r * 3.5 + 0.25,
+      z,
+    );
+    const flag = new Mesh(bin.add(new PlaneGeometry(0.45, 0.15, 5, 1)), fabric);
 
-      m.position.set(
-        x + Math.sin(a) * (r + 0.01),
-        h * (0.45 + random() * 0.4),
-        z + Math.cos(a) * (r + 0.01),
-      );
-      m.rotation.y = a;
-      group.add(m);
+    flag.geometry.translate(0.225, 0, 0);
+    flag.position.set(x, h + r * 3.5 + 0.42, z);
+    flag.name = "pennant";
+    group.add(flag);
+
+    for (let i = 0; i < 9; i++) {
+      if (random() < 0.23) {
+        continue;
+      }
+
+      const a = ((i % 3) - 1) * 0.78;
+      const y = h * (0.4 + Math.floor(i / 3) * 0.21);
+      const wx = x + Math.sin(a) * r * 1.067;
+      const wz = z + Math.cos(a) * r * 1.067;
+
+      model.add(lit, new PlaneGeometry(0.078, 0.18).rotateY(a), wx, y, wz);
+      model.oval(lit, [wx, y + 0.084, wz], [0.039, 0.045, 0.039], 0, 0, 6);
     }
   };
 
@@ -277,10 +210,12 @@ export function castle(bin: Bin, p: Palette, tone: Color, seed = 3): Group {
   tower(0.42, 2.0, 1.75, 0.6);
   tower(0.5, 3.6, -0.9, -0.5);
   tower(0.36, 4.2, 0.9, -0.6);
-  const gate = new Mesh(bin.add(new PlaneGeometry(0.4, 0.55)), lit);
-
-  gate.position.set(0, 0.28, 0.81);
-  group.add(gate);
+  tower(0.24, 3.35, 1.38, -0.4);
+  tower(0.23, 2.85, -1.37, 0.1);
+  tower(0.3, 3.82, -0.28, -0.8);
+  model.add(lit, new PlaneGeometry(0.36, 0.39), 0, 0.195, 0.818);
+  model.oval(lit, [0, 0.39, 0.818], [0.18, 0.18, 0.04]);
+  group.add(model.finish(bin));
 
   return group;
 }
@@ -410,7 +345,7 @@ export function mergeBackdrop(
     }
 
     if (sharesLight(material, painted)) {
-      paintable.push(paint(placed(mesh), material.color));
+      paintable.push(paint(placed(mesh), material));
       continue;
     }
 
@@ -438,6 +373,8 @@ function sharesLight(
     material.roughness === painted.roughness &&
     material.metalness === painted.metalness &&
     material.emissive.equals(painted.emissive) &&
+    material.side === painted.side &&
+    material.fog === painted.fog &&
     !material.transparent
   );
 }
@@ -453,9 +390,13 @@ function placed(mesh: Mesh): BufferGeometry {
   return part.applyMatrix4(mesh.matrixWorld);
 }
 
-function paint(part: BufferGeometry, tint: Color): BufferGeometry {
+function paint(
+  part: BufferGeometry,
+  material: MeshStandardMaterial,
+): BufferGeometry {
   const count = part.getAttribute("position").count;
-  const own = part.getAttribute("color");
+  const own = material.vertexColors ? part.getAttribute("color") : undefined;
+  const tint = material.color;
   const colors = new Float32Array(count * 3);
 
   for (let i = 0; i < count; i++) {

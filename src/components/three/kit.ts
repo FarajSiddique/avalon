@@ -208,6 +208,9 @@ export function skyDome(
       side: BackSide,
       depthWrite: false,
       uniforms: {
+        uMoon: { value: p.moon },
+        uCloud: { value: p["cloud-bright"] },
+        uRose: { value: p["cloud-edge-dim"] },
         uTop: { value: p["sky-top"] },
         uMid: { value: p["sky-mid"] },
         uLow: { value: p["sky-low"] },
@@ -226,17 +229,32 @@ export function skyDome(
         }
       `,
       fragmentShader: /* glsl */ `
-        uniform vec3 uTop, uMid, uLow, uHorizon, uGlowDir, uGlow;
+        uniform vec3 uTop, uMid, uLow, uHorizon, uGlowDir, uGlow, uCloud, uRose, uMoon;
+        ${GLSL_NOISE}
         varying vec3 vDir;
         float rand(vec2 c) { return fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); }
         void main() {
-          float h = vDir.y;
+          vec3 d = normalize(vDir);
+          float h = d.y;
           vec3 c = mix(uHorizon, uLow, smoothstep(-0.02, 0.12, h));
           c = mix(c, uMid, smoothstep(0.08, 0.38, h));
           c = mix(c, uTop, smoothstep(0.35, 0.9, h));
           float g = max(dot(normalize(vDir), uGlowDir), 0.0);
           c += uGlow * pow(g, 6.0) * 0.35;
-          c += (rand(gl_FragCoord.xy) - 0.5) / 255.0;
+          if (h > -0.05) {
+            vec2 sky = d.xz / max(0.35, h + 0.64);
+            float vapour = fbm(5.0 * sky + 0.6 * fbm(sky * 7.0));
+            float band = 1.0 - smoothstep(0.0, 0.25, abs(h - 0.21 + 0.08 * d.x));
+            c += mix(uCloud, uRose, 0.28) * band * smoothstep(0.32, 0.84, vapour) * 0.52;
+            float cloud = fbm(sky * 16.0 + vapour * 1.7);
+            c += uCloud * smoothstep(0.48, 0.8, cloud) * band * 0.36;
+            vec3 moon = normalize(vec3(-0.245, 0.238, -1.0));
+            float r = distance(d,moon);
+            float cut = distance(d,normalize(moon + vec3(0.019, 0.012, 0.0)));
+            float silver = (1.0 - smoothstep(0.043, 0.045, r)) * smoothstep(0.039, 0.041, cut);
+            c += uMoon * (1.06 * silver + 0.14 * exp(-r * 17.0));
+          }
+          c += (rand(gl_FragCoord.xy) - 0.5) / 420.0;
           gl_FragColor = vec4(c, 1.0);
         }
       `,

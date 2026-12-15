@@ -34,7 +34,6 @@ import {
   castle,
   jitter,
   mergeBackdrop,
-  pine,
   rock,
   standard,
   wavePennants,
@@ -60,12 +59,12 @@ import {
 } from "./table-shots";
 import { EndingView } from "./ending-view";
 import {
-  clearing,
   constellations,
   moonbeam,
   runeMap,
   shootingStar,
 } from "./star-table-world";
+import { vale } from "./vale";
 
 const SEATS = 10;
 
@@ -134,36 +133,19 @@ export const createStarTable: CreateConcept = ({
   front.position.set(0, 14, 18);
   scene.add(front);
 
-  const ground = clearing(bin, p);
+  const land = vale(bin, p, lite);
 
-  scene.add(ground);
-  const trees: Array<Mesh> = [];
-
-  for (let i = 0; i < (lite ? 50 : 90); i++) {
-    const a = random() * Math.PI * 2;
-
-    if (Math.abs(a - Math.PI * 1.5) < 0.22) {
-      continue;
-    }
-
-    const r = 27 + random() * 20;
-    const tree = pine(bin, p, 8 + random() * 7 + (r - 27) * 0.3, i + 3);
-
-    tree.position.set(Math.cos(a) * r, -0.3, Math.sin(a) * r);
-    scene.add(tree);
-    trees.push(tree);
-  }
-
+  scene.add(land);
   const keep = castle(bin, p, p["hill-2"], 21);
 
-  keep.scale.setScalar(4);
-  keep.position.set(0, 1, -78);
+  keep.scale.setScalar(3.9);
+  keep.position.set(0, 7.8, -70);
   const keepHill = rock(bin, standard(bin, p["hill-3"]), 16, 9);
 
   keepHill.scale.set(1.4, 0.45, 1);
-  keepHill.position.set(0, -3, -80);
+  keepHill.position.set(0, 0.5, -72);
   scene.add(keepHill, keep);
-  const scenery = [ground, ...trees, keepHill];
+  const scenery = [...land.scenery, keepHill];
 
   const stone = standard(bin, p.stone);
   const shade = standard(bin, p["stone-shade"]);
@@ -487,6 +469,7 @@ export const createStarTable: CreateConcept = ({
       hemisphere.intensity = 1.6 * night;
       moonLight.intensity = LIGHT.moon * settings.moon * night;
       rim.intensity = LIGHT.rim * night;
+      land.dim(night);
       frame(b);
       const heroAz = -0.4 + time * 0.03 + pointer.x * 0.45;
       const heroDist = layout.aspect < 1 ? 24 : 20;

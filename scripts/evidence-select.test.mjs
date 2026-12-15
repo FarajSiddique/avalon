@@ -52,6 +52,13 @@ describe("selectGroups", () => {
     ]);
   });
 
+  test("the scene stats helper runs the stats screens and the combined scene, directly", () => {
+    const picked = selectGroups(["e2e/scene-stats.ts"]);
+
+    expect(picked.groups).toEqual(["@stats", "@203-combined"]);
+    expect(picked.direct).toEqual(["@stats", "@203-combined"]);
+  });
+
   test("a file a group lists is direct for it even when every screen shares it", () => {
     const shared = "src/components/three/scene-settings.ts";
     const picked = selectGroups([shared]);

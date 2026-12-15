@@ -173,6 +173,7 @@ export const GROUPS = {
     "e2e/lady-table.ts",
     "e2e/lose-context.ts",
     "e2e/game-capture.ts",
+    "e2e/scene-stats.ts",
   ],
 } satisfies Record<string, ReadonlyArray<string>>;
 

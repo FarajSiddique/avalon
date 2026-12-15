@@ -117,8 +117,13 @@ for (const viewport of VIEWPORTS) {
 
       await page.getByRole("button", { name: /^Your look/ }).click();
       await expect(picker(page)).toBeVisible();
-      await picker(page).locator('[data-look="headwear:wizard"]').click();
       await expect(stage(page)).toHaveAttribute("data-shot", "portrait");
+      await settled(page);
+      await capture(page, "framing-portrait-starter");
+      await picker(page).locator('[data-look="headwear:wizard"]').click();
+      await expect(
+        picker(page).locator('[data-look="headwear:wizard"]'),
+      ).toHaveAttribute("aria-pressed", "true");
       await settled(page);
       await expectEveryTagHidden(page, 2);
 

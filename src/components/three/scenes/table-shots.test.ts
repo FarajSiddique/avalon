@@ -167,6 +167,36 @@ function inFrame(root: Object3D, camera: PerspectiveCamera): boolean {
 
 const seatAngle = (seat: number) => (seat / 10) * Math.PI * 2 + Math.PI / 10;
 
+const FRAME = 1 / 60;
+
+function playFrames(
+  layout: Layout,
+  you: Standing,
+  extents: FigureExtents,
+  from: number,
+  seconds: number,
+): Pose {
+  let pose = makePose();
+
+  for (let time = from; time <= from + seconds; time += FRAME) {
+    pose = shotPose(makePose(), "portrait", {
+      ...input(layout, [you], extents),
+      time,
+    });
+  }
+
+  return pose;
+}
+
+function rising(look: Avatar): Standing {
+  const made = seat(look);
+
+  made.figure.group.scale.setScalar(0.001);
+  made.figure.group.updateMatrixWorld(true);
+
+  return { ...made, arrive: 0.5 };
+}
+
 const PORTRAIT_AREAS: ReadonlyArray<[string, number, number]> = [
   ["a phone with the Your look sheet open", 390, 350],
   ["a short phone with the sheet open", 390, 228],
@@ -211,6 +241,63 @@ describe("the lobby portrait", () => {
     expect(bare.dist).toBeCloseTo(tall.dist, 5);
     expect(bare.height).toBeCloseTo(tall.height, 5);
     expect(bare.look.y).toBeCloseTo(tall.look.y, 5);
+  });
+
+  for (const [width, height] of [
+    [390, 350],
+    [992, 788],
+  ] as const) {
+    it(`eases, not cuts, to a taller hat picked after the portrait settles at ${width}px`, () => {
+      const layout = layoutOf(width, height);
+      const extents = new FigureExtents();
+      const hooded = { ...TALLEST, headwear: "hood" } as const;
+      const settled = playFrames(layout, seat(hooded), extents, 0, 2);
+      const wizard = seat(TALLEST);
+      const next = playFrames(layout, wizard, extents, 2 + FRAME, 0);
+      const later = playFrames(layout, wizard, extents, 2 + 2 * FRAME, 3);
+      const tall = shotPose(makePose(), "portrait", input(layout, [wizard]));
+
+      expect(tall.height - settled.height).toBeGreaterThan(0.3);
+      expect(Math.abs(next.height - settled.height)).toBeLessThan(
+        0.1 * Math.abs(tall.height - settled.height),
+      );
+      expect(Math.abs(next.dist - settled.dist)).toBeLessThan(
+        0.1 * Math.abs(tall.dist - settled.dist),
+      );
+      expect(later.height).toBeCloseTo(tall.height, 2);
+      expect(later.dist).toBeCloseTo(tall.dist, 2);
+    });
+  }
+
+  it("eases, not cuts, when your own figure finishes rising during the portrait", () => {
+    const layout = layoutOf(390, 350);
+    const extents = new FigureExtents();
+    const hooded = { ...TALLEST, headwear: "hood" } as const;
+    const resting = playFrames(layout, rising(hooded), extents, 0, 1);
+    const risen = seat(hooded);
+    const next = playFrames(layout, risen, extents, 1 + FRAME, 0);
+    const later = playFrames(layout, risen, extents, 1 + 2 * FRAME, 3);
+    const standing = shotPose(makePose(), "portrait", input(layout, [risen]));
+
+    expect(Math.abs(standing.height - resting.height)).toBeGreaterThan(0.3);
+    expect(Math.abs(next.height - resting.height)).toBeLessThan(
+      0.1 * Math.abs(standing.height - resting.height),
+    );
+    expect(later.height).toBeCloseTo(standing.height, 2);
+  });
+
+  it("cuts to the new framing after a settle, as reduced motion does", () => {
+    const layout = layoutOf(390, 350);
+    const extents = new FigureExtents();
+
+    playFrames(layout, seat({ ...TALLEST, headwear: "hood" }), extents, 0, 2);
+    extents.settle();
+    const wizard = seat(TALLEST);
+    const next = playFrames(layout, wizard, extents, 2 + FRAME, 0);
+    const tall = shotPose(makePose(), "portrait", input(layout, [wizard]));
+
+    expect(next.height).toBeCloseTo(tall.height, 5);
+    expect(next.dist).toBeCloseTo(tall.dist, 5);
   });
 
   it("keeps a resting frame while the new look is still rising", () => {

@@ -548,6 +548,7 @@ export const createStarTable: CreateConcept = ({
     settle() {
       seating.settle();
       play.settle();
+      extents.settle();
       shotNow = { ...shotNow, progress: 1 };
     },
     setPlay(next) {

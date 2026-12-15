@@ -81,21 +81,58 @@ export class PortraitTurn {
   }
 }
 
+interface TrackedExtent {
+  measured: Extent | null;
+  shown: Extent;
+  time: number;
+}
+
+const EXTENT_EASE = 3;
+const LONGEST_EASED_STEP = 0.5;
+
 export class FigureExtents {
-  private readonly known = new Map<string, Extent>();
+  private readonly known = new Map<string, TrackedExtent>();
   private readonly box = new Box3();
+  private cut = false;
 
-  of(s: Standing): Extent {
-    const known = this.known.get(s.id);
+  of(s: Standing, time: number): Extent {
+    const tracked = this.known.get(s.id);
+    const measured = this.measure(s, tracked?.measured ?? null);
 
+    if (!tracked) {
+      const shown = { ...(measured ?? RESTING) };
+
+      this.known.set(s.id, { measured, shown, time });
+
+      return shown;
+    }
+
+    const goal = measured ?? RESTING;
+    const step = time - tracked.time;
+    const k =
+      !this.cut && step > 0 && step < LONGEST_EASED_STEP
+        ? 1 - Math.exp(-step * EXTENT_EASE)
+        : 1;
+
+    this.cut = false;
+
+    tracked.measured = measured;
+    tracked.time = time;
+    tracked.shown.top += (goal.top - tracked.shown.top) * k;
+    tracked.shown.reach += (goal.reach - tracked.shown.reach) * k;
+
+    return tracked.shown;
+  }
+
+  private measure(s: Standing, before: Extent | null): Extent | null {
     if (s.arrive < 1) {
-      return known ?? RESTING;
+      return before;
     }
 
     const box = this.box.setFromObject(s.figure.group);
 
     if (box.isEmpty() || box.max.y < RESTING.top / 2) {
-      return known ?? RESTING;
+      return before;
     }
 
     const reach = Math.max(
@@ -105,18 +142,14 @@ export class FigureExtents {
       s.at.z - box.min.z,
     );
 
-    if (!known) {
-      const first = { top: box.max.y, reach };
+    return {
+      top: Math.max(before?.top ?? 0, box.max.y),
+      reach: Math.max(before?.reach ?? 0, reach),
+    };
+  }
 
-      this.known.set(s.id, first);
-
-      return first;
-    }
-
-    known.top = Math.max(known.top, box.max.y);
-    known.reach = Math.max(known.reach, reach);
-
-    return known;
+  settle(): void {
+    this.cut = true;
   }
 
   keep(ids: ReadonlySet<string>): void {
@@ -247,7 +280,7 @@ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
       const turn = input.turn.of(you, standing) + pointer.x * 0.04;
       const ux = Math.cos(you.angle);
       const uz = Math.sin(you.angle);
-      const extent = input.extents.of(you);
+      const extent = input.extents.of(you, input.time);
 
       return fitPose(out, portraitPoints(you, extent), {
         layout,

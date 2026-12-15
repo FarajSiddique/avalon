@@ -11,7 +11,7 @@ import type {
   QuestCard,
   QuestView,
 } from "@/shared/views";
-import { holdForEnding } from "./ending-hold";
+import { holdForEnding, holdUnseenEnding } from "./ending-hold";
 import { questCards } from "./quest-cards";
 import {
   cardTurns,
@@ -580,8 +580,16 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
     !down &&
     !endingFrame(open.script, reached).done;
   const hold = useMemo(() => keyedSkip(skip), [skip]);
+  const unseen =
+    view.phase.name === "game_over" &&
+    queue.some((queued) => queued.kind === "ending");
 
   useSyncExternalStore(playing ? hold : noSubscription, noSnapshot, noSnapshot);
+  useSyncExternalStore(
+    unseen ? holdUnseenEnding : noSubscription,
+    noSnapshot,
+    noSnapshot,
+  );
 
   if (!open) {
     const { phase } = view;

@@ -4,6 +4,7 @@ import type { GameView, WinReason } from "@/shared/views";
 import {
   assassinationWords,
   endingCaption,
+  hostResetLine,
   hostWaitLine,
   nameButton,
   namingOf,
@@ -153,6 +154,12 @@ describe("play again", () => {
   it("names the host a guest waits for", () => {
     expect(hostWaitLine(roleViews.assassin)).toBe(
       "Waiting for Wren to take everyone back to the lobby.",
+    );
+  });
+
+  it("names the host who already took the table back", () => {
+    expect(hostResetLine(roleViews.assassin)).toBe(
+      "Wren took everyone back to the lobby.",
     );
   });
 });

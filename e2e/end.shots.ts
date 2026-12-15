@@ -1,12 +1,19 @@
 import { renameSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { capturer, frameCapturer, VIEWPORTS } from "./game-capture";
-import { questTableKeeping, roleOf, round, type Seat } from "./quest-table";
+import {
+  continueFrom,
+  questTableKeeping,
+  roleOf,
+  round,
+  type Seat,
+} from "./quest-table";
 import { endingView } from "../src/components/table/table-fixtures";
 import { mockedRoom, startEnding } from "./mock-room";
 import {
   closePlayers,
   newPlayer,
+  onStage,
   openGamePage,
   STAGE_TIMEOUT,
 } from "./room-helpers";
@@ -46,6 +53,28 @@ async function over(page: Page, reason: string): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(page.locator("[data-roles] [data-side]")).toHaveCount(2);
   await expect(page.locator("[data-tag] [data-role]")).toHaveCount(5);
+}
+
+async function drawFrames(page: Page, count: number): Promise<void> {
+  await page.evaluate(
+    (frames) =>
+      new Promise<void>((done) => {
+        let drawn = 0;
+
+        const tick = () => {
+          drawn += 1;
+
+          if (drawn >= frames) {
+            done();
+          } else {
+            requestAnimationFrame(tick);
+          }
+        };
+
+        requestAnimationFrame(tick);
+      }),
+    count,
+  );
 }
 
 async function endTable(browser: Browser, viewport: Viewport) {
@@ -400,6 +429,100 @@ for (const viewport of VIEWPORTS) {
         "41-end-three-fails-host",
         "42-end-three-fails-guest",
       );
+    });
+
+    test("4c a seat on the last quest result when the host resets", async ({
+      browser,
+    }) => {
+      test.setTimeout(600_000);
+      const t = await endTable(browser, viewport);
+      const evil = t.withRole("assassin");
+      const [g1, g2] = t.goods();
+
+      if (!g1 || !g2) {
+        throw new Error("Two Good players");
+      }
+
+      await t.confirmAll();
+      await t.quests([
+        [evil, g1],
+        [evil, g1, g2],
+      ]);
+
+      const hostPage = await t.open(t.host, "team_building");
+      const { context, page: late } = await newPlayer(browser, {
+        viewport,
+        deviceScaleFactor: viewport.width < 600 ? 2 : 1,
+        reducedMotion: "no-preference",
+        storageState: await t.guest.context.storageState(),
+        recordVideo: { dir: test.info().outputPath("raw"), size: viewport },
+      });
+
+      await late.goto(`/room/${t.code}`);
+      await expect(late.locator("main[data-step='team_building']")).toBeVisible(
+        STAGE_TIMEOUT,
+      );
+      await onStage(late, "table");
+      await t.quests([[evil, g1]]);
+      await t.phase("game_over");
+
+      for (const page of [hostPage, late]) {
+        await continueFrom(page, "[data-vote-reveal]");
+        await expect(page.locator("[data-quest-reveal]")).toBeVisible(
+          STAGE_TIMEOUT,
+        );
+      }
+
+      await continueFrom(hostPage, "[data-quest-reveal]");
+      await over(hostPage, "three_quests_failed");
+      await round(hostPage)
+        .getByRole("button", { name: "Back to lobby" })
+        .click();
+      await expect(hostPage.locator("[data-stage-host]")).toHaveAttribute(
+        "data-stage",
+        "lobby",
+        STAGE_TIMEOUT,
+      );
+      await expect(late.locator("[data-quest-reveal]")).toBeVisible();
+      await continueFrom(late, "[data-quest-reveal]");
+
+      const verdict = late.locator("[data-verdict]");
+
+      await expect(verdict).toHaveAttribute(
+        "data-reason",
+        "three_quests_failed",
+        STAGE_TIMEOUT,
+      );
+      await expect(verdict).toHaveAttribute(
+        "data-motion",
+        "still",
+        STAGE_TIMEOUT,
+      );
+      await expect(late.locator("[data-tag] [data-role]")).toHaveCount(5);
+      await expect(round(late).locator("[data-waiting]")).toHaveText(
+        `${t.host.name} took everyone back to the lobby.`,
+      );
+      await drawFrames(late, 90);
+      await late.emulateMedia({ reducedMotion: "reduce" });
+      await t.both(late, "43-end-reset-late-seat");
+      await late.emulateMedia({ reducedMotion: "no-preference" });
+      await round(late).getByRole("button", { name: "Back to lobby" }).click();
+      await expect(late.locator("[data-stage-host]")).toHaveAttribute(
+        "data-stage",
+        "lobby",
+        STAGE_TIMEOUT,
+      );
+      await expect(late.getByRole("heading", { level: 1 })).toHaveText(
+        "Gather at the fire",
+      );
+
+      const video = late.video();
+
+      await context.close();
+
+      if (video && viewport.width < 600) {
+        renameSync(await video.path(), test.info().outputPath("video.webm"));
+      }
     });
 
     test("4c five rejections, then the host leaves", async ({ browser }) => {

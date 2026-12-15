@@ -106,6 +106,9 @@ jobs:
           WORKERS: ${{ matrix.runner.workers }}
         run: pnpm screenshots --grep "$GREP" --workers="$WORKERS"
       - name: Collect the screenshots, videos and GIFs under flat names
+        env:
+          DIRECT: ${{ matrix.runner.direct }}
+          RUNNER: ${{ matrix.runner.name }}
         run: |
           mkdir -p evidence
           for f in docs/design/screenshots/*/*.jpg; do
@@ -123,6 +126,9 @@ jobs:
                 -loop 0 "$out.gif"
             fi
           done
+          if [ "$DIRECT" = "true" ]; then
+            ls evidence | sed -nE 's/--(390|1440)\.(jpg|gif|webm)$//p' | sort -u > "evidence/direct-$RUNNER.txt"
+          fi
           ls -l evidence
       - uses: actions/upload-artifact@v7
         with:
@@ -231,7 +237,8 @@ jobs:
               fi
             done
           } > body.md
-          node "$GITHUB_WORKSPACE/scripts/evidence-comment.mjs" --body body.md \
+          cat "$IN"/direct-*.txt 2> /dev/null | sort -u > direct.txt || true
+          node "$GITHUB_WORKSPACE/scripts/evidence-comment.mjs" --body body.md --direct direct.txt \
             --folder "$GITHUB_SERVER_URL/$GH_REPO/tree/ci-evidence/$dir" --out comment.md
       - uses: actions/upload-artifact@v7
         with:

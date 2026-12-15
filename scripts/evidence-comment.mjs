@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 export const COMMENT_BUDGET = 120_000;
@@ -11,7 +11,7 @@ export function sizeOf(text) {
   return Buffer.byteLength(text, "utf8");
 }
 
-function splitBody(body) {
+function splitBody(body, direct) {
   const [head = "", ...rest] = body.split(SECTION);
   const groups = [];
 
@@ -19,7 +19,10 @@ function splitBody(body) {
     const caption = text.split("\n", 1)[0] ?? "";
     const name = caption.split(" · ")[0] ?? caption;
     const last = groups.at(-1);
-    const section = `${SECTION}${text}`;
+    const section = {
+      text: `${SECTION}${text}`,
+      direct: direct.has(caption.replace(" · ", "--")),
+    };
 
     if (last?.name === name) {
       last.sections.push(section);
@@ -45,45 +48,45 @@ function linkFor(group, hidden, folder) {
 }
 
 function noteFor(shown, total, budget) {
-  return `**${shown} of ${total} screens are shown. The other ${total - shown} are linked by group, to keep this comment under ${budget.toLocaleString("en")} bytes.**\n\n`;
+  return `**${shown} of ${total} screens are shown, this pull request's own screens first. The other ${total - shown} are linked by group, to keep this comment under ${budget.toLocaleString("en")} bytes.**\n\n`;
 }
 
-function render(head, groups, counts, folder, budget) {
+function render(head, groups, shown, folder, budget) {
   const total = groups.reduce((sum, g) => sum + g.sections.length, 0);
-  const shown = counts.reduce((sum, n) => sum + n, 0);
   const title = head.indexOf("\n\n");
   const top =
-    shown === total || title < 0
+    shown.size === total || title < 0
       ? head
-      : `${head.slice(0, title + 2)}${noteFor(shown, total, budget)}${head.slice(title + 2)}`;
+      : `${head.slice(0, title + 2)}${noteFor(shown.size, total, budget)}${head.slice(title + 2)}`;
 
   return (
     top +
     groups
-      .map((group, at) => {
-        const kept = counts[at] ?? 0;
-        const hidden = group.sections.length - kept;
-        const visible = group.sections.slice(0, kept).join("");
+      .map((group) => {
+        const visible = group.sections.filter((s) => shown.has(s));
+        const hidden = group.sections.length - visible.length;
+        const text = visible.map((s) => s.text).join("");
 
-        return hidden === 0
-          ? visible
-          : visible + linkFor(group, hidden, folder);
+        return hidden === 0 ? text : text + linkFor(group, hidden, folder);
       })
       .join("")
   );
 }
 
-export function fitComment(body, { folder, budget = COMMENT_BUDGET }) {
-  const { head, groups } = splitBody(body);
+export function fitComment(
+  body,
+  { folder, budget = COMMENT_BUDGET, direct = [] },
+) {
+  const { head, groups } = splitBody(body, new Set(direct));
   const whole = groups.map((g) => g.sections.length);
 
   if (sizeOf(body) <= budget) {
     return { text: body, shown: whole, linked: groups.map(() => 0) };
   }
 
-  const counts = groups.map(() => 0);
+  const shown = new Set();
   const fits = () =>
-    sizeOf(render(head, groups, counts, folder, budget)) <= budget;
+    sizeOf(render(head, groups, shown, folder, budget)) <= budget;
 
   if (!fits()) {
     throw new Error(
@@ -91,19 +94,39 @@ export function fitComment(body, { folder, budget = COMMENT_BUDGET }) {
     );
   }
 
-  for (const [at, group] of groups.entries()) {
-    while (counts[at] < group.sections.length) {
-      counts[at] += 1;
+  const fillInTurn = (wanted) => {
+    const queues = groups.map((g) => g.sections.filter(wanted));
+    let added = true;
 
-      if (!fits()) {
-        counts[at] -= 1;
-        break;
+    while (added) {
+      added = false;
+
+      for (const queue of queues) {
+        const next = queue[0];
+
+        if (next) {
+          shown.add(next);
+
+          if (fits()) {
+            queue.shift();
+            added = true;
+          } else {
+            shown.delete(next);
+            queue.length = 0;
+          }
+        }
       }
     }
-  }
+  };
+
+  fillInTurn((s) => s.direct);
+  fillInTurn((s) => !s.direct);
+  const counts = groups.map(
+    (g) => g.sections.filter((s) => shown.has(s)).length,
+  );
 
   return {
-    text: render(head, groups, counts, folder, budget),
+    text: render(head, groups, shown, folder, budget),
     shown: counts,
     linked: counts.map((n, at) => whole[at] - n),
   };
@@ -122,7 +145,12 @@ function option(argv, name) {
 
 function main(argv) {
   const body = readFileSync(option(argv, "body"), "utf8");
-  const fitted = fitComment(body, { folder: option(argv, "folder") });
+  const list = argv.includes("--direct") ? option(argv, "direct") : null;
+  const direct =
+    list && existsSync(list)
+      ? readFileSync(list, "utf8").split("\n").filter(Boolean)
+      : [];
+  const fitted = fitComment(body, { folder: option(argv, "folder"), direct });
   const shown = fitted.shown.reduce((sum, n) => sum + n, 0);
   const linked = fitted.linked.reduce((sum, n) => sum + n, 0);
 

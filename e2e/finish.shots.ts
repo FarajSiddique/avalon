@@ -34,11 +34,50 @@ async function chooseFinish(
   );
   await page.reload();
   await onStage(page, stage);
-  await expect
-    .poll(() =>
-      page.evaluate((key) => localStorage.getItem(key), SCENE_SETTINGS_KEY),
-    )
-    .toBe(JSON.stringify({ table: finish }));
+}
+
+interface Colour {
+  r: number;
+  g: number;
+  b: number;
+}
+
+const SHADE_MARGIN = 3;
+
+async function sceneColour(page: Page): Promise<Colour> {
+  const png = await page.locator("[data-stage-host] canvas").screenshot();
+
+  return page.evaluate(async (data) => {
+    const image = new Image();
+
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext("2d");
+
+    if (!ctx) {
+      throw new Error("No 2D canvas to read the scene with");
+    }
+
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+
+    for (let i = 0; i < pixels.length; i += 4) {
+      r += pixels[i] ?? 0;
+      g += pixels[i + 1] ?? 0;
+      b += pixels[i + 2] ?? 0;
+    }
+
+    const count = pixels.length / 4;
+
+    return { r: r / count, g: g / count, b: b / count };
+  }, png.toString("base64"));
 }
 
 for (const viewport of VIEWPORTS) {
@@ -95,13 +134,33 @@ for (const viewport of VIEWPORTS) {
 
       await confirmAll();
 
+      const drawn = new Map<Finish, Colour>();
+
       for (const finish of order) {
         await chooseFinish(page, finish, "table");
         await expect(
           page.locator("main[data-step='team_building']"),
         ).toBeVisible(STAGE_TIMEOUT);
         await capture(page, `92-finish-table-${finish}`);
+        drawn.set(finish, await sceneColour(page));
       }
+
+      const blueness = (finish: Finish) => {
+        const colour = drawn.get(finish);
+
+        return colour ? colour.b - colour.r : Number.NaN;
+      };
+
+      test.info().annotations.push({
+        type: "mean scene colour per finish",
+        description: JSON.stringify(Object.fromEntries(drawn)),
+      });
+      expect(blueness("Moonwell")).toBeGreaterThan(
+        blueness("Starfall") + SHADE_MARGIN,
+      );
+      expect(blueness("Starfall")).toBeGreaterThan(
+        blueness("Briarwood") + SHADE_MARGIN,
+      );
 
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await voteOn([good, good2], "approve", { keepOpen: [phone] });

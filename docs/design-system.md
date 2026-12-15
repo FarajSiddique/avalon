@@ -487,7 +487,8 @@ after joining adds a Reload button.
   lilac, ghostly, gilded, starborn). Each is an `--art-skin-*` token, and
   none sits near `--good` (teal) or `--evil` (coral), so a skin never hints
   at a side. The picker shows every option of the five groups as a labelled
-  card with a small drawing of your own look wearing it; the chosen card has
+  card. Body, skin, headwear and cloak cards carry a small drawing of your own
+  look wearing that option; emblem cards carry the emblem's icon. The chosen card has
   a tick on a firelight disc ringed in the page colour, a firelight border
   and its name beside the group title, so the choice never rests on colour. Nothing in a look may
   hint at a role. Players rise out of a column of light as they arrive (one

@@ -65,6 +65,8 @@ const ART_TOKENS = [
   "good",
   "evil",
   "charm",
+  "success",
+  "fail",
   "eclipse",
 ] as const;
 

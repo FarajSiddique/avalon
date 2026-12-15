@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { SEAT_KEY_PREFIX } from "../src/client/storage-keys";
 import { withoutWebGL } from "./no-webgl";
 
 const OUT = path.join(
@@ -212,6 +213,112 @@ for (const viewport of VIEWPORTS) {
       ).toBeVisible(STAGE_TIMEOUT);
       await capture(guest, "09-room-removed", viewport.width);
       await guest.context().close();
+    });
+
+    test("10-lobby-look", { tag: "@room" }, async ({ browser }, info) => {
+      test.setTimeout(180_000);
+      const host = await guestPage(browser);
+
+      await host.goto("/");
+      await expect(host.locator("[data-stage-host]")).toHaveAttribute(
+        "data-stage",
+        "hero",
+        STAGE_TIMEOUT,
+      );
+      await host.getByLabel("Your name").fill("Wren");
+      await host.getByRole("button", { name: "Create a room" }).click();
+      const code = host.getByTestId("room-code");
+
+      await expect(code).toHaveText(/^[A-Z]{4}$/, STAGE_TIMEOUT);
+      const room = `/room/${await code.innerText()}`;
+      const joining = await guestPage(browser);
+
+      await joining.goto(room);
+      await expect(joining.locator("[data-stage-host]")).toHaveAttribute(
+        "data-stage",
+        "lobby",
+        STAGE_TIMEOUT,
+      );
+      await joining.getByLabel("Your name").fill("Ansel");
+      await joining.getByRole("button", { name: "Join room" }).click();
+      const seen = host.locator("[data-tag]", { hasText: "Ansel" });
+
+      await expect(seen).toHaveAttribute("data-look", /\//, STAGE_TIMEOUT);
+      const key = `${SEAT_KEY_PREFIX}${await code.innerText()}`;
+      const readToken = () =>
+        joining.evaluate((name) => window.localStorage.getItem(name), key);
+
+      await expect.poll(readToken, STAGE_TIMEOUT).toBeTruthy();
+      const token = await readToken();
+
+      await joining.context().close();
+      const recorded = await browser.newContext({
+        ...options,
+        reducedMotion: "reduce",
+        recordVideo: { dir: info.outputDir, size: viewport },
+      });
+
+      await recorded.addInitScript(
+        ([name, value]) => window.localStorage.setItem(name, value),
+        [key, token ?? ""] as const,
+      );
+      const page = await recorded.newPage();
+      const errors = watchErrors(page);
+      const opener = page.getByRole("button", { name: /^Your look/ });
+
+      await page.goto(room);
+      await expect(page.locator("[data-stage-host]")).toHaveAttribute(
+        "data-stage",
+        "lobby",
+        STAGE_TIMEOUT,
+      );
+      await expect(opener).toBeVisible(STAGE_TIMEOUT);
+      await opener.click();
+      const picker = page.getByRole("dialog", { name: "Your look" });
+
+      await expect(page.locator("[data-stage-host]")).toHaveAttribute(
+        "data-shot",
+        "portrait",
+      );
+      await capture(page, "10-lobby-look-open", viewport.width);
+
+      const choose = async (look: string) => {
+        const option = picker.locator(`[data-look="${look}"]`);
+
+        await option.click();
+        await expect(option).toHaveAttribute("aria-pressed", "true");
+      };
+
+      await choose("headwear:wizard");
+      await capture(page, "10-lobby-look-wizard", viewport.width);
+
+      for (const look of [
+        "cloak:white",
+        "body:male",
+        "skin:frost",
+        "emblem:moon",
+      ]) {
+        await choose(look);
+      }
+
+      await expect(seen).not.toHaveAttribute("data-look", /\/white\/wizard\//);
+      await capture(page, "10-lobby-look-draft", viewport.width);
+      await picker.getByRole("button", { name: "Done" }).click();
+      await expect(picker).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      await expect(seen).toHaveAttribute(
+        "data-look",
+        "male/frost/white/wizard/moon",
+      );
+      await capture(page, "10-lobby-look-done", viewport.width);
+      await capture(host, "10-lobby-look-host-sees", viewport.width);
+      const video = page.video();
+
+      await recorded.close();
+      await video?.saveAs(path.join(info.outputDir, "video.webm"));
+      await video?.delete();
+      await host.context().close();
+      expect(errors, "console errors").toEqual([]);
     });
   });
 }

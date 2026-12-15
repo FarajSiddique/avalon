@@ -1,6 +1,13 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { SAVED_LOOK_KEY } from "../src/client/storage-keys";
-import { CLOAKS } from "../src/shared/avatar";
+import {
+  BODY_LABELS,
+  CLOAK_LABELS,
+  EMBLEM_LABELS,
+  HEADWEAR_LABELS,
+  SKIN_LABELS,
+} from "../src/client/avatar";
+import { BODIES, CLOAKS, EMBLEMS, HEADWEAR, SKINS } from "../src/shared/avatar";
 import { listNames } from "../src/shared/copy";
 import {
   STAGE_TIMEOUT,
@@ -294,4 +301,269 @@ test("when the host leaves, the table is told who hosts now", async ({
     ansel.page.getByTestId("player").filter({ hasText: "Ansel (you)" }),
   ).toContainText("Host", STAGE_TIMEOUT);
   await expect(ansel.page.getByTestId("notice")).toHaveCount(0);
+});
+
+function labelled<T extends string>(
+  items: ReadonlyArray<T>,
+  labels: Record<T, string>,
+): ReadonlyArray<readonly [T, string]> {
+  return items.map((item) => [item, labels[item]] as const);
+}
+
+const LOOK_GROUPS = [
+  { name: "Body", part: "body", options: labelled(BODIES, BODY_LABELS) },
+  { name: "Skin", part: "skin", options: labelled(SKINS, SKIN_LABELS) },
+  {
+    name: "Headwear",
+    part: "headwear",
+    options: labelled(HEADWEAR, HEADWEAR_LABELS),
+  },
+  { name: "Cloak", part: "cloak", options: labelled(CLOAKS, CLOAK_LABELS) },
+  { name: "Emblem", part: "emblem", options: labelled(EMBLEMS, EMBLEM_LABELS) },
+];
+
+async function expectEveryOption(page: Page) {
+  const sheet = picker(page);
+
+  for (const { name, part, options } of LOOK_GROUPS) {
+    const group = sheet.getByRole("group", { name, exact: true });
+
+    await expect(group.getByRole("button")).toHaveCount(options.length);
+
+    for (const [item, label] of options) {
+      await expect(group.locator(`[data-look="${part}:${item}"]`)).toHaveText(
+        label,
+      );
+    }
+  }
+
+  const fit = await page.evaluate(() => {
+    const options = [
+      ...document.querySelectorAll<HTMLElement>("[data-picker] [data-look]"),
+    ];
+
+    return {
+      overflow:
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+      small: options.flatMap((el) => {
+        const box = el.getBoundingClientRect();
+
+        return box.width < 44 || box.height < 44 ? [el.dataset.look] : [];
+      }),
+      clipped: options.flatMap((el) =>
+        [...el.querySelectorAll<HTMLElement>("span")].some(
+          (span) =>
+            span.scrollWidth > span.clientWidth + 1 ||
+            span.scrollHeight > span.clientHeight + 1,
+        )
+          ? [el.dataset.look]
+          : [],
+      ),
+    };
+  });
+
+  expect(fit).toEqual({ overflow: 0, small: [], clipped: [] });
+}
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`host and guest see every look option at ${viewport.width}px`, async ({
+    browser,
+  }) => {
+    const host = await newPlayer(browser, { viewport });
+    const code = await createRoom(host.page, "Wren");
+    const guest = await newPlayer(browser, { viewport });
+
+    await joinRoom(guest.page, code, "Ansel");
+
+    for (const { page } of [host, guest]) {
+      await openPicker(page);
+      await expect(picker(page)).toBeVisible();
+      await expectEveryOption(page);
+      const done = picker(page).getByRole("button", { name: "Done" });
+
+      await expect(done).toBeInViewport({ ratio: 1 });
+
+      if (viewport.width >= 1024) {
+        const unseen = await page.evaluate(() => {
+          const body = document.querySelector(".sl-look-sheet__body");
+
+          return body ? body.scrollHeight - body.clientHeight : -1;
+        });
+
+        expect(unseen, "the whole wardrobe fits without scrolling").toBe(0);
+      }
+
+      const portrait = await page
+        .locator('[data-stage-slot="lobby"]')
+        .boundingBox();
+      const sheet = await picker(page).boundingBox();
+
+      expect(portrait?.height ?? 0).toBeGreaterThan(200);
+
+      if (viewport.width < 1024) {
+        expect(
+          (portrait?.y ?? 0) + (portrait?.height ?? 0),
+        ).toBeLessThanOrEqual((sheet?.y ?? 0) + 1);
+      } else {
+        expect((portrait?.x ?? 0) + (portrait?.width ?? 0)).toBeLessThanOrEqual(
+          (sheet?.x ?? 0) + 1,
+        );
+      }
+
+      await done.click();
+      await expect(picker(page)).toHaveCount(0);
+    }
+  });
+}
+
+test("the look picker works from the keyboard and hands focus back", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const { page } = host;
+
+  await createRoom(page, "Wren");
+  const opener = page.getByRole("button", { name: /^Your look/ });
+
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  await expect(picker(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(picker(page).locator('[data-look="body:male"]')).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    picker(page).getByRole("button", { name: "Done" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(picker(page).locator('[data-look="body:male"]')).toBeFocused();
+
+  const white = picker(page).locator('[data-look="cloak:white"]');
+
+  await white.focus();
+  await page.keyboard.press("Space");
+  await expect(white).toHaveAttribute("aria-pressed", "true");
+  const wizard = picker(page).locator('[data-look="headwear:wizard"]');
+
+  await wizard.focus();
+  await page.keyboard.press("Enter");
+  await expect(wizard).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(picker(page)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(tagOf(page, "Wren")).toHaveAttribute(
+    "data-look",
+    /\/white\/wizard\//,
+  );
+
+  await opener.click();
+  await page
+    .getByRole("button", { name: "Close your look" })
+    .click({ position: { x: 10, y: 300 } });
+  await expect(picker(page)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test("white and wizard reach the other player once, on Done, and stay after reload", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const code = await createRoom(host.page, "Wren");
+  const guest = await newPlayer(browser);
+  const sent = countLookRequests(guest.page);
+
+  await joinRoom(guest.page, code, "Ansel");
+  const hostsView = tagOf(host.page, "Ansel");
+
+  await expect(hostsView).toHaveAttribute("data-look", /\//);
+  await openPicker(guest.page);
+
+  for (const look of ["cloak:white", "headwear:wizard"]) {
+    await picker(guest.page).locator(`[data-look="${look}"]`).click();
+  }
+
+  await expect(tagOf(guest.page, "Ansel")).toHaveAttribute(
+    "data-look",
+    /\/white\/wizard\//,
+  );
+  await expect(hostsView).not.toHaveAttribute("data-look", /\/white\/wizard\//);
+  expect(sent.sent).toBe(0);
+  await picker(guest.page).getByRole("button", { name: "Done" }).click();
+  await expect(hostsView).toHaveAttribute("data-look", /\/white\/wizard\//);
+  expect(sent.sent).toBe(1);
+  await expect
+    .poll(() =>
+      guest.page.evaluate(
+        (key) => window.localStorage.getItem(key),
+        SAVED_LOOK_KEY,
+      ),
+    )
+    .toMatch(/"cloak":"white".*"headwear":"wizard"/);
+
+  await guest.page.reload();
+  await expect(tagOf(guest.page, "Ansel")).toHaveAttribute(
+    "data-look",
+    /\/white\/wizard\//,
+    STAGE_TIMEOUT,
+  );
+  await expect(hostsView).toHaveAttribute("data-look", /\/white\/wizard\//);
+});
+
+test("a refused look is not shown to others or saved on the device", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const code = await createRoom(host.page, "Wren");
+  const guest = await newPlayer(browser);
+
+  await guest.context.routeWebSocket(/\/api\/socket\//, (page) => {
+    const server = page.connectToServer();
+
+    page.onMessage((message) => {
+      const text = String(message);
+      const id = /"id":(\d+)/.exec(text)?.[1];
+
+      if (text.includes('"event":"lobby:avatar"') && id) {
+        page.send(
+          JSON.stringify({
+            type: "ack",
+            id: Number(id),
+            result: {
+              ok: false,
+              error: { code: "INVALID_PAYLOAD", message: "Refused in test" },
+            },
+          }),
+        );
+
+        return;
+      }
+
+      server.send(message);
+    });
+    server.onMessage((message) => page.send(message));
+  });
+
+  await joinRoom(guest.page, code, "Ansel");
+  const hostsView = tagOf(host.page, "Ansel");
+
+  await expect(hostsView).toHaveAttribute("data-look", /\//);
+  const before = await hostsView.getAttribute("data-look");
+
+  await openPicker(guest.page);
+  await picker(guest.page).locator('[data-look="cloak:white"]').click();
+  await picker(guest.page).getByRole("button", { name: "Done" }).click();
+  await expect(tagOf(guest.page, "Ansel")).toHaveAttribute(
+    "data-look",
+    before ?? "",
+  );
+  await expect(hostsView).toHaveAttribute("data-look", before ?? "");
+  const stored = await guest.page.evaluate(
+    (key) => window.localStorage.getItem(key),
+    SAVED_LOOK_KEY,
+  );
+
+  expect(stored ?? "").not.toContain('"cloak":"white"');
 });

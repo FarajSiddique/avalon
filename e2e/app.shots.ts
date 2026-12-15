@@ -320,5 +320,60 @@ for (const viewport of VIEWPORTS) {
       await host.context().close();
       expect(errors, "console errors").toEqual([]);
     });
+
+    test("11-lobby-look-close", { tag: "@room" }, async ({ browser }, info) => {
+      test.setTimeout(180_000);
+      const recorded = await browser.newContext({
+        ...options,
+        reducedMotion: "no-preference",
+        recordVideo: { dir: info.outputDir, size: viewport },
+      });
+      const page = await recorded.newPage();
+      const errors = watchErrors(page);
+
+      await page.goto("/");
+      await expect(page.locator("[data-stage-host]")).toHaveAttribute(
+        "data-stage",
+        "hero",
+        STAGE_TIMEOUT,
+      );
+      await page.getByLabel("Your name").fill("Wren");
+      await page.getByRole("button", { name: "Create a room" }).click();
+      const panel = page.getByRole("region", { name: "Room", exact: true });
+      const opener = page.getByRole("button", { name: /^Your look/ });
+
+      await expect(page.getByTestId("room-code")).toHaveText(
+        /^[A-Z]{4}$/,
+        STAGE_TIMEOUT,
+      );
+      await expect
+        .poll(
+          () => panel.evaluate((el) => el.getAnimations().length),
+          STAGE_TIMEOUT,
+        )
+        .toBe(0);
+      await opener.click();
+      const picker = page.getByRole("dialog", { name: "Your look" });
+      const sound = page.getByRole("button", { name: "Sound", exact: true });
+
+      await expect(picker).toBeVisible();
+      await sound.click();
+      await expect(sound).toHaveAttribute("aria-pressed", "true");
+      await capture(page, "11-lobby-look-sound", viewport.width);
+      await page.keyboard.press("Escape");
+      await expect(picker).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      await capture(page, "11-lobby-look-closed", viewport.width);
+      expect(await panel.evaluate((el) => getComputedStyle(el).opacity)).toBe(
+        "1",
+      );
+      await sound.click();
+      const video = page.video();
+
+      await recorded.close();
+      await video?.saveAs(path.join(info.outputDir, "video.webm"));
+      await video?.delete();
+      expect(errors, "console errors").toEqual([]);
+    });
   });
 }

@@ -1,4 +1,5 @@
 import { Box3, Vector3 } from "three";
+import { isMesh } from "../guards";
 import { HEAD, type Standing, STAND } from "../seating";
 import type { Layout, Pointer, TableShot } from "../types";
 
@@ -63,9 +64,50 @@ export interface ShotInput {
 export interface Extent {
   top: number;
   reach: number;
+  rings?: ReadonlyArray<ReadonlyArray<number>>;
 }
 
 const RESTING: Extent = { top: HEAD, reach: 1.1 };
+const RING_STEP = 0.25;
+const RING_COUNT = 23;
+const SIDES = 16;
+const EDGE = Array.from({ length: SIDES }, (_, d) => {
+  const a = ((d + 0.5) * Math.PI * 2) / SIDES;
+
+  return { cos: Math.cos(a), sin: Math.sin(a) };
+});
+const CORNER_SPREAD = Math.sin((Math.PI * 2) / SIDES);
+
+function bandOf(y: number): number {
+  return Math.min(RING_COUNT - 2, Math.max(0, Math.floor(y / RING_STEP)));
+}
+
+function groundRing(reach: number): Array<Array<number>> {
+  const edge = reach * Math.cos(Math.PI / SIDES);
+
+  return Array.from({ length: RING_COUNT }, (_, k) =>
+    Array.from({ length: SIDES }, () => (k === 0 ? edge : 0)),
+  );
+}
+
+function ringCorners(
+  x: number,
+  y: number,
+  z: number,
+  edges: ReadonlyArray<number>,
+): Array<Vector3> {
+  return EDGE.map((b, i) => {
+    const a = EDGE[(i + SIDES - 1) % SIDES] ?? b;
+    const ha = edges[(i + SIDES - 1) % SIDES] ?? 0;
+    const hb = edges[i] ?? 0;
+
+    return new Vector3(
+      x + (ha * b.sin - hb * a.sin) / CORNER_SPREAD,
+      y,
+      z + (a.cos * hb - b.cos * ha) / CORNER_SPREAD,
+    );
+  });
+}
 
 export class PortraitTurn {
   private chosen: number | null = null;
@@ -81,26 +123,39 @@ export class PortraitTurn {
   }
 }
 
+interface ShownExtent {
+  top: number;
+  reach: number;
+  rings?: Array<Array<number>>;
+}
+
 interface TrackedExtent {
   measured: Extent | null;
-  shown: Extent;
+  shown: ShownExtent;
   time: number;
 }
 
 const EXTENT_EASE = 3;
+const RING_EASE = 9;
 const LONGEST_EASED_STEP = 0.5;
 
 export class FigureExtents {
   private readonly known = new Map<string, TrackedExtent>();
   private readonly box = new Box3();
+  private readonly vertex = new Vector3();
   private cut = false;
 
   of(s: Standing, time: number): Extent {
     const tracked = this.known.get(s.id);
-    const measured = this.measure(s, tracked?.measured ?? null);
+    const measured = this.measure(s, tracked?.measured ?? null, !this.cut);
 
     if (!tracked) {
-      const shown = { ...(measured ?? RESTING) };
+      const from = measured ?? RESTING;
+      const shown: ShownExtent = {
+        top: from.top,
+        reach: from.reach,
+        rings: from.rings?.map((ring) => [...ring]),
+      };
 
       this.known.set(s.id, { measured, shown, time });
 
@@ -109,22 +164,36 @@ export class FigureExtents {
 
     const goal = measured ?? RESTING;
     const step = time - tracked.time;
-    const k =
-      !this.cut && step > 0 && step < LONGEST_EASED_STEP
-        ? 1 - Math.exp(-step * EXTENT_EASE)
-        : 1;
+    const eased = !this.cut && step > 0 && step < LONGEST_EASED_STEP;
+    const k = eased ? 1 - Math.exp(-step * EXTENT_EASE) : 1;
+    const ringK = eased ? 1 - Math.exp(-step * RING_EASE) : 1;
 
     this.cut = false;
 
+    const { shown } = tracked;
+
+    if (goal.rings || shown.rings) {
+      const from = shown.rings ?? groundRing(shown.reach);
+      const to = goal.rings ?? groundRing(goal.reach);
+
+      shown.rings = from.map((ring, i) =>
+        ring.map((h, d) => h + ((to[i]?.[d] ?? 0) - h) * ringK),
+      );
+    }
+
     tracked.measured = measured;
     tracked.time = time;
-    tracked.shown.top += (goal.top - tracked.shown.top) * k;
-    tracked.shown.reach += (goal.reach - tracked.shown.reach) * k;
+    shown.top += (goal.top - shown.top) * k;
+    shown.reach += (goal.reach - shown.reach) * k;
 
-    return tracked.shown;
+    return shown;
   }
 
-  private measure(s: Standing, before: Extent | null): Extent | null {
+  private measure(
+    s: Standing,
+    before: Extent | null,
+    keepRings: boolean,
+  ): Extent | null {
     if (s.arrive < 1) {
       return before;
     }
@@ -145,7 +214,44 @@ export class FigureExtents {
     return {
       top: Math.max(before?.top ?? 0, box.max.y),
       reach: Math.max(before?.reach ?? 0, reach),
+      rings: this.rings(s).map((ring, i) =>
+        ring.map((h, d) =>
+          Math.max(keepRings ? (before?.rings?.[i]?.[d] ?? 0) : 0, h),
+        ),
+      ),
     };
+  }
+
+  private rings(s: Standing): Array<Array<number>> {
+    const bands = Array.from({ length: RING_COUNT }, () =>
+      Array.from({ length: SIDES }, () => 0),
+    );
+    const v = this.vertex;
+
+    s.figure.group.traverse((node) => {
+      if (!isMesh(node)) {
+        return;
+      }
+
+      const position = node.geometry.getAttribute("position");
+
+      for (let i = 0; i < position.count; i++) {
+        v.fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld);
+        const band = bands[bandOf(v.y)] ?? [];
+        const dx = v.x - s.at.x;
+        const dz = v.z - s.at.z;
+
+        for (let d = 0; d < SIDES; d++) {
+          const e = EDGE[d] ?? { cos: 0, sin: 0 };
+
+          band[d] = Math.max(band[d] ?? 0, dx * e.cos + dz * e.sin);
+        }
+      }
+    });
+
+    return bands.map((band, i) =>
+      band.map((h, d) => Math.max(h, i > 0 ? (bands[i - 1]?.[d] ?? 0) : 0)),
+    );
   }
 
   settle(): void {
@@ -416,17 +522,14 @@ const PORTRAIT_MARGIN = { top: 18, bottom: 14, side: 14 };
 
 function portraitPoints(you: Standing, extent: Extent): Array<FitPoint> {
   const { x, z } = you.at;
-  const ring = Array.from({ length: 8 }, (_, i) => {
-    const a = (i * Math.PI) / 4;
+  const rings = (extent.rings ?? groundRing(extent.reach)).flatMap(
+    (edges, k) =>
+      edges.some((h) => h > 0)
+        ? ringCorners(x, Math.min(k * RING_STEP, extent.top), z, edges)
+        : [],
+  );
 
-    return new Vector3(
-      x + Math.cos(a) * extent.reach,
-      0,
-      z + Math.sin(a) * extent.reach,
-    );
-  });
-
-  return [...ring, new Vector3(x, extent.top, z)].map((p) => ({
+  return [...rings, new Vector3(x, extent.top, z)].map((p) => ({
     p,
     ...PORTRAIT_MARGIN,
   }));

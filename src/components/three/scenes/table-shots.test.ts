@@ -1,8 +1,12 @@
 import {
   Color,
+  Group,
+  LatheGeometry,
+  Mesh,
   type Object3D,
   PerspectiveCamera,
   Texture,
+  Vector2,
   Vector3,
 } from "three";
 import { describe, expect, it } from "vitest";
@@ -413,4 +417,88 @@ describe("the lobby portrait", () => {
       }
     }
   });
+});
+
+const FLARED_ROBE: ReadonlyArray<readonly [number, number]> = [
+  [0.47, 0],
+  [0.44, 0.25],
+  [0.36, 0.8],
+  [0.31, 1.05],
+  [0.12, 1.18],
+  [0.23, 1.3],
+  [0.24, 1.42],
+  [0.34, 1.47],
+  [0.13, 1.52],
+  [0, 2.096],
+];
+
+function still(): void {}
+
+function flaredRobe(): Standing {
+  const group = new Group();
+  const at = new Vector3(
+    Math.cos(YOU_ANGLE) * STAND,
+    0,
+    Math.sin(YOU_ANGLE) * STAND,
+  );
+
+  group.add(
+    new Mesh(
+      new LatheGeometry(
+        FLARED_ROBE.map(([r, y]) => new Vector2(r, y)),
+        16,
+      ),
+    ),
+  );
+  group.position.copy(at);
+  group.scale.setScalar(SEATED_SCALE);
+  group.updateMatrixWorld(true);
+
+  return {
+    id: "you",
+    isYou: true,
+    angle: YOU_ANGLE,
+    at,
+    arrive: 1,
+    figure: {
+      group,
+      poseHead: still,
+      setAway: still,
+      setGlow: still,
+      dispose: still,
+    },
+  };
+}
+
+const BOOT_GAP = 0.06;
+
+describe("the lobby portrait of a figure widest at the shoulders or at the hem", () => {
+  const figures: ReadonlyArray<[string, () => Standing]> = [
+    [
+      "the male figure in a wizard hat",
+      () => seat({ ...TALLEST, body: "male" }),
+    ],
+    ["the female figure in a wizard hat", () => seat(TALLEST)],
+    ["a robe flared to the ground", flaredRobe],
+  ];
+
+  for (const [figureName, make] of figures) {
+    for (const [name, width, height] of PORTRAIT_AREAS) {
+      it(`frames ${figureName} whole, over 70% of the height, boots at the bottom, on ${name}`, () => {
+        const layout = layoutOf(width, height);
+        const you = make();
+        const pose = shotPose(makePose(), "portrait", input(layout, [you]));
+        const bounds = screenBounds(you.figure.group, cameraFor(pose, layout));
+        const edge = 1 - (2 * 8) / height;
+        const bottomMargin = (2 * 14) / height;
+
+        expect(bounds.top).toBeLessThan(edge);
+        expect(bounds.bottom).toBeGreaterThan(-edge);
+        expect(bounds.left).toBeGreaterThan(-1);
+        expect(bounds.right).toBeLessThan(1);
+        expect(bounds.top - bounds.bottom).toBeGreaterThan(1.4);
+        expect(bounds.bottom + 1 - bottomMargin).toBeLessThan(BOOT_GAP);
+      });
+    }
+  }
 });

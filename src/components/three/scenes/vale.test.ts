@@ -25,6 +25,7 @@ import {
   type Vale,
   vale,
 } from "./vale";
+import { flightOrbit, heroOrbit, type Orbit } from "./star-table-orbit";
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in palette: every token reads as one colour
 const palette = new Proxy(
@@ -93,6 +94,39 @@ function eachVertex(
   }
 }
 
+const HALO_SIZE = 3.4;
+const NEAR_MARGIN = 0.5;
+
+function cameraSweep(): Array<Orbit> {
+  const heights = [-1, -0.5, 0, 0.5, 1];
+  const paths = [undefined, "create", "join", "back"] as const;
+  const out: Array<Orbit> = [];
+
+  for (const aspect of [0.46, 1.6]) {
+    for (let time = 0; time < 80; time += 4) {
+      for (const y of heights) {
+        const hero = heroOrbit(time, { x: 0, y }, aspect);
+
+        out.push(hero);
+
+        for (const dist of [10, 14.5, 15.5, 21]) {
+          for (const height of [3.4, 6.35, 10.3, 16.2]) {
+            for (const path of paths) {
+              for (let blend = 0.05; blend < 1; blend += 0.05) {
+                out.push(
+                  flightOrbit(hero, { az: 0, dist, height }, blend, path),
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return out;
+}
+
 type Disposable = BufferGeometry | Material | Texture;
 
 function textures(material: Material): Array<Texture> {
@@ -149,6 +183,37 @@ describe("the moonlit vale", () => {
       eachVertex(named(scene, "forest"), (x, _y, z) => {
         expect(Math.hypot(x, z)).toBeGreaterThanOrEqual(CAMERA_CLEARANCE);
       });
+    }
+  });
+
+  it("keeps every lantern and halo out of the hero orbit and both flights", () => {
+    const halos = named(high, "lantern-halos");
+    const centres = halos.geometry.getAttribute("position");
+    const reach = HALO_SIZE / 2 + NEAR_MARGIN;
+    const sweep = cameraSweep();
+    let lowest = Infinity;
+
+    for (const post of meshes(
+      high.getObjectByName("lanterns") ?? new Group(),
+    )) {
+      eachVertex(post, (_x, y) => {
+        lowest = Math.min(lowest, y);
+      });
+    }
+
+    for (let i = 0; i < centres.count; i += 4) {
+      const ring = Math.hypot(centres.getX(i), centres.getZ(i));
+      const top = centres.getY(i) + HALO_SIZE / 2 + NEAR_MARGIN;
+      const bottom = Math.min(lowest, centres.getY(i) - HALO_SIZE / 2);
+
+      const hits = sweep.filter(
+        (camera) =>
+          Math.abs(camera.dist - ring) < reach &&
+          camera.height > bottom - NEAR_MARGIN &&
+          camera.height < top,
+      );
+
+      expect(hits, `lantern ${i / 4} at ${ring.toFixed(1)}`).toEqual([]);
     }
   });
 

@@ -31,6 +31,8 @@ const CANOPY_REACH = 0.3;
 
 export const PATH_START = -16;
 export const LANTERNS = 10;
+const LANTERN_START = -28.5;
+const LANTERN_GAP = 2.9;
 
 type Point = [number, number, number];
 
@@ -106,7 +108,7 @@ function lanterns(bin: Bin, p: Palette): Lanterns {
   const centres: Array<Vector3> = [];
 
   for (let i = 0; i < LANTERNS; i++) {
-    const z = PATH_START - i * 4.3;
+    const z = LANTERN_START - i * LANTERN_GAP;
     const x = pathX(z) + (i % 2 ? 1.9 : -1.9);
     const y = groundY(x, z);
 

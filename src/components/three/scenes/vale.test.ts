@@ -6,11 +6,14 @@ import {
   type Mesh,
   type Object3D,
   Raycaster,
-  type Texture,
+  Texture,
   Vector3,
 } from "three";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { type Avatar, DEFAULT_AVATAR } from "@/shared/avatar";
+import { EmblemTextures, figure } from "../avatar";
 import {
+  at,
   isBasicMaterial,
   isMesh,
   isShaderMaterial,
@@ -28,7 +31,18 @@ import {
   type Vale,
   vale,
 } from "./vale";
+import { HEAD, type Seating, STAND, type Standing } from "../seating";
+import type { Layout } from "../types";
 import { flightOrbit, heroOrbit, type Orbit } from "./star-table-orbit";
+import { TablePlayView } from "./table-play";
+import {
+  FigureExtents,
+  makePose,
+  type Pose,
+  PortraitTurn,
+  shotPose,
+  type ShotInput,
+} from "./table-shots";
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in palette: every token reads as one colour
 const palette = new Proxy(
@@ -36,18 +50,34 @@ const palette = new Proxy(
   { get: () => new Color(0.5, 0.4, 0.3) },
 ) as Palette;
 
-const fakeCanvas = {
-  width: 0,
-  height: 0,
-  getContext: () => ({
-    createImageData: (w: number, h: number) => ({
-      data: new Uint8ClampedArray(w * h * 4),
-    }),
-    putImageData: () => undefined,
-  }),
-};
+const fakeContext = new Proxy(
+  {},
+  {
+    get: (_, key) =>
+      key === "createImageData"
+        ? (w: number, h: number) => ({
+            data: new Uint8ClampedArray(w * h * 4),
+          })
+        : () => undefined,
+    set: () => true,
+  },
+);
 
-vi.stubGlobal("document", { createElement: () => fakeCanvas });
+vi.stubGlobal("document", {
+  createElement: () => ({
+    width: 0,
+    height: 0,
+    getContext: () => fakeContext,
+  }),
+});
+vi.stubGlobal(
+  "Path2D",
+  class {
+    constructor() {
+      return new Proxy(this, { get: () => () => undefined });
+    }
+  },
+);
 
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -128,6 +158,290 @@ function cameraSweep(): Array<Orbit> {
   }
 
   return out;
+}
+
+interface Framing extends Orbit {
+  shot: string;
+  aspect: number;
+}
+
+class BlankEmblems extends EmblemTextures {
+  override get(): Texture {
+    return new Texture();
+  }
+}
+
+const SEATS = 10;
+const SEAT_ANGLES = Array.from(
+  { length: SEATS },
+  (_, i) => (i / SEATS) * Math.PI * 2 + Math.PI / SEATS,
+);
+const SCREEN_WIDTHS = [320, 390, 639, 640, 1024, 1440, 2560];
+const SHOT_ASPECTS = [0.46, 1.6];
+const POINTERS = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => ({ x, y })));
+const SHOT_TIMES = [0, 26];
+const TALLEST: Avatar = {
+  ...DEFAULT_AVATAR,
+  body: "female",
+  headwear: "wizard",
+};
+
+function screens(): Array<Layout> {
+  return SHOT_ASPECTS.flatMap((aspect) =>
+    SCREEN_WIDTHS.map((width) => {
+      const height = Math.round(width / aspect);
+
+      return { width, height, aspect: width / height, wide: false };
+    }),
+  );
+}
+
+function seated(look: Avatar, seat: number, isYou: boolean): Standing {
+  const angle = at(SEAT_ANGLES, seat);
+  const made = figure(palette, look, new BlankEmblems(new Bin()));
+  const spot = new Vector3(Math.cos(angle) * STAND, 0, Math.sin(angle) * STAND);
+
+  made.group.position.copy(spot);
+  made.group.rotation.y = Math.atan2(-Math.cos(angle), -Math.sin(angle));
+  made.group.scale.setScalar(HEAD / 2.15);
+  made.group.updateMatrixWorld(true);
+
+  return {
+    id: `seat-${seat}`,
+    isYou,
+    angle,
+    at: spot,
+    arrive: 1,
+    figure: made,
+  };
+}
+
+function subsets<T>(items: ReadonlyArray<T>, size: number): Array<Array<T>> {
+  if (size === 0) {
+    return [[]];
+  }
+
+  return items.flatMap((item, i) =>
+    subsets(items.slice(i + 1), size - 1).map((rest) => [item, ...rest]),
+  );
+}
+
+function cardCornersFor(): (
+  standing: ReadonlyArray<Standing>,
+  faces: number,
+) => Array<Vector3> {
+  let current: ReadonlyArray<Standing> = [];
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- a stand-in for the seating, which needs a browser
+  const seating = {
+    standing: () => current,
+    ringLook: null,
+  } as unknown as Seating;
+  const view = new TablePlayView(palette, new Bin(), new Group(), seating);
+
+  return (standing, faces) => {
+    current = standing;
+    view.set({
+      shot: "cards",
+      leaderId: null,
+      teamIds: [],
+      cards: Array.from({ length: faces }, () => "success" as const),
+      cardsShown: faces,
+      cardsSettled: true,
+    });
+    view.update(1 / 60, 0, null, true);
+
+    return view.cardCorners([]);
+  };
+}
+
+function tableShots(): Array<Framing> {
+  const out: Array<Framing> = [];
+  const corners = cardCornersFor();
+  const looks = [DEFAULT_AVATAR, TALLEST];
+  const figures = looks.map((look) =>
+    SEAT_ANGLES.map((_, seat) => [
+      seated(look, seat, false),
+      seated(look, seat, true),
+    ]),
+  );
+
+  const add = (pose: Pose, shot: string, layout: Layout) => {
+    out.push({
+      az: pose.az,
+      dist: pose.dist,
+      height: pose.height,
+      shot: `${shot} at ${layout.width}x${layout.height}`,
+      aspect: layout.aspect,
+    });
+  };
+
+  for (let count = 5; count <= SEATS; count++) {
+    for (let you = 0; you < count; you++) {
+      for (const [l, byLook] of figures.entries()) {
+        const standing = byLook
+          .slice(0, count)
+          .map((pair, seat) => at(pair, seat === you ? 1 : 0));
+        const cards = [2, 3, 4, 5].map((faces) => corners(standing, faces));
+
+        for (const layout of screens()) {
+          for (const pointer of POINTERS) {
+            for (const time of SHOT_TIMES) {
+              const input: ShotInput = {
+                layout,
+                standing,
+                teamIds: [],
+                youAz: Math.atan2(
+                  Math.cos(at(SEAT_ANGLES, you)),
+                  Math.sin(at(SEAT_ANGLES, you)),
+                ),
+                cardCorners: [],
+                time,
+                pointer,
+                extents: new FigureExtents(),
+                turn: new PortraitTurn(),
+              };
+              const seats = `${count} seats, you at ${you}, look ${l}`;
+
+              for (const shot of [
+                "role",
+                "table",
+                "portrait",
+                "wide",
+              ] as const) {
+                add(
+                  shotPose(makePose(), shot, input),
+                  `${shot}, ${seats}`,
+                  layout,
+                );
+              }
+
+              for (const [k, cardCorners] of cards.entries()) {
+                add(
+                  shotPose(makePose(), "cards", { ...input, cardCorners }),
+                  `cards (${k + 2}), ${seats}`,
+                  layout,
+                );
+              }
+
+              if (you > 0 || l > 0 || time > 0 || pointer.y !== 0) {
+                continue;
+              }
+
+              for (const s of standing) {
+                for (const shot of ["named", "merlin"] as const) {
+                  const named = { ...input, namedId: s.id, merlinId: s.id };
+
+                  add(
+                    shotPose(makePose(), shot, named),
+                    `${shot} ${s.id}, ${seats}`,
+                    layout,
+                  );
+                }
+              }
+
+              for (let size = 2; size <= 5; size++) {
+                for (const team of subsets(standing, size)) {
+                  const teamIds = team.map((s) => s.id);
+
+                  add(
+                    shotPose(makePose(), "team", { ...input, teamIds }),
+                    `team ${teamIds.join(" ")}, ${seats}`,
+                    layout,
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return out;
+}
+
+function* flightsInto(shots: ReadonlyArray<Framing>): Generator<Framing> {
+  const paths = [undefined, "create", "join", "back"] as const;
+  const seen = new Set<string>();
+
+  for (const framed of shots) {
+    const key = `${framed.aspect < 1}:${framed.dist.toFixed(2)}:${framed.height.toFixed(2)}`;
+
+    if (seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+
+    for (const y of [-1, 1]) {
+      for (const time of [0, 20]) {
+        const hero = heroOrbit(time, { x: 0, y }, framed.aspect);
+
+        for (const path of paths) {
+          for (let blend = 0.05; blend < 1; blend += 0.05) {
+            yield {
+              ...flightOrbit(hero, framed, blend, path),
+              shot: `${path ?? "no"} flight into ${framed.shot}`,
+              aspect: framed.aspect,
+            };
+          }
+        }
+      }
+    }
+  }
+}
+
+interface LanternBand {
+  ring: number;
+  top: number;
+  bottom: number;
+}
+
+function lanternBands(root: Object3D): Array<LanternBand> {
+  const centres = named(root, "lantern-halos").geometry.getAttribute(
+    "position",
+  );
+  const bands: Array<LanternBand> = [];
+  let lowest = Infinity;
+
+  for (const post of meshes(root.getObjectByName("lanterns") ?? new Group())) {
+    eachVertex(post, (_x, y) => {
+      lowest = Math.min(lowest, y);
+    });
+  }
+
+  for (let i = 0; i < centres.count; i += 4) {
+    bands.push({
+      ring: Math.hypot(centres.getX(i), centres.getZ(i)),
+      top: centres.getY(i) + HALO_SIZE / 2 + NEAR_MARGIN,
+      bottom: Math.min(lowest, centres.getY(i) - HALO_SIZE / 2) - NEAR_MARGIN,
+    });
+  }
+
+  return bands;
+}
+
+function lanternHits<T extends Orbit>(
+  bands: ReadonlyArray<LanternBand>,
+  cameras: Iterable<T>,
+): Array<T> {
+  const reach = HALO_SIZE / 2 + NEAR_MARGIN;
+  const hits: Array<T> = [];
+
+  for (const camera of cameras) {
+    if (
+      bands.some(
+        (band) =>
+          Math.abs(camera.dist - band.ring) < reach &&
+          camera.height > band.bottom &&
+          camera.height < band.top,
+      )
+    ) {
+      hits.push(camera);
+    }
+  }
+
+  return hits;
 }
 
 function glowLevels(root: Object3D): Array<number> {
@@ -226,34 +540,16 @@ describe("the moonlit vale", () => {
   });
 
   it("keeps every lantern and halo out of the hero orbit and both flights", () => {
-    const halos = named(high, "lantern-halos");
-    const centres = halos.geometry.getAttribute("position");
-    const reach = HALO_SIZE / 2 + NEAR_MARGIN;
-    const sweep = cameraSweep();
-    let lowest = Infinity;
+    expect(lanternHits(lanternBands(high), cameraSweep())).toEqual([]);
+  });
 
-    for (const post of meshes(
-      high.getObjectByName("lanterns") ?? new Group(),
-    )) {
-      eachVertex(post, (_x, y) => {
-        lowest = Math.min(lowest, y);
-      });
-    }
+  it("keeps every lantern and halo out of every table shot and the flights into it", () => {
+    const shots = tableShots();
+    const bands = lanternBands(high);
 
-    for (let i = 0; i < centres.count; i += 4) {
-      const ring = Math.hypot(centres.getX(i), centres.getZ(i));
-      const top = centres.getY(i) + HALO_SIZE / 2 + NEAR_MARGIN;
-      const bottom = Math.min(lowest, centres.getY(i) - HALO_SIZE / 2);
-
-      const hits = sweep.filter(
-        (camera) =>
-          Math.abs(camera.dist - ring) < reach &&
-          camera.height > bottom - NEAR_MARGIN &&
-          camera.height < top,
-      );
-
-      expect(hits, `lantern ${i / 4} at ${ring.toFixed(1)}`).toEqual([]);
-    }
+    expect(shots.length).toBeGreaterThan(1000);
+    expect(lanternHits(bands, shots)).toEqual([]);
+    expect(lanternHits(bands, flightsInto(shots))).toEqual([]);
   });
 
   it("keeps the ground and grass under the lowest flight path", () => {

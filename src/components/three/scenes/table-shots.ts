@@ -64,49 +64,33 @@ export interface ShotInput {
 export interface Extent {
   top: number;
   reach: number;
-  rings?: ReadonlyArray<ReadonlyArray<number>>;
+  rings?: Float64Array;
 }
 
 const RESTING: Extent = { top: HEAD, reach: 1.1 };
 const RING_STEP = 0.25;
 const RING_COUNT = 23;
 const SIDES = 16;
+const RING_VALUES = RING_COUNT * SIDES;
+const RING_INTERVAL = 0.25;
 const EDGE = Array.from({ length: SIDES }, (_, d) => {
   const a = ((d + 0.5) * Math.PI * 2) / SIDES;
 
   return { cos: Math.cos(a), sin: Math.sin(a) };
 });
 const CORNER_SPREAD = Math.sin((Math.PI * 2) / SIDES);
+const GROUND_POINTS = 8;
 
 function bandOf(y: number): number {
   return Math.min(RING_COUNT - 2, Math.max(0, Math.floor(y / RING_STEP)));
 }
 
-function groundRing(reach: number): Array<Array<number>> {
-  const edge = reach * Math.cos(Math.PI / SIDES);
-
-  return Array.from({ length: RING_COUNT }, (_, k) =>
-    Array.from({ length: SIDES }, () => (k === 0 ? edge : 0)),
+function groundRing(reach: number): Float64Array {
+  return new Float64Array(RING_VALUES).fill(
+    reach * Math.cos(Math.PI / SIDES),
+    0,
+    SIDES,
   );
-}
-
-function ringCorners(
-  x: number,
-  y: number,
-  z: number,
-  edges: ReadonlyArray<number>,
-): Array<Vector3> {
-  return EDGE.map((b, i) => {
-    const a = EDGE[(i + SIDES - 1) % SIDES] ?? b;
-    const ha = edges[(i + SIDES - 1) % SIDES] ?? 0;
-    const hb = edges[i] ?? 0;
-
-    return new Vector3(
-      x + (ha * b.sin - hb * a.sin) / CORNER_SPREAD,
-      y,
-      z + (a.cos * hb - b.cos * ha) / CORNER_SPREAD,
-    );
-  });
 }
 
 export class PortraitTurn {
@@ -126,11 +110,14 @@ export class PortraitTurn {
 interface ShownExtent {
   top: number;
   reach: number;
-  rings?: Array<Array<number>>;
+  rings?: Float64Array;
 }
 
 interface TrackedExtent {
   measured: Extent | null;
+  rings: Float64Array | null;
+  ringsOf: Standing["figure"] | null;
+  ringsAt: number;
   shown: ShownExtent;
   time: number;
 }
@@ -143,23 +130,35 @@ export class FigureExtents {
   private readonly known = new Map<string, TrackedExtent>();
   private readonly box = new Box3();
   private readonly vertex = new Vector3();
+  private readonly bands = new Float64Array(RING_VALUES);
   private cut = false;
 
   of(s: Standing, time: number): Extent {
     const tracked = this.known.get(s.id);
-    const measured = this.measure(s, tracked?.measured ?? null, !this.cut);
+    const before = tracked?.measured ?? null;
+    const measured = this.measure(s, before);
 
     if (!tracked) {
       const from = measured ?? RESTING;
-      const shown: ShownExtent = {
-        top: from.top,
-        reach: from.reach,
-        rings: from.rings?.map((ring) => [...ring]),
-      };
+      const rings = measured ? this.measureRings(s, null, false) : null;
+      const shown = { top: from.top, reach: from.reach, rings: rings?.slice() };
 
-      this.known.set(s.id, { measured, shown, time });
+      this.known.set(s.id, {
+        measured,
+        rings,
+        ringsOf: rings ? s.figure : null,
+        ringsAt: time,
+        shown,
+        time,
+      });
 
       return shown;
+    }
+
+    if (measured && measured !== before && this.ringsDue(tracked, s, time)) {
+      tracked.rings = this.measureRings(s, tracked.rings, !this.cut);
+      tracked.ringsOf = s.figure;
+      tracked.ringsAt = time;
     }
 
     const goal = measured ?? RESTING;
@@ -170,15 +169,16 @@ export class FigureExtents {
 
     this.cut = false;
 
-    const { shown } = tracked;
+    const { shown, rings } = tracked;
 
-    if (goal.rings || shown.rings) {
-      const from = shown.rings ?? groundRing(shown.reach);
-      const to = goal.rings ?? groundRing(goal.reach);
+    if (rings) {
+      shown.rings ??= groundRing(shown.reach);
 
-      shown.rings = from.map((ring, i) =>
-        ring.map((h, d) => h + ((to[i]?.[d] ?? 0) - h) * ringK),
-      );
+      for (let i = 0; i < RING_VALUES; i++) {
+        const h = shown.rings[i] ?? 0;
+
+        shown.rings[i] = h + ((rings[i] ?? 0) - h) * ringK;
+      }
     }
 
     tracked.measured = measured;
@@ -189,11 +189,17 @@ export class FigureExtents {
     return shown;
   }
 
-  private measure(
-    s: Standing,
-    before: Extent | null,
-    keepRings: boolean,
-  ): Extent | null {
+  private ringsDue(tracked: TrackedExtent, s: Standing, time: number): boolean {
+    return (
+      this.cut ||
+      !tracked.rings ||
+      tracked.ringsOf !== s.figure ||
+      time < tracked.ringsAt ||
+      time - tracked.ringsAt >= RING_INTERVAL
+    );
+  }
+
+  private measure(s: Standing, before: Extent | null): Extent | null {
     if (s.arrive < 1) {
       return before;
     }
@@ -214,20 +220,18 @@ export class FigureExtents {
     return {
       top: Math.max(before?.top ?? 0, box.max.y),
       reach: Math.max(before?.reach ?? 0, reach),
-      rings: this.rings(s).map((ring, i) =>
-        ring.map((h, d) =>
-          Math.max(keepRings ? (before?.rings?.[i]?.[d] ?? 0) : 0, h),
-        ),
-      ),
     };
   }
 
-  private rings(s: Standing): Array<Array<number>> {
-    const bands = Array.from({ length: RING_COUNT }, () =>
-      Array.from({ length: SIDES }, () => 0),
-    );
-    const v = this.vertex;
+  private measureRings(
+    s: Standing,
+    into: Float64Array | null,
+    keep: boolean,
+  ): Float64Array {
+    const { bands, vertex: v } = this;
+    const rings = into ?? new Float64Array(RING_VALUES);
 
+    bands.fill(0);
     s.figure.group.traverse((node) => {
       if (!isMesh(node)) {
         return;
@@ -237,21 +241,31 @@ export class FigureExtents {
 
       for (let i = 0; i < position.count; i++) {
         v.fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld);
-        const band = bands[bandOf(v.y)] ?? [];
+        const band = bandOf(v.y) * SIDES;
         const dx = v.x - s.at.x;
         const dz = v.z - s.at.z;
 
         for (let d = 0; d < SIDES; d++) {
           const e = EDGE[d] ?? { cos: 0, sin: 0 };
+          const h = dx * e.cos + dz * e.sin;
 
-          band[d] = Math.max(band[d] ?? 0, dx * e.cos + dz * e.sin);
+          if (h > (bands[band + d] ?? 0)) {
+            bands[band + d] = h;
+          }
         }
       }
     });
 
-    return bands.map((band, i) =>
-      band.map((h, d) => Math.max(h, i > 0 ? (bands[i - 1]?.[d] ?? 0) : 0)),
-    );
+    for (let i = 0; i < RING_VALUES; i++) {
+      const h = Math.max(
+        bands[i] ?? 0,
+        i >= SIDES ? (bands[i - SIDES] ?? 0) : 0,
+      );
+
+      rings[i] = keep ? Math.max(rings[i] ?? 0, h) : h;
+    }
+
+    return rings;
   }
 
   settle(): void {
@@ -520,19 +534,92 @@ function clearTurn(you: Standing, standing: ReadonlyArray<Standing>): number {
 
 const PORTRAIT_MARGIN = { top: 18, bottom: 14, side: 14 };
 
+class Outline {
+  readonly points: Array<FitPoint> = [];
+  private readonly pool: Array<FitPoint> = [];
+
+  clear(): void {
+    this.points.length = 0;
+  }
+
+  add(x: number, y: number, z: number): void {
+    const n = this.points.length;
+    let point = this.pool[n];
+
+    if (!point) {
+      point = { p: new Vector3(), ...PORTRAIT_MARGIN };
+      this.pool.push(point);
+    }
+
+    point.p.set(x, y, z);
+    this.points.push(point);
+  }
+}
+
+const outline = new Outline();
+
 function portraitPoints(you: Standing, extent: Extent): Array<FitPoint> {
   const { x, z } = you.at;
-  const rings = (extent.rings ?? groundRing(extent.reach)).flatMap(
-    (edges, k) =>
-      edges.some((h) => h > 0)
-        ? ringCorners(x, Math.min(k * RING_STEP, extent.top), z, edges)
-        : [],
-  );
 
-  return [...rings, new Vector3(x, extent.top, z)].map((p) => ({
-    p,
-    ...PORTRAIT_MARGIN,
-  }));
+  outline.clear();
+
+  if (extent.rings) {
+    addRings(x, z, extent.top, extent.rings);
+  } else {
+    for (let i = 0; i < GROUND_POINTS; i++) {
+      const a = (i * Math.PI * 2) / GROUND_POINTS;
+
+      outline.add(
+        x + Math.cos(a) * extent.reach,
+        0,
+        z + Math.sin(a) * extent.reach,
+      );
+    }
+  }
+
+  outline.add(x, extent.top, z);
+
+  return outline.points;
+}
+
+function reaches(rings: Float64Array, at: number): boolean {
+  for (let d = at; d < at + SIDES; d++) {
+    if ((rings[d] ?? 0) > 0) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function addRings(
+  x: number,
+  z: number,
+  top: number,
+  rings: Float64Array,
+): void {
+  for (let k = 0; k < RING_COUNT; k++) {
+    const at = k * SIDES;
+
+    if (!reaches(rings, at)) {
+      continue;
+    }
+
+    const y = Math.min(k * RING_STEP, top);
+
+    for (let i = 0; i < SIDES; i++) {
+      const a = EDGE[(i + SIDES - 1) % SIDES] ?? { cos: 0, sin: 0 };
+      const b = EDGE[i] ?? a;
+      const ha = rings[at + ((i + SIDES - 1) % SIDES)] ?? 0;
+      const hb = rings[at + i] ?? 0;
+
+      outline.add(
+        x + (ha * b.sin - hb * a.sin) / CORNER_SPREAD,
+        y,
+        z + (a.cos * hb - b.cos * ha) / CORNER_SPREAD,
+      );
+    }
+  }
 }
 
 const UP = new Vector3(0, 1, 0);

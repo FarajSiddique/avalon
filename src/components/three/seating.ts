@@ -92,6 +92,47 @@ interface RingLook {
   scale: number;
 }
 
+export interface Posable {
+  figure: Figure;
+  arrive: number;
+  phase: number;
+}
+
+export function poseSeated(
+  seat: Posable,
+  angle: number,
+  time: number,
+  settings: SceneSettings,
+  move: FigureMotion | null = null,
+): number {
+  const t = seat.arrive;
+  const k = 1.6;
+  const eased = t >= 1 ? 1 : 1 + (k + 1) * (t - 1) ** 3 + k * (t - 1) ** 2;
+  const g = seat.figure.group;
+  const sway = t * settings.sway;
+  const bob = Math.sin(time * 1.6 + seat.phase) * BOB * sway;
+
+  seat.figure.poseHead(
+    settings.head,
+    Math.sin(time * 0.71 + seat.phase) * HEAD_TURN * sway,
+  );
+
+  g.position.y = risen(eased) + bob + (move?.lift ?? 0);
+  g.scale.setScalar(
+    Math.max(0.001, SCALE * Math.min(1.05, eased) * (move?.scale ?? 1)),
+  );
+  g.rotation.set(
+    move?.tilt ?? 0,
+    Math.atan2(-Math.cos(angle), -Math.sin(angle)) +
+      Math.sin(time * 0.45 + seat.phase) * BODY_SWAY * sway +
+      (move?.spin ?? 0),
+    0,
+    "YXZ",
+  );
+
+  return eased;
+}
+
 interface Posed {
   eased: number;
   move: FigureMotion | null;
@@ -435,32 +476,13 @@ export class Seating {
   }
 
   private poseFigure(seat: Seat, time: number): Posed {
-    const t = seat.arrive;
-    const k = 1.6;
-    const eased = t >= 1 ? 1 : 1 + (k + 1) * (t - 1) ** 3 + k * (t - 1) ** 2;
-    const g = seat.figure.group;
-    const sway = t * this.settings.sway;
-    const bob = Math.sin(time * 1.6 + seat.phase) * BOB * sway;
     const move = this.motion?.(seat.player.id) ?? null;
-
-    seat.figure.poseHead(
-      this.settings.head,
-      Math.sin(time * 0.71 + seat.phase) * HEAD_TURN * sway,
-    );
-
-    g.position.y = risen(eased) + bob + (move?.lift ?? 0);
-    g.scale.setScalar(
-      Math.max(0.001, SCALE * Math.min(1.05, eased) * (move?.scale ?? 1)),
-    );
-    const a = nth(this.angles, seat.seat);
-
-    g.rotation.set(
-      move?.tilt ?? 0,
-      Math.atan2(-Math.cos(a), -Math.sin(a)) +
-        Math.sin(time * 0.45 + seat.phase) * BODY_SWAY * sway +
-        (move?.spin ?? 0),
-      0,
-      "YXZ",
+    const eased = poseSeated(
+      seat,
+      nth(this.angles, seat.seat),
+      time,
+      this.settings,
+      move,
     );
 
     return { eased, move };

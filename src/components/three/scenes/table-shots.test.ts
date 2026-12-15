@@ -15,7 +15,8 @@ import { EmblemTextures, figure } from "../avatar";
 import { isMesh } from "../guards";
 import { Bin, frameCamera } from "../kit";
 import type { Palette } from "../palette";
-import { HEAD, STAND, type Standing } from "../seating";
+import { defaults } from "../scene-settings";
+import { HEAD, poseSeated, STAND, type Standing } from "../seating";
 import type { Layout } from "../types";
 import {
   FigureExtents,
@@ -500,5 +501,103 @@ describe("the lobby portrait of a figure widest at the shoulders or at the hem",
         expect(bounds.bottom + 1 - bottomMargin).toBeLessThan(BOOT_GAP);
       });
     }
+  }
+});
+
+const SWAYING_BOOT_GAP = 0.055;
+const SWAY_SECONDS = 16;
+const SWAY_PHASES = [0, 8 * 1.7];
+
+describe("the lobby portrait of a figure swaying at the default settings", () => {
+  for (const body of BODIES) {
+    for (const [name, width, height] of PORTRAIT_AREAS) {
+      it(`keeps the ${body} figure in a wizard hat whole, over 70% of the height, boots at the bottom, on ${name}`, () => {
+        const layout = layoutOf(width, height);
+        const edge = 1 - (2 * 8) / height;
+        const bottomMargin = (2 * 14) / height;
+
+        for (const phase of SWAY_PHASES) {
+          const you = seat({ ...TALLEST, body });
+          const extents = new FigureExtents();
+
+          for (let frame = 0; frame <= SWAY_SECONDS * 60; frame++) {
+            const time = frame * FRAME;
+
+            poseSeated({ ...you, phase }, you.angle, time, defaults);
+            const pose = shotPose(makePose(), "portrait", {
+              ...input(layout, [you], extents),
+              time,
+            });
+
+            if (frame % 3 !== 1) {
+              continue;
+            }
+
+            const bounds = screenBounds(
+              you.figure.group,
+              cameraFor(pose, layout),
+            );
+
+            expect(bounds.top).toBeLessThan(edge);
+            expect(bounds.bottom).toBeGreaterThan(-edge);
+            expect(bounds.left).toBeGreaterThan(-1);
+            expect(bounds.right).toBeLessThan(1);
+            expect(bounds.top - bounds.bottom).toBeGreaterThan(1.4);
+            expect(bounds.bottom + 1 - bottomMargin).toBeLessThan(
+              SWAYING_BOOT_GAP,
+            );
+          }
+        }
+      });
+    }
+  }
+});
+
+const RESTING_POSES: ReadonlyArray<
+  [number, number, number, number, number, [number, number, number]]
+> = [
+  [
+    390,
+    350,
+    -1.6009054550731767,
+    3.603251326808252,
+    3.6956989780408076,
+    [0.008038253324652994, 2.109398064670494, -5.164659941526361],
+  ],
+  [
+    390,
+    144,
+    -1.4135768970090774,
+    4.204952039838787,
+    3.9894053121115642,
+    [0.012699043440552723, 2.1587061110672425, -5.1768022070999],
+  ],
+  [
+    992,
+    788,
+    -1.4686012454247928,
+    3.993064461965167,
+    3.6895357742909143,
+    [0.004590663021765327, 2.0869710860441524, -5.163126749521958],
+  ],
+];
+
+describe("the lobby portrait before your figure has risen", () => {
+  for (const [width, height, az, dist, camY, look] of RESTING_POSES) {
+    it(`frames the resting extent exactly as before the measured outline, at ${width}x${height}`, () => {
+      const layout = layoutOf(width, height);
+      const pose = shotPose(
+        makePose(),
+        "portrait",
+        input(layout, [rising(TALLEST)]),
+      );
+
+      expect(pose.az).toBeCloseTo(az, 12);
+      expect(pose.dist).toBeCloseTo(dist, 12);
+      expect(pose.height).toBeCloseTo(camY, 12);
+      expect(pose.look.x).toBeCloseTo(look[0], 12);
+      expect(pose.look.y).toBeCloseTo(look[1], 12);
+      expect(pose.look.z).toBeCloseTo(look[2], 12);
+    });
   }
 });

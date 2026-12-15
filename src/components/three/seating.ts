@@ -1,5 +1,6 @@
 import {
   AdditiveBlending,
+  Box3,
   CylinderGeometry,
   DataTexture,
   DoubleSide,
@@ -20,11 +21,11 @@ import {
   type Figure,
   type FigureMotion,
 } from "./avatar";
-import { highestGround } from "./ground";
 import { at as nth } from "./guards";
 import type { Bin } from "./kit";
 import type { Palette } from "./palette";
 import { defaults, type SceneSettings } from "./scene-settings";
+import { groundY } from "./scenes/vale";
 import type { TablePlayer } from "./types";
 
 export const STAND = 5.2;
@@ -36,6 +37,7 @@ const STAGGER = 0.5;
 const SHADOW_SIZE = 2.7;
 const SHADOW_LIFT_FADE = 0.6;
 const SHADOW_GAP = 0.02;
+const GROUND_STEP = 0.25;
 const BOB = 0.018;
 const BODY_SWAY = 0.12;
 const HEAD_TURN = 0.12;
@@ -70,6 +72,7 @@ interface Seat {
   player: TablePlayer;
   look: string;
   figure: Figure;
+  floor: number;
   arrive: number;
   delay: number;
   leaving: boolean;
@@ -94,6 +97,7 @@ interface RingLook {
 
 export interface Posable {
   figure: Figure;
+  floor: number;
   arrive: number;
   phase: number;
 }
@@ -111,16 +115,18 @@ export function poseSeated(
   const g = seat.figure.group;
   const sway = t * settings.sway;
   const bob = Math.sin(time * 1.6 + seat.phase) * BOB * sway;
+  const size = Math.max(
+    0.001,
+    SCALE * Math.min(1.05, eased) * (move?.scale ?? 1),
+  );
 
   seat.figure.poseHead(
     settings.head,
     Math.sin(time * 0.71 + seat.phase) * HEAD_TURN * sway,
   );
 
-  g.position.y = risen(eased) + bob + (move?.lift ?? 0);
-  g.scale.setScalar(
-    Math.max(0.001, SCALE * Math.min(1.05, eased) * (move?.scale ?? 1)),
-  );
+  g.position.y = seat.floor + risen(eased) + (move?.lift ?? 0);
+  g.scale.set(size, size * (1 + bob / HEAD), size);
   g.rotation.set(
     move?.tilt ?? 0,
     Math.atan2(-Math.cos(angle), -Math.sin(angle)) +
@@ -323,6 +329,7 @@ export class Seating {
           kept.add(to);
           holder.seat = to;
           holder.figure = this.place(holder.player, to);
+          holder.floor = floorOf(holder.figure);
           holder.figure.setAway(!holder.player.connected);
           holder.arrive = 0;
           holder.delay = 0;
@@ -340,6 +347,7 @@ export class Seating {
         player,
         look,
         figure: made,
+        floor: floorOf(made),
         arrive: 0,
         delay: this.first ? index * STAGGER : 0,
         leaving: false,
@@ -549,6 +557,36 @@ export class Seating {
 
     this.seats.clear();
   }
+}
+
+function highestGround(x: number, z: number, radius: number): number {
+  const steps = Math.ceil(radius / GROUND_STEP);
+  let highest = groundY(x, z);
+
+  for (let u = -steps; u <= steps; u++) {
+    for (let v = -steps; v <= steps; v++) {
+      if (u * u + v * v <= steps * steps) {
+        highest = Math.max(
+          highest,
+          groundY(x + (u * radius) / steps, z + (v * radius) / steps),
+        );
+      }
+    }
+  }
+
+  return highest;
+}
+
+function floorOf(made: Figure): number {
+  const g = made.group;
+
+  g.updateMatrixWorld(true);
+  const lowest = new Box3().setFromObject(g, true).min.y;
+
+  return (
+    groundY(g.position.x, g.position.z) -
+    ((lowest - g.position.y) / g.scale.y) * SCALE
+  );
 }
 
 function risen(eased: number): number {

@@ -481,13 +481,16 @@ after joining adds a Reload button.
   low-poly figure in their own look: a body (male or female), a skin, a
   cloak colour (art tokens only, never the Good or Evil colours), headwear
   (bare, hood, helm, circlet, feathered cap, plain wizard hat) and a chest emblem (star, moon,
-  sun, leaf, key). Skins come in two labelled rows in the picker: six
+  sun, leaf, key). There are twelve skins: six
   everyday tones (porcelain, peach, honey, bronze, umber, ebony) and six
   fantastical ones, picked on purpose for fun (bog troll, frost giant, fae
   lilac, ghostly, gilded, starborn). Each is an `--art-skin-*` token, and
   none sits near `--good` (teal) or `--evil` (coral), so a skin never hints
-  at a side. The tick on a chosen swatch sits on its own dark, ink-ringed
-  disc so it reads on the palest and the darkest skin. Nothing in a look may
+  at a side. The picker shows every option of the five groups as a labelled
+  card. Body, skin, headwear and cloak cards carry a small drawing of your own
+  look wearing that option; emblem cards carry the emblem's icon. The chosen card has
+  a tick on a firelight disc ringed in the page colour, a firelight border
+  and its name beside the group title, so the choice never rests on colour. Nothing in a look may
   hint at a role. Players rise out of a column of light as they arrive (one
   by one when the lobby opens), sink away when they leave, and idle with a
   gentle sway; away players are greyed. A gold ring at their feet and their

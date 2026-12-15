@@ -4,23 +4,33 @@ import {
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
+  ClampToEdgeWrapping,
   type Color,
   DoubleSide,
   Group,
+  LinearFilter,
   Mesh,
+  OrthographicCamera,
   PlaneGeometry,
   Points,
+  RepeatWrapping,
+  RGFormat,
   ShaderMaterial,
   SphereGeometry,
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
+  UniformsLib,
+  UnsignedByteType,
+  UniformsUtils,
   type Camera,
   type IUniform,
   type PerspectiveCamera,
   type Object3D,
   type Texture,
   Vector3,
+  WebGLRenderTarget,
+  type WebGLRenderer,
 } from "three";
 import { seededRandom } from "@/components/art/seeded";
 import { at, context2d } from "./guards";
@@ -198,9 +208,164 @@ export function glowSprite(
   return sprite;
 }
 
+export interface GlowBillboards {
+  object: Mesh;
+  opacity: IUniform<number>;
+}
+
+export function glowBillboards(
+  bin: Bin,
+  texture: Texture,
+  color: Color,
+  scale: number,
+  opacity: number,
+  centres: ReadonlyArray<Vector3>,
+): GlowBillboards {
+  const positions = new Float32Array(centres.length * 12);
+  const corners = new Float32Array(centres.length * 8);
+  const uvs = new Float32Array(centres.length * 8);
+  const index: Array<number> = [];
+  const square = [
+    [-0.5, -0.5],
+    [0.5, -0.5],
+    [0.5, 0.5],
+    [-0.5, 0.5],
+  ] as const;
+
+  centres.forEach((centre, i) => {
+    square.forEach(([u, v], k) => {
+      positions.set([centre.x, centre.y, centre.z], (i * 4 + k) * 3);
+      corners.set([u * scale, v * scale], (i * 4 + k) * 2);
+      uvs.set([u + 0.5, v + 0.5], (i * 4 + k) * 2);
+    });
+    index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  });
+
+  const geometry = bin.add(new BufferGeometry());
+
+  geometry.setAttribute("position", new BufferAttribute(positions, 3));
+  geometry.setAttribute("corner", new BufferAttribute(corners, 2));
+  geometry.setAttribute("uv", new BufferAttribute(uvs, 2));
+  geometry.setIndex(index);
+  geometry.computeBoundingSphere();
+
+  if (geometry.boundingSphere) {
+    geometry.boundingSphere.radius += scale;
+  }
+
+  const level: IUniform<number> = { value: opacity };
+  const material = bin.add(
+    new ShaderMaterial({
+      uniforms: {
+        ...UniformsUtils.clone(UniformsLib.fog),
+        diffuse: { value: color },
+        map: { value: texture },
+        opacity: level,
+      },
+      vertexShader: /* glsl */ `
+        attribute vec2 corner;
+        varying vec2 vUv;
+        #include <common>
+        #include <fog_pars_vertex>
+        void main() {
+          vUv = uv;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          mvPosition.xy += corner;
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 diffuse;
+        uniform float opacity;
+        uniform sampler2D map;
+        varying vec2 vUv;
+        #include <common>
+        #include <fog_pars_fragment>
+        void main() {
+          gl_FragColor = vec4(diffuse, opacity) * texture2D(map, vUv);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          #include <fog_fragment>
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      fog: true,
+    }),
+  );
+
+  return { object: new Mesh(geometry, material), opacity: level };
+}
+
+const CLOUD_LOW = -0.05;
+const CLOUD_HIGH = 0.55;
+const CLOUD_UV = /* glsl */ `
+  const float CLOUD_LOW = ${CLOUD_LOW.toFixed(2)};
+  const float CLOUD_HIGH = ${CLOUD_HIGH.toFixed(2)};
+  const float TURN = 6.28318530718;
+`;
+
+export function bakeClouds(bin: Bin, renderer: WebGLRenderer): Texture {
+  const target = bin.add(
+    new WebGLRenderTarget(
+      Math.min(4096, renderer.capabilities.maxTextureSize),
+      512,
+      {
+        format: RGFormat,
+        type: UnsignedByteType,
+        minFilter: LinearFilter,
+        magFilter: LinearFilter,
+        wrapS: RepeatWrapping,
+        wrapT: ClampToEdgeWrapping,
+        generateMipmaps: false,
+        depthBuffer: false,
+      },
+    ),
+  );
+  const painter = new ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      ${CLOUD_UV}
+      ${GLSL_NOISE}
+      varying vec2 vUv;
+      void main() {
+        float az = (vUv.x - 0.5) * TURN;
+        float h = mix(CLOUD_LOW, CLOUD_HIGH, vUv.y);
+        float across = sqrt(1.0 - h * h);
+        vec2 sky = vec2(cos(az), sin(az)) * across / max(0.35, h + 0.64);
+        float vapour = fbm(5.0 * sky + 0.6 * fbm(sky * 7.0));
+        float cloud = fbm(sky * 16.0 + vapour * 1.7);
+        gl_FragColor = vec4(vapour, cloud, 0.0, 1.0);
+      }
+    `,
+  });
+  const canvas = new Mesh(new PlaneGeometry(2, 2), painter);
+  const previous = renderer.getRenderTarget();
+
+  canvas.frustumCulled = false;
+  renderer.setRenderTarget(target);
+  renderer.render(canvas, new OrthographicCamera());
+  renderer.setRenderTarget(previous);
+  canvas.geometry.dispose();
+  painter.dispose();
+
+  return target.texture;
+}
+
 export function skyDome(
   bin: Bin,
   p: Palette,
+  clouds: Texture,
   options: { glowDir?: Vector3; glowColor?: Color; radius?: number } = {},
 ): Mesh {
   const material = bin.add(
@@ -208,6 +373,10 @@ export function skyDome(
       side: BackSide,
       depthWrite: false,
       uniforms: {
+        uClouds: { value: clouds },
+        uMoon: { value: p.moon },
+        uCloud: { value: p["cloud-bright"] },
+        uRose: { value: p["cloud-edge-dim"] },
         uTop: { value: p["sky-top"] },
         uMid: { value: p["sky-mid"] },
         uLow: { value: p["sky-low"] },
@@ -226,17 +395,36 @@ export function skyDome(
         }
       `,
       fragmentShader: /* glsl */ `
-        uniform vec3 uTop, uMid, uLow, uHorizon, uGlowDir, uGlow;
+        uniform vec3 uTop, uMid, uLow, uHorizon, uGlowDir, uGlow, uCloud, uRose, uMoon;
+        uniform sampler2D uClouds;
+        ${CLOUD_UV}
         varying vec3 vDir;
         float rand(vec2 c) { return fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); }
         void main() {
-          float h = vDir.y;
+          vec3 d = normalize(vDir);
+          float h = d.y;
           vec3 c = mix(uHorizon, uLow, smoothstep(-0.02, 0.12, h));
           c = mix(c, uMid, smoothstep(0.08, 0.38, h));
           c = mix(c, uTop, smoothstep(0.35, 0.9, h));
           float g = max(dot(normalize(vDir), uGlowDir), 0.0);
           c += uGlow * pow(g, 6.0) * 0.35;
-          c += (rand(gl_FragCoord.xy) - 0.5) / 255.0;
+          if (h > -0.05) {
+            vec2 baked = texture2D(uClouds, vec2(
+              atan(d.z, d.x) / TURN + 0.5,
+              (h - CLOUD_LOW) / (CLOUD_HIGH - CLOUD_LOW)
+            )).rg;
+            float vapour = baked.r;
+            float band = 1.0 - smoothstep(0.0, 0.25, abs(h - 0.21 + 0.08 * d.x));
+            c += mix(uCloud, uRose, 0.28) * band * smoothstep(0.32, 0.84, vapour) * 0.52;
+            float cloud = baked.g;
+            c += uCloud * smoothstep(0.48, 0.8, cloud) * band * 0.36;
+            vec3 moon = normalize(vec3(-0.245, 0.238, -1.0));
+            float r = distance(d,moon);
+            float cut = distance(d,normalize(moon + vec3(0.019, 0.012, 0.0)));
+            float silver = (1.0 - smoothstep(0.043, 0.045, r)) * smoothstep(0.039, 0.041, cut);
+            c += uMoon * (1.06 * silver + 0.14 * exp(-r * 17.0));
+          }
+          c += (rand(gl_FragCoord.xy) - 0.5) / 420.0;
           gl_FragColor = vec4(c, 1.0);
         }
       `,

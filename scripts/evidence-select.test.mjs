@@ -275,6 +275,21 @@ describe("runnersFor", () => {
     ).toEqual(["200-figures-390", "200-figures-1440"]);
   });
 
+  test("the Vale's spec runs only its own screens, directly, on the pages runner at both widths", () => {
+    const picked = selectGroups(["e2e/vale.shots.ts"]);
+    const [runner, ...rest] = runnersFor(picked.groups, picked.direct);
+
+    expect(picked.groups).toEqual(["@vale"]);
+    expect(picked.direct).toEqual(["@vale"]);
+    expect(rest).toEqual([]);
+    expect(runner).toMatchObject({ name: "pages", direct: true });
+    const vale = matching(runner?.grep ?? "");
+
+    for (const width of [" 390 ", " 1440 "]) {
+      expect(vale.filter((s) => s.grepTitle.includes(width))).toHaveLength(2);
+    }
+  });
+
   test("no group means no runner", () => {
     expect(runnersFor([])).toEqual([]);
   });

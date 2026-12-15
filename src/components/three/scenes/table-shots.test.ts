@@ -504,6 +504,34 @@ describe("the lobby portrait of a figure widest at the shoulders or at the hem",
   }
 });
 
+describe("the lobby portrait's outline", () => {
+  it("picks up a wider outline within 250 ms of scene time, not on every frame", () => {
+    const layout = layoutOf(390, 350);
+    const extents = new FigureExtents();
+    const you = flaredRobe();
+    const [robe] = you.figure.group.children;
+    const frame = (time: number) =>
+      shotPose(makePose(), "portrait", {
+        ...input(layout, [you], extents),
+        time,
+      });
+    const first = frame(0);
+
+    robe?.scale.set(1.5, 1, 1.5);
+
+    for (let f = 1; f * FRAME < 0.25 - 1e-9; f++) {
+      const held = frame(f * FRAME);
+
+      expect(held.dist).toBe(first.dist);
+      expect(held.height).toBe(first.height);
+    }
+
+    const picked = frame(0.25 + FRAME);
+
+    expect(picked.dist - first.dist).toBeGreaterThan(0.02);
+  });
+});
+
 const SWAYING_BOOT_GAP = 0.055;
 const SWAY_SECONDS = 16;
 const SWAY_PHASES = [0, 8 * 1.7];
@@ -523,7 +551,7 @@ describe("the lobby portrait of a figure swaying at the default settings", () =>
           for (let frame = 0; frame <= SWAY_SECONDS * 60; frame++) {
             const time = frame * FRAME;
 
-            poseSeated({ ...you, phase }, you.angle, time, defaults);
+            poseSeated({ ...you, phase, floor: 0 }, you.angle, time, defaults);
             const pose = shotPose(makePose(), "portrait", {
               ...input(layout, [you], extents),
               time,

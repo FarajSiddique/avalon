@@ -1,4 +1,5 @@
 import {
+  Box3,
   Color,
   type EventDispatcher,
   Group,
@@ -9,13 +10,13 @@ import {
   Vector3,
 } from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { DEFAULT_AVATAR, type Avatar } from "@/shared/avatar";
+import { BODIES, DEFAULT_AVATAR, type Avatar } from "@/shared/avatar";
 import { hop, dissolve, type FigureMotion } from "./avatar";
 import { isBasicMaterial, isMesh } from "./guards";
 import { Bin } from "./kit";
 import type { Palette } from "./palette";
 import { defaults } from "./scene-settings";
-import { clearing } from "./scenes/star-table-world";
+import { groundY, vale } from "./scenes/vale";
 import { HEAD, Seating } from "./seating";
 import type { TablePlayer } from "./types";
 
@@ -23,7 +24,12 @@ function fakeCanvas() {
   const ctx = new Proxy(
     {},
     {
-      get: () => () => undefined,
+      get: (_, key) =>
+        key === "createImageData"
+          ? (w: number, h: number) => ({
+              data: new Uint8ClampedArray(w * h * 4),
+            })
+          : () => undefined,
       set: () => true,
     },
   );
@@ -50,6 +56,34 @@ const palette = new Proxy(
 ) as Palette;
 
 const ANGLES = Array.from({ length: 10 }, (_, i) => (i / 10) * Math.PI * 2);
+const SEAT_RINGS = [ANGLES, ANGLES.map((a) => a + Math.PI / ANGLES.length)];
+
+function valeGround(lite: boolean): Mesh {
+  const land = vale(new Bin(), palette, lite);
+  const ground = land.getObjectByName("clearing");
+
+  if (!ground || !isMesh(ground)) {
+    throw new Error("The Vale has no clearing");
+  }
+
+  land.updateMatrixWorld(true);
+
+  return ground;
+}
+
+const ray = new Raycaster();
+const DOWN = new Vector3(0, -1, 0);
+
+function groundAt(ground: Mesh, x: number, z: number): number {
+  ray.set(new Vector3(x, 10, z), DOWN);
+  const [hit] = ray.intersectObject(ground);
+
+  if (!hit) {
+    throw new Error(`No ground at ${x}, ${z}`);
+  }
+
+  return hit.point.y;
+}
 
 function player(id: string, avatar: Partial<Avatar> = {}): TablePlayer {
   return {
@@ -193,29 +227,54 @@ describe("seating", () => {
     expect(map?.minFilter).toBe(LinearFilter);
   });
 
-  it("lays every shadow above the clearing it falls on", () => {
-    const ground = clearing(new Bin(), palette);
-    const ray = new Raycaster();
-    const down = new Vector3(0, -1, 0);
-    const rings = [ANGLES, ANGLES.map((a) => a + Math.PI / ANGLES.length)];
+  it("lays every shadow just above the Vale's ground, at every seat", () => {
+    for (const ground of [valeGround(false), valeGround(true)]) {
+      for (const angles of SEAT_RINGS) {
+        const parent = new Group();
 
-    ground.updateMatrixWorld();
+        new Seating(palette, new Bin(), parent, angles, 0);
 
-    for (const angles of rings) {
-      const parent = new Group();
+        for (const shadow of shadows(parent)) {
+          const { x, z } = shadow.position;
 
-      new Seating(palette, new Bin(), parent, angles, 0);
+          expect(shadow.position.y).toBeCloseTo(groundY(x, z) + 0.02, 6);
+          expect(shadow.position.y - groundAt(ground, x, z)).toBeLessThan(0.03);
 
-      for (const shadow of shadows(parent)) {
-        for (let u = -2; u <= 2; u++) {
-          for (let v = -2; v <= 2; v++) {
-            const x = shadow.position.x + u * 0.3;
-            const z = shadow.position.z + v * 0.3;
+          for (let u = -2; u <= 2; u++) {
+            for (let v = -2; v <= 2; v++) {
+              expect(groundAt(ground, x + u * 0.3, z + v * 0.3)).toBeLessThan(
+                shadow.position.y,
+              );
+            }
+          }
+        }
+      }
+    }
+  });
 
-            ray.set(new Vector3(x, 10, z), down);
-            const [hit] = ray.intersectObject(ground);
+  it("stands every figure's boots on the Vale's ground, at every seat, as it sways", () => {
+    const ground = valeGround(false);
+    const lowest = new Box3();
 
-            expect(hit?.point.y).toBeLessThan(shadow.position.y);
+    for (const angles of SEAT_RINGS) {
+      for (const body of BODIES) {
+        const parent = new Group();
+        const seating = new Seating(palette, new Bin(), parent, angles, 0);
+
+        seating.set(angles.map((_, i) => player(`p${i}`, { body })));
+        seating.settle();
+
+        for (const time of [0, 0.7, 1.3, 2.1, 2.9, 3.6]) {
+          seating.update(0, time);
+
+          for (const { figure: made, at } of seating.standing()) {
+            made.group.updateMatrixWorld(true);
+            const sole = lowest.setFromObject(made.group, true).min.y;
+
+            expect(Math.abs(sole - groundY(at.x, at.z))).toBeLessThan(1e-3);
+            expect(Math.abs(sole - groundAt(ground, at.x, at.z))).toBeLessThan(
+              2e-3,
+            );
           }
         }
       }

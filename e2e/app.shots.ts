@@ -52,6 +52,28 @@ async function capture(page: Page, name: string, width: number) {
   });
 }
 
+async function drawFrames(page: Page, count: number): Promise<void> {
+  await page.evaluate(
+    (frames) =>
+      new Promise<void>((done) => {
+        let drawn = 0;
+
+        const tick = () => {
+          drawn += 1;
+
+          if (drawn >= frames) {
+            done();
+          } else {
+            requestAnimationFrame(tick);
+          }
+        };
+
+        requestAnimationFrame(tick);
+      }),
+    count,
+  );
+}
+
 for (const viewport of VIEWPORTS) {
   test.describe(`app ${viewport.width}`, () => {
     const options = {
@@ -318,6 +340,100 @@ for (const viewport of VIEWPORTS) {
       await video?.saveAs(path.join(info.outputDir, "video.webm"));
       await video?.delete();
       await host.context().close();
+      expect(errors, "console errors").toEqual([]);
+    });
+
+    test("11-lobby-look-close", { tag: "@room" }, async ({ browser }, info) => {
+      test.setTimeout(180_000);
+      const host = await guestPage(browser);
+
+      await host.goto("/");
+      await expect(host.locator("[data-stage-host]")).toHaveAttribute(
+        "data-stage",
+        "hero",
+        STAGE_TIMEOUT,
+      );
+      await host.getByLabel("Your name").fill("Wren");
+      await host.getByRole("button", { name: "Create a room" }).click();
+      const code = host.getByTestId("room-code");
+
+      await expect(code).toHaveText(/^[A-Z]{4}$/, STAGE_TIMEOUT);
+      const room = `/room/${await code.innerText()}`;
+      const key = `${SEAT_KEY_PREFIX}${await code.innerText()}`;
+      const readToken = () =>
+        host.evaluate((name) => window.localStorage.getItem(name), key);
+
+      await expect.poll(readToken, STAGE_TIMEOUT).toBeTruthy();
+      const token = await readToken();
+
+      await host.context().close();
+      const recorded = await browser.newContext({
+        ...options,
+        reducedMotion: "reduce",
+        recordVideo: { dir: info.outputDir, size: viewport },
+      });
+
+      await recorded.addInitScript(
+        ([name, value]) => window.localStorage.setItem(name, value),
+        [key, token ?? ""] as const,
+      );
+      const page = await recorded.newPage();
+      const errors = watchErrors(page);
+      const stage = page.locator("[data-stage-host]");
+      const panel = page.getByRole("region", { name: "Room", exact: true });
+      const opener = page.getByRole("button", { name: /^Your look/ });
+      const picker = page.getByRole("dialog", { name: "Your look" });
+      const sound = page.getByRole("button", { name: "Sound", exact: true });
+      const panelState = () =>
+        panel.evaluate((el) => ({
+          opacity: getComputedStyle(el).opacity,
+          running: el.getAnimations().length,
+        }));
+
+      const settleOn = async (shot: string) => {
+        await expect(stage).toHaveAttribute("data-shot", shot, STAGE_TIMEOUT);
+        await expect(stage).not.toHaveAttribute("data-moving", STAGE_TIMEOUT);
+        await drawFrames(page, 10);
+      };
+
+      await page.goto(room);
+      await expect(stage).toHaveAttribute("data-stage", "lobby", STAGE_TIMEOUT);
+      await expect(opener).toBeVisible(STAGE_TIMEOUT);
+      await expect
+        .poll(panelState, STAGE_TIMEOUT)
+        .toEqual({ opacity: "1", running: 0 });
+      await opener.click();
+      await expect(picker).toBeVisible();
+      await sound.click();
+      await expect(sound).toHaveAttribute("aria-pressed", "true");
+      await settleOn("portrait");
+      await capture(page, "11-lobby-look-sound", viewport.width);
+      await page.keyboard.press("Escape");
+      await expect(picker).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      await expect.poll(panelState).toEqual({ opacity: "1", running: 0 });
+      await settleOn("lobby");
+      await capture(page, "11-lobby-look-closed", viewport.width);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await settleOn("lobby");
+      await opener.click();
+      await expect(picker).toBeVisible();
+      await settleOn("portrait");
+      await sound.click();
+      await expect(sound).toHaveAttribute("aria-pressed", "false");
+      await expect
+        .poll(panelState, STAGE_TIMEOUT)
+        .toEqual({ opacity: "0", running: 0 });
+      await page.keyboard.press("Escape");
+      await expect(picker).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      expect(await panelState()).toEqual({ opacity: "1", running: 0 });
+      await settleOn("lobby");
+      const video = page.video();
+
+      await recorded.close();
+      await video?.saveAs(path.join(info.outputDir, "video.webm"));
+      await video?.delete();
       expect(errors, "console errors").toEqual([]);
     });
   });

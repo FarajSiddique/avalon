@@ -22,6 +22,19 @@ export function assetUrls(html, base) {
   return [...urls];
 }
 
+const chunkPattern =
+  /["'`](?:\.\/|\/?assets\/)([\w.-]+-[\w-]{8}\.(?:js|css))(?=["'`])/g;
+
+export function chunkUrls(script, scriptUrl) {
+  const urls = new Set();
+
+  for (const match of script.matchAll(chunkPattern)) {
+    urls.add(new URL(match[1], scriptUrl).href);
+  }
+
+  return [...urls];
+}
+
 async function statusOf(fetchUrl, url) {
   try {
     const response = await fetchUrl(url);
@@ -39,7 +52,86 @@ function describe(url, outcome) {
   return `GET ${new URL(url).pathname}: ${what}`;
 }
 
-export async function checkOnce(fetchUrl, base, readPaths = ["/api/health"]) {
+function plainVersion(id) {
+  return id.replaceAll("-", "").toLowerCase();
+}
+
+function sameVersion(a, b) {
+  return plainVersion(a) === plainVersion(b);
+}
+
+function versionOf(body) {
+  try {
+    const parsed = JSON.parse(body);
+
+    return typeof parsed?.version === "string" ? parsed.version : "none";
+  } catch {
+    return "none";
+  }
+}
+
+async function checkHealth(fetchUrl, base, expectVersion) {
+  const url = new URL("/api/health", base).href;
+  const outcome = await statusOf(fetchUrl, url);
+
+  if (outcome.status !== 200) {
+    return [describe(url, outcome)];
+  }
+
+  if (expectVersion === undefined) {
+    return [];
+  }
+
+  const version = versionOf(outcome.body);
+
+  return sameVersion(version, expectVersion)
+    ? []
+    : [`GET /api/health: version ${version}, waiting for ${expectVersion}`];
+}
+
+async function checkAssets(fetchUrl, linked, maxAssets) {
+  const seen = new Set(linked);
+  const failures = [];
+  let wave = linked;
+
+  while (wave.length > 0) {
+    const outcomes = await Promise.all(
+      wave.map(async (url) => ({
+        url,
+        outcome: await statusOf(fetchUrl, url),
+      })),
+    );
+    const next = [];
+
+    for (const { url, outcome } of outcomes) {
+      if (outcome.status !== 200) {
+        failures.push(describe(url, outcome));
+        continue;
+      }
+
+      if (!url.endsWith(".js")) {
+        continue;
+      }
+
+      for (const chunk of chunkUrls(outcome.body, url)) {
+        if (!seen.has(chunk) && seen.size < maxAssets) {
+          seen.add(chunk);
+          next.push(chunk);
+        }
+      }
+    }
+
+    wave = next;
+  }
+
+  return { failures, checked: seen.size };
+}
+
+export async function checkOnce(
+  fetchUrl,
+  base,
+  { expectVersion, maxAssets = 100 } = {},
+) {
   const root = new URL("/", base).href;
   const page = await statusOf(fetchUrl, root);
 
@@ -47,30 +139,22 @@ export async function checkOnce(fetchUrl, base, readPaths = ["/api/health"]) {
     return { ok: false, failures: [describe(root, page)] };
   }
 
-  const assets = assetUrls(page.body, base);
+  const linked = assetUrls(page.body, base);
 
-  if (assets.length === 0) {
+  if (linked.length === 0) {
     return {
       ok: false,
       failures: ["GET /: no script or stylesheet in the page"],
     };
   }
 
-  const others = [
-    ...assets,
-    ...readPaths.map((path) => new URL(path, base).href),
-  ];
-  const outcomes = await Promise.all(
-    others.map(async (url) => ({
-      url,
-      outcome: await statusOf(fetchUrl, url),
-    })),
-  );
-  const failures = outcomes
-    .filter(({ outcome }) => outcome.status !== 200)
-    .map(({ url, outcome }) => describe(url, outcome));
+  const [assets, health] = await Promise.all([
+    checkAssets(fetchUrl, linked, maxAssets),
+    checkHealth(fetchUrl, base, expectVersion),
+  ]);
+  const failures = [...assets.failures, ...health];
 
-  return { ok: failures.length === 0, failures, checked: others.length + 1 };
+  return { ok: failures.length === 0, failures, checked: assets.checked + 2 };
 }
 
 export async function waitUntilReady({
@@ -95,7 +179,7 @@ export async function waitUntilReady({
     if (result.ok) {
       passes += 1;
       log(
-        `Attempt ${attempts}: every request answered 200 (${passes} of ${passesNeeded} in a row).`,
+        `Attempt ${attempts}: all ${result.checked} requests answered as expected (${passes} of ${passesNeeded} in a row).`,
       );
 
       if (passes >= passesNeeded) {

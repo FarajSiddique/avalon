@@ -389,7 +389,9 @@ for (const viewport of VIEWPORTS) {
       await still(reloaded, "47-end-ending-reloaded");
       await full(reloaded, "47-end-ending-reloaded");
     });
+  });
 
+  test.describe(`end ${viewport.width}`, { tag: "@4c-end-more" }, () => {
     test("4c the Assassin names Merlin", async ({ browser }) => {
       test.setTimeout(600_000);
       const t = await endTable(browser, viewport);

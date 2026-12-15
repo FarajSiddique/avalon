@@ -52,6 +52,17 @@ const TIMER = [
   "src/components/table/turn-timer.css",
 ];
 
+const ENDING = [
+  "e2e/end.shots.ts",
+  "e2e/mock-room.ts",
+  "src/components/table/table-fixtures.ts",
+  "e2e/quest-table.ts",
+  "e2e/game-capture.ts",
+  ...TABLE,
+  "src/components/table/{end-screen,candidate-list,hold-confirm-button,ending-sky,game-over-panel}.tsx",
+  "src/components/table/end-words.ts",
+];
+
 export const GROUPS = {
   "@landing": [
     "e2e/app.shots.ts",
@@ -106,26 +117,9 @@ export const GROUPS = {
     "src/components/table/{candidate-list,cut-text}.tsx",
     "src/components/table/cut-names.ts",
   ],
-  "@4c-end": [
-    "e2e/end.shots.ts",
-    "e2e/mock-room.ts",
-    "src/components/table/table-fixtures.ts",
-    "e2e/quest-table.ts",
-    "e2e/game-capture.ts",
-    ...TABLE,
-    "src/components/table/{end-screen,candidate-list,hold-confirm-button,ending-sky,game-over-panel}.tsx",
-    "src/components/table/end-words.ts",
-  ],
-  "@4c-charm": [
-    "e2e/end.shots.ts",
-    "e2e/mock-room.ts",
-    "src/components/table/table-fixtures.ts",
-    "e2e/quest-table.ts",
-    "e2e/game-capture.ts",
-    ...TABLE,
-    "src/components/table/{end-screen,candidate-list,hold-confirm-button,ending-sky,game-over-panel}.tsx",
-    "src/components/table/end-words.ts",
-  ],
+  "@4c-end": ENDING,
+  "@4c-end-more": ENDING,
+  "@4c-charm": ENDING,
   "@5c-lady": [
     "e2e/lady.shots.ts",
     "e2e/lady-table.ts",
@@ -164,6 +158,7 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@3b-vote",
   "@3c-quest",
   "@4c-end",
+  "@4c-end-more",
   "@4c-charm",
   "@5c-lady",
   "@7-timer",

@@ -67,3 +67,21 @@ _Avoid_: Avatar (for the domain term; `Avatar` is only its type), skin, characte
 **3D gate**:
 The landing page and the room link refusing to create or join a room in a browser that cannot draw the Star Table (no WebGL2). The player is told how to turn 3D on; there is no flat version.
 _Avoid_: Fallback, compatibility mode
+
+## Game
+
+**Quest**:
+One of the five missions of a game, each with a fixed team size for the seat count. It succeeds or fails by the Fail cards its team plays; the fourth quest with seven or more seats needs two.
+_Avoid_: Mission, round
+
+**Quest track**:
+The five quests in order with their outcomes so far: the game's public history.
+_Avoid_: Quest history, progress
+
+**Quest moon**:
+How one quest of the quest track is shown, in the panel and on the table: its team size, whether it is to come or now, and its outcome once decided.
+_Avoid_: Seal, stone, token, marker
+
+**Rejection track**:
+How many times in a row the current quest's crown has passed without an approved team, out of five: a rejected team or a leader who ran out of time each adds one. It clears when a team is approved; the fifth wins the game for Evil.
+_Avoid_: Vote track, failed votes, rejection counter

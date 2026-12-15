@@ -47,6 +47,7 @@ import type {
   Pointer,
   ShotMove,
 } from "../types";
+import { QuestTrackView } from "./quest-track";
 import { TablePlayView } from "./table-play";
 import {
   copyPose,
@@ -348,7 +349,16 @@ export const createStarTable: CreateConcept = ({
 
   seating.settings = settings;
 
-  const play = new TablePlayView(p, bin, scene, seating, displayFont);
+  const play = new TablePlayView(p, bin, scene, seating, displayFont, lite);
+  const track = new QuestTrackView(
+    p,
+    bin,
+    scene,
+    accent,
+    settings.inlay,
+    lite,
+    displayFont,
+  );
   const ending = new EndingView(p, bin, scene, seating, !low);
 
   seating.motion = (id) => ending.motion(id);
@@ -457,6 +467,7 @@ export const createStarTable: CreateConcept = ({
       ending.update(camera);
       seating.update(dt, time);
       play.update(dt, time, camera);
+      track.update(dt, play.youAzimuth(), play.sweeping());
       placeFrame(time, pointer, shotNow);
       const night = ending.dim();
 
@@ -545,11 +556,13 @@ export const createStarTable: CreateConcept = ({
     settle() {
       seating.settle();
       play.settle();
+      track.settle(play.youAzimuth());
       extents.settle();
       shotNow = { ...shotNow, progress: 1 };
     },
     setPlay(next) {
       play.set(next);
+      track.set(next?.track ?? null);
       ending.set(next?.ending ?? null);
     },
     pick(x, y) {
@@ -586,6 +599,7 @@ export const createStarTable: CreateConcept = ({
     dispose() {
       ending.dispose();
       play.dispose();
+      track.dispose();
       seating.dispose();
       bin.addTree(scene);
       bin.dispose();

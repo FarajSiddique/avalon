@@ -38,6 +38,7 @@ type Viewport = (typeof VIEWPORTS)[number];
 
 const TEN_SIZES = [3, 4, 4, 5, 5];
 const FIRST_TEAM = 3;
+const SWAY_HOLD = 750;
 
 const stage = (page: Page) => page.locator("[data-stage-host]");
 const picker = (page: Page) => page.getByRole("dialog", { name: "Your look" });
@@ -51,16 +52,18 @@ async function settled(page: Page): Promise<void> {
   });
 }
 
-async function drawFrames(page: Page, count: number): Promise<void> {
+async function holdOnScreen(page: Page, millis: number): Promise<void> {
   await page.evaluate(
-    (frames) =>
+    (hold) =>
       new Promise<void>((done) => {
+        let start: number | null = null;
         let drawn = 0;
 
-        const tick = () => {
+        const tick = (now: number) => {
+          start ??= now;
           drawn += 1;
 
-          if (drawn >= frames) {
+          if (drawn >= 2 && now - start >= hold) {
             done();
           } else {
             requestAnimationFrame(tick);
@@ -69,7 +72,7 @@ async function drawFrames(page: Page, count: number): Promise<void> {
 
         requestAnimationFrame(tick);
       }),
-    count,
+    millis,
   );
 }
 
@@ -78,7 +81,7 @@ async function resize(
   viewport: { width: number; height: number },
 ): Promise<void> {
   await page.setViewportSize(viewport);
-  await drawFrames(page, 2);
+  await holdOnScreen(page, 0);
 }
 
 async function keepVideo(page: Page): Promise<void> {
@@ -108,13 +111,21 @@ async function swaying(
   sway: number,
   stageName: string,
 ): Promise<void> {
-  await page.evaluate(
-    ([key, value]) =>
-      localStorage.setItem(key, JSON.stringify({ sway: value })),
-    [SCENE_SETTINGS_KEY, sway] as const,
+  const wanted = JSON.stringify({ sway });
+  const stored = await page.evaluate(
+    (key) => localStorage.getItem(key),
+    SCENE_SETTINGS_KEY,
   );
-  await page.reload();
-  await onStage(page, stageName);
+
+  if ((stored ?? JSON.stringify({ sway: 1 })) !== wanted) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [
+      SCENE_SETTINGS_KEY,
+      wanted,
+    ] as const);
+    await page.reload();
+    await onStage(page, stageName);
+  }
+
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await settled(page);
 }
@@ -354,140 +365,165 @@ for (const viewport of VIEWPORTS) {
       await expectNoRolesShown(hostPage);
       await capture(hostPage, "203-ten-lobby-again");
     });
+  });
 
-    test("a new look, seen by another player", async ({ browser }) => {
-      test.setTimeout(300_000);
-      const still = { ...sized(viewport), reducedMotion: "reduce" } as const;
-      const host = await newPlayer(browser, still);
-      const code = await createRoom(host.page, "Wren");
-      const guest = await newPlayer(browser, still);
+  test.describe(
+    `combined scene ${viewport.width}`,
+    { tag: "@203-combined-scene" },
+    () => {
+      const capture = capturer(viewport.width, false);
 
-      await guest.page.goto(`/room/${code}`);
-      await onStage(guest.page, "lobby");
-      await field(guest.page, "Your name").fill("Ansel");
-      await guest.page.getByRole("button", { name: "Join room" }).click();
-      await expect(players(host.page)).toHaveCount(2, STAGE_TIMEOUT);
-      await settled(host.page);
-      const canvas = host.page.locator("[data-stage-host] canvas");
-      const before = await canvas.screenshot();
+      test("a new look, seen by another player", async ({ browser }) => {
+        test.setTimeout(300_000);
+        const still = { ...sized(viewport), reducedMotion: "reduce" } as const;
+        const host = await newPlayer(browser, still);
+        const code = await createRoom(host.page, "Wren");
+        const guest = await newPlayer(browser, still);
 
-      expect((await canvas.screenshot()).equals(before)).toBe(true);
-      await capture(host.page, "203-look-before");
+        await guest.page.goto(`/room/${code}`);
+        await onStage(guest.page, "lobby");
+        await field(guest.page, "Your name").fill("Ansel");
+        await guest.page.getByRole("button", { name: "Join room" }).click();
+        await expect(players(host.page)).toHaveCount(2, STAGE_TIMEOUT);
+        await settled(host.page);
+        const canvas = host.page.locator("[data-stage-host] canvas");
+        const before = await canvas.screenshot();
 
-      await guest.page.getByRole("button", { name: /^Your look/ }).click();
-      await picker(guest.page).locator('[data-look="headwear:wizard"]').click();
-      await expect(
-        picker(guest.page).locator('[data-look="headwear:wizard"]'),
-      ).toHaveAttribute("aria-pressed", "true");
-      await picker(guest.page).getByRole("button", { name: "Done" }).click();
-      await expect(picker(guest.page)).toHaveCount(0);
+        expect((await canvas.screenshot()).equals(before)).toBe(true);
+        await capture(host.page, "203-look-before");
 
-      await expect
-        .poll(async () => (await canvas.screenshot()).equals(before), {
-          timeout: 20_000,
-        })
-        .toBe(false);
-      await settled(host.page);
-      await capture(host.page, "203-look-after");
-    });
+        await guest.page.getByRole("button", { name: /^Your look/ }).click();
+        await picker(guest.page)
+          .locator('[data-look="headwear:wizard"]')
+          .click();
+        await expect(
+          picker(guest.page).locator('[data-look="headwear:wizard"]'),
+        ).toHaveAttribute("aria-pressed", "true");
+        await picker(guest.page).getByRole("button", { name: "Done" }).click();
+        await expect(picker(guest.page)).toHaveCount(0);
 
-    test("low tier, a resize and a graphics reset", async ({ browser }) => {
-      test.setTimeout(300_000);
-      const table = await startHeldGame(browser, NAMES, {
-        ...sized(viewport),
-        reducedMotion: "reduce",
+        await expect
+          .poll(async () => (await canvas.screenshot()).equals(before), {
+            timeout: 20_000,
+          })
+          .toBe(false);
+        await settled(host.page);
+        await capture(host.page, "203-look-after");
       });
-      const page = table.hostPage;
 
-      await confirmAll(table.asTable());
-      await page.goto(`/room/${table.code}?stats=1&tier=low`);
-      await onStage(page, "table");
-      await expect(page.locator("[data-stats-overlay]")).toContainText("low");
-      await settled(page);
-      await capture(page, "203-low-table");
+      test("low tier, a resize and a graphics reset", async ({ browser }) => {
+        test.setTimeout(300_000);
+        const table = await startHeldGame(browser, NAMES, {
+          ...sized(viewport),
+          reducedMotion: "reduce",
+        });
+        const page = table.hostPage;
 
-      const turned = { width: viewport.height, height: viewport.width };
+        await confirmAll(table.asTable());
+        await page.goto(`/room/${table.code}?stats=1&tier=low`);
+        await onStage(page, "table");
+        await expect(page.locator("[data-stats-overlay]")).toContainText("low");
+        await settled(page);
+        await capture(page, "203-low-table");
 
-      await resize(page, turned);
-      await settled(page);
-      await capture(page, "203-low-turned");
-      await resize(page, viewport);
-      await settled(page);
+        const turned = { width: viewport.height, height: viewport.width };
 
-      await loseContext(page);
-      const notice = page.locator("[data-stage-recovery='lost']");
+        await resize(page, turned);
+        await settled(page);
+        await capture(page, "203-low-turned");
+        await resize(page, viewport);
+        await settled(page);
 
-      await expect(notice).toBeVisible(STAGE_TIMEOUT);
-      await expect(page.locator("[data-turn-line]")).toBeVisible();
-      await capture(page, "203-graphics-lost");
-      await restoreContext(page);
-      await expect(page.locator("[data-stage-recovery]")).toHaveCount(
-        0,
-        STAGE_TIMEOUT,
-      );
-      await settled(page);
-      await capture(page, "203-graphics-back");
-    });
+        await loseContext(page);
+        const notice = page.locator("[data-stage-recovery='lost']");
 
-    test("leaving mid-game flies back over the pines", async ({ browser }) => {
-      test.setTimeout(300_000);
-      const table = await startHeldGame(browser, NAMES, {
-        ...sized(viewport),
-        reducedMotion: "reduce",
-        recordVideo: { dir: test.info().outputPath("raw"), size: viewport },
+        await expect(notice).toBeVisible(STAGE_TIMEOUT);
+        await expect(page.locator("[data-turn-line]")).toBeVisible();
+        await capture(page, "203-graphics-lost");
+        await restoreContext(page);
+        await expect(page.locator("[data-stage-recovery]")).toHaveCount(
+          0,
+          STAGE_TIMEOUT,
+        );
+        await settled(page);
+        await capture(page, "203-graphics-back");
       });
-      const page = table.hostPage;
+    },
+  );
 
-      await confirmAll(table.asTable());
-      await onStage(page, "table");
-      await expect(page.locator("[data-turn-line]")).toBeVisible(STAGE_TIMEOUT);
-      await page.emulateMedia({ reducedMotion: "no-preference" });
-      await settled(page);
-      await page.goBack();
-      await onStage(page, "hero");
-      await expect(
-        page.getByRole("button", { name: "Create a room" }),
-      ).toBeVisible();
-      await settled(page);
-      await capture(page, "203-left-landing");
-      await keepVideo(page);
-    });
+  test.describe(
+    `combined motion ${viewport.width}`,
+    { tag: "@203-combined-motion" },
+    () => {
+      const capture = capturer(viewport.width, false);
 
-    test("idle sway, default and most", async ({ browser }) => {
-      test.setTimeout(300_000);
-
-      const table = await startHeldGame(
+      test("leaving mid-game flies back over the pines", async ({
         browser,
-        NAMES,
-        {
+      }) => {
+        test.setTimeout(300_000);
+        const table = await startHeldGame(browser, NAMES, {
           ...sized(viewport),
           reducedMotion: "reduce",
           recordVideo: { dir: test.info().outputPath("raw"), size: viewport },
-        },
-        async (host) => {
-          for (const sway of [1, 2]) {
-            await swaying(host, sway, "lobby");
-            await host.getByRole("button", { name: /^Your look/ }).click();
-            await expect(stage(host)).toHaveAttribute("data-shot", "portrait");
-            await settled(host);
-            await drawFrames(host, 45);
-            await capture(host, `203-sway-${sway}-portrait`);
-            await picker(host).getByRole("button", { name: "Done" }).click();
-            await expect(picker(host)).toHaveCount(0);
-          }
-        },
-      );
-      const page = table.hostPage;
+        });
+        const page = table.hostPage;
 
-      await confirmAll(table.asTable());
+        await confirmAll(table.asTable());
+        await onStage(page, "table");
+        await expect(page.locator("[data-turn-line]")).toBeVisible(
+          STAGE_TIMEOUT,
+        );
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await settled(page);
+        await page.goBack();
+        await onStage(page, "hero");
+        await expect(
+          page.getByRole("button", { name: "Create a room" }),
+        ).toBeVisible();
+        await settled(page);
+        await capture(page, "203-left-landing");
+        await keepVideo(page);
+      });
 
-      for (const sway of [1, 2]) {
-        await swaying(page, sway, "table");
-        await drawFrames(page, 45);
-        await capture(page, `203-sway-${sway}-table`);
-      }
+      test("idle sway, default and most", async ({ browser }) => {
+        test.setTimeout(300_000);
 
-      await keepVideo(page);
-    });
-  });
+        const table = await startHeldGame(
+          browser,
+          NAMES,
+          {
+            ...sized(viewport),
+            reducedMotion: "reduce",
+            recordVideo: { dir: test.info().outputPath("raw"), size: viewport },
+          },
+          async (host) => {
+            for (const sway of [1, 2]) {
+              await swaying(host, sway, "lobby");
+              await host.getByRole("button", { name: /^Your look/ }).click();
+              await expect(stage(host)).toHaveAttribute(
+                "data-shot",
+                "portrait",
+              );
+              await settled(host);
+              await holdOnScreen(host, SWAY_HOLD);
+              await capture(host, `203-sway-${sway}-portrait`);
+              await picker(host).getByRole("button", { name: "Done" }).click();
+              await expect(picker(host)).toHaveCount(0);
+            }
+          },
+        );
+        const page = table.hostPage;
+
+        await confirmAll(table.asTable());
+
+        for (const sway of [2, 1]) {
+          await swaying(page, sway, "table");
+          await holdOnScreen(page, SWAY_HOLD);
+          await capture(page, `203-sway-${sway}-table`);
+        }
+
+        await keepVideo(page);
+      });
+    },
+  );
 }

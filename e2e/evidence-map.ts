@@ -63,6 +63,15 @@ const ENDING = [
   "src/components/table/end-words.ts",
 ];
 
+const COMBINED = [
+  "e2e/combined.shots.ts",
+  "e2e/quest-table.ts",
+  "e2e/lady-table.ts",
+  "e2e/lose-context.ts",
+  "e2e/game-capture.ts",
+  "e2e/scene-stats.ts",
+];
+
 export const GROUPS = {
   "@landing": [
     "e2e/app.shots.ts",
@@ -167,14 +176,9 @@ export const GROUPS = {
     "e2e/game-capture.ts",
     "src/components/three/scenes/{round-table,table-patterns}.ts",
   ],
-  "@203-combined": [
-    "e2e/combined.shots.ts",
-    "e2e/quest-table.ts",
-    "e2e/lady-table.ts",
-    "e2e/lose-context.ts",
-    "e2e/game-capture.ts",
-    "e2e/scene-stats.ts",
-  ],
+  "@203-combined": COMBINED,
+  "@203-combined-scene": COMBINED,
+  "@203-combined-motion": COMBINED,
 } satisfies Record<string, ReadonlyArray<string>>;
 
 export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
@@ -193,6 +197,8 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@200-figures",
   "@201-finish",
   "@203-combined",
+  "@203-combined-scene",
+  "@203-combined-motion",
 ];
 
 export const WIDTHS = [390, 1440] as const;

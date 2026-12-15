@@ -31,7 +31,13 @@ import {
 } from "./lady-words";
 import { LockedNote } from "./locked-note";
 import { cardsFromKey, cardsKey } from "./quest-cards";
-import { gatherAt, questShot, trackFromKey, trackKey } from "./track-play";
+import {
+  gatherAt,
+  questsDecided,
+  questShot,
+  trackFromKey,
+  trackKey,
+} from "./track-play";
 import { QuestRevealCard } from "./quest-reveal-card";
 import { TableShell } from "./table-shell";
 import { TimeoutNotice } from "./timeout-notice";
@@ -211,10 +217,11 @@ export function EndScreen({
     };
   }
 
+  const held = cardQuests ?? view;
   const track = trackKey(
-    (cardQuests ?? view).quests,
-    (cardQuests ?? view).rejections,
-    over !== null && !card,
+    held.quests,
+    held.rejections,
+    (over !== null && !card) || questsDecided(held.quests),
   );
   const gather = gatherAt(card?.kind === "quest" ? card : null);
   const shot =

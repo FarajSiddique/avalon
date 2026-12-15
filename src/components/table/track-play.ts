@@ -59,3 +59,10 @@ export function gatherAt(
 ): number | null {
   return reveal?.settled ? reveal.index : null;
 }
+
+export function questsDecided(quests: ReadonlyArray<QuestView>): boolean {
+  const count = (status: QuestView["status"]) =>
+    quests.filter((quest) => quest.status === status).length;
+
+  return count("success") >= 3 || count("fail") >= 3;
+}

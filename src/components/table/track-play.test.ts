@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { QuestView } from "@/shared/views";
-import { gatherAt, questShot, trackFromKey, trackKey } from "./track-play";
+import {
+  gatherAt,
+  questsDecided,
+  questShot,
+  trackFromKey,
+  trackKey,
+} from "./track-play";
 
 function quest(
   status: QuestView["status"],
@@ -70,5 +76,31 @@ describe("questShot and gatherAt", () => {
     expect(gatherAt(null)).toBeNull();
     expect(gatherAt({ settled: false, index: 2 })).toBeNull();
     expect(gatherAt({ settled: true, index: 2 })).toBe(2);
+  });
+});
+
+describe("questsDecided", () => {
+  it("is false while neither side has three quests", () => {
+    expect(questsDecided(QUESTS)).toBe(false);
+  });
+
+  it("is true once three quests succeed or three fail", () => {
+    const won = [
+      quest("success", 2),
+      quest("success", 3),
+      quest("success", 2),
+      quest("current", 3, 2),
+      quest("upcoming", 3),
+    ];
+    const lost = [
+      quest("fail", 2),
+      quest("success", 3),
+      quest("fail", 2),
+      quest("fail", 3, 2),
+      quest("current", 3),
+    ];
+
+    expect(questsDecided(won)).toBe(true);
+    expect(questsDecided(lost)).toBe(true);
   });
 });

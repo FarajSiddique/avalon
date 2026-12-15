@@ -144,9 +144,9 @@ async function swaying(
       wanted,
     ] as const);
     await page.reload();
-    await onStage(page, stageName);
   }
 
+  await onStage(page, stageName);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await settled(page);
 }

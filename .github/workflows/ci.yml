@@ -304,31 +304,53 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      PRODUCTION_URL: https://avalon.hong-ladder.workers.dev
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - name: Deploy
-        run: pnpm run deploy
-      - name: CPU check against the live site
-        run: node scripts/cpu-check.mjs --url "$PRODUCTION_URL" --worker avalon --paths /,/room/ZZZZ
+      - run: pnpm build
+      - name: Deploy, again if a Cloudflare API request fails
+        run: node scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy
 
   live-smoke:
     needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      PRODUCTION_URL: https://avalon.hong-ladder.workers.dev
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           browser: "true"
+      - name: Wait for the live site to serve the new version
+        run: node scripts/wait-ready.mjs --url "$PRODUCTION_URL"
       - name: Smoke tests against the live site
         run: pnpm test:smoke
         env:
-          E2E_BASE_URL: https://avalon.hong-ladder.workers.dev
+          E2E_BASE_URL: ${{ env.PRODUCTION_URL }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: live-smoke-results
           path: test-results/
           retention-days: 7
+
+  cpu-check:
+    needs: [deploy, live-smoke]
+    if: always() && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: cpu-check-production
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PRODUCTION_URL: https://avalon.hong-ladder.workers.dev
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Wait for the live site to serve the new version
+        run: node scripts/wait-ready.mjs --url "$PRODUCTION_URL"
+      - name: CPU check against the live site
+        run: node scripts/cpu-check.mjs --url "$PRODUCTION_URL" --worker avalon --paths /,/room/ZZZZ

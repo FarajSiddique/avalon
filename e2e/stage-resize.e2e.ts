@@ -28,6 +28,7 @@ test("the running scene is drawn again before the page paints a resize", async (
     probe.height = 32;
     const pen = probe.getContext("2d", { willReadFrequently: true });
     const brightest: Array<number> = [];
+    let read: (() => void) | undefined;
     const observer = new ResizeObserver(() => {
       if (!pen) {
         return;
@@ -43,16 +44,23 @@ test("the running scene is drawn again before the page paints a resize", async (
       }
 
       brightest.push(most);
+      read?.();
     });
+    const observed = () =>
+      new Promise<void>((done) => {
+        read = done;
+      });
+
+    let next = observed();
 
     observer.observe(host);
+    await next;
     const base = backstage.getBoundingClientRect().height;
 
     for (let i = 1; i <= 6; i++) {
+      next = observed();
       backstage.style.height = `${base + (i % 2) * 48}px`;
-      await new Promise<void>((done) => {
-        setTimeout(done, 200);
-      });
+      await next;
     }
 
     observer.disconnect();

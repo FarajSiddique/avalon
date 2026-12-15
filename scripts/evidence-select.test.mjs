@@ -168,7 +168,7 @@ describe("the map and the shots tests", () => {
 describe("runnersFor", () => {
   const runners = runnersFor(EVERY);
 
-  test("each game screen, the figures and the long names get a runner per width, and the other screens share one", () => {
+  test("each game screen gets a runner per width, and the other screens share one", () => {
     expect(runners.map((r) => r.name)).toEqual([
       "pages",
       "3a-role-390",
@@ -189,11 +189,22 @@ describe("runnersFor", () => {
       "5c-lady-1440",
       "200-figures-390",
       "200-figures-1440",
+      "199-lighting-390",
+      "199-lighting-1440",
       "7-timer-390",
       "7-timer-1440",
       "7-timeout-390",
       "7-timeout-1440",
     ]);
+  });
+
+  test("a 1440 game runner draws one page at a time, the others two", () => {
+    expect(runners.filter((r) => r.workers === 1).map((r) => r.name)).toEqual(
+      runners.filter((r) => r.name.endsWith("-1440")).map((r) => r.name),
+    );
+    expect(
+      runners.filter((r) => r.workers !== 1).every((r) => r.workers === 2),
+    ).toBe(true);
   });
 
   test("a runner's grep picks the same tests here as in Playwright", () => {

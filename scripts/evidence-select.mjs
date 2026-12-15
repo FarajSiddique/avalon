@@ -8,6 +8,7 @@ import { ALL, GAME_GROUPS, GROUPS, WIDTHS } from "../e2e/evidence-map.ts";
 
 const VISUAL = /^src\/(components|styles|routes\/(?!api\/))/;
 const UNIT_TEST = /\.test\.(ts|tsx|mjs)$/;
+const WIDE = 1440;
 
 const escape = (text) => text.replaceAll(/[.+?^$()|[\]\\]/g, String.raw`\$&`);
 
@@ -88,12 +89,13 @@ export function runnersFor(groups) {
       WIDTHS.map((width) => ({
         name: `${g.slice(1)}-${width}`,
         grep: `^(?=.* ${width} )(?=.*${g}(?:\\s|$))`,
+        workers: width === WIDE ? 1 : 2,
       })),
     );
 
   return pages.length === 0
     ? games
-    : [{ name: "pages", grep: grepFor(pages) }, ...games];
+    : [{ name: "pages", grep: grepFor(pages), workers: 2 }, ...games];
 }
 
 export function summarize({ groups, why, everything }) {

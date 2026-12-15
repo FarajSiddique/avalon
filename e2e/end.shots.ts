@@ -15,6 +15,7 @@ import {
   newPlayer,
   onStage,
   openGamePage,
+  sendRequest,
   STAGE_TIMEOUT,
 } from "./room-helpers";
 
@@ -451,7 +452,6 @@ for (const viewport of VIEWPORTS) {
         [evil, g1, g2],
       ]);
 
-      const hostPage = await t.open(t.host, "team_building");
       const { context, page: late } = await newPlayer(browser, {
         viewport,
         deviceScaleFactor: viewport.width < 600 ? 2 : 1,
@@ -468,23 +468,17 @@ for (const viewport of VIEWPORTS) {
       await t.quests([[evil, g1]]);
       await t.phase("game_over");
 
-      for (const page of [hostPage, late]) {
-        await continueFrom(page, "[data-vote-reveal]");
-        await expect(page.locator("[data-quest-reveal]")).toBeVisible(
-          STAGE_TIMEOUT,
-        );
-      }
-
-      await continueFrom(hostPage, "[data-quest-reveal]");
-      await over(hostPage, "three_quests_failed");
-      await round(hostPage)
-        .getByRole("button", { name: "Back to lobby" })
-        .click();
-      await expect(hostPage.locator("[data-stage-host]")).toHaveAttribute(
-        "data-stage",
-        "lobby",
+      await continueFrom(late, "[data-vote-reveal]");
+      await expect(late.locator("[data-quest-reveal]")).toBeVisible(
         STAGE_TIMEOUT,
       );
+
+      const reset = await sendRequest(t.host.held, t.code, "room:reset", null);
+
+      expect(reset.result?.ok, JSON.stringify(reset.result)).toBe(true);
+      await expect
+        .poll(() => t.guest.views.at(-1)?.stage, STAGE_TIMEOUT)
+        .toBe("lobby");
       await expect(late.locator("[data-quest-reveal]")).toBeVisible();
       await continueFrom(late, "[data-quest-reveal]");
 

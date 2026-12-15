@@ -1037,19 +1037,24 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
   - `deploy` builds, then runs `wrangler deploy` through
     `scripts/cloudflare-retry.mjs`: when a request to the Cloudflare API
     fails, it tries again up to three times in all, 20 s apart. It retries
-    nothing else.
-  - `live-smoke` waits until the live site serves `/`, the scripts and
-    stylesheets that page links, and `/api/health` (`scripts/wait-ready.mjs`),
-    then runs the `@smoke` browser tests against it.
+    nothing else. It passes on the version id wrangler reports.
+  - `live-smoke` waits until the live site serves `/`, its scripts and
+    stylesheets and the chunks they load later, and an `/api/health` that
+    names that version id (`scripts/wait-ready.mjs`), then runs the `@smoke`
+    browser tests against it. `/api/health` reads the id from the
+    `CF_VERSION_METADATA` binding.
   - `cpu-check` runs after `live-smoke` whenever `deploy` succeeded, so the
     smoke tests' requests never mix into its samples. It runs the CPU check
     (`pnpm test:cpu`) against the live site. A red `cpu-check` means the new
     version is live and over budget, not that the deploy failed.
 
-  A failure turns the run red; it does not roll back. Runs on `main` queue
-  whole (the workflow's concurrency group), so the next merge's run, and its
-  deploy, starts only after `cpu-check` has finished. A second CPU round
-  delays it by about a minute.
+  A failure turns the run red; it does not roll back. Runs on `main` share
+  the workflow's concurrency group: a running one is never cancelled, so no
+  other deploy goes live while `cpu-check` measures, but only one run waits
+  behind it, and a newer push replaces the waiting one. The replaced commit is
+  then deployed by the newer run, not on its own. A second CPU round holds the
+  queue about a minute longer, so a merge in that window is more likely to be
+  folded into the next one's run.
 
 - **Browser tests run in four shards.** Every test draws the 3D table in
   software (the room needs WebGL, see the 3D gate), which is several times
@@ -1058,11 +1063,13 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
   the `@smoke` tests.
 - **Every pull request from a branch in this repo gets a preview.**
   `.github/workflows/preview.yml` uploads a preview named `pr-<number>`,
-  comments its address on the pull request, and `preview-smoke` waits until
-  the preview serves its page, assets and health check (a fresh preview can
-  answer 404 or 500 for its own assets for a short while), then runs the
-  `@smoke` tests against it. Closing the pull request deletes the preview. Previews do not inherit
-  bindings, so `wrangler.jsonc` repeats the `ROOM` binding under `previews`;
+  comments its address on the pull request, and `preview-smoke` runs the
+  `@smoke` tests against the URL of this push's deployment (wrangler's
+  `deployment_urls`), not the `pr-<number>` address, which can still serve
+  the previous push for a while. It first waits until that deployment serves
+  its page, assets, later chunks and health check (a fresh preview can answer
+  404 or 500 for its own assets for a short while). Closing the pull request deletes the preview. Previews do not inherit
+  bindings, so `wrangler.jsonc` repeats the `ROOM` and `CF_VERSION_METADATA` bindings under `previews`;
   each preview has its own empty set of rooms. Pull requests from forks and
   from Dependabot have no secrets, so they get no preview.
 - **The token** is a Cloudflare API token from the "Edit Cloudflare Workers"

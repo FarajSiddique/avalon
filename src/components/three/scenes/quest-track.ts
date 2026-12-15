@@ -42,7 +42,7 @@ const FILL = 0.32;
 
 const TONE_LEVEL: Record<MoonTone, number> = {
   dim: 0.5,
-  lit: 0.95,
+  lit: 0.72,
   success: 0.85,
   fail: 0.85,
   dark: 0.6,
@@ -136,8 +136,8 @@ export class QuestTrackView {
       for (const [mesh, y] of [
         [halos, -0.004],
         [face, 0],
-        [outer, 0.002],
-        [inner, 0.002],
+        [outer, 0.006],
+        [inner, 0.006],
       ] as const) {
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.y = y;
@@ -320,7 +320,7 @@ export class QuestTrackView {
 
       const look = moon.look;
       const up = easeOut(level);
-      const c = moon.change;
+      const c = look.tone === "dark" ? 1 : moon.change;
       const flash = 1 - c;
       const pop =
         look.tone === "fail"

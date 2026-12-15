@@ -28,6 +28,26 @@ describe("selectGroups", () => {
     expect(picked.everything).toBe("src/styles/tokens.css");
   });
 
+  test("only groups a changed file maps to are direct, not those a shared file adds", () => {
+    const picked = selectGroups([
+      "src/styles/tokens.css",
+      "e2e/lighting.shots.ts",
+    ]);
+
+    expect(picked.groups).toEqual(EVERY);
+    expect(picked.direct).toEqual(["@199-lighting"]);
+    expect(selectGroups(["src/styles/tokens.css"]).direct).toEqual([]);
+  });
+
+  test("a file a group lists is direct for it even when every screen shares it", () => {
+    const shared = "src/components/three/scene-settings.ts";
+    const picked = selectGroups([shared]);
+
+    expect(picked.groups).toEqual(EVERY);
+    expect(picked.everything).toBe(shared);
+    expect(picked.direct).toEqual(["@199-lighting"]);
+  });
+
   test("a server-only change runs nothing", () => {
     const picked = selectGroups([
       "src/server/room/room-object.ts",
@@ -70,6 +90,7 @@ describe("selectGroups", () => {
       "@3d-ten",
       "@3e-long-names",
       "@4c-end",
+      "@4c-end-more",
       "@4c-charm",
       "@5c-lady",
       "@7-timer",
@@ -176,12 +197,20 @@ describe("runnersFor", () => {
       "3b-vote-1440",
       "3c-quest-390",
       "3c-quest-1440",
+      "3e-long-names-390",
+      "3e-long-names-1440",
       "4c-end-390",
       "4c-end-1440",
+      "4c-end-more-390",
+      "4c-end-more-1440",
       "4c-charm-390",
       "4c-charm-1440",
       "5c-lady-390",
       "5c-lady-1440",
+      "200-figures-390",
+      "200-figures-1440",
+      "199-lighting-390",
+      "199-lighting-1440",
       "203-framing-390",
       "203-framing-1440",
       "7-timer-390",
@@ -189,6 +218,15 @@ describe("runnersFor", () => {
       "7-timeout-390",
       "7-timeout-1440",
     ]);
+  });
+
+  test("a 1440 game runner draws one page at a time, the others two", () => {
+    expect(runners.filter((r) => r.workers === 1).map((r) => r.name)).toEqual(
+      runners.filter((r) => r.name.endsWith("-1440")).map((r) => r.name),
+    );
+    expect(
+      runners.filter((r) => r.workers !== 1).every((r) => r.workers === 2),
+    ).toBe(true);
   });
 
   test("a runner's grep picks the same tests here as in Playwright", () => {
@@ -206,6 +244,50 @@ describe("runnersFor", () => {
     expect(ran.toSorted((a, b) => a.test.localeCompare(b.test))).toEqual(
       SPECS.toSorted((a, b) => a.test.localeCompare(b.test)),
     );
+  });
+
+  test("a runner is direct when one of its groups is", () => {
+    const marked = runnersFor(EVERY, ["@199-lighting", "@landing"]);
+
+    expect(marked.filter((r) => r.direct).map((r) => r.name)).toEqual([
+      "pages",
+      "199-lighting-390",
+      "199-lighting-1440",
+    ]);
+    expect(runnersFor(EVERY).some((r) => r.direct)).toBe(false);
+  });
+
+  test("the figures run once, on their own runner at each width, direct when their spec changes", () => {
+    const picked = selectGroups(["e2e/figures.shots.ts"]);
+
+    expect(picked.groups).toEqual(["@200-figures"]);
+    expect(picked.direct).toEqual(["@200-figures"]);
+    expect(runnersFor(picked.groups, picked.direct)).toMatchObject([
+      { name: "200-figures-390", workers: 2, direct: true },
+      { name: "200-figures-1440", workers: 1, direct: true },
+    ]);
+    expect(
+      runners
+        .filter((r) =>
+          matching(r.grep).some((s) => s.groups.includes("@200-figures")),
+        )
+        .map((r) => r.name),
+    ).toEqual(["200-figures-390", "200-figures-1440"]);
+  });
+
+  test("the Vale's spec runs only its own screens, directly, on the pages runner at both widths", () => {
+    const picked = selectGroups(["e2e/vale.shots.ts"]);
+    const [runner, ...rest] = runnersFor(picked.groups, picked.direct);
+
+    expect(picked.groups).toEqual(["@vale"]);
+    expect(picked.direct).toEqual(["@vale"]);
+    expect(rest).toEqual([]);
+    expect(runner).toMatchObject({ name: "pages", direct: true });
+    const vale = matching(runner?.grep ?? "");
+
+    for (const width of [" 390 ", " 1440 "]) {
+      expect(vale.filter((s) => s.grepTitle.includes(width))).toHaveLength(2);
+    }
   });
 
   test("no group means no runner", () => {

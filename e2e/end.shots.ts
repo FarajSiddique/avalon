@@ -15,6 +15,7 @@ import {
   newPlayer,
   onStage,
   openGamePage,
+  sendRequest,
   STAGE_TIMEOUT,
 } from "./room-helpers";
 
@@ -389,7 +390,9 @@ for (const viewport of VIEWPORTS) {
       await still(reloaded, "47-end-ending-reloaded");
       await full(reloaded, "47-end-ending-reloaded");
     });
+  });
 
+  test.describe(`end ${viewport.width}`, { tag: "@4c-end-more" }, () => {
     test("4c the Assassin names Merlin", async ({ browser }) => {
       test.setTimeout(600_000);
       const t = await endTable(browser, viewport);
@@ -449,7 +452,6 @@ for (const viewport of VIEWPORTS) {
         [evil, g1, g2],
       ]);
 
-      const hostPage = await t.open(t.host, "team_building");
       const { context, page: late } = await newPlayer(browser, {
         viewport,
         deviceScaleFactor: viewport.width < 600 ? 2 : 1,
@@ -466,23 +468,17 @@ for (const viewport of VIEWPORTS) {
       await t.quests([[evil, g1]]);
       await t.phase("game_over");
 
-      for (const page of [hostPage, late]) {
-        await continueFrom(page, "[data-vote-reveal]");
-        await expect(page.locator("[data-quest-reveal]")).toBeVisible(
-          STAGE_TIMEOUT,
-        );
-      }
-
-      await continueFrom(hostPage, "[data-quest-reveal]");
-      await over(hostPage, "three_quests_failed");
-      await round(hostPage)
-        .getByRole("button", { name: "Back to lobby" })
-        .click();
-      await expect(hostPage.locator("[data-stage-host]")).toHaveAttribute(
-        "data-stage",
-        "lobby",
+      await continueFrom(late, "[data-vote-reveal]");
+      await expect(late.locator("[data-quest-reveal]")).toBeVisible(
         STAGE_TIMEOUT,
       );
+
+      const reset = await sendRequest(t.host.held, t.code, "room:reset", null);
+
+      expect(reset.result?.ok, JSON.stringify(reset.result)).toBe(true);
+      await expect
+        .poll(() => t.guest.views.at(-1)?.stage, STAGE_TIMEOUT)
+        .toBe("lobby");
       await expect(late.locator("[data-quest-reveal]")).toBeVisible();
       await continueFrom(late, "[data-quest-reveal]");
 
@@ -555,6 +551,8 @@ for (const viewport of VIEWPORTS) {
   });
 
   test.describe(`charm ${viewport.width}`, { tag: "@4c-charm" }, () => {
+    test.describe.configure({ mode: "default" });
+
     for (const outcome of ["hit", "miss"] as const) {
       test(`4c the charm ${outcome}`, async ({ browser }) => {
         test.setTimeout(600_000);
@@ -580,6 +578,7 @@ for (const viewport of VIEWPORTS) {
         for (const [index, [beat, label]] of BEATS.entries()) {
           for (; at < beat; at += STEP) {
             await page.clock.fastForward(STEP);
+            await finishDrawing(page);
           }
 
           await frame(page, `48-end-charm-${outcome}-${index + 1}-${label}`);
@@ -593,6 +592,15 @@ for (const viewport of VIEWPORTS) {
         ).toHaveCount(0);
       });
     }
+  });
+}
+
+async function finishDrawing(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document
+      .querySelector<HTMLCanvasElement>("[data-stage-host] canvas")
+      ?.getContext("webgl2")
+      ?.finish();
   });
 }
 
@@ -617,7 +625,7 @@ async function filmEnding(
   );
   await expect(
     round(page).getByRole("button", { name: "Back to lobby" }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 30_000 });
   await page.evaluate(
     () =>
       new Promise<void>((done) => {

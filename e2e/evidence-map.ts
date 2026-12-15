@@ -5,6 +5,7 @@ export const ALL: ReadonlyArray<string> = [
   "src/components/art/**",
   "src/components/three/*.ts",
   "src/components/three/scenes/star-table*.ts",
+  "src/components/three/scenes/vale.ts",
   "src/components/lobby/{names,alignment-tag,disclosure}.{ts,tsx}",
   "src/client/**",
   "src/shared/**",
@@ -49,6 +50,17 @@ const TIMER = [
   "src/components/table/{quest-hand-panel,quest-reveal-card,turn-timer,timeout-notice,timed-out-mark}.tsx",
   "src/components/table/{timer-words,history-rows,use-quest-hand}.ts",
   "src/components/table/turn-timer.css",
+];
+
+const ENDING = [
+  "e2e/end.shots.ts",
+  "e2e/mock-room.ts",
+  "src/components/table/table-fixtures.ts",
+  "e2e/quest-table.ts",
+  "e2e/game-capture.ts",
+  ...TABLE,
+  "src/components/table/{end-screen,candidate-list,hold-confirm-button,ending-sky,game-over-panel}.tsx",
+  "src/components/table/end-words.ts",
 ];
 
 export const GROUPS = {
@@ -105,26 +117,9 @@ export const GROUPS = {
     "src/components/table/{candidate-list,cut-text}.tsx",
     "src/components/table/cut-names.ts",
   ],
-  "@4c-end": [
-    "e2e/end.shots.ts",
-    "e2e/mock-room.ts",
-    "src/components/table/table-fixtures.ts",
-    "e2e/quest-table.ts",
-    "e2e/game-capture.ts",
-    ...TABLE,
-    "src/components/table/{end-screen,candidate-list,hold-confirm-button,ending-sky,game-over-panel}.tsx",
-    "src/components/table/end-words.ts",
-  ],
-  "@4c-charm": [
-    "e2e/end.shots.ts",
-    "e2e/mock-room.ts",
-    "src/components/table/table-fixtures.ts",
-    "e2e/quest-table.ts",
-    "e2e/game-capture.ts",
-    ...TABLE,
-    "src/components/table/{end-screen,candidate-list,hold-confirm-button,ending-sky,game-over-panel}.tsx",
-    "src/components/table/end-words.ts",
-  ],
+  "@4c-end": ENDING,
+  "@4c-end-more": ENDING,
+  "@4c-charm": ENDING,
   "@5c-lady": [
     "e2e/lady.shots.ts",
     "e2e/lady-table.ts",
@@ -135,6 +130,11 @@ export const GROUPS = {
     "src/components/table/lady-*.{ts,tsx}",
     "src/components/table/use-lady-pick.ts",
   ],
+  "@200-figures": [
+    "e2e/figures.shots.ts",
+    "src/components/lobby/{lobby-screen,look-picker,avatar-maker}.tsx",
+  ],
+  "@vale": ["e2e/vale.shots.ts"],
   "@stats": [
     "e2e/stats.shots.ts",
     "e2e/scene-stats.ts",
@@ -147,6 +147,11 @@ export const GROUPS = {
     "e2e/mock-room.ts",
     "src/components/table/table-fixtures.ts",
     "src/components/table/{end-screen,game-over-panel}.tsx",
+  ],
+  "@199-lighting": [
+    "e2e/lighting.shots.ts",
+    "e2e/lose-context.ts",
+    "src/components/three/scene-settings.ts",
   ],
   "@203-framing": [
     "e2e/framing.shots.ts",
@@ -163,11 +168,15 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@3b-vote",
   "@3c-quest",
   "@4c-end",
+  "@4c-end-more",
   "@4c-charm",
   "@5c-lady",
   "@203-framing",
   "@7-timer",
   "@7-timeout",
+  "@3e-long-names",
+  "@199-lighting",
+  "@200-figures",
 ];
 
 export const WIDTHS = [390, 1440] as const;

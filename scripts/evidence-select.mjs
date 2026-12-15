@@ -8,6 +8,7 @@ import { ALL, GAME_GROUPS, GROUPS, WIDTHS } from "../e2e/evidence-map.ts";
 
 const VISUAL = /^src\/(components|styles|routes\/(?!api\/))/;
 const UNIT_TEST = /\.test\.(ts|tsx|mjs)$/;
+const WIDE = 1440;
 
 const escape = (text) => text.replaceAll(/[.+?^$()|[\]\\]/g, String.raw`\$&`);
 
@@ -46,6 +47,7 @@ export function matches(glob, file) {
 export function selectGroups(files, map = { all: ALL, groups: GROUPS }) {
   const names = Object.keys(map.groups);
   const why = [];
+  const mapped = new Set();
   let everything = null;
 
   for (const file of files) {
@@ -53,15 +55,19 @@ export function selectGroups(files, map = { all: ALL, groups: GROUPS }) {
       continue;
     }
 
+    const hit = names.filter((name) =>
+      map.groups[name].some((glob) => matches(glob, file)),
+    );
+
+    for (const name of hit) {
+      mapped.add(name);
+    }
+
     if (map.all.some((glob) => matches(glob, file))) {
       why.push({ file, groups: names, reason: "shared by every screen" });
       everything ??= file;
       continue;
     }
-
-    const hit = names.filter((name) =>
-      map.groups[name].some((glob) => matches(glob, file)),
-    );
 
     if (hit.length > 0) {
       why.push({ file, groups: hit, reason: "mapped" });
@@ -73,14 +79,19 @@ export function selectGroups(files, map = { all: ALL, groups: GROUPS }) {
 
   const chosen = new Set(why.flatMap((w) => w.groups));
 
-  return { groups: names.filter((n) => chosen.has(n)), why, everything };
+  return {
+    groups: names.filter((n) => chosen.has(n)),
+    direct: names.filter((n) => mapped.has(n)),
+    why,
+    everything,
+  };
 }
 
 export function grepFor(groups) {
   return groups.length === 0 ? "" : `(${groups.join("|")})(?=\\s|$)`;
 }
 
-export function runnersFor(groups) {
+export function runnersFor(groups, direct = []) {
   const pages = groups.filter((g) => !GAME_GROUPS.includes(g));
   const games = groups
     .filter((g) => GAME_GROUPS.includes(g))
@@ -88,12 +99,22 @@ export function runnersFor(groups) {
       WIDTHS.map((width) => ({
         name: `${g.slice(1)}-${width}`,
         grep: `^(?=.* ${width} )(?=.*${g}(?:\\s|$))`,
+        workers: width === WIDE ? 1 : 2,
+        direct: direct.includes(g),
       })),
     );
 
   return pages.length === 0
     ? games
-    : [{ name: "pages", grep: grepFor(pages) }, ...games];
+    : [
+        {
+          name: "pages",
+          grep: grepFor(pages),
+          workers: 2,
+          direct: pages.some((g) => direct.includes(g)),
+        },
+        ...games,
+      ];
 }
 
 export function summarize({ groups, why, everything }) {
@@ -153,7 +174,7 @@ function main(argv) {
 
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `grep=${grep}\nrunners=${JSON.stringify(runnersFor(selection.groups))}\nsummary<<${end}\n${summary}\n${end}\n`,
+      `grep=${grep}\nrunners=${JSON.stringify(runnersFor(selection.groups, selection.direct))}\nsummary<<${end}\n${summary}\n${end}\n`,
     );
   }
 

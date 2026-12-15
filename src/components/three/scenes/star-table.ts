@@ -19,6 +19,7 @@ import {
   Vector3,
 } from "three";
 import {
+  bakeClouds,
   Bin,
   frameCamera,
   glowSprite,
@@ -31,15 +32,13 @@ import {
 } from "../kit";
 import {
   campfire,
-  castle,
   jitter,
   mergeBackdrop,
-  pine,
-  rock,
   standard,
   wavePennants,
 } from "../props";
 import { isMesh, at as nth } from "../guards";
+import { loadSettings } from "../scene-settings";
 import { Seating } from "../seating";
 import type {
   ConceptScene,
@@ -60,13 +59,15 @@ import {
   type ShotInput,
 } from "./table-shots";
 import { EndingView } from "./ending-view";
+import { lightLevels } from "./star-table-lighting";
+import { flightOrbit, heroOrbit, makeOrbit } from "./star-table-orbit";
 import {
-  clearing,
   constellations,
   moonbeam,
   runeMap,
   shootingStar,
 } from "./star-table-world";
+import { stronghold, vale } from "./vale";
 
 const SEATS = 10;
 
@@ -77,15 +78,17 @@ export const createStarTable: CreateConcept = ({
   low,
   displayFont,
 }) => {
+  const settings = loadSettings();
+  const lit = lightLevels(settings, 1, 0);
   const bin = new Bin();
   const scene = new Scene();
 
-  scene.fog = new FogExp2(p["sky-low"], 0.012);
+  scene.fog = new FogExp2(p["sky-low"], lit.fog);
   const camera = new PerspectiveCamera(40, 1, 0.1, 1500);
   const random = seededRandom(5);
 
   scene.add(
-    skyDome(bin, p, {
+    skyDome(bin, p, bakeClouds(bin, renderer), {
       glowDir: new Vector3(0, 1, 0),
       glowColor: p["cloud-deep"],
     }),
@@ -104,47 +107,37 @@ export const createStarTable: CreateConcept = ({
 
   scene.add(shooter.object);
 
-  const hemisphere = new HemisphereLight(p["hill-0"], p["ground-dark"], 1.6);
+  const hemisphere = new HemisphereLight(
+    p["hill-0"],
+    p["ground-dark"],
+    lit.hemisphere,
+  );
 
   scene.add(hemisphere);
-  const moonLight = new DirectionalLight(p.moon, 1.4);
+  const moonLight = new DirectionalLight(p.moon, lit.moon);
 
   moonLight.position.set(-10, 40, -6);
   scene.add(moonLight);
+  const rim = new DirectionalLight(p["star-blue"], lit.rim);
+
+  rim.position.set(6, 5, -10);
+
+  if (!low) {
+    scene.add(rim);
+  }
+
   const front = new DirectionalLight(p.moon, 0);
 
   front.position.set(0, 14, 18);
   scene.add(front);
 
-  const ground = clearing(bin, p);
+  const land = vale(bin, p, lite);
 
-  scene.add(ground);
-  const trees: Array<Mesh> = [];
+  scene.add(land);
+  const { keep, hill: keepHill } = stronghold(bin, p);
 
-  for (let i = 0; i < (lite ? 50 : 90); i++) {
-    const a = random() * Math.PI * 2;
-
-    if (Math.abs(a - Math.PI * 1.5) < 0.22) {
-      continue;
-    }
-
-    const r = 27 + random() * 20;
-    const tree = pine(bin, p, 8 + random() * 7 + (r - 27) * 0.3, i + 3);
-
-    tree.position.set(Math.cos(a) * r, -0.3, Math.sin(a) * r);
-    scene.add(tree);
-    trees.push(tree);
-  }
-
-  const keep = castle(bin, p, p["hill-2"], 21);
-
-  keep.scale.setScalar(4);
-  keep.position.set(0, 1, -78);
-  const keepHill = rock(bin, standard(bin, p["hill-3"]), 16, 9);
-
-  keepHill.scale.set(1.4, 0.45, 1);
-  keepHill.position.set(0, -3, -80);
   scene.add(keepHill, keep);
+  const scenery = [...land.scenery, keepHill];
 
   const stone = standard(bin, p.stone);
   const shade = standard(bin, p["stone-shade"]);
@@ -196,10 +189,7 @@ export const createStarTable: CreateConcept = ({
   table.add(fire.object);
 
   if (low) {
-    mergeStaticBackdrop(
-      [ground, ...trees, keepHill, top, plinth, hearth],
-      keep,
-    );
+    mergeStaticBackdrop([...scenery, top, plinth, hearth], keep);
   }
 
   const runeTexture = runeMap(bin);
@@ -337,11 +327,13 @@ export const createStarTable: CreateConcept = ({
         map: puff,
         color: i % 2 ? p["cloud-light"] : p.cloud,
         transparent: true,
-        opacity: 0.32,
+        opacity: lit.mist,
         depthWrite: false,
       }),
     );
     const sprite = new Sprite(material);
+
+    sprite.visible = lit.mist > 0;
     const s = 9 + random() * 8;
 
     sprite.scale.set(s, s * 0.32, 1);
@@ -365,6 +357,8 @@ export const createStarTable: CreateConcept = ({
     7,
   );
 
+  seating.settings = settings;
+
   const play = new TablePlayView(p, bin, scene, seating, displayFont);
   const ending = new EndingView(p, bin, scene, seating, !low);
 
@@ -377,6 +371,8 @@ export const createStarTable: CreateConcept = ({
   const heroLook = new Vector3(0, 6.2, 0);
   const lobbyLook = new Vector3(0, 1.5, -0.7);
   let turns = 0;
+  const hero = makeOrbit();
+  const flown = makeOrbit();
   const framed = makePose();
   const scripted = makePose();
   const target = makePose();
@@ -449,7 +445,11 @@ export const createStarTable: CreateConcept = ({
   const concept: ConceptScene = {
     scene,
     camera,
-    bloom: { strength: 0.85, radius: 0.55, threshold: 0.7 },
+    bloom: {
+      strength: lit.bloom,
+      radius: 0.55,
+      threshold: 0.7,
+    },
     posterTime: 21,
     resize(next) {
       layout = next;
@@ -470,41 +470,37 @@ export const createStarTable: CreateConcept = ({
       placeFrame(time, pointer, shotNow);
       const night = ending.dim();
 
-      hemisphere.intensity = 1.6 * night;
-      moonLight.intensity = 1.4 * night;
+      lightLevels(settings, night, b, lit);
+      hemisphere.intensity = lit.hemisphere;
+      moonLight.intensity = lit.moon;
+      rim.intensity = lit.rim;
+      land.dim(night);
+      keep.dim(night);
       frame(b);
-      const heroAz = -0.4 + time * 0.03 + pointer.x * 0.45;
-      const heroDist = layout.aspect < 1 ? 24 : 20;
-      const heroH = 6.5 + pointer.y * 1.8 + Math.sin(time * 0.08) * 0.5;
+      heroOrbit(time, pointer, layout.aspect, hero);
 
       if (b <= 0 || b >= 1) {
-        turns = Math.round((heroAz - framed.az) / (Math.PI * 2));
+        turns = Math.round((hero.az - framed.az) / (Math.PI * 2));
       }
 
-      const fromAz = heroAz - turns * Math.PI * 2;
-      const bow = Math.sin(Math.PI * b);
+      hero.az -= turns * Math.PI * 2;
       const path = flight?.path;
-      const lift = path === "create" ? 15 : path === "join" ? -3.5 : 2;
-      const reach = path === "create" ? -7 : path === "join" ? 3 : 3;
-      const swing = path === "join" ? 1.1 : 0;
-      const az = mix(fromAz, framed.az, b) + swing * bow;
-      const distance = mix(heroDist, framed.dist, b) + reach * bow;
-      const height = Math.max(2.4, mix(heroH, framed.height, b) + lift * bow);
 
+      flightOrbit(hero, framed, b, path, flown);
       camera.position.set(
-        Math.sin(az) * distance,
-        height,
-        Math.cos(az) * distance,
+        Math.sin(flown.az) * flown.dist,
+        flown.height,
+        Math.cos(flown.az) * flown.dist,
       );
       look.lerpVectors(heroLook, framed.look, b);
 
       if (path === "create") {
-        look.y += 1.5 * bow;
+        look.y += 1.5 * Math.sin(Math.PI * b);
       }
 
       camera.lookAt(look);
 
-      front.intensity = 1.3 * b;
+      front.intensity = lit.fill;
       fire.object.scale.setScalar(fireScale * (1 - 0.5 * play.calm()));
 
       const cycle = (time % 16) / 16;

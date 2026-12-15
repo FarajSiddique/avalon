@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   SAVED_LOOK_KEY,
+  SCENE_SETTINGS_KEY,
   SEAT_KEY_PREFIX,
   SOUND_STORAGE_KEY,
   TIER_STORAGE_KEY,
@@ -75,6 +76,13 @@ describe("a storage key is written in one module", () => {
     expect(
       copiesOf(TIER_STORAGE_KEY, "src/client/storage-keys.ts"),
       `Import TIER_STORAGE_KEY from @/client/storage-keys instead of writing ${TIER_STORAGE_KEY} by hand.`,
+    ).toEqual([]);
+  });
+
+  it("the saved scene settings go through SCENE_SETTINGS_KEY", () => {
+    expect(
+      copiesOf(SCENE_SETTINGS_KEY, "src/client/storage-keys.ts"),
+      `Import SCENE_SETTINGS_KEY from @/client/storage-keys instead of writing ${SCENE_SETTINGS_KEY} by hand.`,
     ).toEqual([]);
   });
 });

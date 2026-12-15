@@ -24,7 +24,7 @@ const OUT = path.join(
   "figures",
 );
 
-const IDLE_FRAMES = 120;
+const FILM_SECONDS = 4;
 
 const VIEWPORTS = [
   { width: 390, height: 844 },
@@ -146,6 +146,28 @@ async function drawFrames(page: Page, count: number): Promise<void> {
   );
 }
 
+async function film(page: Page, seconds: number): Promise<void> {
+  await page.evaluate(
+    (ms) =>
+      new Promise<void>((done) => {
+        let first: number | null = null;
+
+        const tick = (now: number) => {
+          first ??= now;
+
+          if (now - first >= ms) {
+            done();
+          } else {
+            requestAnimationFrame(tick);
+          }
+        };
+
+        requestAnimationFrame(tick);
+      }),
+    seconds * 1000,
+  );
+}
+
 async function settled(page: Page, seated: number): Promise<void> {
   const host = page.locator("[data-stage-host]");
 
@@ -242,24 +264,24 @@ for (const viewport of VIEWPORTS) {
       await seatGuests(browser, code, GUESTS.slice(0, 3));
       await settled(page, 4);
       await page.emulateMedia({ reducedMotion: "no-preference" });
-      await drawFrames(page, IDLE_FRAMES);
+      await film(page, FILM_SECONDS);
       await seatGuests(browser, code, GUESTS.slice(3, 6));
       await settled(page, 7);
-      await drawFrames(page, IDLE_FRAMES);
+      await film(page, FILM_SECONDS);
       await page.getByRole("button", { name: /^Your look/ }).click();
       await expect(page.locator("[data-stage-host]")).toHaveAttribute(
         "data-shot",
         "portrait",
       );
       await settled(page, 7);
-      await drawFrames(page, IDLE_FRAMES);
+      await film(page, FILM_SECONDS);
       await page
         .getByRole("dialog", { name: "Your look" })
         .getByRole("button", { name: "Wizard hat" })
         .click();
       await wearing(page, "Wren", /\/wizard\//);
       await settled(page, 7);
-      await drawFrames(page, IDLE_FRAMES);
+      await film(page, FILM_SECONDS);
     });
   });
 }

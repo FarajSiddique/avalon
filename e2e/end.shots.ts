@@ -13,6 +13,7 @@ import { mockedRoom, startEnding } from "./mock-room";
 import {
   closePlayers,
   newPlayer,
+  onStage,
   openGamePage,
   STAGE_TIMEOUT,
 } from "./room-helpers";
@@ -461,6 +462,7 @@ for (const viewport of VIEWPORTS) {
       await expect(late.locator("main[data-step='team_building']")).toBeVisible(
         STAGE_TIMEOUT,
       );
+      await onStage(late, "table");
       await t.quests([[evil, g1]]);
       await t.phase("game_over");
 

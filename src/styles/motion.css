@@ -132,6 +132,18 @@
     --at: 360ms;
   }
 
+  .sl-fan-note {
+    --at: 680ms;
+  }
+
+  .sl-sheet[open] {
+    animation: sl-sheet-in var(--dur-part) var(--ease-out);
+  }
+
+  .sl-sheet[open]::backdrop {
+    animation: sl-fade-in var(--dur-control) var(--ease-out);
+  }
+
   .sl-title__panel {
     --at: 520ms;
   }
@@ -429,6 +441,13 @@
   from {
     opacity: 0;
     transform: translateY(26px) rotate(-5deg) scale(0.94);
+  }
+}
+
+@keyframes sl-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
   }
 }
 

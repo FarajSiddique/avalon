@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { FanNote } from "@/components/landing/fan-note";
 import { LandingArt } from "@/components/landing/landing-art";
 import { useStage } from "@/components/stage/stage-context";
 import { TitleMark } from "@/components/ui/title-mark";
@@ -25,6 +26,7 @@ export function LandingScreen({ form }: { form: ReactNode }) {
         <div className="sl-panel sl-rise sl-seq sl-title__panel -mt-8 w-full p-5 lg:mt-8 lg:max-w-[27rem] lg:p-6">
           {form}
         </div>
+        <FanNote />
       </div>
     </main>
   );

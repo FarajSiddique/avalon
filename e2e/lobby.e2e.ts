@@ -508,6 +508,30 @@ test("the sound switch never leads focus out of the look picker", async ({
   await expect(opener).toBeFocused();
 });
 
+test("the room panel is back at once when the look picker closes after the flight in", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    reducedMotion: "no-preference",
+  });
+
+  await createRoom(page, "Wren");
+  const panel = page.getByRole("region", { name: "Room", exact: true });
+  const opener = page.getByRole("button", { name: /^Your look/ });
+  const shown = () =>
+    panel.evaluate((el) => ({
+      opacity: getComputedStyle(el).opacity,
+      running: el.getAnimations().length,
+    }));
+
+  await expect.poll(shown, STAGE_TIMEOUT).toEqual({ opacity: "1", running: 0 });
+  await opener.click();
+  await picker(page).getByRole("button", { name: "Done" }).click();
+  await expect(picker(page)).toHaveCount(0);
+  expect(await shown()).toEqual({ opacity: "1", running: 0 });
+  await expect(opener).toBeFocused();
+});
+
 test("white and wizard reach the other player once, on Done, and stay after reload", async ({
   browser,
 }) => {

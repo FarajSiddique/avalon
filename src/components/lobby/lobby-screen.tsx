@@ -186,8 +186,8 @@ export function LobbyScreen({
 
       <section
         aria-label="Room"
-        hidden={picking}
-        className="sl-panel sl-overlay-in absolute inset-x-0 bottom-0 flex max-h-[78%] flex-col rounded-b-none border-b-0 lg:inset-x-auto lg:top-20 lg:right-6 lg:bottom-6 lg:max-h-none lg:w-[26rem] lg:rounded-b-[var(--corner-lg)] lg:border-b"
+        inert={picking}
+        className={`sl-panel sl-overlay-in absolute inset-x-0 bottom-0 flex max-h-[78%] flex-col rounded-b-none border-b-0 lg:inset-x-auto lg:top-20 lg:right-6 lg:bottom-6 lg:max-h-none lg:w-[26rem] lg:rounded-b-[var(--corner-lg)] lg:border-b ${picking ? "pointer-events-none opacity-0" : ""}`}
         style={arrive(140)}
       >
         {wide ? null : (

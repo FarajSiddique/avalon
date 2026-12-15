@@ -19,6 +19,7 @@ import {
   type Figure,
   type FigureMotion,
 } from "./avatar";
+import { highestGround } from "./ground";
 import { at as nth } from "./guards";
 import type { Bin } from "./kit";
 import type { Palette } from "./palette";
@@ -33,6 +34,7 @@ const RISE = 0.9;
 const STAGGER = 0.5;
 const SHADOW_SIZE = 2.7;
 const SHADOW_LIFT_FADE = 0.6;
+const SHADOW_GAP = 0.02;
 const BOB = 0.018;
 const BODY_SWAY = 0.12;
 const HEAD_TURN = 0.12;
@@ -159,7 +161,9 @@ export class Seating {
       const at = new Vector3(Math.cos(a) * STAND, 0.04, Math.sin(a) * STAND);
       const shadow = new Mesh(shadowGeo, shadowMat);
 
-      shadow.position.copy(at).setY(0.01);
+      shadow.position
+        .copy(at)
+        .setY(highestGround(at.x, at.z, SHADOW_SIZE / 2) + SHADOW_GAP);
       shadow.rotation.x = -Math.PI / 2;
       shadow.renderOrder = -1;
       shadow.visible = false;

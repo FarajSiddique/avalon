@@ -1,4 +1,11 @@
-import { Color, Group, type Mesh, type Object3D } from "three";
+import {
+  Color,
+  Group,
+  type Mesh,
+  type Object3D,
+  Raycaster,
+  Vector3,
+} from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_AVATAR, type Avatar } from "@/shared/avatar";
 import { hop, dissolve, type FigureMotion } from "./avatar";
@@ -6,6 +13,7 @@ import { isMesh } from "./guards";
 import { Bin } from "./kit";
 import type { Palette } from "./palette";
 import { defaults } from "./scene-settings";
+import { clearing } from "./scenes/star-table-world";
 import { HEAD, Seating } from "./seating";
 import type { TablePlayer } from "./types";
 
@@ -88,8 +96,7 @@ function shadows(parent: Group): Array<Mesh> {
     (node): node is Mesh =>
       isMesh(node) &&
       node.renderOrder === -1 &&
-      Math.abs(node.rotation.x + Math.PI / 2) < 1e-6 &&
-      node.position.y < 0.02,
+      Math.abs(node.rotation.x + Math.PI / 2) < 1e-6,
   );
 }
 
@@ -168,6 +175,35 @@ describe("seating", () => {
 
     for (const s of all.filter((one) => one.visible)) {
       expect(s.scale.x).toBeCloseTo(1);
+    }
+  });
+
+  it("lays every shadow above the clearing it falls on", () => {
+    const ground = clearing(new Bin(), palette);
+    const ray = new Raycaster();
+    const down = new Vector3(0, -1, 0);
+    const rings = [ANGLES, ANGLES.map((a) => a + Math.PI / ANGLES.length)];
+
+    ground.updateMatrixWorld();
+
+    for (const angles of rings) {
+      const parent = new Group();
+
+      new Seating(palette, new Bin(), parent, angles, 0);
+
+      for (const shadow of shadows(parent)) {
+        for (let u = -2; u <= 2; u++) {
+          for (let v = -2; v <= 2; v++) {
+            const x = shadow.position.x + u * 0.3;
+            const z = shadow.position.z + v * 0.3;
+
+            ray.set(new Vector3(x, 10, z), down);
+            const [hit] = ray.intersectObject(ground);
+
+            expect(hit?.point.y).toBeLessThan(shadow.position.y);
+          }
+        }
+      }
     }
   });
 

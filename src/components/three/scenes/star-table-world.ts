@@ -19,24 +19,25 @@ import {
   Vector3,
 } from "three";
 import { sparklePath } from "@/components/art/seeded";
+import { GROUND_SEGMENTS, GROUND_SIZE, groundHeight } from "../ground";
 import { at, bufferAttribute, context2d, fillPath } from "../guards";
 import { type Bin, fbm2, seededRandom } from "../kit";
 import type { Palette } from "../palette";
 import { standard } from "../props";
 
 export function clearing(bin: Bin, p: Palette): Mesh {
-  const geometry = new PlaneGeometry(180, 180, 90, 90).toNonIndexed();
+  const geometry = new PlaneGeometry(
+    GROUND_SIZE,
+    GROUND_SIZE,
+    GROUND_SEGMENTS,
+    GROUND_SEGMENTS,
+  ).toNonIndexed();
 
   geometry.rotateX(-Math.PI / 2);
   const pos = bufferAttribute(geometry, "position");
 
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const d = Math.hypot(x, z);
-    const rise = d > 16 ? Math.min(6, (d - 16) * 0.12) : 0;
-
-    pos.setY(i, (fbm2(x * 0.12, z * 0.12) - 0.5) * 0.7 + rise);
+    pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)));
   }
 
   const colors = new Float32Array(pos.count * 3);

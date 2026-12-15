@@ -39,6 +39,19 @@ describe("selectGroups", () => {
     expect(selectGroups(["src/styles/tokens.css"]).direct).toEqual([]);
   });
 
+  test("the Round Table's files choose only the finish captures, directly", () => {
+    const picked = selectGroups(["src/components/three/scenes/round-table.ts"]);
+
+    expect(picked.groups).toEqual(["@201-finish"]);
+    expect(picked.direct).toEqual(["@201-finish"]);
+    expect(
+      runnersFor(picked.groups, picked.direct).map((r) => [r.name, r.direct]),
+    ).toEqual([
+      ["201-finish-390", true],
+      ["201-finish-1440", true],
+    ]);
+  });
+
   test("a file a group lists is direct for it even when every screen shares it", () => {
     const shared = "src/components/three/scene-settings.ts";
     const picked = selectGroups([shared]);
@@ -217,6 +230,8 @@ describe("runnersFor", () => {
       "7-timer-1440",
       "7-timeout-390",
       "7-timeout-1440",
+      "201-finish-390",
+      "201-finish-1440",
     ]);
   });
 

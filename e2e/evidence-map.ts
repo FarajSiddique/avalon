@@ -161,6 +161,12 @@ export const GROUPS = {
   ],
   "@7-timer": TIMER,
   "@7-timeout": TIMER,
+  "@201-finish": [
+    "e2e/finish.shots.ts",
+    "e2e/quest-table.ts",
+    "e2e/game-capture.ts",
+    "src/components/three/scenes/{round-table,table-patterns}.ts",
+  ],
 } satisfies Record<string, ReadonlyArray<string>>;
 
 export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
@@ -177,6 +183,7 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@3e-long-names",
   "@199-lighting",
   "@200-figures",
+  "@201-finish",
 ];
 
 export const WIDTHS = [390, 1440] as const;

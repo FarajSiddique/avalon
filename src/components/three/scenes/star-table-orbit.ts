@@ -40,16 +40,17 @@ export function flightOrbit(
 ): Orbit {
   const bow = Math.sin(Math.PI * blend);
   const lift = path === "create" ? 15 : path === "join" ? -3.5 : 2;
-  const reach = path === "create" ? -7 : 3;
+  const reach =
+    path === "create"
+      ? -7
+      : Math.min(
+          3,
+          Math.max(0, UNDER_THE_PINES - Math.max(hero.dist, framed.dist)),
+        );
   const swing = path === "join" ? 1.1 : 0;
 
   out.az = mix(hero.az, framed.az, blend) + swing * bow;
-  const straight = mix(hero.dist, framed.dist, blend);
-
-  out.dist = Math.min(
-    straight + reach * bow,
-    Math.max(straight, UNDER_THE_PINES),
-  );
+  out.dist = mix(hero.dist, framed.dist, blend) + reach * bow;
   out.height = Math.max(
     LOWEST_CAMERA,
     mix(hero.height, framed.height, blend) + lift * bow,

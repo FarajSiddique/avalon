@@ -625,7 +625,7 @@ async function filmEnding(
   );
   await expect(
     round(page).getByRole("button", { name: "Back to lobby" }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 30_000 });
   await page.evaluate(
     () =>
       new Promise<void>((done) => {

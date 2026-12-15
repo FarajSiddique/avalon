@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-export const COMMENT_LIMIT = 65_536;
+export const COMMENT_BUDGET = 120_000;
 
 const SECTION = "\n#### ";
 
-function splitBody(body) {
+export function sizeOf(text) {
+  return Buffer.byteLength(text, "utf8");
+}
+
+function splitBody(body, direct) {
   const [head = "", ...rest] = body.split(SECTION);
   const groups = [];
 
@@ -15,7 +19,10 @@ function splitBody(body) {
     const caption = text.split("\n", 1)[0] ?? "";
     const name = caption.split(" · ")[0] ?? caption;
     const last = groups.at(-1);
-    const section = `${SECTION}${text}`;
+    const section = {
+      text: `${SECTION}${text}`,
+      direct: direct.has(caption.replace(" · ", "--")),
+    };
 
     if (last?.name === name) {
       last.sections.push(section);
@@ -27,61 +34,101 @@ function splitBody(body) {
   return { head, groups };
 }
 
-function linkFor(group, folder) {
-  const count = group.sections.length;
-  const screens = count === 1 ? "1 screen" : `${count} screens`;
-
-  return `${SECTION}${group.name}: ${screens}, linked\n\nToo long to show in this comment. Open [the run's folder](${folder}) and look for the files that start with \`${group.name}--\`.\n`;
+function plural(count) {
+  return count === 1 ? "1 screen" : `${count} screens`;
 }
 
-function noteFor(shown, linked, limit) {
-  return `**${shown} of ${shown + linked} groups are shown in full. ${linked} ${linked === 1 ? "is" : "are"} linked in place instead, to keep this comment under the ${limit.toLocaleString("en")} character limit for a comment.**\n\n`;
+function linkFor(group, hidden, folder) {
+  const which =
+    hidden === group.sections.length
+      ? plural(hidden)
+      : `${hidden} more ${hidden === 1 ? "screen" : "screens"}`;
+
+  return `${SECTION}${group.name}: ${which} linked\n\nToo long to show in this comment. Open [the run's folder](${folder}) and look for the files that start with \`${group.name}--\`.\n`;
 }
 
-function render(head, groups, shown, folder, limit) {
-  const linked = groups.length - shown.size;
+function noteFor(shown, total, budget) {
+  return `**${shown} of ${total} screens are shown, this pull request's own screens first. The other ${total - shown} are linked by group, to keep this comment under ${budget.toLocaleString("en")} bytes.**\n\n`;
+}
+
+function render(head, groups, shown, folder, budget) {
+  const total = groups.reduce((sum, g) => sum + g.sections.length, 0);
   const title = head.indexOf("\n\n");
   const top =
-    linked === 0 || title < 0
+    shown.size === total || title < 0
       ? head
-      : `${head.slice(0, title + 2)}${noteFor(shown.size, linked, limit)}${head.slice(title + 2)}`;
+      : `${head.slice(0, title + 2)}${noteFor(shown.size, total, budget)}${head.slice(title + 2)}`;
 
   return (
     top +
     groups
-      .map((group) =>
-        shown.has(group) ? group.sections.join("") : linkFor(group, folder),
-      )
+      .map((group) => {
+        const visible = group.sections.filter((s) => shown.has(s));
+        const hidden = group.sections.length - visible.length;
+        const text = visible.map((s) => s.text).join("");
+
+        return hidden === 0 ? text : text + linkFor(group, hidden, folder);
+      })
       .join("")
   );
 }
 
-export function fitComment(body, { folder, limit = COMMENT_LIMIT }) {
-  if (body.length <= limit) {
-    return { text: body, shown: [], linked: [] };
+export function fitComment(
+  body,
+  { folder, budget = COMMENT_BUDGET, direct = [] },
+) {
+  const { head, groups } = splitBody(body, new Set(direct));
+  const whole = groups.map((g) => g.sections.length);
+
+  if (sizeOf(body) <= budget) {
+    return { text: body, shown: whole, linked: groups.map(() => 0) };
   }
 
-  const { head, groups } = splitBody(body);
   const shown = new Set();
+  const fits = () =>
+    sizeOf(render(head, groups, shown, folder, budget)) <= budget;
 
-  if (render(head, groups, shown, folder, limit).length > limit) {
+  if (!fits()) {
     throw new Error(
-      `The evidence summary alone is over ${limit} characters, even with every group linked`,
+      `The evidence summary alone is over ${budget} bytes, even with every screen linked`,
     );
   }
 
-  for (const group of groups) {
-    shown.add(group);
+  const fillInTurn = (wanted) => {
+    const queues = groups.map((g) => g.sections.filter(wanted));
+    let added = true;
 
-    if (render(head, groups, shown, folder, limit).length > limit) {
-      shown.delete(group);
+    while (added) {
+      added = false;
+
+      for (const queue of queues) {
+        const next = queue[0];
+
+        if (next) {
+          shown.add(next);
+
+          if (fits()) {
+            queue.shift();
+            added = true;
+          } else {
+            shown.delete(next);
+            queue.length = 0;
+          }
+        }
+      }
     }
-  }
+  };
+
+  fillInTurn((s) => s.direct);
+  fillInTurn((s) => !s.direct);
+  const counts = groups.map(
+    (g) => g.sections.filter((s) => shown.has(s)).length,
+  );
 
   return {
-    text: render(head, groups, shown, folder, limit),
-    shown: groups.filter((g) => shown.has(g)).map((g) => g.name),
-    linked: groups.filter((g) => !shown.has(g)).map((g) => g.name),
+    text: render(head, groups, shown, folder, budget),
+    shown: counts,
+    linked: counts.map((n, at) => whole[at] - n),
   };
 }
 
@@ -98,14 +145,18 @@ function option(argv, name) {
 
 function main(argv) {
   const body = readFileSync(option(argv, "body"), "utf8");
-  const fitted = fitComment(body, { folder: option(argv, "folder") });
+  const list = argv.includes("--direct") ? option(argv, "direct") : null;
+  const direct =
+    list && existsSync(list)
+      ? readFileSync(list, "utf8").split("\n").filter(Boolean)
+      : [];
+  const fitted = fitComment(body, { folder: option(argv, "folder"), direct });
+  const shown = fitted.shown.reduce((sum, n) => sum + n, 0);
+  const linked = fitted.linked.reduce((sum, n) => sum + n, 0);
 
   writeFileSync(option(argv, "out"), fitted.text);
   console.log(
-    `Evidence comment: ${fitted.text.length} characters from a ${body.length} character body.` +
-      (fitted.linked.length > 0
-        ? ` Shown: ${fitted.shown.join(", ")}. Linked: ${fitted.linked.join(", ")}.`
-        : " Every group is shown."),
+    `Evidence comment: ${sizeOf(fitted.text)} bytes from a ${sizeOf(body)} byte body. ${shown} screens shown, ${linked} linked.`,
   );
 }
 

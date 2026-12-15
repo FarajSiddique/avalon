@@ -1,6 +1,6 @@
 const ansiPattern = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 const apiFailurePattern =
-  /A request to the Cloudflare API \([^)]*\) failed\.(?:[\s\S]*?\[code: (\d+)\])?/;
+  /A request to the Cloudflare API(?: \([^)]*\))? failed\.(?:[\s\S]*?\[code: (\d+)\])?/;
 
 export function cloudflareApiFailure(output) {
   const match = apiFailurePattern.exec(output.replaceAll(ansiPattern, ""));

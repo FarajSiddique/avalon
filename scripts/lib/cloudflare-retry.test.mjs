@@ -23,6 +23,16 @@ describe("cloudflareApiFailure", () => {
       ),
     ).toEqual({ code: null });
   });
+  it("matches the line wrangler prints for a failed request from its API client, which names no path", () => {
+    expect(
+      cloudflareApiFailure(
+        `${esc}[31m✘ ${esc}[41;31m[${esc}[41;97mERROR${esc}[41;31m]${esc}[0m ${esc}[1mA request to the Cloudflare API failed.${esc}[0m`,
+      ),
+    ).toEqual({ code: null });
+    expect(
+      cloudflareApiFailure("A request to the Cloudflare API failed."),
+    ).toEqual({ code: null });
+  });
   it("does not match a build or config error", () => {
     expect(cloudflareApiFailure(buildFailure)).toBeNull();
   });

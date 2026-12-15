@@ -102,27 +102,6 @@ function StatusLine({
   );
 }
 
-function GhostButton({
-  children,
-  onClick,
-  data,
-}: {
-  children: string;
-  onClick: () => void;
-  data: string;
-}) {
-  return (
-    <button
-      type="button"
-      className="sl-btn sl-btn--ghost w-full"
-      onClick={onClick}
-      data-ending-action={data}
-    >
-      {children}
-    </button>
-  );
-}
-
 export function EndScreen({
   view,
   phase,
@@ -428,14 +407,14 @@ export function EndScreen({
     const host = view.you.isHost;
     const moving = ending?.moving ?? false;
     const title = verdict ? verdictTitle(phase.winner) : "The game is over";
-    const endingButton = ending?.moving ? (
-      <GhostButton onClick={ending.skip} data="skip">
+    const skipButton = ending?.moving ? (
+      <button
+        type="button"
+        className="sl-btn sl-btn--ghost w-full"
+        onClick={ending.skip}
+      >
         Skip
-      </GhostButton>
-    ) : ending ? (
-      <GhostButton onClick={ending.replay} data="replay">
-        Replay ending
-      </GhostButton>
+      </button>
     ) : null;
     const actions = host ? (
       moving ? null : (
@@ -487,7 +466,7 @@ export function EndScreen({
               {error.message}
             </p>
           ) : null}
-          {endingButton}
+          {skipButton}
           {actions}
         </>
       ),

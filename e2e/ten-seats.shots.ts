@@ -200,7 +200,11 @@ async function drawFrames(page: Page, count: number): Promise<void> {
   );
 }
 
-async function timedTable(browser: Browser, names: ReadonlyArray<string>) {
+async function timedTable(
+  browser: Browser,
+  names: ReadonlyArray<string>,
+  turnTimer: 120 | null = 120,
+) {
   const table = await startHeldGame(
     browser,
     names,
@@ -210,7 +214,7 @@ async function timedTable(browser: Browser, names: ReadonlyArray<string>) {
       const sent = await sendRequest(host, code, "lobby:settings", {
         optionalRoles: [],
         ladyOfTheLake: false,
-        turnTimer: 120,
+        turnTimer,
       });
 
       expect(sent.result?.ok, JSON.stringify(sent.result)).toBe(true);
@@ -281,7 +285,7 @@ async function continueReveal(page: Page): Promise<void> {
 test.describe("phone panel fold", { tag: "@3d-ten" }, () => {
   test("fold", async ({ browser }) => {
     test.setTimeout(480_000);
-    const { code, seatAt, voteAll, propose } = await timedTable(browser, NAMES);
+    const { code, seatAt, propose } = await timedTable(browser, NAMES);
     const watcher = seatAt(2);
     const watch = await openGamePage(watcher, code);
     const bar = watch.locator("[data-panel-fold]");
@@ -324,14 +328,24 @@ test.describe("phone panel fold", { tag: "@3d-ten" }, () => {
     await bar.click();
     await expect(bar).toHaveAttribute("aria-expanded", "false");
     await phone(watch, "ten-fold-vote-voted-folded");
+  });
 
-    await voteAll("reject", watcher);
+  test("fold video", async ({ browser }) => {
+    test.setTimeout(480_000);
+    const { code, seatAt, voteAll, propose } = await timedTable(
+      browser,
+      NAMES,
+      null,
+    );
+    const watcher = seatAt(2);
+    const watch = await openGamePage(watcher, code);
+
+    await propose(seatAt(0));
+    await voteAll("reject");
     await expect(watch.locator("[data-vote-reveal]")).toBeVisible(
       STAGE_TIMEOUT,
     );
     await continueReveal(watch);
-    await expect(bar).toHaveAttribute("aria-expanded", "false");
-
     const filmed = await browser.newContext({
       storageState: await watcher.context.storageState(),
       viewport: TALL_PHONE,

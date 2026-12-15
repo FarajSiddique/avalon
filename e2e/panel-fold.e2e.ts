@@ -76,6 +76,7 @@ async function rejectTeam(
   players: ReadonlyArray<HeldPlayer>,
   byId: Map<string, HeldPlayer>,
   code: string,
+  voter?: { player: HeldPlayer; page: Page },
 ): Promise<void> {
   const first = players[0];
   const view = first ? await currentView(first.held, code) : null;
@@ -93,7 +94,23 @@ async function rejectTeam(
 
   expect(proposed.result?.ok, JSON.stringify(proposed.result)).toBe(true);
 
-  for (const player of players) {
+  if (voter) {
+    const { page } = voter;
+    const bar = foldBar(page);
+    const reject = page.getByRole("button", { name: "Reject", exact: true });
+
+    await expect(page.locator("main[data-step='team_vote']")).toBeVisible(
+      STAGE_TIMEOUT,
+    );
+    await expect(bar).toHaveAttribute("aria-expanded", "true");
+    await expect(bar).toHaveAccessibleName("Hide the vote");
+    await reject.click();
+    await expect(reject).toBeHidden();
+    await expect(bar).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("[data-step-panel]")).toBeVisible();
+  }
+
+  for (const player of players.filter((p) => p !== voter?.player)) {
     const sent = await sendRequest(player.held, code, "game:action", {
       type: "vote",
       vote: "reject",
@@ -209,7 +226,7 @@ test("on a phone the turn panel folds under its timer bar, and opens on your tur
   await expect(lastRow).toBeInViewport();
   await expect(lastRow).toBeVisible();
 
-  await rejectTeam(players, byId, code);
+  await rejectTeam(players, byId, code, { player: watcher, page });
   await expect(page.locator("[data-vote-reveal]")).toBeVisible(STAGE_TIMEOUT);
   await continueReveal(page);
 

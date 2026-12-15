@@ -3,128 +3,128 @@
   "scenes": {
     "5 seats, 390 px": {
       "team_building": {
-        "calls": 165,
-        "triangles": 58171
+        "calls": 202,
+        "triangles": 98309
       },
       "assassination": {
-        "calls": 166,
-        "triangles": 58493
+        "calls": 203,
+        "triangles": 98631
       },
       "game_over": {
-        "calls": 189,
-        "triangles": 67369
+        "calls": 226,
+        "triangles": 107507
       },
       "ending_peak": {
-        "calls": 195,
-        "triangles": 73753
+        "calls": 232,
+        "triangles": 113891
       }
     },
     "5 seats, 1440 px": {
       "team_building": {
-        "calls": 183,
-        "triangles": 122848
+        "calls": 220,
+        "triangles": 162986
       },
       "assassination": {
-        "calls": 179,
-        "triangles": 123004
+        "calls": 216,
+        "triangles": 163142
       },
       "game_over": {
-        "calls": 197,
-        "triangles": 131786
+        "calls": 234,
+        "triangles": 171924
       },
       "ending_peak": {
-        "calls": 202,
-        "triangles": 138082
+        "calls": 239,
+        "triangles": 178220
       }
     },
     "7 seats, 390 px": {
       "team_building": {
-        "calls": 198,
-        "triangles": 61489
+        "calls": 249,
+        "triangles": 117519
       },
       "assassination": {
-        "calls": 194,
-        "triangles": 61647
+        "calls": 245,
+        "triangles": 117677
       },
       "game_over": {
-        "calls": 213,
-        "triangles": 70433
+        "calls": 264,
+        "triangles": 126463
       },
       "ending_peak": {
-        "calls": 222,
-        "triangles": 76817
+        "calls": 273,
+        "triangles": 132847
       }
     },
     "7 seats, 1440 px": {
       "team_building": {
-        "calls": 208,
-        "triangles": 125914
+        "calls": 259,
+        "triangles": 181944
       },
       "assassination": {
-        "calls": 203,
-        "triangles": 126068
+        "calls": 254,
+        "triangles": 182098
       },
       "game_over": {
-        "calls": 221,
-        "triangles": 134850
+        "calls": 272,
+        "triangles": 190880
       },
       "ending_peak": {
-        "calls": 227,
-        "triangles": 141146
+        "calls": 278,
+        "triangles": 197176
       }
     },
     "10 seats, 390 px": {
       "team_building": {
-        "calls": 235,
-        "triangles": 66087
+        "calls": 308,
+        "triangles": 145609
       },
       "assassination": {
-        "calls": 230,
-        "triangles": 66241
+        "calls": 303,
+        "triangles": 145763
       },
       "game_over": {
-        "calls": 247,
-        "triangles": 75021
+        "calls": 320,
+        "triangles": 154543
       },
       "ending_peak": {
-        "calls": 257,
-        "triangles": 81405
+        "calls": 330,
+        "triangles": 160927
       }
     },
     "10 seats, 390 px, low": {
       "team_building": {
-        "calls": 224,
-        "triangles": 68507
+        "calls": 297,
+        "triangles": 148029
       },
       "assassination": {
-        "calls": 212,
-        "triangles": 66221
+        "calls": 285,
+        "triangles": 145743
       },
       "game_over": {
-        "calls": 230,
-        "triangles": 75007
+        "calls": 303,
+        "triangles": 154529
       },
       "ending_peak": {
-        "calls": 238,
-        "triangles": 78831
+        "calls": 311,
+        "triangles": 158353
       }
     },
     "10 seats, 1440 px": {
       "team_building": {
-        "calls": 242,
-        "triangles": 130502
+        "calls": 315,
+        "triangles": 210024
       },
       "assassination": {
-        "calls": 237,
-        "triangles": 130656
+        "calls": 310,
+        "triangles": 210178
       },
       "game_over": {
-        "calls": 255,
-        "triangles": 139438
+        "calls": 328,
+        "triangles": 218960
       },
       "ending_peak": {
-        "calls": 261,
-        "triangles": 145734
+        "calls": 334,
+        "triangles": 225256
       }
     }
   }

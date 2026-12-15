@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { flightOrbit, heroOrbit, PINE_CLEARANCE } from "./star-table-orbit";
+import type { Layout } from "../types";
+import {
+  flightOrbit,
+  heroOrbit,
+  LiftLatch,
+  liftFor,
+  PINE_CLEARANCE,
+} from "./star-table-orbit";
 import { CAMERA_CLEARANCE } from "./vale";
 
 const PATHS = [undefined, "create", "join", "back"] as const;
@@ -37,6 +44,69 @@ describe("camera flights", () => {
 
     expect(flightOrbit(hero, lobby, 0.5, "back").dist).toBeCloseTo(
       (hero.dist + lobby.dist) / 2 + 3,
+    );
+  });
+});
+
+describe("the lift latch", () => {
+  const phone: Layout = { width: 390, height: 844, aspect: 0.46, wide: false };
+  const table = { az: 0.4, dist: 21, height: 6.35 };
+  const low = heroOrbit(0, { x: 0, y: -1 }, phone.aspect);
+  const high = heroOrbit(0, { x: 0, y: 1 }, phone.aspect);
+
+  it("sees a different lift from a low and a high start", () => {
+    expect(liftFor(low, table, "join").rise).not.toBeCloseTo(
+      liftFor(high, table, "join").rise,
+    );
+  });
+
+  it("holds the first frame's lift while the start drifts", () => {
+    const latch = new LiftLatch();
+    const first = { ...latch.latch(low, table, 0.1, "join", phone) };
+
+    expect(first).toEqual(liftFor(low, table, "join"));
+    expect(latch.latch(high, table, 0.5, "join", phone)).toEqual(first);
+  });
+
+  it("gives the next flight its own lift", () => {
+    const latch = new LiftLatch();
+
+    latch.latch(low, table, 0.5, "join", phone);
+    latch.latch(low, table, 1, "join", phone);
+
+    expect(latch.latch(high, table, 0.1, "join", phone)).toEqual(
+      liftFor(high, table, "join"),
+    );
+
+    latch.latch(high, table, 0, "join", phone);
+
+    expect(latch.latch(low, table, 0.9, "join", phone)).toEqual(
+      liftFor(low, table, "join"),
+    );
+  });
+
+  it("works the lift out again when the path changes", () => {
+    const latch = new LiftLatch();
+
+    latch.latch(low, table, 0.3, "join", phone);
+
+    expect(latch.latch(low, table, 0.4, "back", phone)).toEqual(
+      liftFor(low, table, "back"),
+    );
+  });
+
+  it("works the lift out again when the screen's width or height changes", () => {
+    const latch = new LiftLatch();
+    const wider = { ...phone, width: 430 };
+    const taller = { ...wider, height: 932 };
+
+    latch.latch(low, table, 0.3, "join", phone);
+
+    expect(latch.latch(high, table, 0.4, "join", wider)).toEqual(
+      liftFor(high, table, "join"),
+    );
+    expect(latch.latch(low, table, 0.5, "join", taller)).toEqual(
+      liftFor(low, table, "join"),
     );
   });
 });

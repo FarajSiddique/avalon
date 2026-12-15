@@ -342,10 +342,19 @@ async function expectEveryOption(page: Page) {
       ...document.querySelectorAll<HTMLElement>("[data-picker] [data-look]"),
     ];
 
+    const boxes = [
+      ["page", document.documentElement],
+      ["sheet", document.querySelector("[data-picker]")],
+      ["body", document.querySelector(".sl-look-sheet__body")],
+    ] as const;
+
     return {
-      overflow:
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
+      overflow: Object.fromEntries(
+        boxes.map(([name, el]) => [
+          name,
+          el ? el.scrollWidth - el.clientWidth : -1,
+        ]),
+      ),
       small: options.flatMap((el) => {
         const box = el.getBoundingClientRect();
 
@@ -363,7 +372,11 @@ async function expectEveryOption(page: Page) {
     };
   });
 
-  expect(fit).toEqual({ overflow: 0, small: [], clipped: [] });
+  expect(fit).toEqual({
+    overflow: { page: 0, sheet: 0, body: 0 },
+    small: [],
+    clipped: [],
+  });
 }
 
 for (const viewport of [

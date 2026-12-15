@@ -1,4 +1,4 @@
-import { Vector3 } from "three";
+import { Box3, Vector3 } from "three";
 import { HEAD, type Standing, STAND } from "../seating";
 import type { Layout, Pointer, TableShot } from "../types";
 
@@ -56,6 +56,109 @@ export interface ShotInput {
   pointer: Pointer;
   namedId?: string | null;
   merlinId?: string | null;
+  extents: FigureExtents;
+  turn: PortraitTurn;
+}
+
+export interface Extent {
+  top: number;
+  reach: number;
+}
+
+const RESTING: Extent = { top: HEAD, reach: 1.1 };
+
+export class PortraitTurn {
+  private chosen: number | null = null;
+
+  of(you: Standing, standing: ReadonlyArray<Standing>): number {
+    this.chosen ??= clearTurn(you, standing);
+
+    return this.chosen;
+  }
+
+  forget(): void {
+    this.chosen = null;
+  }
+}
+
+interface TrackedExtent {
+  measured: Extent | null;
+  shown: Extent;
+  time: number;
+}
+
+const EXTENT_EASE = 3;
+const LONGEST_EASED_STEP = 0.5;
+
+export class FigureExtents {
+  private readonly known = new Map<string, TrackedExtent>();
+  private readonly box = new Box3();
+  private cut = false;
+
+  of(s: Standing, time: number): Extent {
+    const tracked = this.known.get(s.id);
+    const measured = this.measure(s, tracked?.measured ?? null);
+
+    if (!tracked) {
+      const shown = { ...(measured ?? RESTING) };
+
+      this.known.set(s.id, { measured, shown, time });
+
+      return shown;
+    }
+
+    const goal = measured ?? RESTING;
+    const step = time - tracked.time;
+    const k =
+      !this.cut && step > 0 && step < LONGEST_EASED_STEP
+        ? 1 - Math.exp(-step * EXTENT_EASE)
+        : 1;
+
+    this.cut = false;
+
+    tracked.measured = measured;
+    tracked.time = time;
+    tracked.shown.top += (goal.top - tracked.shown.top) * k;
+    tracked.shown.reach += (goal.reach - tracked.shown.reach) * k;
+
+    return tracked.shown;
+  }
+
+  private measure(s: Standing, before: Extent | null): Extent | null {
+    if (s.arrive < 1) {
+      return before;
+    }
+
+    const box = this.box.setFromObject(s.figure.group);
+
+    if (box.isEmpty() || box.max.y < RESTING.top / 2) {
+      return before;
+    }
+
+    const reach = Math.max(
+      box.max.x - s.at.x,
+      s.at.x - box.min.x,
+      box.max.z - s.at.z,
+      s.at.z - box.min.z,
+    );
+
+    return {
+      top: Math.max(before?.top ?? 0, box.max.y),
+      reach: Math.max(before?.reach ?? 0, reach),
+    };
+  }
+
+  settle(): void {
+    this.cut = true;
+  }
+
+  keep(ids: ReadonlySet<string>): void {
+    for (const id of this.known.keys()) {
+      if (!ids.has(id)) {
+        this.known.delete(id);
+      }
+    }
+  }
 }
 
 interface Close {
@@ -174,23 +277,22 @@ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
         return shotPose(out, "table", input);
       }
 
-      const back = phone ? 7.2 : 6.4;
-      const turn = 0.62 + pointer.x * 0.04;
+      const turn = input.turn.of(you, standing) + pointer.x * 0.04;
       const ux = Math.cos(you.angle);
       const uz = Math.sin(you.angle);
-      const ix = -ux * Math.cos(turn) + uz * Math.sin(turn);
-      const iz = -uz * Math.cos(turn) - ux * Math.sin(turn);
-      const cx = you.at.x + ix * back;
-      const cz = you.at.z + iz * back;
+      const extent = input.extents.of(you, input.time);
 
-      out.az = Math.atan2(cx, cz);
-      out.dist = Math.hypot(cx, cz);
-      out.height = (phone ? 3.9 : 3.5) + pointer.y * 0.15;
-      out.look.set(you.at.x, phone ? 2.1 : 2.0, you.at.z);
-      out.fov = phone ? 46 : 40;
-      out.tallFov = phone ? 56 : 50;
-
-      return out;
+      return fitPose(out, portraitPoints(you, extent), {
+        layout,
+        az: Math.atan2(
+          -ux * Math.cos(turn) + uz * Math.sin(turn),
+          -uz * Math.cos(turn) - ux * Math.sin(turn),
+        ),
+        elevation: (phone ? 0.25 : 0.23) + pointer.y * 0.02,
+        fov: phone ? 46 : 40,
+        tallFov: phone ? 56 : 50,
+        lift: extent.top / 2,
+      });
     }
 
     case "named": {
@@ -273,6 +375,61 @@ function figurePoints(
   }
 
   return out;
+}
+
+const PORTRAIT_TURNS: ReadonlyArray<{ freeArc: number; turn: number }> = [
+  { freeArc: 1.5, turn: 0.62 },
+  { freeArc: 0.9, turn: 0.4 },
+];
+
+const WEDGED_TURN = 0.3;
+
+function clearTurn(you: Standing, standing: ReadonlyArray<Standing>): number {
+  let below = Math.PI;
+  let above = Math.PI;
+
+  for (const other of standing) {
+    if (other.id === you.id) {
+      continue;
+    }
+
+    const apart = Math.atan2(
+      Math.sin(other.angle - you.angle),
+      Math.cos(other.angle - you.angle),
+    );
+
+    if (apart < 0) {
+      below = Math.min(below, -apart);
+    } else {
+      above = Math.min(above, apart);
+    }
+  }
+
+  const freeArc = Math.max(above, below);
+  const turn =
+    PORTRAIT_TURNS.find((t) => freeArc > t.freeArc)?.turn ?? WEDGED_TURN;
+
+  return above > below ? -turn : turn;
+}
+
+const PORTRAIT_MARGIN = { top: 18, bottom: 14, side: 14 };
+
+function portraitPoints(you: Standing, extent: Extent): Array<FitPoint> {
+  const { x, z } = you.at;
+  const ring = Array.from({ length: 8 }, (_, i) => {
+    const a = (i * Math.PI) / 4;
+
+    return new Vector3(
+      x + Math.cos(a) * extent.reach,
+      0,
+      z + Math.sin(a) * extent.reach,
+    );
+  });
+
+  return [...ring, new Vector3(x, extent.top, z)].map((p) => ({
+    p,
+    ...PORTRAIT_MARGIN,
+  }));
 }
 
 const UP = new Vector3(0, 1, 0);

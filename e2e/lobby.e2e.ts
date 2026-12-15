@@ -480,6 +480,34 @@ test("the look picker works from the keyboard and hands focus back", async ({
   await expect(opener).toBeFocused();
 });
 
+test("the sound switch never leads focus out of the look picker", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    viewport: { width: 1440, height: 900 },
+  });
+
+  await createRoom(page, "Wren");
+  const opener = page.getByRole("button", { name: /^Your look/ });
+  const sound = page.getByRole("button", { name: "Sound", exact: true });
+  const first = picker(page).locator('[data-look="body:male"]');
+  const done = picker(page).getByRole("button", { name: "Done" });
+
+  await opener.click();
+  await expect(picker(page)).toBeFocused();
+  await sound.click();
+  await expect(sound).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
+  await sound.click();
+  await page.keyboard.press("Shift+Tab");
+  await expect(done).toBeFocused();
+  await sound.focus();
+  await page.keyboard.press("Escape");
+  await expect(picker(page)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
 test("white and wizard reach the other player once, on Done, and stay after reload", async ({
   browser,
 }) => {

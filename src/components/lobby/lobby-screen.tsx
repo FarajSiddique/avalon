@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { cssVars } from "@/client/css-vars";
 import { lookSummary } from "@/client/avatar";
 import type { RoomClient } from "@/client/room-client";
@@ -51,6 +52,7 @@ export function LobbyScreen({
   const [saving, setSaving] = useState<Avatar | null>(null);
   const picking = draft !== null;
   const closing = useRef(false);
+  const opener = useRef<HTMLButtonElement>(null);
 
   const openPicker = () => {
     if (saved) {
@@ -65,7 +67,8 @@ export function LobbyScreen({
     }
 
     closing.current = true;
-    setDraft(null);
+    flushSync(() => setDraft(null));
+    opener.current?.focus({ preventScroll: true });
 
     if (saved && avatarKey(draft) === avatarKey(saved)) {
       return;
@@ -174,7 +177,11 @@ export function LobbyScreen({
       <div
         ref={focus}
         data-stage-slot="lobby"
-        className="pointer-events-none absolute inset-x-0 top-[4.5rem] bottom-[24rem] lg:top-28 lg:right-[28rem] lg:bottom-0"
+        className={
+          picking
+            ? "pointer-events-none absolute inset-x-0 top-[4.5rem] bottom-[var(--look-sheet-h)] lg:top-28 lg:right-[calc(var(--look-sheet-w)+1.5rem)] lg:bottom-0"
+            : "pointer-events-none absolute inset-x-0 top-[4.5rem] bottom-[24rem] lg:top-28 lg:right-[28rem] lg:bottom-0"
+        }
       />
 
       <section
@@ -208,6 +215,7 @@ export function LobbyScreen({
           <div className="sl-disclosure" data-section="look">
             <h2>
               <button
+                ref={opener}
                 type="button"
                 aria-haspopup="dialog"
                 aria-expanded={picking}

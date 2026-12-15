@@ -35,6 +35,7 @@ const [PHONE] = VIEWPORTS;
 
 const TIMEOUT_WAIT = { timeout: 150_000 };
 const SETTLE_MS = 750;
+const HEARTBEAT_SAFE_STEP_MS = 5000;
 const PAUSE_LEAD_MS = 250;
 const TURN_SECONDS = 120;
 const QUEST_SECONDS = 18;
@@ -94,31 +95,20 @@ async function pin(page: Page, seconds: number): Promise<void> {
   await page.clock.fastForward(250);
   const shown = await shownSeconds(page);
 
-  if (shown < seconds) {
-    throw new Error(`The timer already shows ${shown}s, below ${seconds}s`);
-  }
+  let last = shown;
 
-  if (shown - seconds > 1) {
-    await page.clock.fastForward((shown - seconds - 1) * 1000);
-  }
-
-  for (let step = 0; ; step += 1) {
-    await page.waitForTimeout(SETTLE_MS);
-    const last = await shownSeconds(page);
-
-    if (last === seconds) {
-      return;
-    }
-
+  for (let step = 0; last !== seconds; step += 1) {
     if (last < seconds || step > 40) {
       throw new Error(
         `The timer never settled on ${seconds}s: it shows ${last}s after ${shown}s`,
       );
     }
 
-    await page.clock.fastForward(
-      last - seconds > 1 ? (last - seconds - 1) * 1000 : 250,
-    );
+    const advance = last - seconds > 1 ? (last - seconds - 1) * 1000 : 250;
+
+    await page.clock.fastForward(Math.min(advance, HEARTBEAT_SAFE_STEP_MS));
+    await page.waitForTimeout(SETTLE_MS);
+    last = await shownSeconds(page);
   }
 }
 

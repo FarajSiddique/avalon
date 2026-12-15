@@ -1,7 +1,33 @@
-import { useCallback } from "react";
+import { useCallback, type KeyboardEvent } from "react";
+import { lookSummary } from "@/client/avatar";
 import type { Avatar } from "@/shared/avatar";
 import { IconCheck } from "@/components/ui/icons";
 import { AvatarMaker } from "./avatar-maker";
+import "./look-picker.css";
+
+const FOCUSABLE = "button:not([disabled]), [href], [tabindex='0']";
+
+function keepFocusInside(event: KeyboardEvent<HTMLElement>) {
+  const items = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE),
+  ];
+  const first = items.at(0);
+  const last = items.at(-1);
+
+  if (!first || !last) {
+    return;
+  }
+
+  const active = document.activeElement;
+
+  if (event.shiftKey && (active === first || active === event.currentTarget)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
 
 export function LookPicker({
   value,
@@ -28,33 +54,48 @@ export function LookPicker({
       <section
         ref={sheet}
         role="dialog"
+        aria-modal="true"
         aria-label="Your look"
+        aria-describedby="look-picker-note"
         tabIndex={-1}
         data-picker=""
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.preventDefault();
             onClose();
+          } else if (event.key === "Tab") {
+            keepFocusInside(event);
           }
         }}
-        className="sl-panel sl-rise sl-seq fixed inset-x-0 bottom-0 z-30 flex max-h-[50dvh] flex-col rounded-b-none border-b-0 outline-none lg:inset-x-auto lg:top-20 lg:right-6 lg:bottom-6 lg:max-h-none lg:w-[26rem] lg:rounded-b-[var(--corner-lg)] lg:border-b"
+        className="sl-panel sl-rise sl-look-sheet outline-none"
       >
-        <div className="flex items-center gap-3 px-4 pt-3 lg:px-5 lg:pt-4">
-          <h2 className="font-display flex-1 text-xl leading-tight font-medium">
+        <header className="sl-look-sheet__head">
+          <h2 className="font-display text-2xl leading-tight font-medium">
             Your look
           </h2>
+          <p
+            id="look-picker-note"
+            className="text-ink-muted hidden text-sm lg:block"
+          >
+            How you appear at the table. It says nothing about your role.
+          </p>
+          <p className="sl-look-sheet__summary lg:sr-only" aria-live="polite">
+            {lookSummary(value)}
+          </p>
+        </header>
+        <div className="sl-look-sheet__body">
+          <AvatarMaker value={value} onChange={onChange} />
+        </div>
+        <footer className="sl-look-sheet__foot">
           <button
             type="button"
-            className="sl-btn sl-btn--primary px-5"
+            className="sl-btn sl-btn--primary w-full lg:w-auto lg:px-8"
             onClick={onClose}
           >
             <IconCheck size={18} />
             Done
           </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] lg:px-5">
-          <AvatarMaker value={value} onChange={onChange} />
-        </div>
+        </footer>
       </section>
     </>
   );

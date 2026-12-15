@@ -1,6 +1,7 @@
 import { Link, Navigate } from "@tanstack/react-router";
 import { useId, useRef, useState } from "react";
 import { focusField, nameProblem } from "@/client/form-field";
+import { useAmbience } from "@/client/sound";
 import { useRoom } from "@/client/use-room";
 import { useWebGLGate } from "@/client/use-webgl-gate";
 import { useStageSlot, useStageStatus } from "@/components/stage/stage-context";
@@ -43,6 +44,8 @@ function RoomSession({ code }: { code: RoomCode }) {
   }
 
   const view = live?.stage === "lobby" && ending && playing ? ending : live;
+
+  useAmbience(seated && !stageFailed);
 
   useStageSlot(
     seated || stageFailed ? null : { mode: "lobby", reveal: "whole", fade: 0 },

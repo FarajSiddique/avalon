@@ -244,7 +244,7 @@ function YourVote({ vote }: { vote: Vote }) {
 function stepCue(phase: TablePhase, reveal: CardReveal | null): CueName | null {
   switch (phase.name) {
     case "team_building":
-      return reveal ? null : "crown";
+      return null;
     case "team_vote":
       return "propose";
     case "quest":
@@ -257,11 +257,13 @@ export function TableScreen({
   phase,
   client,
   reveal,
+  link,
 }: {
   view: GameView;
   phase: TablePhase;
   client: RoomClient;
   reveal: TableReveal | null;
+  link: number;
 }) {
   const card =
     reveal?.kind === "vote" || reveal?.kind === "quest" ? reveal : null;
@@ -439,11 +441,12 @@ export function TableScreen({
 
   useChangeCue(
     `${phase.name}:${round}${phase.name === "quest" && card ? ":reveal" : ""}`,
+    link,
     stepCue(phase, card),
   );
-  useCountCues(othersVoted, "vote-in");
-  useCountCues(othersPlayed, "card-in");
-  useCountCues(away, "away", "back");
+  useCountCues(othersVoted, link, "vote-in");
+  useCountCues(othersPlayed, link, "card-in");
+  useCountCues(away, link, "away", "back");
   useTurnTitle(
     countdownTitle(turnTitle(view), acting && !card ? seconds : null),
   );

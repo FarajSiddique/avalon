@@ -54,10 +54,7 @@ export function LobbyActions({
             type="button"
             className={`sl-btn sl-btn--primary flex-1 ${canStart ? "sl-wake sl-seq" : ""}`}
             disabled={!canStart}
-            onClick={() => {
-              play("start");
-              onStart();
-            }}
+            onClick={onStart}
           >
             Start
             {canStart ? <IconArrowRight size={18} /> : null}

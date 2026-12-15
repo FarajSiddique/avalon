@@ -47,10 +47,12 @@ export function RoleScreen({
   view,
   phase,
   client,
+  link,
 }: {
   view: GameView;
   phase: RoleReveal;
   client: RoomClient;
+  link: number;
 }) {
   const focus = useRef<HTMLDivElement>(null);
 
@@ -68,8 +70,8 @@ export function RoleScreen({
   const othersConfirmed = confirmedIds.filter((id) => id !== view.you.id);
   const away = view.players.filter((p) => !p.connected).length;
 
-  useCountCues(othersConfirmed.length, "vote-in");
-  useCountCues(away, "away", "back");
+  useCountCues(othersConfirmed.length, link, "vote-in");
+  useCountCues(away, link, "away", "back");
   useTurnTitle(turnTitle(view));
 
   const waiting = useMemo(

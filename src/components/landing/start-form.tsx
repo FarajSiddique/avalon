@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useId, useRef, useState } from "react";
 import { focusField, nameProblem } from "@/client/form-field";
-import { saveToken } from "@/client/session";
+import { markNewSeat, saveToken } from "@/client/session";
 import { loadSavedAvatar } from "@/client/use-avatar";
 import { useHydrated } from "@/client/use-hydrated";
 import { useWebGLGate } from "@/client/use-webgl-gate";
@@ -97,6 +97,7 @@ export function StartForm() {
 
       if (result.ok) {
         saveToken(result.data.code, result.data.token);
+        markNewSeat(result.data.code);
         fly("create", result.data.code);
 
         return;

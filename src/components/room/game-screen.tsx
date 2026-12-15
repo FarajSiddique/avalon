@@ -23,11 +23,17 @@ export function GameScreen({
   const reveal = useTableReveal(view, link);
   const finalLead = useFinalLead(view);
 
-  useChangeCue(String(view.ladyLog.length), "crown-pass");
+  useChangeCue(String(view.ladyLog.length), link, "lady-pass");
+  const leader =
+    phase.name === "team_building" && !reveal ? view.leaderId : null;
+
+  useChangeCue(leader ?? "", link, leader ? "crown" : null);
 
   switch (phase.name) {
     case "role_reveal":
-      return <RoleScreen view={view} phase={phase} client={client} />;
+      return (
+        <RoleScreen view={view} phase={phase} client={client} link={link} />
+      );
     case "team_building":
     case "team_vote":
     case "quest":
@@ -37,6 +43,7 @@ export function GameScreen({
           phase={phase}
           client={client}
           reveal={reveal?.kind === "ending" ? null : reveal}
+          link={link}
         />
       );
     case "lady":
@@ -50,6 +57,7 @@ export function GameScreen({
           reveal={reveal}
           error={error}
           finalLead={finalLead}
+          link={link}
         />
       );
   }

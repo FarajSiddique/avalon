@@ -130,6 +130,7 @@ export function EndScreen({
   reveal,
   error,
   finalLead = null,
+  link,
 }: {
   view: GameView;
   phase: EndPhase;
@@ -137,13 +138,19 @@ export function EndScreen({
   reveal: Reveal | null;
   error: ProtocolError | null;
   finalLead?: FinalLead | null;
+  link: number;
 }) {
   const players = useTablePlayers(view);
   const ending = reveal?.kind === "ending" ? reveal : null;
 
   useStagePlayers(players);
   useTurnTitle(turnTitle(view, ending?.struck ?? true));
-  useCountCues(view.players.filter((p) => !p.connected).length, "away", "back");
+  useCountCues(
+    view.players.filter((p) => !p.connected).length,
+    link,
+    "away",
+    "back",
+  );
 
   const card =
     reveal?.kind === "vote" || reveal?.kind === "quest" ? reveal : null;

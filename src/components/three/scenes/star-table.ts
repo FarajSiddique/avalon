@@ -383,6 +383,8 @@ export const createStarTable: CreateConcept = ({
     7,
   );
 
+  seating.settings = settings;
+
   const play = new TablePlayView(p, bin, scene, seating, displayFont);
   const ending = new EndingView(p, bin, scene, seating, !low);
 

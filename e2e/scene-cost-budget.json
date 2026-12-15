@@ -3,128 +3,128 @@
   "scenes": {
     "5 seats, 390 px": {
       "team_building": {
-        "calls": 184,
-        "triangles": 29026
+        "calls": 221,
+        "triangles": 69164
       },
       "assassination": {
-        "calls": 173,
-        "triangles": 29048
+        "calls": 210,
+        "triangles": 69186
       },
       "game_over": {
-        "calls": 254,
-        "triangles": 33374
+        "calls": 291,
+        "triangles": 73512
       },
       "ending_peak": {
-        "calls": 254,
-        "triangles": 39486
+        "calls": 291,
+        "triangles": 79690
       }
     },
     "5 seats, 1440 px": {
       "team_building": {
-        "calls": 182,
-        "triangles": 28424
+        "calls": 219,
+        "triangles": 68562
       },
       "assassination": {
-        "calls": 178,
-        "triangles": 28644
+        "calls": 215,
+        "triangles": 68782
       },
       "game_over": {
-        "calls": 263,
-        "triangles": 33648
+        "calls": 300,
+        "triangles": 73786
       },
       "ending_peak": {
-        "calls": 268,
-        "triangles": 40014
+        "calls": 305,
+        "triangles": 80152
       }
     },
     "7 seats, 390 px": {
       "team_building": {
-        "calls": 215,
-        "triangles": 32274
+        "calls": 266,
+        "triangles": 88304
       },
       "assassination": {
-        "calls": 204,
-        "triangles": 32288
+        "calls": 255,
+        "triangles": 88318
       },
       "game_over": {
-        "calls": 278,
-        "triangles": 36438
+        "calls": 329,
+        "triangles": 92468
       },
       "ending_peak": {
-        "calls": 278,
-        "triangles": 42550
+        "calls": 329,
+        "triangles": 98646
       }
     },
     "7 seats, 1440 px": {
       "team_building": {
-        "calls": 208,
-        "triangles": 31556
+        "calls": 259,
+        "triangles": 87586
       },
       "assassination": {
-        "calls": 213,
-        "triangles": 32242
+        "calls": 264,
+        "triangles": 88272
       },
       "game_over": {
-        "calls": 287,
-        "triangles": 36712
+        "calls": 338,
+        "triangles": 92742
       },
       "ending_peak": {
-        "calls": 292,
-        "triangles": 43078
+        "calls": 343,
+        "triangles": 99108
       }
     },
     "10 seats, 390 px": {
       "team_building": {
-        "calls": 251,
-        "triangles": 36994
+        "calls": 324,
+        "triangles": 116516
       },
       "assassination": {
-        "calls": 241,
-        "triangles": 36946
+        "calls": 314,
+        "triangles": 116468
       },
       "game_over": {
-        "calls": 312,
-        "triangles": 41026
+        "calls": 385,
+        "triangles": 120548
       },
       "ending_peak": {
-        "calls": 312,
-        "triangles": 47138
+        "calls": 385,
+        "triangles": 126660
       }
     },
     "10 seats, 390 px, low": {
       "team_building": {
-        "calls": 220,
-        "triangles": 39482
+        "calls": 293,
+        "triangles": 119004
       },
       "assassination": {
-        "calls": 213,
-        "triangles": 39632
+        "calls": 286,
+        "triangles": 119154
       },
       "game_over": {
-        "calls": 222,
-        "triangles": 42596
+        "calls": 295,
+        "triangles": 122118
       },
       "ending_peak": {
-        "calls": 240,
-        "triangles": 46412
+        "calls": 313,
+        "triangles": 125934
       }
     },
     "10 seats, 1440 px": {
       "team_building": {
-        "calls": 242,
-        "triangles": 36144
+        "calls": 315,
+        "triangles": 115666
       },
       "assassination": {
-        "calls": 245,
-        "triangles": 36826
+        "calls": 318,
+        "triangles": 116348
       },
       "game_over": {
-        "calls": 321,
-        "triangles": 41300
+        "calls": 394,
+        "triangles": 120822
       },
       "ending_peak": {
-        "calls": 326,
-        "triangles": 47666
+        "calls": 399,
+        "triangles": 127188
       }
     }
   }

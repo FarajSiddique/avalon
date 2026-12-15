@@ -1,11 +1,13 @@
 import {
   AdditiveBlending,
   CylinderGeometry,
+  DataTexture,
   DoubleSide,
   type IUniform,
   type Object3D,
   Mesh,
   MeshBasicMaterial,
+  PlaneGeometry,
   RingGeometry,
   ShaderMaterial,
   Vector3,
@@ -20,6 +22,7 @@ import {
 import { at as nth } from "./guards";
 import type { Bin } from "./kit";
 import type { Palette } from "./palette";
+import { defaults, type SceneSettings } from "./scene-settings";
 import type { TablePlayer } from "./types";
 
 export const STAND = 5.2;
@@ -28,6 +31,35 @@ const SCALE = 2.05;
 export const HEAD = 2.15 * SCALE;
 const RISE = 0.9;
 const STAGGER = 0.5;
+const SHADOW_SIZE = 2.7;
+const SHADOW_LIFT_FADE = 0.6;
+const BOB = 0.018;
+const BODY_SWAY = 0.12;
+const HEAD_TURN = 0.12;
+
+function contactShadowTexture(bin: Bin): DataTexture {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const d = Math.min(
+        1,
+        Math.hypot((x + 0.5) / size - 0.5, (y + 0.5) / size - 0.5) * 2,
+      );
+      const i = (y * size + x) * 4;
+
+      data.fill(255, i, i + 3);
+      data[i + 3] = Math.round((1 - d) ** 1.3 * 255);
+    }
+  }
+
+  const texture = bin.add(new DataTexture(data, size, size));
+
+  texture.needsUpdate = true;
+
+  return texture;
+}
 
 interface Seat {
   player: TablePlayer;
@@ -55,6 +87,11 @@ interface RingLook {
   scale: number;
 }
 
+interface Posed {
+  eased: number;
+  move: FigureMotion | null;
+}
+
 interface SeatState {
   present: boolean;
   ready: boolean;
@@ -72,11 +109,13 @@ export class Seating {
   private columns: Array<Mesh> = [];
   private columnLevels: Array<IUniform<number>> = [];
   private rings: Array<Mesh> = [];
+  private shadows: Array<Mesh> = [];
   private first = true;
   private ghosts = 0;
   private anchorMap = new Map<string, Vector3>();
   ringLook: ((id: string) => RingLook) | null = null;
   motion: ((id: string) => FigureMotion | null) | null = null;
+  settings: SceneSettings = defaults;
 
   constructor(
     private p: Palette,
@@ -106,8 +145,26 @@ export class Seating {
       }),
     );
     this.ringGeo = bin.add(new RingGeometry(0.62, 0.78, 40));
+    const shadowGeo = bin.add(new PlaneGeometry(SHADOW_SIZE, SHADOW_SIZE));
+    const shadowMat = bin.add(
+      new MeshBasicMaterial({
+        map: contactShadowTexture(bin),
+        color: p.outline,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+
     angles.forEach((a) => {
       const at = new Vector3(Math.cos(a) * STAND, 0.04, Math.sin(a) * STAND);
+      const shadow = new Mesh(shadowGeo, shadowMat);
+
+      shadow.position.copy(at).setY(0.01);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.renderOrder = -1;
+      shadow.visible = false;
+      parent.add(shadow);
+      this.shadows.push(shadow);
       const columnMaterial = this.columnMat.clone();
       const level: IUniform<number> = { value: 0 };
 
@@ -320,8 +377,10 @@ export class Seating {
       const column = nth(this.columns, i);
       const level = nth(this.columnLevels, i);
       const ringMat = nth(this.ringMats, i);
+      const shadow = nth(this.shadows, i);
 
       if (!seat) {
+        shadow.visible = false;
         column.visible = false;
         ringMat.opacity = 0;
 
@@ -329,8 +388,15 @@ export class Seating {
       }
 
       const t = seat.arrive;
-      const eased = this.poseFigure(seat, time);
+      const { eased, move } = this.poseFigure(seat, time);
       const g = seat.figure.group;
+      const shadowScale =
+        t *
+        (move?.scale ?? 1) *
+        (1 - Math.min(1, (move?.lift ?? 0) * SHADOW_LIFT_FADE));
+
+      shadow.visible = shadowScale > 0.001;
+      shadow.scale.setScalar(Math.max(0.001, shadowScale));
       const flash = t > 0 && t < 1 ? Math.sin(t * Math.PI) : 0;
 
       column.visible = flash > 0.01;
@@ -361,13 +427,19 @@ export class Seating {
     });
   }
 
-  private poseFigure(seat: Seat, time: number): number {
+  private poseFigure(seat: Seat, time: number): Posed {
     const t = seat.arrive;
     const k = 1.6;
     const eased = t >= 1 ? 1 : 1 + (k + 1) * (t - 1) ** 3 + k * (t - 1) ** 2;
     const g = seat.figure.group;
-    const bob = Math.sin(time * 1.6 + seat.phase) * 0.025 * t;
+    const sway = t * this.settings.sway;
+    const bob = Math.sin(time * 1.6 + seat.phase) * BOB * sway;
     const move = this.motion?.(seat.player.id) ?? null;
+
+    seat.figure.poseHead(
+      this.settings.head,
+      Math.sin(time * 0.71 + seat.phase) * HEAD_TURN * sway,
+    );
 
     g.position.y = risen(eased) + bob + (move?.lift ?? 0);
     g.scale.setScalar(
@@ -378,13 +450,13 @@ export class Seating {
     g.rotation.set(
       move?.tilt ?? 0,
       Math.atan2(-Math.cos(a), -Math.sin(a)) +
-        Math.sin(time * 0.45 + seat.phase) * 0.18 * t +
+        Math.sin(time * 0.45 + seat.phase) * BODY_SWAY * sway +
         (move?.spin ?? 0),
       0,
       "YXZ",
     );
 
-    return eased;
+    return { eased, move };
   }
 
   state(seatIndex: number): SeatState {

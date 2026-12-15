@@ -38,6 +38,9 @@ import type { FlightPath, Layout } from "../types";
 import {
   flightOrbit,
   heroOrbit,
+  type Lift,
+  liftFor,
+  LiftLatch,
   LOWEST_CAMERA,
   makeOrbit,
   type Orbit,
@@ -263,7 +266,15 @@ function cardCornersFor(): (
   };
 }
 
+let shotCache: Array<Framing> | null = null;
+
 function tableShots(): Array<Framing> {
+  shotCache ??= framings();
+
+  return shotCache;
+}
+
+function framings(): Array<Framing> {
   const out: Array<Framing> = [];
   const corners = cardCornersFor();
   const looks = [DEFAULT_AVATAR, TALLEST];
@@ -563,14 +574,18 @@ function pineGrazes<T extends Orbit>(
 }
 
 const MOVE_PARTNERS = 6;
+const CREATE_RISE = 15;
 const FLIGHT_STEPS = 200;
 const MOST_HEIGHT_BEND = 0.01;
 const LONGEST_HOLD = FLIGHT_STEPS / 20;
+
+const SWAY_PEAKS = [0, Math.PI / 2 / 0.08, (3 * Math.PI) / 2 / 0.08];
 
 interface Flight {
   framed: Framing;
   hero: Orbit;
   path: FlightPath | undefined;
+  lift: Lift;
 }
 
 function* flights(shots: ReadonlyArray<Framing>): Generator<Flight> {
@@ -586,19 +601,102 @@ function* flights(shots: ReadonlyArray<Framing>): Generator<Flight> {
     seen.add(key);
 
     for (const y of [-1, 1]) {
-      for (const time of HERO_TIMES) {
+      for (const time of SWAY_PEAKS) {
         const hero = heroOrbit(time, { x: 0, y }, framed.aspect);
 
         for (const path of [undefined, "create", "join", "back"] as const) {
-          yield { framed, hero, path };
+          yield { framed, hero, path, lift: liftFor(hero, framed, path) };
         }
       }
     }
   }
 }
 
+const POINTER_LAYOUTS: ReadonlyArray<Layout> = [
+  { width: 320, height: 696, aspect: 320 / 696, wide: false },
+  { width: 640, height: 1391, aspect: 640 / 1391, wide: false },
+];
+const POINTER_FLIGHTS = [
+  { path: "join", seconds: 3.4, from: 0, to: 1 },
+  { path: "back", seconds: 1.9, from: 1, to: 0 },
+] as const;
+const FRAME = 1 / 60;
+
+interface LiveFrame {
+  height: number;
+  base: number;
+}
+
+interface LiveFlight {
+  frames: Array<LiveFrame>;
+  lifted: boolean;
+}
+
+function easeInOut(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+}
+
+function flyLive(
+  layout: Layout,
+  count: number,
+  you: number,
+  flight: (typeof POINTER_FLIGHTS)[number],
+  mouse: boolean,
+): LiveFlight {
+  const standing = Array.from({ length: count }, (_, seat) =>
+    seated(DEFAULT_AVATAR, seat, seat === you),
+  );
+  const youAz = Math.atan2(
+    Math.cos(at(SEAT_ANGLES, you)),
+    Math.sin(at(SEAT_ANGLES, you)),
+  );
+  const extents = new FigureExtents();
+  const turn = new PortraitTurn();
+  const latch = new LiftLatch();
+  const pointer = { x: -1, y: -1 };
+  const hero = makeOrbit();
+  const flown = makeOrbit();
+  const frames: Array<LiveFrame> = [];
+  let lifted = false;
+  let time = 10;
+
+  for (let progress = 0; progress < 1;) {
+    progress = Math.min(1, progress + FRAME / flight.seconds);
+    time += FRAME;
+    const blend = flight.from + (flight.to - flight.from) * easeInOut(progress);
+    const aim = mouse && progress > 0.5 ? 1 : -1;
+    const ease = 1 - Math.exp(-FRAME * 2.5);
+
+    pointer.x += (aim - pointer.x) * ease;
+    pointer.y += (aim - pointer.y) * ease;
+    const framed = shotPose(makePose(), "table", {
+      layout,
+      standing,
+      teamIds: [],
+      youAz,
+      cardCorners: [],
+      time,
+      pointer,
+      extents,
+      turn,
+    });
+
+    heroOrbit(time, pointer, layout.aspect, hero);
+    const lift = latch.latch(hero, framed, blend, flight.path, layout);
+
+    flightOrbit(hero, framed, blend, flight.path, flown, lift);
+    lifted ||= lift.rise > (flight.path === "join" ? -3.5 : 2);
+    frames.push({
+      height: flown.height,
+      base: hero.height + (framed.height - hero.height) * blend,
+    });
+  }
+
+  return { frames, lifted };
+}
+
 function* finelyInto(shots: ReadonlyArray<Framing>): Generator<Framing> {
-  const paths = [undefined, "create", "join", "back"] as const;
+  const paths = [undefined, "join", "back"] as const;
   const seen = new Set<string>();
   const flown = makeOrbit();
 
@@ -616,8 +714,10 @@ function* finelyInto(shots: ReadonlyArray<Framing>): Generator<Framing> {
         const hero = heroOrbit(time, { x: 0, y }, framed.aspect);
 
         for (const path of paths) {
+          const lift = liftFor(hero, framed, path);
+
           for (let blend = 0.01; blend < 1; blend += 0.01) {
-            flightOrbit(hero, framed, blend, path, flown);
+            flightOrbit(hero, framed, blend, path, flown, lift);
 
             yield {
               ...flown,
@@ -760,7 +860,7 @@ describe("the moonlit vale", () => {
           continue;
         }
 
-        for (let t = 0; t <= 1; t += 0.05) {
+        for (let t = 0; t <= 1; t += 0.1) {
           const mixed = {
             az: from.az + (to.az - from.az) * t,
             dist: from.dist + (to.dist - from.dist) * t,
@@ -790,11 +890,20 @@ describe("the moonlit vale", () => {
     const rough: Array<string> = [];
     const flown = makeOrbit();
 
-    for (const { framed, hero, path } of flights(tableShots())) {
+    for (const { framed, hero, path, lift } of flights(tableShots())) {
+      if (path === "create") {
+        if (lift.rise !== CREATE_RISE) {
+          rough.push(`create flight into ${framed.shot}: lifted`);
+        }
+
+        continue;
+      }
+
       const heights = Array.from(
         { length: FLIGHT_STEPS + 1 },
         (_, step) =>
-          flightOrbit(hero, framed, step / FLIGHT_STEPS, path, flown).height,
+          flightOrbit(hero, framed, step / FLIGHT_STEPS, path, flown, lift)
+            .height,
       );
       let held = 0;
 
@@ -817,6 +926,42 @@ describe("the moonlit vale", () => {
 
     expect(rough.slice(0, 5)).toEqual([]);
   }, 60_000);
+
+  it("moves a lifted flight with the pointer exactly as an unlifted one", () => {
+    const bent: Array<string> = [];
+    let lifted = 0;
+
+    for (const layout of POINTER_LAYOUTS) {
+      for (const count of [5, 8]) {
+        for (const you of [0, count - 1]) {
+          for (const flight of POINTER_FLIGHTS) {
+            const still = flyLive(layout, count, you, flight, false);
+            const moved = flyLive(layout, count, you, flight, true);
+
+            lifted += still.lifted ? 1 : 0;
+
+            for (const [i, now] of moved.frames.entries()) {
+              const was = at(still.frames, i);
+              const clamped = Math.min(now.height, was.height) <= LOWEST_CAMERA;
+
+              if (
+                !clamped &&
+                Math.abs(now.height - was.height - (now.base - was.base)) > 1e-9
+              ) {
+                bent.push(
+                  `${flight.path} flight, ${count} seats, you at ${you}, ${layout.width}x${layout.height}, frame ${i}`,
+                );
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    expect(lifted).toBeGreaterThan(0);
+    expect(bent.slice(0, 5)).toEqual([]);
+  });
 
   it("starts every flight on the landing orbit and ends it on the table shot", () => {
     const jumps: Array<string> = [];

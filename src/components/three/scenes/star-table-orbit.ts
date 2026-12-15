@@ -1,4 +1,4 @@
-import type { FlightPath, Pointer } from "../types";
+import type { FlightPath, Layout, Pointer } from "../types";
 import { CAMERA_CLEARANCE } from "./vale";
 
 export interface Orbit {
@@ -31,25 +31,89 @@ export function heroOrbit(
   return out;
 }
 
-export function flightOrbit(
+export interface Lift {
+  reach: number;
+  rise: number;
+}
+
+export function makeLift(): Lift {
+  return { reach: 0, rise: 0 };
+}
+
+export function liftFor(
   hero: Readonly<Orbit>,
   framed: Readonly<Orbit>,
-  blend: number,
   path: FlightPath | undefined,
-  out: Orbit = makeOrbit(),
-): Orbit {
-  const flying = blend > 0 && blend < 1;
-  const bow = flying ? Math.sin(Math.PI * blend) : 0;
+  out: Lift = makeLift(),
+): Lift {
   const lift = path === "create" ? 15 : path === "join" ? -3.5 : 2;
-  const reach =
+
+  out.reach =
     path === "create"
       ? -7
       : Math.min(
           3,
           Math.max(0, UNDER_THE_PINES - Math.max(hero.dist, framed.dist)),
         );
+  out.rise = lift + clearingLift(hero, framed, out.reach, lift);
+
+  return out;
+}
+
+export class LiftLatch {
+  readonly lift = makeLift();
+  private fresh = false;
+  private path: FlightPath | undefined;
+  private width = 0;
+  private height = 0;
+
+  latch(
+    hero: Readonly<Orbit>,
+    framed: Readonly<Orbit>,
+    blend: number,
+    path: FlightPath | undefined,
+    layout: Readonly<Layout>,
+  ): Readonly<Lift> {
+    if (blend <= 0 || blend >= 1) {
+      this.fresh = false;
+
+      return this.lift;
+    }
+
+    if (
+      !this.fresh ||
+      path !== this.path ||
+      layout.width !== this.width ||
+      layout.height !== this.height
+    ) {
+      liftFor(hero, framed, path, this.lift);
+      this.fresh = true;
+      this.path = path;
+      this.width = layout.width;
+      this.height = layout.height;
+    }
+
+    return this.lift;
+  }
+}
+
+const NO_LIFT: Readonly<Lift> = Object.freeze(makeLift());
+const sharedLift = makeLift();
+
+export function flightOrbit(
+  hero: Readonly<Orbit>,
+  framed: Readonly<Orbit>,
+  blend: number,
+  path: FlightPath | undefined,
+  out: Orbit = makeOrbit(),
+  lift?: Readonly<Lift>,
+): Orbit {
+  const flying = blend > 0 && blend < 1;
+  const bow = flying ? Math.sin(Math.PI * blend) : 0;
   const swing = path === "join" ? 1.1 : 0;
-  const rise = flying ? lift + clearingLift(hero, framed, reach, lift) : 0;
+  const { reach, rise } = flying
+    ? (lift ?? liftFor(hero, framed, path, sharedLift))
+    : NO_LIFT;
 
   out.az = mix(hero.az, framed.az, blend) + swing * bow;
   out.dist = mix(hero.dist, framed.dist, blend) + reach * bow;
@@ -62,9 +126,11 @@ export function flightOrbit(
 }
 
 const LIFT_SAMPLES = 32;
-const SAMPLED_BOWS = Array.from({ length: LIFT_SAMPLES - 1 }, (_, i) =>
-  Math.sin((Math.PI * (i + 1)) / LIFT_SAMPLES),
+const SAMPLED_BLENDS = Array.from(
+  { length: LIFT_SAMPLES - 1 },
+  (_, i) => (i + 1) / LIFT_SAMPLES,
 );
+const SAMPLED_BOWS = SAMPLED_BLENDS.map((blend) => Math.sin(Math.PI * blend));
 
 function canopyFloor(dist: number): number {
   return Math.max(
@@ -81,8 +147,9 @@ function clearingLift(
 ): number {
   let most = 0;
 
-  for (const [i, bow] of SAMPLED_BOWS.entries()) {
-    const blend = (i + 1) / LIFT_SAMPLES;
+  for (let i = 0; i < SAMPLED_BOWS.length; i++) {
+    const blend = SAMPLED_BLENDS[i] ?? 0;
+    const bow = SAMPLED_BOWS[i] ?? 1;
     const dist = mix(hero.dist, framed.dist, blend) + reach * bow;
     const height = mix(hero.height, framed.height, blend) + lift * bow;
 

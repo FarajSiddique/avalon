@@ -60,7 +60,12 @@ import {
 } from "./table-shots";
 import { EndingView } from "./ending-view";
 import { lightLevels } from "./star-table-lighting";
-import { flightOrbit, heroOrbit, makeOrbit } from "./star-table-orbit";
+import {
+  flightOrbit,
+  heroOrbit,
+  LiftLatch,
+  makeOrbit,
+} from "./star-table-orbit";
 import {
   constellations,
   moonbeam,
@@ -357,6 +362,7 @@ export const createStarTable: CreateConcept = ({
   let turns = 0;
   const hero = makeOrbit();
   const flown = makeOrbit();
+  const lifted = new LiftLatch();
   const framed = makePose();
   const scripted = makePose();
   const target = makePose();
@@ -470,7 +476,14 @@ export const createStarTable: CreateConcept = ({
       hero.az -= turns * Math.PI * 2;
       const path = flight?.path;
 
-      flightOrbit(hero, framed, b, path, flown);
+      flightOrbit(
+        hero,
+        framed,
+        b,
+        path,
+        flown,
+        lifted.latch(hero, framed, b, path, layout),
+      );
       camera.position.set(
         Math.sin(flown.az) * flown.dist,
         flown.height,

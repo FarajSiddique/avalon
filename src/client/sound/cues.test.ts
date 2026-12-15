@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { AMBIENCE_FADE_IN, startAmbience } from "./ambience";
-import { CUE_NAMES, CUES, opensStudy, renderCue, type CueName } from "./cues";
+import {
+  CUE_NAMES,
+  CUES,
+  opensStudy,
+  renderCue,
+  roleStars,
+  type CueName,
+} from "./cues";
 import { createMasterChain } from "./master";
 
 type Event = { kind: string; value: number; time: number };
@@ -225,6 +232,9 @@ const CHOSEN: ReadonlyArray<CueName> = [
   "start",
   "clouds-part",
   "constellation",
+  "constellation-merlin",
+  "constellation-percival",
+  "constellation-evil",
   "clouds-close",
   "confirm",
   "crown",
@@ -295,6 +305,22 @@ describe("cues", () => {
     expect(onsets("approved", 0, true)).toBe(0);
     expect(opensStudy("copy", 0)).toBe(false);
     expect(opensStudy("pick", 0)).toBe(true);
+  });
+
+  it("opens the role card with Merlin's, Percival's or Evil's own stars and the Star harp for the rest of Good", () => {
+    expect(roleStars("merlin")).toBe("constellation-merlin");
+    expect(roleStars("percival")).toBe("constellation-percival");
+    expect(roleStars("servant")).toBe("constellation");
+
+    for (const role of [
+      "assassin",
+      "minion",
+      "mordred",
+      "morgana",
+      "oberon",
+    ] as const) {
+      expect(roleStars(role)).toBe("constellation-evil");
+    }
   });
 
   it("plays the same vote lock and card for either choice", () => {

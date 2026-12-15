@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { noSnapshot, noSubscription } from "@/client/no-subscription";
-import { play, type CueHandle } from "@/client/sound";
+import { play, type CueHandle, type StarCue } from "@/client/sound";
 import { useHoldToReveal } from "@/client/use-hold-to-reveal";
 import { Billow, type Lobe } from "@/components/art/cloud";
 import { makeStars, round, seededRandom } from "@/components/art/seeded";
@@ -102,26 +102,40 @@ export function closeClouds(): void {
   play("clouds-close");
 }
 
-export function useCardStars(open: boolean): void {
+function holdStars(cue: StarCue): () => () => void {
+  return () => {
+    const stars: CueHandle = play(cue);
+
+    return () => stars.stop();
+  };
+}
+
+const STAR_HOLDS: Readonly<Record<StarCue, () => () => void>> = {
+  constellation: holdStars("constellation"),
+  "constellation-merlin": holdStars("constellation-merlin"),
+  "constellation-percival": holdStars("constellation-percival"),
+  "constellation-evil": holdStars("constellation-evil"),
+};
+
+export function useCardStars(
+  open: boolean,
+  stars: StarCue = "constellation",
+): void {
   useSyncExternalStore(
-    open ? holdStars : noSubscription,
+    open ? STAR_HOLDS[stars] : noSubscription,
     noSnapshot,
     noSnapshot,
   );
 }
 
-function holdStars(): () => void {
-  const stars: CueHandle = play("constellation");
-
-  return () => stars.stop();
-}
-
 export function SkyCard({
   children,
   onHold,
+  stars,
 }: {
   children: ReactNode;
   onHold?: () => void;
+  stars?: StarCue;
 }) {
   const hold = useHoldToReveal({
     onReveal: () => {
@@ -132,7 +146,7 @@ export function SkyCard({
   });
   const revealed = hold.revealed;
 
-  useCardStars(revealed);
+  useCardStars(revealed, stars);
 
   return (
     <button

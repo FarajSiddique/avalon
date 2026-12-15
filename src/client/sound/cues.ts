@@ -2,6 +2,7 @@ import { instruments, type Instruments } from "./instruments";
 import { roomInput, type Room } from "./room";
 import { frequency, pitch } from "./scale";
 import { breath, chime, glide, harp, pad, thump } from "./synth";
+import { ROLES, type Role } from "@/shared/roles";
 
 export interface CueOptions {
   delay?: number;
@@ -114,6 +115,25 @@ const openingDrums = ({ drum }: Instruments) => {
   drum(0.58, 116, 0.088);
   drum(0.78, 126, 0.102);
 };
+
+const STAR_TIMES = [0.19, 0.322, 0.43, 0.514, 0.71, 1.117] as const;
+
+function starHarp(
+  star: Instruments["harp"],
+  notes: readonly [number, number, number, number, number, number],
+  level: number,
+  last: number,
+) {
+  STAR_TIMES.forEach((time, index) =>
+    star(
+      time,
+      notes[index] ?? 0,
+      1.63 - time * 0.51,
+      index === STAR_TIMES.length - 1 ? last : level,
+      Math.sin(index * 1.41) * 0.47,
+    ),
+  );
+}
 
 function legacy(
   length: number,
@@ -255,25 +275,53 @@ const sounds = {
     912_153_182,
     ({ harp: star, glass }) => {
       star(0.04, -5, 1.76, 0.057, -0.21);
-      const stars = [
-        [0.19, 0],
-        [0.322, 7],
-        [0.43, 14],
-        [0.514, 9],
-        [0.71, 16],
-        [1.117, 12],
-      ] as const;
-
-      stars.forEach(([time, note], index) =>
-        star(
-          time,
+      starHarp(star, [0, 7, 14, 9, 16, 12], 0.045, 0.063);
+      glass(1.117, 19, 0.87, 0.023, 0.3);
+    },
+  ),
+  "constellation-merlin": cue(
+    "lake",
+    2.6,
+    0.94,
+    7002,
+    ({ choir, glass, harp: star }) => {
+      choir(0.03, [-12, -5, 2, 6], 2.4, 0.014, 0.35);
+      [31, 30, 26, 23, 21, 18].forEach((note, index) =>
+        glass(
+          0.06 + index * 0.13,
           note,
-          1.63 - time * 0.51,
-          index === 5 ? 0.063 : 0.045,
-          Math.sin(index * 1.41) * 0.47,
+          1.1 - index * 0.08,
+          0.026,
+          Math.sin(index * 1.9) * 0.5,
         ),
       );
-      glass(1.117, 19, 0.87, 0.023, 0.3);
+      star(0.84, -12, 1.6, 0.05, 0);
+      star(0.86, 7, 1.5, 0.045, 0.2);
+      glass(0.9, 19, 1.2, 0.03, -0.2);
+    },
+  ),
+  "constellation-percival": cue(
+    "hearth",
+    2.4,
+    1.102,
+    7101,
+    ({ harp: star, bell }) => {
+      star(0.04, -5, 1.76, 0.057, -0.21);
+      starHarp(star, [0, 4, 7, 12, 16, 19], 0.045, 0.063);
+      bell(1.117, 24, 1.1, 0.02, 0.2);
+    },
+  ),
+  "constellation-evil": cue(
+    "lake",
+    2.6,
+    1.102,
+    7301,
+    ({ partial, harp: star, glass }) => {
+      partial(0.01, frequency(7), 1.4, 0.016, 0.55, -0.3, 1, "swell");
+      partial(0.12, frequency(8), 1.3, 0.012, 0.55, 0.3, 1, "swell");
+      star(0.04, -5, 1.7, 0.05, -0.21);
+      starHarp(star, [12, 10, 7, 8, 3, 1], 0.042, 0.06);
+      glass(1.117, 8, 0.9, 0.022, 0.3);
     },
   ),
   "clouds-close": cue("lake", 0.52, 1.164, 53_254, ({ air, drop }) => {
@@ -581,6 +629,9 @@ const STUDY_OPENERS: ReadonlySet<CueName> = new Set<CueName>([
   "start",
   "clouds-part",
   "constellation",
+  "constellation-merlin",
+  "constellation-percival",
+  "constellation-evil",
   "clouds-close",
   "crown",
   "pick",
@@ -647,4 +698,20 @@ export function renderCue(
   spec.render(bus, at, index);
 
   return bus;
+}
+
+export type StarCue =
+  | "constellation"
+  | "constellation-merlin"
+  | "constellation-percival"
+  | "constellation-evil";
+
+export function roleStars(role: Role): StarCue {
+  if (role === "merlin" || role === "percival") {
+    return `constellation-${role}`;
+  }
+
+  return ROLES[role].alignment === "evil"
+    ? "constellation-evil"
+    : "constellation";
 }

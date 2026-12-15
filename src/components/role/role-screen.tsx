@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { cssVars } from "@/client/css-vars";
 import type { RoomClient } from "@/client/room-client";
-import { play } from "@/client/sound";
+import { play, roleStars } from "@/client/sound";
 import { useCountCues } from "@/client/use-count-cues";
 import { useTurnTitle } from "@/client/use-turn-title";
 import type { GameView } from "@/shared/views";
@@ -129,7 +129,7 @@ export function RoleScreen({
         style={at(140)}
       >
         <div className="min-h-0 overflow-y-auto px-4 pt-2 pb-3 lg:px-0 lg:pt-0">
-          <SkyCard onHold={onHold}>
+          <SkyCard onHold={onHold} stars={roleStars(view.you.role)}>
             <RoleFace view={view} />
           </SkyCard>
         </div>

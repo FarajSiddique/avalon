@@ -1,4 +1,13 @@
-import { Color, DoubleSide, Matrix4, type Mesh, Texture, Vector3 } from "three";
+import {
+  Color,
+  DoubleSide,
+  type EventDispatcher,
+  Matrix4,
+  type Mesh,
+  type Object3D,
+  Texture,
+  Vector3,
+} from "three";
 import { describe, expect, it, vi } from "vitest";
 import {
   BODIES,
@@ -99,6 +108,22 @@ function drawing(look: Avatar): string {
   built.dispose();
 
   return parts.toSorted().join("\n");
+}
+
+function resources(group: Object3D): Set<EventDispatcher<{ dispose: object }>> {
+  const found = new Set<EventDispatcher<{ dispose: object }>>();
+
+  group.traverse((node) => {
+    if (isMesh(node)) {
+      found.add(node.geometry);
+
+      for (const material of [node.material].flat()) {
+        found.add(material);
+      }
+    }
+  });
+
+  return found;
 }
 
 function avatar(overrides: Partial<Avatar>): Avatar {
@@ -596,24 +621,16 @@ describe("the figure", () => {
 
   it("frees its geometry and materials on dispose", () => {
     const built = made(avatar({ headwear: "wizard" }));
-    const disposed = new Set<unknown>();
+    const owned = resources(built.group);
+    const disposed = new Set<EventDispatcher<{ dispose: object }>>();
 
-    built.group.traverse((node) => {
-      if (isMesh(node)) {
-        node.geometry.addEventListener("dispose", () =>
-          disposed.add(node.geometry),
-        );
-      }
-    });
+    for (const resource of owned) {
+      resource.addEventListener("dispose", () => disposed.add(resource));
+    }
+
     built.dispose();
-    const all = new Set<unknown>();
 
-    built.group.traverse((node) => {
-      if (isMesh(node)) {
-        all.add(node.geometry);
-      }
-    });
-
-    expect(disposed).toEqual(all);
+    expect(owned.size).toBeGreaterThan(0);
+    expect(disposed).toEqual(owned);
   });
 });

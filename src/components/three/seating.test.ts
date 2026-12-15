@@ -1,5 +1,6 @@
 import {
   Color,
+  type EventDispatcher,
   Group,
   LinearFilter,
   type Mesh,
@@ -280,16 +281,18 @@ describe("seating", () => {
       { headwear: "circlet", body: "female" },
       { headwear: "wizard", cloak: "white" },
     ];
-    let freed = 0;
-    let made = 0;
+    const made = new Set<EventDispatcher<{ dispose: object }>>();
+    const freed = new Set<EventDispatcher<{ dispose: object }>>();
 
     for (const look of looks) {
       const old = figureOf(seating, "a").group;
 
       old.traverse((node) => {
         if (isMesh(node)) {
-          made++;
-          node.geometry.addEventListener("dispose", () => freed++);
+          for (const owned of [node.geometry, node.material].flat()) {
+            made.add(owned);
+            owned.addEventListener("dispose", () => freed.add(owned));
+          }
         }
       });
       seating.set([player("a", look), player("b")]);
@@ -297,7 +300,8 @@ describe("seating", () => {
     }
 
     seating.set([player("a"), player("b")]);
-    expect(freed).toBe(made);
+    expect(made.size).toBeGreaterThan(0);
+    expect(freed).toEqual(made);
     expect(meshCount()).toBe(steady);
   });
 });

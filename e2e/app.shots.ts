@@ -52,6 +52,28 @@ async function capture(page: Page, name: string, width: number) {
   });
 }
 
+async function drawFrames(page: Page, count: number): Promise<void> {
+  await page.evaluate(
+    (frames) =>
+      new Promise<void>((done) => {
+        let drawn = 0;
+
+        const tick = () => {
+          drawn += 1;
+
+          if (drawn >= frames) {
+            done();
+          } else {
+            requestAnimationFrame(tick);
+          }
+        };
+
+        requestAnimationFrame(tick);
+      }),
+    count,
+  );
+}
+
 for (const viewport of VIEWPORTS) {
   test.describe(`app ${viewport.width}`, () => {
     const options = {
@@ -352,21 +374,34 @@ for (const viewport of VIEWPORTS) {
           STAGE_TIMEOUT,
         )
         .toBe(0);
+      await drawFrames(page, 10);
       await opener.click();
       const picker = page.getByRole("dialog", { name: "Your look" });
       const sound = page.getByRole("button", { name: "Sound", exact: true });
+      const panelState = () =>
+        panel.evaluate((el) => ({
+          opacity: getComputedStyle(el).opacity,
+          running: el.getAnimations().length,
+        }));
+
+      const captureQuiet = async (name: string) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await capture(page, name, viewport.width);
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+      };
 
       await expect(picker).toBeVisible();
+      await drawFrames(page, 10);
       await sound.click();
       await expect(sound).toHaveAttribute("aria-pressed", "true");
-      await capture(page, "11-lobby-look-sound", viewport.width);
+      await captureQuiet("11-lobby-look-sound");
+      await expect.poll(panelState).toEqual({ opacity: "0", running: 0 });
       await page.keyboard.press("Escape");
       await expect(picker).toHaveCount(0);
       await expect(opener).toBeFocused();
-      await capture(page, "11-lobby-look-closed", viewport.width);
-      expect(await panel.evaluate((el) => getComputedStyle(el).opacity)).toBe(
-        "1",
-      );
+      expect(await panelState()).toEqual({ opacity: "1", running: 0 });
+      await drawFrames(page, 10);
+      await captureQuiet("11-lobby-look-closed");
       await sound.click();
       const video = page.video();
 

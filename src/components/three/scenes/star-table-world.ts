@@ -3,7 +3,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
-  Color,
   CylinderGeometry,
   DoubleSide,
   Group,
@@ -19,63 +18,9 @@ import {
   Vector3,
 } from "three";
 import { sparklePath } from "@/components/art/seeded";
-import { at, bufferAttribute, context2d, fillPath } from "../guards";
-import { type Bin, fbm2, seededRandom } from "../kit";
+import { at, context2d, fillPath } from "../guards";
+import { type Bin, seededRandom } from "../kit";
 import type { Palette } from "../palette";
-import { standard } from "../props";
-
-export function clearing(bin: Bin, p: Palette): Mesh {
-  const geometry = new PlaneGeometry(180, 180, 90, 90).toNonIndexed();
-
-  geometry.rotateX(-Math.PI / 2);
-  const pos = bufferAttribute(geometry, "position");
-
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const d = Math.hypot(x, z);
-    const rise = d > 16 ? Math.min(6, (d - 16) * 0.12) : 0;
-
-    pos.setY(i, (fbm2(x * 0.12, z * 0.12) - 0.5) * 0.7 + rise);
-  }
-
-  const colors = new Float32Array(pos.count * 3);
-  const c = new Color();
-
-  for (let f = 0; f < pos.count / 3; f++) {
-    let x = 0;
-    let z = 0;
-
-    for (let v = 0; v < 3; v++) {
-      x += pos.getX(f * 3 + v) / 3;
-      z += pos.getZ(f * 3 + v) / 3;
-    }
-
-    const d = Math.hypot(x, z);
-
-    if (d < 5) {
-      c.copy(p["ground-lit-2"]);
-    } else if (d < 9) {
-      c.copy(p["ground-lit-1"]).lerp(p["ground-lit-2"], (9 - d) / 4);
-    } else {
-      c.copy(p.ground).lerp(p["ground-lit-1"], Math.max(0, (16 - d) / 7));
-    }
-
-    c.multiplyScalar(0.85 + fbm2(x * 0.5, z * 0.5) * 0.3);
-
-    for (let v = 0; v < 3; v++) {
-      colors.set([c.r, c.g, c.b], (f * 3 + v) * 3);
-    }
-  }
-
-  geometry.setAttribute("color", new BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
-
-  return new Mesh(
-    bin.add(geometry),
-    standard(bin, new Color(1, 1, 1), { vertexColors: true }),
-  );
-}
 
 export function runeMap(bin: Bin): CanvasTexture {
   const size = 128;

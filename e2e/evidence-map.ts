@@ -5,6 +5,7 @@ export const ALL: ReadonlyArray<string> = [
   "src/components/art/**",
   "src/components/three/*.ts",
   "src/components/three/scenes/star-table*.ts",
+  "src/components/three/scenes/vale.ts",
   "src/components/lobby/{names,alignment-tag,disclosure}.{ts,tsx}",
   "src/client/**",
   "src/shared/**",
@@ -129,6 +130,7 @@ export const GROUPS = {
     "src/components/table/lady-*.{ts,tsx}",
     "src/components/table/use-lady-pick.ts",
   ],
+  "@vale": ["e2e/vale.shots.ts"],
   "@stats": [
     "e2e/stats.shots.ts",
     "e2e/scene-stats.ts",

@@ -342,10 +342,19 @@ async function expectEveryOption(page: Page) {
       ...document.querySelectorAll<HTMLElement>("[data-picker] [data-look]"),
     ];
 
+    const boxes = [
+      ["page", document.documentElement],
+      ["sheet", document.querySelector("[data-picker]")],
+      ["body", document.querySelector(".sl-look-sheet__body")],
+    ] as const;
+
     return {
-      overflow:
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
+      overflow: Object.fromEntries(
+        boxes.map(([name, el]) => [
+          name,
+          el ? el.scrollWidth - el.clientWidth : -1,
+        ]),
+      ),
       small: options.flatMap((el) => {
         const box = el.getBoundingClientRect();
 
@@ -363,7 +372,11 @@ async function expectEveryOption(page: Page) {
     };
   });
 
-  expect(fit).toEqual({ overflow: 0, small: [], clipped: [] });
+  expect(fit).toEqual({
+    overflow: { page: 0, sheet: 0, body: 0 },
+    small: [],
+    clipped: [],
+  });
 }
 
 for (const viewport of [
@@ -464,6 +477,58 @@ test("the look picker works from the keyboard and hands focus back", async ({
     .getByRole("button", { name: "Close your look" })
     .click({ position: { x: 10, y: 300 } });
   await expect(picker(page)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test("the sound switch never leads focus out of the look picker", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    viewport: { width: 1440, height: 900 },
+  });
+
+  await createRoom(page, "Wren");
+  const opener = page.getByRole("button", { name: /^Your look/ });
+  const sound = page.getByRole("button", { name: "Sound", exact: true });
+  const first = picker(page).locator('[data-look="body:male"]');
+  const done = picker(page).getByRole("button", { name: "Done" });
+
+  await opener.click();
+  await expect(picker(page)).toBeFocused();
+  await sound.click();
+  await expect(sound).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
+  await sound.click();
+  await page.keyboard.press("Shift+Tab");
+  await expect(done).toBeFocused();
+  await sound.focus();
+  await page.keyboard.press("Escape");
+  await expect(picker(page)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test("the room panel is back at once when the look picker closes after the flight in", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    reducedMotion: "no-preference",
+  });
+
+  await createRoom(page, "Wren");
+  const panel = page.getByRole("region", { name: "Room", exact: true });
+  const opener = page.getByRole("button", { name: /^Your look/ });
+  const shown = () =>
+    panel.evaluate((el) => ({
+      opacity: getComputedStyle(el).opacity,
+      running: el.getAnimations().length,
+    }));
+
+  await expect.poll(shown, STAGE_TIMEOUT).toEqual({ opacity: "1", running: 0 });
+  await opener.click();
+  await picker(page).getByRole("button", { name: "Done" }).click();
+  await expect(picker(page)).toHaveCount(0);
+  expect(await shown()).toEqual({ opacity: "1", running: 0 });
   await expect(opener).toBeFocused();
 });
 

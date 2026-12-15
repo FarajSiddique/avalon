@@ -145,6 +145,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
       - uses: actions/download-artifact@v8
         with:
           pattern: evidence-pr-${{ github.event.pull_request.number }}-*
@@ -228,10 +231,14 @@ jobs:
               fi
             done
           } > body.md
+          node "$GITHUB_WORKSPACE/scripts/evidence-comment.mjs" --body body.md \
+            --folder "$GITHUB_SERVER_URL/$GH_REPO/tree/ci-evidence/$dir" --out comment.md
       - uses: actions/upload-artifact@v7
         with:
           name: evidence-body
-          path: ${{ runner.temp }}/pub/body.md
+          path: ${{ runner.temp }}/pub/comment.md
+          if-no-files-found: error
+          overwrite: true
           retention-days: 1
 
   evidence-comment:
@@ -259,7 +266,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           SUMMARY: ${{ needs.evidence-select.outputs.summary }}
           SHA: ${{ github.event.pull_request.head.sha }}
-          BODY_FILE: ${{ runner.temp }}/body/body.md
+          BODY_FILE: ${{ runner.temp }}/body/comment.md
           PAYLOAD: ${{ runner.temp }}/payload.json
         run: |
           marker='<!-- avalon-evidence -->'

@@ -1,100 +1,76 @@
-import { pitch } from "./scale";
+import { instruments } from "./instruments";
+import { roomInput } from "./room";
 
-const CRACKLE_SECONDS = 11.7;
-const NOISE_SECONDS = 7.3;
-const SILENT = 0.0001;
-
-export const AMBIENCE_FADE_IN = 2.5;
+export const AMBIENCE_FADE_IN = 0.84;
 export const AMBIENCE_FADE_OUT = 1.2;
 
-function seeded(seed: number): () => number {
-  let state = seed >>> 0;
+const PHRASE_SECONDS = 20.35;
+const LEVEL = 1.51 * 1.25;
+const LUTE = [
+  [1, -12],
+  [1.14, -5],
+  [2.46, 2],
+  [3.32, 0],
+  [8.43, -17],
+  [8.59, -5],
+  [9.81, 0],
+  [11.6, -3],
+  [15.28, -12],
+  [15.38, -5],
+  [16.11, 2],
+  [17.75, -5],
+  [18.28, 0],
+] as const;
 
-  return () => {
-    state = (state + 0x6d_2b_79_f5) >>> 0;
-    let t = state;
+function hearth(bus: GainNode, at: number, phrase: number): void {
+  const { air, random, lute, sing } = instruments(bus, at, 59_160 + phrase);
 
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  for (let i = 0; i < 11; i += 1) {
+    const time = i * 1.85 + random() * 0.6;
 
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
-
-function crackleBuffer(context: BaseAudioContext): AudioBuffer {
-  const rate = context.sampleRate;
-  const length = Math.floor(rate * CRACKLE_SECONDS);
-  const buffer = context.createBuffer(1, length, rate);
-  const data = buffer.getChannelData(0);
-  const random = seeded(0x51_ab_1e);
-
-  const pop = (start: number, amp: number, tau: number) => {
-    const decay = tau * rate;
-    const span = Math.ceil(decay * 6);
-
-    for (let k = 0; k < span; k += 1) {
-      const index = (start + k) % length;
-
-      data[index] =
-        (data[index] ?? 0) + amp * (random() * 2 - 1) * Math.exp(-k / decay);
-    }
-  };
-
-  let time = 0;
-
-  while (time < CRACKLE_SECONDS) {
-    const start = Math.floor(time * rate);
-
-    if (random() < 0.18) {
-      const count = 3 + Math.floor(random() * 4);
-
-      for (let i = 0; i < count; i += 1) {
-        pop(
-          start + Math.floor(random() * 0.12 * rate),
-          0.25 + random() * 0.5,
-          0.0012 + random() * 0.003,
-        );
-      }
-    } else {
-      pop(start, 0.15 + random() ** 2 * 0.85, 0.0015 + random() * 0.006);
-    }
-
-    time += 0.05 + random() ** 1.6 * 0.6;
+    air(
+      time,
+      4.5,
+      175 + random() * 80,
+      290,
+      0.049,
+      1.7,
+      0.55,
+      random() - 0.5,
+      "swell",
+    );
+    air(time, 3.7, 640, 260, 0.014, 1.5, 0.55, random() - 0.5, "swell");
   }
 
-  return buffer;
-}
+  for (let i = 0; i < 88; i += 1) {
+    const time = random() * PHRASE_SECONDS;
+    const pan = random() * 1.3 - 0.65;
+    const level = 0.009 + 0.072 * random() ** 3;
 
-function noise(context: BaseAudioContext): AudioBuffer {
-  const length = Math.floor(context.sampleRate * NOISE_SECONDS);
-  const buffer = context.createBuffer(1, length, context.sampleRate);
-  const data = buffer.getChannelData(0);
-  const random = seeded(0x7e_11);
+    air(
+      time,
+      0.013 + random() * 0.045,
+      950 + random() * 2450,
+      520,
+      level,
+      0.001,
+      0.68,
+      pan,
+    );
 
-  for (let i = 0; i < length; i += 1) {
-    data[i] = random() * 2 - 1;
+    if (random() < 0.23) {
+      air(time + 0.028, 0.021, 3250, 860, level * 0.46, 0.001, 0.8, pan);
+    }
   }
 
-  return buffer;
-}
+  for (const [time, note] of LUTE) {
+    if (phrase === 0 || random() > 0.35) {
+      lute(time, note, 3.7, 0.014, Math.sin(time) * 0.41);
+    }
+  }
 
-function lfo(
-  context: BaseAudioContext,
-  target: AudioParam,
-  hz: number,
-  depth: number,
-  at: number,
-): OscillatorNode {
-  const osc = context.createOscillator();
-
-  osc.frequency.value = hz;
-  const amount = context.createGain();
-
-  amount.gain.value = depth;
-  osc.connect(amount).connect(target);
-  osc.start(at);
-
-  return osc;
+  sing("viol", 3.8, -12, 6.9, 0.004, -0.2, 3.2);
+  sing("viol", 11.4, -17, 8.9, 0.004, 0.1, 3.7);
 }
 
 export interface AmbienceHandle {
@@ -106,110 +82,57 @@ export function startAmbience(
   out: AudioNode,
   at = context.currentTime,
 ): AmbienceHandle {
-  const sources: Array<AudioScheduledSourceNode> = [];
   const bus = context.createGain();
 
-  bus.gain.setValueAtTime(SILENT, at);
-  bus.gain.exponentialRampToValueAtTime(1, at + AMBIENCE_FADE_IN);
-  bus.connect(out);
-
-  const crackle = context.createBufferSource();
-
-  crackle.buffer = crackleBuffer(context);
-  crackle.loop = true;
-  const crackleTone = context.createBiquadFilter();
-
-  crackleTone.type = "bandpass";
-  crackleTone.frequency.value = 2400;
-  crackleTone.Q.value = 0.5;
-  const crackleLevel = context.createGain();
-
-  crackleLevel.gain.value = 0.16;
-  crackle.connect(crackleTone).connect(crackleLevel).connect(bus);
-  crackle.start(at);
-  sources.push(crackle);
-
-  const noiseBuffer = noise(context);
-  const roar = context.createBufferSource();
-
-  roar.buffer = noiseBuffer;
-  roar.loop = true;
-  const roarTone = context.createBiquadFilter();
-
-  roarTone.type = "lowpass";
-  roarTone.frequency.value = 240;
-  roarTone.Q.value = 0.4;
-  const roarLevel = context.createGain();
-
-  roarLevel.gain.value = 0.035;
-  roar.connect(roarTone).connect(roarLevel).connect(bus);
-  sources.push(lfo(context, roarLevel.gain, 0.13, 0.012, at));
-  roar.start(at);
-  sources.push(roar);
-
-  const wind = context.createBufferSource();
-
-  wind.buffer = noiseBuffer;
-  wind.loop = true;
-  const windTone = context.createBiquadFilter();
-
-  windTone.type = "bandpass";
-  windTone.frequency.value = 420;
-  windTone.Q.value = 0.7;
-  const windLevel = context.createGain();
-
-  windLevel.gain.value = 0.012;
-  wind.connect(windTone).connect(windLevel).connect(bus);
-  wind.start(at, NOISE_SECONDS / 2);
-  sources.push(
-    lfo(context, windTone.frequency, 0.045, 160, at),
-    lfo(context, windLevel.gain, 0.07, 0.006, at),
-    wind,
-  );
-
-  const bedTone = context.createBiquadFilter();
-
-  bedTone.type = "lowpass";
-  bedTone.frequency.value = 900;
-  bedTone.connect(bus);
-  [
-    { degree: -5, level: 0.009, rate: 0.051 },
-    { degree: -2, level: 0.006, rate: 0.067 },
-    { degree: 0, level: 0.004, rate: 0.083 },
-  ].forEach(({ degree, level, rate }) => {
-    const osc = context.createOscillator();
-
-    osc.type = "sine";
-    osc.frequency.value = pitch(degree);
-    const gain = context.createGain();
-
-    gain.gain.value = level;
-    osc.connect(gain).connect(bedTone);
-    sources.push(lfo(context, gain.gain, rate, level * 0.6, at));
-    osc.start(at);
-    sources.push(osc);
-  });
+  bus.connect(roomInput(out, "hearth"));
+  bus.gain.setValueAtTime(0, at);
+  bus.gain.linearRampToValueAtTime(LEVEL, at + AMBIENCE_FADE_IN);
 
   let stopped = false;
 
+  function schedule(start: number, phrase: number): ConstantSourceNode {
+    hearth(bus, start, phrase);
+    const marker = context.createConstantSource();
+    const next = start + PHRASE_SECONDS;
+
+    marker.offset.value = 0;
+    marker.connect(bus);
+
+    marker.onended = () => {
+      if (stopped) {
+        return;
+      }
+
+      try {
+        clock = schedule(Math.max(context.currentTime, next), phrase + 1);
+      } catch {
+        stopped = true;
+      }
+    };
+
+    marker.start(start);
+    marker.stop(next - 2);
+
+    return marker;
+  }
+
+  let clock = schedule(at, 0);
+
   return {
-    stop: (seconds = AMBIENCE_FADE_OUT) => {
+    stop(seconds = AMBIENCE_FADE_OUT) {
       if (stopped) {
         return;
       }
 
       stopped = true;
       const now = context.currentTime;
+      const level = bus.gain.value;
 
       bus.gain.cancelScheduledValues(now);
-      bus.gain.setValueAtTime(Math.max(bus.gain.value, SILENT), now);
-      bus.gain.exponentialRampToValueAtTime(SILENT, now + seconds);
-
-      for (const source of sources) {
-        try {
-          source.stop(now + seconds + 0.05);
-        } catch {}
-      }
+      bus.gain.setValueAtTime(level, now);
+      bus.gain.linearRampToValueAtTime(0, now + seconds);
+      clock.onended = () => bus.disconnect();
+      clock.stop(now + seconds + 0.01);
     },
   };
 }

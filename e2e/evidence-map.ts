@@ -166,6 +166,7 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@7-timer",
   "@7-timeout",
   "@200-figures",
+  "@3e-long-names",
 ];
 
 export const WIDTHS = [390, 1440] as const;

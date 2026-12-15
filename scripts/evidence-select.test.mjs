@@ -168,7 +168,7 @@ describe("the map and the shots tests", () => {
 describe("runnersFor", () => {
   const runners = runnersFor(EVERY);
 
-  test("each game screen gets a runner per width, and the other screens share one", () => {
+  test("each game screen and the figures get a runner per width, and the other screens share one", () => {
     expect(runners.map((r) => r.name)).toEqual([
       "pages",
       "3a-role-390",
@@ -185,6 +185,8 @@ describe("runnersFor", () => {
       "4c-charm-1440",
       "5c-lady-390",
       "5c-lady-1440",
+      "200-figures-390",
+      "200-figures-1440",
       "7-timer-390",
       "7-timer-1440",
       "7-timeout-390",

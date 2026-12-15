@@ -165,6 +165,7 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@5c-lady",
   "@7-timer",
   "@7-timeout",
+  "@200-figures",
 ];
 
 export const WIDTHS = [390, 1440] as const;

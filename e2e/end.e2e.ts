@@ -630,8 +630,10 @@ test("the scene draws a hit and a miss the same until the strike and compiles no
 });
 
 const SKIPS = {
-  "the Skip button": (page: Page) =>
-    round(page).getByRole("button", { name: "Skip" }).click(),
+  "the Skip button": async (page: Page) => {
+    await round(page).getByRole("button", { name: "Skip" }).focus();
+    await page.keyboard.press("Enter");
+  },
   Escape: (page: Page) => page.keyboard.press("Escape"),
   "a tap on the table": (page: Page) => page.mouse.click(195, 300),
 };

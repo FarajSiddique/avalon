@@ -1,16 +1,24 @@
 import {
   AdditiveBlending,
+  BufferAttribute,
+  type BufferGeometry,
   CanvasTexture,
   CircleGeometry,
-  type Color,
+  Color,
   Group,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   type Object3D,
   PlaneGeometry,
+  Quaternion,
   RingGeometry,
   SRGBColorSpace,
+  type Texture,
+  Vector3,
 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { QUEST_COUNT } from "@/shared/constants";
 import { at as nth } from "../guards";
 import { type Bin, glowTexture } from "../kit";
@@ -39,6 +47,7 @@ const RISE_SPREAD = 0.4;
 const RISE_DEPTH = 0.3;
 const CHANGE = 0.6;
 const FILL = 0.32;
+const SHOWN = 0.001;
 
 const TONE_LEVEL: Record<MoonTone, number> = {
   dim: 0.5,
@@ -59,21 +68,17 @@ const HALO_LEVEL: Record<MoonTone, number> = {
 interface Moon {
   pivot: Group;
   face: Mesh<CircleGeometry, MeshBasicMaterial>;
-  outer: Mesh<RingGeometry, MeshBasicMaterial>;
-  inner: Mesh<RingGeometry, MeshBasicMaterial>;
-  halo: Mesh<PlaneGeometry, MeshBasicMaterial>;
   shown: TrackMoon | null;
   look: MoonFace | null;
   change: number;
 }
 
 interface Stone {
-  pivot: Group;
-  ember: Mesh;
-  warn: Mesh<RingGeometry, MeshBasicMaterial>;
   fill: number;
   warning: number;
 }
+
+const HIDDEN = new Matrix4().makeScale(0, 0, 0);
 
 export class QuestTrackView {
   private group = new Group();
@@ -81,11 +86,20 @@ export class QuestTrackView {
   private signature = "";
   private moons: Array<Moon> = [];
   private stones: Array<Stone> = [];
+  private halos: InstancedMesh;
+  private stoneBeds: InstancedMesh;
+  private embers: InstancedMesh;
+  private warnings: InstancedMesh;
   private rise = 0;
   private placedAz = Number.NaN;
   private textures = new Map<string, CanvasTexture>();
-  private rimMat: MeshBasicMaterial;
-  private rimDarkMat: MeshBasicMaterial;
+  private rim: Color;
+  private matrix = new Matrix4();
+  private spin = new Quaternion();
+  private at = new Vector3();
+  private size = new Vector3();
+  private glow = new Color();
+  private up = new Vector3(0, 1, 0);
 
   constructor(
     private p: Palette,
@@ -98,19 +112,8 @@ export class QuestTrackView {
   ) {
     parent.add(this.group);
     this.group.name = "quest-track";
-    const rim = metal.clone().multiplyScalar(rimLevel(inlay));
-
-    this.rimMat = bin.add(new MeshBasicMaterial({ color: rim }));
-    this.rimDarkMat = bin.add(
-      new MeshBasicMaterial({ color: rim.clone().multiplyScalar(0.55) }),
-    );
-    const halo = glowTexture(bin, 1.8);
-    const faceGeo = bin.add(new CircleGeometry(MOON_SIZE * 0.9, 40));
-    const outerGeo = bin.add(new RingGeometry(MOON_SIZE * 0.88, MOON_SIZE, 48));
-    const innerGeo = bin.add(
-      new RingGeometry(MOON_SIZE * 0.72, MOON_SIZE * 0.79, 48),
-    );
-    const haloGeo = bin.add(new PlaneGeometry(MOON_SIZE * 4, MOON_SIZE * 4));
+    this.rim = metal.clone().multiplyScalar(rimLevel(inlay));
+    const faceGeo = bin.add(new CircleGeometry(MOON_SIZE, 48));
 
     for (let i = 0; i < QUEST_COUNT; i++) {
       const pivot = new Group();
@@ -118,100 +121,80 @@ export class QuestTrackView {
       pivot.name = "quest-moon";
       pivot.visible = false;
       const face = new Mesh(faceGeo, bin.add(new MeshBasicMaterial()));
-      const outer = new Mesh(outerGeo, this.rimMat);
-      const inner = new Mesh(innerGeo, this.rimMat);
-      const halos = new Mesh(
-        haloGeo,
-        bin.add(
-          new MeshBasicMaterial({
-            map: halo,
-            transparent: true,
-            depthWrite: false,
-            blending: AdditiveBlending,
-            opacity: 0,
-          }),
-        ),
-      );
 
-      for (const [mesh, y] of [
-        [halos, -0.004],
-        [face, 0],
-        [outer, 0.006],
-        [inner, 0.006],
-      ] as const) {
-        mesh.rotation.x = -Math.PI / 2;
-        mesh.position.y = y;
-        pivot.add(mesh);
-      }
-
+      face.rotation.x = -Math.PI / 2;
+      pivot.add(face);
       this.group.add(pivot);
-      this.moons.push({
-        pivot,
-        face,
-        outer,
-        inner,
-        halo: halos,
-        shown: null,
-        look: null,
-        change: 1,
-      });
+      this.moons.push({ pivot, face, shown: null, look: null, change: 1 });
     }
 
-    const holeGeo = bin.add(new CircleGeometry(STONE_SIZE * 0.66, 24));
-    const ringGeo = bin.add(
-      new RingGeometry(STONE_SIZE * 0.66, STONE_SIZE, 28),
+    this.halos = this.instanced(
+      "quest-moon-halos",
+      flat(new PlaneGeometry(MOON_SIZE * 4, MOON_SIZE * 4), -0.004),
+      glowMaterial(glowTexture(bin, 1.8)),
+      QUEST_COUNT,
+      true,
     );
-    const emberGeo = bin.add(new CircleGeometry(STONE_SIZE * 0.5, 4));
-    const warnGeo = bin.add(
-      new RingGeometry(STONE_SIZE * 1.18, STONE_SIZE * 1.42, 32),
+    this.stoneBeds = this.instanced(
+      "rejection-stones",
+      stoneBed(p),
+      new MeshBasicMaterial({ vertexColors: true }),
+      STONE_COUNT,
     );
-    const holeMat = bin.add(new MeshBasicMaterial({ color: p["sky-top"] }));
-    const ringMat = bin.add(
-      new MeshBasicMaterial({ color: p.stone.clone().multiplyScalar(0.9) }),
-    );
-    const emberMat = bin.add(
+    this.embers = this.instanced(
+      "rejection-embers",
+      flat(new CircleGeometry(STONE_SIZE * 0.5, 4), 0.003),
       new MeshBasicMaterial({
         color: p["fire-outer"].clone().multiplyScalar(0.95),
       }),
+      STONE_COUNT,
+    );
+    this.warnings = this.instanced(
+      "rejection-warnings",
+      flat(new RingGeometry(STONE_SIZE * 1.18, STONE_SIZE * 1.42, 32), 0.001),
+      new MeshBasicMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        color: p.fail,
+      }),
+      STONE_COUNT,
+      true,
     );
 
     for (let i = 0; i < STONE_COUNT; i++) {
-      const pivot = new Group();
-
-      pivot.name = "rejection-stone";
-      pivot.visible = false;
-      const hole = new Mesh(holeGeo, holeMat);
-      const ring = new Mesh(ringGeo, ringMat);
-      const ember = new Mesh(emberGeo, emberMat);
-      const warn = new Mesh(
-        warnGeo,
-        bin.add(
-          new MeshBasicMaterial({
-            color: p.fail,
-            transparent: true,
-            depthWrite: false,
-            blending: AdditiveBlending,
-            opacity: 0,
-          }),
-        ),
-      );
-
-      for (const [mesh, y] of [
-        [hole, 0],
-        [ring, 0.001],
-        [ember, 0.003],
-        [warn, 0.001],
-      ] as const) {
-        mesh.rotation.x = -Math.PI / 2;
-        mesh.position.y = y;
-        pivot.add(mesh);
-      }
-
-      ember.visible = false;
-      warn.visible = false;
-      this.group.add(pivot);
-      this.stones.push({ pivot, ember, warn, fill: 0, warning: 0 });
+      this.stones.push({ fill: 0, warning: 0 });
     }
+  }
+
+  private instanced(
+    name: string,
+    geometry: BufferGeometry,
+    material: MeshBasicMaterial,
+    count: number,
+    tinted = false,
+  ): InstancedMesh {
+    const mesh = new InstancedMesh(
+      this.bin.add(geometry),
+      this.bin.add(material),
+      count,
+    );
+
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+
+    for (let i = 0; i < count; i++) {
+      mesh.setMatrixAt(i, HIDDEN);
+
+      if (tinted) {
+        mesh.setColorAt(i, this.glow.setScalar(0));
+      }
+    }
+
+    this.group.add(mesh);
+
+    return mesh;
   }
 
   set(track: TrackPlay | null): void {
@@ -264,7 +247,7 @@ export class QuestTrackView {
     }
 
     this.updateMoons(dt, youAz, held, cut);
-    this.updateStones(dt, cut);
+    this.updateStones(dt, youAz, cut);
   }
 
   private place(youAz: number): void {
@@ -272,12 +255,6 @@ export class QuestTrackView {
       const at = moonSpot(youAz, i);
 
       moon.pivot.position.set(at.x, TRACK_TOP, at.z);
-    });
-    this.stones.forEach((stone, i) => {
-      const at = stoneSpot(youAz, i);
-
-      stone.pivot.position.set(at.x, TRACK_TOP, at.z);
-      stone.pivot.rotation.y = youAz;
     });
   }
 
@@ -288,6 +265,7 @@ export class QuestTrackView {
     cut: boolean,
   ): void {
     const wanted = this.track?.moons ?? [];
+    let glowing = false;
 
     this.moons.forEach((moon, i) => {
       const want = wanted[i] ?? null;
@@ -312,9 +290,11 @@ export class QuestTrackView {
         ? staggered(this.rise, i, QUEST_COUNT, RISE_SPREAD)
         : 0;
 
-      moon.pivot.visible = level > 0.001;
+      moon.pivot.visible = level > SHOWN;
 
       if (!moon.pivot.visible || !moon.look) {
+        this.halos.setMatrixAt(i, HIDDEN);
+
         return;
       }
 
@@ -328,16 +308,29 @@ export class QuestTrackView {
           : 1 + 0.28 * Math.sin(Math.PI * c);
       const shake =
         look.tone === "fail" ? Math.sin(c * Math.PI * 7) * 0.14 * flash : 0;
+      const tone = TONE_LEVEL[look.tone];
+      const halo = (HALO_LEVEL[look.tone] + 0.7 * flash) * up;
 
       moon.pivot.position.y = TRACK_TOP - (1 - up) * RISE_DEPTH;
       moon.pivot.rotation.y = youAz + shake;
-      moon.pivot.scale.setScalar(Math.max(0.001, up * pop));
-      moon.face.material.color.setScalar(
-        TONE_LEVEL[look.tone] + 0.45 * flash * flash,
-      );
-      moon.halo.material.opacity = (HALO_LEVEL[look.tone] + 0.7 * flash) * up;
-      moon.halo.visible = moon.halo.material.opacity > 0.001;
+      moon.pivot.scale.setScalar(Math.max(SHOWN, up * pop));
+      moon.face.material.color.setScalar((tone + 0.45 * flash * flash) / tone);
+
+      if (halo > SHOWN) {
+        glowing = true;
+        moon.pivot.updateMatrix();
+        this.halos.setMatrixAt(i, moon.pivot.matrix);
+        this.halos.setColorAt(
+          i,
+          this.glow.copy(this.haloColor(look.tone)).multiplyScalar(halo),
+        );
+      } else {
+        this.halos.setMatrixAt(i, HIDDEN);
+      }
     });
+
+    this.halos.visible = glowing;
+    touch(this.halos);
   }
 
   private dress(moon: Moon, look: MoonFace): void {
@@ -348,12 +341,6 @@ export class QuestTrackView {
     moon.look = look;
     moon.face.material.map = this.texture(look);
     moon.face.material.needsUpdate = true;
-    const rim = look.tone === "dark" ? this.rimDarkMat : this.rimMat;
-
-    moon.outer.material = rim;
-    moon.inner.material = rim;
-    moon.inner.visible = look.rims === 2;
-    moon.halo.material.color.copy(this.haloColor(look.tone));
   }
 
   private haloColor(tone: MoonTone): Color {
@@ -367,10 +354,14 @@ export class QuestTrackView {
     }
   }
 
-  private updateStones(dt: number, cut: boolean): void {
+  private updateStones(dt: number, youAz: number, cut: boolean): void {
     const looks = this.track ? stoneLooks(this.track.rejections) : null;
     const step = cut ? 1 : dt / FILL;
+    let standing = false;
+    let burning = false;
+    let warning = false;
 
+    this.spin.setFromAxisAngle(this.up, youAz);
     this.stones.forEach((stone, i) => {
       const look = looks ? nth(looks, i) : null;
 
@@ -381,33 +372,75 @@ export class QuestTrackView {
 
       const level = staggered(this.rise, i, STONE_COUNT, RISE_SPREAD);
 
-      stone.pivot.visible = level > 0.001;
+      if (level <= SHOWN) {
+        this.stoneBeds.setMatrixAt(i, HIDDEN);
+        this.embers.setMatrixAt(i, HIDDEN);
+        this.warnings.setMatrixAt(i, HIDDEN);
 
-      if (!stone.pivot.visible) {
         return;
       }
 
       const up = easeOut(level);
+      const spot = stoneSpot(youAz, i);
+      const y = TRACK_TOP - (1 - up) * RISE_DEPTH;
 
-      stone.pivot.position.y = TRACK_TOP - (1 - up) * RISE_DEPTH;
-      stone.pivot.scale.setScalar(Math.max(0.001, up));
-      stone.ember.visible = stone.fill > 0.001;
-      stone.ember.scale.setScalar(Math.max(0.001, easeOutBack(stone.fill)));
-      stone.warn.visible = stone.warning > 0.001;
-      stone.warn.material.opacity = 0.85 * stone.warning;
+      standing = true;
+      this.at.set(spot.x, y, spot.z);
+      this.stoneBeds.setMatrixAt(i, this.placed(Math.max(SHOWN, up)));
+
+      if (stone.fill > SHOWN) {
+        burning = true;
+        this.embers.setMatrixAt(
+          i,
+          this.placed(Math.max(SHOWN, up * easeOutBack(stone.fill))),
+        );
+      } else {
+        this.embers.setMatrixAt(i, HIDDEN);
+      }
+
+      if (stone.warning > SHOWN) {
+        warning = true;
+        this.warnings.setMatrixAt(i, this.placed(Math.max(SHOWN, up)));
+        this.warnings.setColorAt(
+          i,
+          this.glow.copy(this.p.fail).multiplyScalar(0.85 * stone.warning),
+        );
+      } else {
+        this.warnings.setMatrixAt(i, HIDDEN);
+      }
     });
+
+    this.stoneBeds.visible = standing;
+    this.embers.visible = burning;
+    this.warnings.visible = warning;
+    touch(this.stoneBeds);
+    touch(this.embers);
+    touch(this.warnings);
+  }
+
+  private placed(scale: number): Matrix4 {
+    return this.matrix.compose(this.at, this.spin, this.size.setScalar(scale));
   }
 
   private texture(look: MoonFace): CanvasTexture {
-    let texture = this.textures.get(look.key);
+    const key = `${look.key}.${look.rims}`;
+    let texture = this.textures.get(key);
 
     if (!texture) {
+      const rim =
+        look.tone === "dark" ? this.rim.clone().multiplyScalar(0.55) : this.rim;
+
       texture = this.bin.add(
-        new CanvasTexture(drawMoon(look, this.p, this.font)),
+        new CanvasTexture(
+          drawMoon(look, this.p, this.font, {
+            level: TONE_LEVEL[look.tone],
+            rim,
+          }),
+        ),
       );
       texture.colorSpace = SRGBColorSpace;
       texture.anisotropy = 4;
-      this.textures.set(look.key, texture);
+      this.textures.set(key, texture);
     }
 
     return texture;
@@ -415,7 +448,67 @@ export class QuestTrackView {
 
   dispose(): void {
     this.group.removeFromParent();
+    this.halos.dispose();
+    this.stoneBeds.dispose();
+    this.embers.dispose();
+    this.warnings.dispose();
     this.textures.clear();
+  }
+}
+
+function flat<T extends BufferGeometry>(geometry: T, lift: number): T {
+  geometry.rotateX(-Math.PI / 2);
+  geometry.translate(0, lift, 0);
+
+  return geometry;
+}
+
+function glowMaterial(map: Texture): MeshBasicMaterial {
+  return new MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+  });
+}
+
+function painted(geometry: BufferGeometry, color: Color): BufferGeometry {
+  const count = geometry.getAttribute("position").count;
+  const colors = new Float32Array(count * 3);
+
+  for (let i = 0; i < count; i++) {
+    color.toArray(colors, i * 3);
+  }
+
+  return geometry.setAttribute("color", new BufferAttribute(colors, 3));
+}
+
+function stoneBed(p: Palette): BufferGeometry {
+  const parts = [
+    painted(new CircleGeometry(STONE_SIZE * 0.66, 24), p["sky-top"]),
+    painted(
+      new RingGeometry(STONE_SIZE * 0.66, STONE_SIZE, 28),
+      p.stone.clone().multiplyScalar(0.9),
+    ),
+  ];
+  const merged = mergeGeometries(parts);
+
+  for (const part of parts) {
+    part.dispose();
+  }
+
+  if (!merged) {
+    throw new Error("The rejection stone parts do not merge");
+  }
+
+  return flat(merged, 0);
+}
+
+function touch(mesh: InstancedMesh): void {
+  mesh.instanceMatrix.needsUpdate = true;
+
+  if (mesh.instanceColor) {
+    mesh.instanceColor.needsUpdate = true;
   }
 }
 

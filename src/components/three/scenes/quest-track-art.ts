@@ -4,8 +4,12 @@ import type { Palette } from "../palette";
 import type { MoonFace, MoonTone } from "./quest-track-layout";
 
 const SIZE = 256;
+const ART = 0.9;
+const OUTER_RIM = [0.88, 1] as const;
+const INNER_RIM = [0.72, 0.79] as const;
 
-const css = (c: Color) => `#${c.getHexString()}`;
+const css = (c: Color, level = 1) =>
+  `#${c.clone().multiplyScalar(level).getHexString()}`;
 
 function fillOf(tone: MoonTone, p: Palette): Color {
   switch (tone) {
@@ -22,10 +26,16 @@ function fillOf(tone: MoonTone, p: Palette): Color {
   }
 }
 
+export interface MoonInk {
+  level: number;
+  rim: Color;
+}
+
 export function drawMoon(
   face: MoonFace,
   p: Palette,
   font: string,
+  { level, rim }: MoonInk,
 ): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
 
@@ -33,11 +43,16 @@ export function drawMoon(
   const ctx = context2d(canvas);
   const c = SIZE / 2;
   const ink = p["sky-top"];
+  const tint = (color: Color) => css(color, level);
 
   ctx.lineJoin = ctx.lineCap = "round";
-  ctx.fillStyle = css(fillOf(face.tone, p));
+  ctx.fillStyle = tint(fillOf(face.tone, p));
   ctx.fillRect(0, 0, SIZE, SIZE);
-  ctx.strokeStyle = css(
+  ctx.save();
+  ctx.translate(c, c);
+  ctx.scale(ART, ART);
+  ctx.translate(-c, -c);
+  ctx.strokeStyle = tint(
     face.tone === "lit" ? p["fire-glow"] : p["sky-horizon"],
   );
   ctx.globalAlpha = face.tone === "dark" ? 0.35 : 0.7;
@@ -48,7 +63,7 @@ export function drawMoon(
   ctx.globalAlpha = 1;
 
   if (face.crack) {
-    ctx.strokeStyle = css(ink);
+    ctx.strokeStyle = tint(ink);
     ctx.lineWidth = 8;
     ctx.beginPath();
     ctx.moveTo(c - 112, c - 46);
@@ -65,12 +80,12 @@ export function drawMoon(
     ctx.stroke();
   }
 
-  ctx.strokeStyle = css(ink);
+  ctx.strokeStyle = tint(ink);
   ctx.lineWidth = 26;
 
   switch (face.sigil) {
     case "numeral":
-      ctx.fillStyle = css(face.tone === "lit" ? p["fire-core"] : p.moon);
+      ctx.fillStyle = tint(face.tone === "lit" ? p["fire-core"] : p.moon);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = `600 150px ${font}`;
@@ -95,5 +110,24 @@ export function drawMoon(
       break;
   }
 
+  ctx.restore();
+  ctx.strokeStyle = css(rim);
+  ring(ctx, c, OUTER_RIM);
+
+  if (face.rims === 2) {
+    ring(ctx, c, INNER_RIM);
+  }
+
   return canvas;
+}
+
+function ring(
+  ctx: CanvasRenderingContext2D,
+  c: number,
+  [inner, outer]: readonly [number, number],
+): void {
+  ctx.lineWidth = (outer - inner) * c;
+  ctx.beginPath();
+  ctx.arc(c, c, ((inner + outer) / 2) * c, 0, Math.PI * 2);
+  ctx.stroke();
 }

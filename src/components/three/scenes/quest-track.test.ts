@@ -1,5 +1,13 @@
-import { Color, Group, type Object3D } from "three";
+import {
+  Color,
+  Group,
+  type InstancedMesh,
+  Matrix4,
+  type Object3D,
+  Vector3,
+} from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { basicMaterial, isMesh } from "../guards";
 import { Bin } from "../kit";
 import type { Palette } from "../palette";
 import type { MoonState, TrackPlay } from "../types";
@@ -56,6 +64,49 @@ function named(parent: Object3D, name: string): Array<Object3D> {
   });
 
   return out;
+}
+
+function drawn(parent: Object3D): Array<string> {
+  const out: Array<string> = [];
+
+  parent.traverseVisible((node) => {
+    if (isMesh(node)) {
+      out.push(node.name || node.parent?.name || "mesh");
+    }
+  });
+
+  return out;
+}
+
+function isInstanced(node: Object3D): node is InstancedMesh {
+  return "isInstancedMesh" in node && node.isInstancedMesh === true;
+}
+
+function ember(parent: Object3D, index: number) {
+  const embers = named(parent, "rejection-embers")[0];
+
+  if (!embers || !isInstanced(embers)) {
+    throw new Error("No ember mesh");
+  }
+
+  const matrix = new Matrix4();
+
+  embers.getMatrixAt(index, matrix);
+
+  return {
+    visible: embers.visible,
+    scale: new Vector3().setFromMatrixScale(matrix).x,
+  };
+}
+
+function faceMap(parent: Object3D, index: number) {
+  const face = named(parent, "quest-moon")[index]?.children[0];
+
+  if (!face || !isMesh(face)) {
+    throw new Error("No moon face");
+  }
+
+  return basicMaterial(face).map;
 }
 
 function view(lite = false) {
@@ -145,18 +196,71 @@ describe("the quest track", () => {
 
   it("fills a stone with an ember and clears it when the count drops", () => {
     const { track, parent } = view();
-    const ember = () => named(parent, "rejection-stone")[0]?.children[2];
 
     track.set(START);
     track.settle(0);
-    expect(ember()?.visible).toBe(false);
+    expect(ember(parent, 0).visible).toBe(false);
     track.set(track1(1));
     run(track, 1, null);
-    expect(ember()?.visible).toBe(true);
-    expect(ember()?.scale.x).toBeCloseTo(1, 6);
+    expect(ember(parent, 0)).toEqual({ visible: true, scale: 1 });
+    expect(ember(parent, 1).scale).toBe(0);
     track.set(track1(0));
     run(track, 1, null);
-    expect(ember()?.visible).toBe(false);
+    expect(ember(parent, 0).visible).toBe(false);
+  });
+
+  it("rings the fifth stone at four rejections and clears it after", () => {
+    const { track, parent } = view();
+    const ringed = () => named(parent, "rejection-warnings")[0]?.visible;
+
+    track.set(track1(4));
+    track.settle(0);
+    expect(ringed()).toBe(true);
+    track.set(track1(0));
+    run(track, 1, null);
+    expect(ringed()).toBe(false);
+  });
+
+  it("draws five moon faces, one halo batch and one stone batch at the start", () => {
+    const { track, parent } = view();
+
+    track.set(START);
+    track.settle(0);
+
+    expect(drawn(parent).toSorted()).toEqual([
+      "quest-moon",
+      "quest-moon",
+      "quest-moon",
+      "quest-moon",
+      "quest-moon",
+      "quest-moon-halos",
+      "rejection-stones",
+    ]);
+  });
+
+  it("draws nothing once it has sunk", () => {
+    const { track, parent } = view();
+
+    track.set(START);
+    track.settle(0);
+    track.set(null);
+    track.settle(0);
+
+    expect(drawn(parent)).toEqual([]);
+  });
+
+  it("puts the double rim of a two-fail quest on its own face", () => {
+    const { track, parent } = view();
+    const twoFails: TrackPlay = {
+      moons: START.moons.map((moon, i) => ({ ...moon, twoFails: i === 3 })),
+      rejections: 0,
+    };
+
+    track.set(twoFails);
+    track.settle(0);
+
+    expect(faceMap(parent, 3)).not.toBe(faceMap(parent, 2));
+    expect(faceMap(parent, 2)).toBe(faceMap(parent, 1));
   });
 
   it("sinks back into the table when the game ends for the lobby", () => {

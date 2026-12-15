@@ -111,12 +111,41 @@ export function wavePennants(root: Group, time: number): void {
   });
 }
 
-export function castle(bin: Bin, p: Palette, tone: Color, seed = 3): Group {
-  const group = new Group();
+const STONE_GLOW = 0.28;
+
+export class Castle extends Group {
+  private readonly stone: MeshStandardMaterial;
+  private readonly glows: ReadonlyArray<{
+    material: MeshBasicMaterial;
+    base: Color;
+  }>;
+
+  constructor(
+    stone: MeshStandardMaterial,
+    glows: ReadonlyArray<MeshBasicMaterial>,
+  ) {
+    super();
+    this.stone = stone;
+    this.glows = glows.map((material) => ({
+      material,
+      base: material.color.clone(),
+    }));
+  }
+
+  dim(level: number): void {
+    this.stone.emissiveIntensity = STONE_GLOW * level;
+
+    for (const { material, base } of this.glows) {
+      material.color.copy(base).multiplyScalar(level);
+    }
+  }
+}
+
+export function castle(bin: Bin, p: Palette, tone: Color, seed = 3): Castle {
   const random = seededRandom(seed);
   const stone = standard(bin, tone, {
     emissive: tone,
-    emissiveIntensity: 0.28,
+    emissiveIntensity: STONE_GLOW,
   });
   const roofMat = standard(bin, p["hill-4"]);
   const lit = bin.add(
@@ -125,6 +154,7 @@ export function castle(bin: Bin, p: Palette, tone: Color, seed = 3): Group {
   const fabric = bin.add(
     new MeshBasicMaterial({ color: p["cloud-edge"], side: DoubleSide }),
   );
+  const group = new Castle(stone, [lit, fabric]);
   const model = new Model();
 
   const box = (w: number, h: number, d: number, x: number, z: number) => {

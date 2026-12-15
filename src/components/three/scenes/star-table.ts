@@ -470,6 +470,7 @@ export const createStarTable: CreateConcept = ({
       moonLight.intensity = lit.moon;
       rim.intensity = lit.rim;
       land.dim(night);
+      keep.dim(night);
       frame(b);
       heroOrbit(time, pointer, layout.aspect, hero);
 

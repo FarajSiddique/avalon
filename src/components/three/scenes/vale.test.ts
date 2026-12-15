@@ -127,6 +127,42 @@ function cameraSweep(): Array<Orbit> {
   return out;
 }
 
+function glowLevels(root: Object3D): Array<number> {
+  const levels: Array<number> = [];
+
+  for (const mesh of meshes(root)) {
+    for (const material of [mesh.material].flat()) {
+      if (isBasicMaterial(material)) {
+        levels.push(material.color.r, material.color.g, material.color.b);
+      } else if (isStandardMaterial(material)) {
+        levels.push(
+          material.emissive.r * material.emissiveIntensity,
+          material.emissive.g * material.emissiveIntensity,
+        );
+      } else if (isShaderMaterial(material)) {
+        levels.push(Number(material.uniforms.opacity?.value ?? 0));
+      }
+    }
+  }
+
+  return levels;
+}
+
+function expectDims(root: Object3D, dim: (level: number) => void): void {
+  const full = glowLevels(root);
+
+  dim(0.4);
+  dim(0.4);
+  const dimmed = glowLevels(root);
+
+  expect(full.some((level) => level > 0)).toBe(true);
+  dimmed.forEach((level, i) => {
+    expect(level).toBeCloseTo(0.4 * (full[i] ?? 0));
+  });
+  dim(1);
+  expect(glowLevels(root)).toEqual(full);
+}
+
 type Disposable = BufferGeometry | Material | Texture;
 
 function textures(material: Material): Array<Texture> {
@@ -258,20 +294,10 @@ describe("the moonlit vale", () => {
     );
   });
 
-  it("dims its unlit foliage and ridges with the ending", () => {
+  it("dims everything that glows on its own with the ending", () => {
     const scene = build(false);
 
-    scene.dim(0.4);
-
-    for (const name of ["meadow", "forest", "ridges"]) {
-      const material = named(scene, name).material;
-
-      if (Array.isArray(material) || !isBasicMaterial(material)) {
-        throw new Error("Expected one unlit material");
-      }
-
-      expect(material.color.r).toBeCloseTo(0.4);
-    }
+    expectDims(scene, (level) => scene.dim(level));
   });
 
   it("frees every geometry, material and texture on clean-up", () => {
@@ -322,6 +348,12 @@ describe("the castle", () => {
     wavePennants(keep, 1.3);
     expect(Array.from(positions(flag))).not.toEqual(before);
   });
+
+  it("dims its glowing stone, windows and pennants with the ending", () => {
+    const keep = castle(new Bin(), palette, new Color(0.3, 0.3, 0.4), 21);
+
+    expectDims(keep, (level) => keep.dim(level));
+  });
 });
 
 describe("the low tier backdrop", () => {
@@ -364,5 +396,9 @@ describe("the low tier backdrop", () => {
       ),
     ).toHaveLength(2);
     expect(meshes(keep).every((m) => m.name === "pennant")).toBe(true);
+    expectDims(scene, (level) => {
+      land.dim(level);
+      keep.dim(level);
+    });
   });
 });

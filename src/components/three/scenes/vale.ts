@@ -33,6 +33,7 @@ export const PATH_START = -16;
 export const LANTERNS = 10;
 const LANTERN_START = -28.5;
 const LANTERN_GAP = 2.9;
+const HALO_OPACITY = 0.38;
 
 type Point = [number, number, number];
 
@@ -124,7 +125,7 @@ function lanterns(bin: Bin, p: Palette): Lanterns {
     glowTexture(bin, 2.2),
     p["fire-glow"],
     3.4,
-    0.38,
+    HALO_OPACITY,
     centres,
   );
 
@@ -383,6 +384,8 @@ function ridges(
 export class Vale extends Group {
   readonly scenery: ReadonlyArray<Mesh>;
   private readonly unlit: ReadonlyArray<MeshBasicMaterial>;
+  private readonly lights: Lanterns;
+  private readonly glass: Color;
 
   constructor(bin: Bin, p: Palette, lite: boolean) {
     super();
@@ -415,12 +418,17 @@ export class Vale extends Group {
     });
     this.scenery = meshes;
     this.unlit = [near, far];
+    this.lights = lights;
+    this.glass = lights.glass.color.clone();
   }
 
   dim(level: number): void {
     for (const material of this.unlit) {
       material.color.setScalar(level);
     }
+
+    this.lights.glass.color.copy(this.glass).multiplyScalar(level);
+    this.lights.halos.opacity.value = HALO_OPACITY * level;
   }
 }
 

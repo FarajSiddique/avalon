@@ -134,11 +134,15 @@ for (const viewport of VIEWPORTS) {
 
     test("flow", async ({ page }) => {
       test.setTimeout(300_000);
+      await page.addInitScript(
+        ([key, value]) => {
+          if (localStorage.getItem(key) === null) {
+            localStorage.setItem(key, value);
+          }
+        },
+        [SCENE_SETTINGS_KEY, SEEDED] as const,
+      );
       await page.goto("/");
-      await onStage(page, "hero");
-      await frames(page, 45);
-      await seed(page);
-      await page.reload();
       await onStage(page, "hero");
       await frames(page, 45);
       await createRoom(page, "Wren");

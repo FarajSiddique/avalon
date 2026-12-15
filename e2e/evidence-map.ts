@@ -147,6 +147,12 @@ export const GROUPS = {
     "e2e/lose-context.ts",
     "src/components/three/scene-settings.ts",
   ],
+  "@203-framing": [
+    "e2e/framing.shots.ts",
+    "e2e/game-capture.ts",
+    "src/components/three/scenes/table-shots.ts",
+    "src/components/lobby/{lobby-screen,look-picker}.tsx",
+  ],
   "@7-timer": TIMER,
   "@7-timeout": TIMER,
   "@201-finish": [
@@ -165,6 +171,7 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@4c-end-more",
   "@4c-charm",
   "@5c-lady",
+  "@203-framing",
   "@7-timer",
   "@7-timeout",
   "@3e-long-names",

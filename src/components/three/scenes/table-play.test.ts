@@ -1,5 +1,6 @@
 import { Color, Group, Vector3 } from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { frameSeconds } from "../frame-clock";
 import { Bin } from "../kit";
 import type { Palette } from "../palette";
 import type { Seating, Standing } from "../seating";
@@ -87,6 +88,18 @@ describe("the crown", () => {
 
     expect(crown()?.position.x).toBeGreaterThan(0);
     expect(crown()?.position.x).toBeLessThan(1);
+  });
+
+  it("stays hidden and in place on a frame stamped before the last one", () => {
+    const { view, crown } = table();
+
+    view.set(null);
+    view.settle();
+    view.update(frameSeconds(1000, 21_000), 0, null);
+
+    expect(crown()?.visible).toBe(false);
+    expect(crown()?.scale.x).toBe(1);
+    expect(crown()?.position.x).toBe(0);
   });
 
   it("lands on the new leader at once when the sequence was skipped", () => {

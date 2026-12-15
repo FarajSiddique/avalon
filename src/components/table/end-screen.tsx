@@ -14,6 +14,7 @@ import { CandidateList } from "./candidate-list";
 import {
   assassinationWords,
   endingCaption,
+  hostResetLine,
   hostWaitLine,
   nameButton,
   verdictTitle,
@@ -109,6 +110,7 @@ export function EndScreen({
   reveal,
   error,
   finalLead = null,
+  onward,
 }: {
   view: GameView;
   phase: EndPhase;
@@ -116,6 +118,7 @@ export function EndScreen({
   reveal: Reveal | null;
   error: ProtocolError | null;
   finalLead?: FinalLead | null;
+  onward?: () => void;
 }) {
   const players = useTablePlayers(view);
   const ending = reveal?.kind === "ending" ? reveal : null;
@@ -416,7 +419,15 @@ export function EndScreen({
         Skip
       </button>
     ) : null;
-    const actions = host ? (
+    const waitLine = onward ? hostResetLine(view) : hostWaitLine(view);
+    const actions = onward ? (
+      moving ? null : (
+        <>
+          <StatusLine live={false}>{waitLine}</StatusLine>
+          <PrimaryButton onClick={onward}>Back to lobby</PrimaryButton>
+        </>
+      )
+    ) : host ? (
       moving ? null : (
         <div className="flex flex-col gap-1.5">
           <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
@@ -427,7 +438,7 @@ export function EndScreen({
       )
     ) : (
       <>
-        <StatusLine live={false}>{hostWaitLine(view)}</StatusLine>
+        <StatusLine live={false}>{waitLine}</StatusLine>
         <button
           type="button"
           className="sl-btn sl-btn--ghost w-full"
@@ -476,11 +487,12 @@ export function EndScreen({
           ? caption || title
           : host
             ? "Back to lobby when you are ready"
-            : hostWaitLine(view),
-        action:
-          host && !moving ? (
-            <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
-          ) : undefined,
+            : waitLine,
+        action: moving ? undefined : onward ? (
+          <PrimaryButton onClick={onward}>Back to lobby</PrimaryButton>
+        ) : host ? (
+          <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
+        ) : undefined,
       },
     };
   }

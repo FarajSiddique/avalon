@@ -183,6 +183,12 @@ export function hostWaitLine(view: GameView): string {
   return `Waiting for ${host?.name ?? "the host"} to take everyone back to the lobby.`;
 }
 
+export function hostResetLine(view: GameView): string {
+  const host = view.players.find((p) => p.isHost);
+
+  return `${host?.name ?? "The host"} took everyone back to the lobby.`;
+}
+
 export function nameButton(view: GameView, pickId: PlayerId | null): string {
   return pickId ? `Name ${nameOf(view, pickId)} as Merlin` : "Choose a player";
 }

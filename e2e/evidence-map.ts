@@ -130,6 +130,10 @@ export const GROUPS = {
     "src/components/table/lady-*.{ts,tsx}",
     "src/components/table/use-lady-pick.ts",
   ],
+  "@200-figures": [
+    "e2e/figures.shots.ts",
+    "src/components/lobby/{lobby-screen,look-picker,avatar-maker}.tsx",
+  ],
   "@vale": ["e2e/vale.shots.ts"],
   "@stats": [
     "e2e/stats.shots.ts",
@@ -172,6 +176,7 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@7-timeout",
   "@3e-long-names",
   "@199-lighting",
+  "@200-figures",
 ];
 
 export const WIDTHS = [390, 1440] as const;

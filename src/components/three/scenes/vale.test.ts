@@ -282,6 +282,9 @@ function tableShots(): Array<Framing> {
           .slice(0, count)
           .map((pair, seat) => at(pair, seat === you ? 1 : 0));
         const cards = [2, 3, 4, 5].map((faces) => corners(standing, faces));
+        const extents = new Map(
+          SHOT_TIMES.map((time) => [time, new FigureExtents()]),
+        );
 
         for (const layout of screens()) {
           for (const pointer of POINTERS) {
@@ -297,7 +300,7 @@ function tableShots(): Array<Framing> {
                 cardCorners: [],
                 time,
                 pointer,
-                extents: new FigureExtents(),
+                extents: extents.get(time) ?? new FigureExtents(),
                 turn: new PortraitTurn(),
               };
               const seats = `${count} seats, you at ${you}, look ${l}`;

@@ -224,6 +224,7 @@ export function TableShell({
   rootProps,
   timer,
   announce,
+  fold,
 }: {
   step: string;
   heading: ShellHeading;
@@ -249,6 +250,7 @@ export function TableShell({
   };
   timer?: ReactNode;
   announce?: string;
+  fold?: { id: string; folded: boolean };
 }) {
   const stage = useStage();
   const focus = useRef<HTMLDivElement>(null);
@@ -341,6 +343,19 @@ export function TableShell({
   };
 
   const inClass = arrive ? "sl-overlay-in" : "";
+  const body = (
+    <>
+      <div
+        className="min-h-0 overflow-y-auto px-4 pt-3 lg:px-5 lg:pt-4"
+        data-step-panel=""
+      >
+        {panel}
+      </div>
+      <div className="flex flex-none flex-col gap-2.5 px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] lg:px-5 lg:pb-5">
+        {actions}
+      </div>
+    </>
+  );
 
   return (
     <main
@@ -491,17 +506,24 @@ export function TableShell({
           className="sl-sheet__fade border-line flex min-h-0 flex-col border-t"
         >
           {timer ? (
-            <div className="flex-none px-4 pt-3 lg:px-5 lg:pt-4">{timer}</div>
+            <div
+              className={`flex-none px-4 pt-3 lg:px-5 lg:pt-4 ${fold?.folded ? "pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : ""}`}
+            >
+              {timer}
+            </div>
           ) : null}
-          <div
-            className="min-h-0 overflow-y-auto px-4 pt-3 lg:px-5 lg:pt-4"
-            data-step-panel=""
-          >
-            {panel}
-          </div>
-          <div className="flex flex-none flex-col gap-2.5 px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] lg:px-5 lg:pb-5">
-            {actions}
-          </div>
+          {fold ? (
+            <div
+              id={fold.id}
+              className="sl-panel-fold__body"
+              data-folded={fold.folded ? "" : undefined}
+              inert={fold.folded}
+            >
+              <div className="sl-panel-fold__inner">{body}</div>
+            </div>
+          ) : (
+            body
+          )}
         </div>
       </section>
 

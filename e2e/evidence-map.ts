@@ -27,9 +27,9 @@ export const ALL: ReadonlyArray<string> = [
 const TABLE = [
   "src/components/room/game-screen.tsx",
   "src/components/role/role-peek.tsx",
-  "src/components/table/{table-screen,table-shell,scoreboard,quest-track,team-list,vote-history,locked-note}.tsx",
-  "src/components/table/{game-words,summaries,timelines,use-table-players,use-sheet,use-table-reveal,use-leader-draft}.ts",
-  "src/components/table/table-stage.css",
+  "src/components/table/{table-screen,table-shell,scoreboard,quest-track,team-list,vote-history,locked-note,panel-fold-bar}.tsx",
+  "src/components/table/{game-words,summaries,timelines,use-table-players,use-sheet,use-table-reveal,use-leader-draft,use-panel-fold}.ts",
+  "src/components/table/{table-stage,panel-fold-bar}.css",
   "src/components/three/scenes/table-*.ts",
 ];
 

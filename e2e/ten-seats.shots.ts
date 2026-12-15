@@ -1,6 +1,6 @@
 import { mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import { capturer } from "./game-capture";
 import {
   closePlayers,
@@ -173,5 +173,238 @@ test.describe("ten seats", { tag: "@3d-ten" }, () => {
       watch.getByRole("button", { name: "Show my cards" }),
     ).toBeVisible();
     await captureSizes(watch, "ten-quest");
+  });
+});
+
+const TALL_PHONE = { width: 390, height: 844 };
+
+async function drawFrames(page: Page, count: number): Promise<void> {
+  await page.evaluate(
+    (frames) =>
+      new Promise<void>((done) => {
+        let drawn = 0;
+
+        const tick = () => {
+          drawn += 1;
+
+          if (drawn >= frames) {
+            done();
+          } else {
+            requestAnimationFrame(tick);
+          }
+        };
+
+        requestAnimationFrame(tick);
+      }),
+    count,
+  );
+}
+
+async function timedTable(browser: Browser, names: ReadonlyArray<string>) {
+  const table = await startHeldGame(
+    browser,
+    names,
+    { reducedMotion: "reduce", viewport: TALL_PHONE },
+    async (host) => {
+      const code = new URL(host.url()).pathname.split("/").at(-1) ?? "";
+      const sent = await sendRequest(host, code, "lobby:settings", {
+        optionalRoles: [],
+        ladyOfTheLake: false,
+        turnTimer: 120,
+      });
+
+      expect(sent.result?.ok, JSON.stringify(sent.result)).toBe(true);
+    },
+  );
+  const { code, players } = table;
+
+  await table.hostPage.close();
+  await confirmAll(table.asTable());
+  const first = players[0] ? await currentView(players[0].held, code) : null;
+
+  if (!first?.leaderId) {
+    throw new Error("No leader");
+  }
+
+  const seats = first.players.map((p) => p.id);
+
+  const seatAt = (offset: number) => {
+    const id =
+      seats[(seats.indexOf(first.leaderId ?? "") + offset) % seats.length];
+    const player = players.find((p) => idOf(p) === id);
+
+    if (!player) {
+      throw new Error(`No seat ${offset} after the leader`);
+    }
+
+    return player;
+  };
+
+  const voteAll = async (vote: "approve" | "reject", skip?: HeldPlayer) => {
+    for (const player of players.filter((p) => p !== skip)) {
+      const sent = await sendRequest(player.held, code, "game:action", {
+        type: "vote",
+        vote,
+      });
+
+      expect(sent.result?.ok, JSON.stringify(sent.result)).toBe(true);
+    }
+  };
+
+  const propose = async (leader: HeldPlayer) => {
+    const view = await currentView(leader.held, code);
+    const size = view?.phase?.teamSize ?? 0;
+    const sent = await sendRequest(leader.held, code, "game:action", {
+      type: "propose_team",
+      playerIds: view?.players.slice(0, size).map((p) => p.id) ?? [],
+    });
+
+    expect(sent.result?.ok, JSON.stringify(sent.result)).toBe(true);
+  };
+
+  return { code, players, seatAt, voteAll, propose };
+}
+
+async function continueReveal(page: Page): Promise<void> {
+  const reveal = page.locator("[data-vote-reveal]");
+  const bar = page.locator("[data-panel-fold]");
+
+  while ((await reveal.count()) > 0) {
+    await page
+      .getByRole("region", { name: "The round" })
+      .getByRole("button", { name: "Continue", exact: true })
+      .click(STAGE_TIMEOUT);
+    await expect(reveal.or(bar).first()).toBeVisible(STAGE_TIMEOUT);
+  }
+}
+
+test.describe("phone panel fold", { tag: "@3d-ten" }, () => {
+  test("fold", async ({ browser }) => {
+    test.setTimeout(480_000);
+    const { code, seatAt, voteAll, propose } = await timedTable(browser, NAMES);
+    const watcher = seatAt(2);
+    const watch = await openGamePage(watcher, code);
+    const bar = watch.locator("[data-panel-fold]");
+    const phone = capturer(390, true);
+    const desk = capturer(1440, true);
+
+    await expect(watch.locator("main[data-step='team_building']")).toBeVisible(
+      STAGE_TIMEOUT,
+    );
+    await expect(bar).toHaveAttribute("aria-expanded", "false");
+    await phone(watch, "ten-fold-pick-folded");
+    await bar.click();
+    await expect(watch.locator("[data-step-panel]")).toBeVisible();
+    await phone(watch, "ten-fold-pick-open");
+    await bar.click();
+    await expect(bar).toHaveAttribute("aria-expanded", "false");
+    await watch.setViewportSize({ width: 1440, height: 900 });
+    await expect(bar).toHaveCount(0);
+    await desk(watch, "ten-fold-pick");
+    await watch.setViewportSize(TALL_PHONE);
+
+    await propose(seatAt(0));
+    await expect(watch.locator("main[data-step='team_vote']")).toBeVisible(
+      STAGE_TIMEOUT,
+    );
+    const approve = watch.getByRole("button", {
+      name: "Approve",
+      exact: true,
+    });
+
+    await expect(approve).toBeVisible();
+    await phone(watch, "ten-fold-vote-open");
+    await watch.setViewportSize({ width: 1440, height: 900 });
+    await expect(bar).toHaveCount(0);
+    await desk(watch, "ten-fold-vote");
+    await watch.setViewportSize(TALL_PHONE);
+    await approve.click();
+    await expect(approve).toBeHidden();
+    await expect(bar).toHaveAttribute("aria-expanded", "true");
+    await bar.click();
+    await expect(bar).toHaveAttribute("aria-expanded", "false");
+    await phone(watch, "ten-fold-vote-voted-folded");
+
+    await voteAll("reject", watcher);
+    await expect(watch.locator("[data-vote-reveal]")).toBeVisible(
+      STAGE_TIMEOUT,
+    );
+    await continueReveal(watch);
+    await expect(bar).toHaveAttribute("aria-expanded", "false");
+
+    const filmed = await browser.newContext({
+      storageState: await watcher.context.storageState(),
+      viewport: TALL_PHONE,
+      deviceScaleFactor: 2,
+      reducedMotion: "no-preference",
+      recordVideo: { dir: test.info().outputPath("video"), size: TALL_PHONE },
+    });
+    const film = await filmed.newPage();
+    const filmBar = film.locator("[data-panel-fold]");
+
+    await film.goto(`/room/${code}`);
+    await expect(filmBar).toHaveAttribute(
+      "aria-expanded",
+      "false",
+      STAGE_TIMEOUT,
+    );
+    await drawFrames(film, 90);
+    await filmBar.click();
+    await expect(film.locator("[data-step-panel]")).toBeVisible();
+    await drawFrames(film, 90);
+    await filmBar.click();
+    await expect(film.locator("[data-step-panel]")).toBeHidden();
+    await drawFrames(film, 45);
+    const history = film.getByRole("button", { name: /^Vote history/ });
+
+    await history.click();
+    await expect(history).toHaveAttribute("aria-expanded", "true");
+    const lastRow = film
+      .locator("section[aria-label='Vote history'] ol > li")
+      .last();
+
+    await lastRow.scrollIntoViewIfNeeded();
+    await expect(lastRow).toBeInViewport();
+    await drawFrames(film, 120);
+    await filmBar.click();
+    await expect(film.locator("[data-step-panel]")).toBeVisible();
+    await drawFrames(film, 90);
+    await filmBar.click();
+    await expect(film.locator("[data-step-panel]")).toBeHidden();
+    await drawFrames(film, 60);
+
+    await propose(seatAt(1));
+    await voteAll("reject");
+    await expect(film.locator("[data-vote-reveal]")).toBeVisible(STAGE_TIMEOUT);
+    await drawFrames(film, 60);
+    await continueReveal(film);
+    await expect(
+      film.getByRole("button", { name: "Propose this team" }),
+    ).toBeVisible(STAGE_TIMEOUT);
+    await expect(filmBar).toHaveAttribute("aria-expanded", "true");
+    await drawFrames(film, 150);
+    const video = film.video();
+
+    await filmed.close();
+
+    if (video) {
+      mkdirSync(CLIPS, { recursive: true });
+      renameSync(await video.path(), path.join(CLIPS, "ten-fold-390.webm"));
+    }
+  });
+
+  test("fold, five seats", async ({ browser }) => {
+    test.setTimeout(240_000);
+    const { code, seatAt } = await timedTable(browser, NAMES.slice(0, 5));
+    const watch = await openGamePage(seatAt(2), code);
+
+    await expect(watch.locator("main[data-step='team_building']")).toBeVisible(
+      STAGE_TIMEOUT,
+    );
+    await expect(watch.locator("[data-panel-fold]")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await capturer(390, true)(watch, "five-fold-pick-folded");
   });
 });

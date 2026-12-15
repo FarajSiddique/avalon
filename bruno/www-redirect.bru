@@ -1,0 +1,37 @@
+meta {
+  name: www redirect
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{wwwUrl}}/room/ABCD?seat=2
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  if (!bru.getEnvVar("wwwUrl")) {
+    bru.runner.skipRequest();
+  }
+  req.setMaxRedirects(0);
+}
+
+assert {
+  res.status: eq 301
+}
+
+tests {
+  test("sends www to the apex, keeping the path and query", function () {
+    expect(res.getHeader("location")).to.equal(
+      "https://avalononline.app/room/ABCD?seat=2",
+    );
+  });
+}
+
+docs {
+  The Worker answers www.avalononline.app with a permanent redirect to the
+  apex (src/server/www-redirect.ts). Only the production environment sets
+  `wwwUrl`; the local server has no www host, so the local run skips this
+  request (the redirect is unit tested in src/server/www-redirect.test.ts).
+}

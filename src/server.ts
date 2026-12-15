@@ -1,6 +1,7 @@
 import handler from "@tanstack/react-start/server-entry";
 import { ROOM_CODE_PATTERN } from "@/shared/constants";
 import { SOCKET_PATH } from "@/shared/protocol";
+import { wwwRedirect } from "@/server/www-redirect";
 
 export { RoomObject } from "@/server/room/room-object";
 
@@ -8,6 +9,12 @@ const socketPrefix = `${SOCKET_PATH}/`;
 
 export default {
   async fetch(request, env): Promise<Response> {
+    const redirect = wwwRedirect(request);
+
+    if (redirect) {
+      return redirect;
+    }
+
     const { pathname } = new URL(request.url);
 
     if (pathname.startsWith(socketPrefix)) {

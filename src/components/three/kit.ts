@@ -15,6 +15,8 @@ import {
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
+  UniformsLib,
+  UniformsUtils,
   type Camera,
   type IUniform,
   type PerspectiveCamera,
@@ -196,6 +198,97 @@ export function glowSprite(
   sprite.scale.setScalar(scale);
 
   return sprite;
+}
+
+export interface GlowBillboards {
+  object: Mesh;
+  opacity: IUniform<number>;
+}
+
+export function glowBillboards(
+  bin: Bin,
+  texture: Texture,
+  color: Color,
+  scale: number,
+  opacity: number,
+  centres: ReadonlyArray<Vector3>,
+): GlowBillboards {
+  const positions = new Float32Array(centres.length * 12);
+  const corners = new Float32Array(centres.length * 8);
+  const uvs = new Float32Array(centres.length * 8);
+  const index: Array<number> = [];
+  const square = [
+    [-0.5, -0.5],
+    [0.5, -0.5],
+    [0.5, 0.5],
+    [-0.5, 0.5],
+  ] as const;
+
+  centres.forEach((centre, i) => {
+    square.forEach(([u, v], k) => {
+      positions.set([centre.x, centre.y, centre.z], (i * 4 + k) * 3);
+      corners.set([u * scale, v * scale], (i * 4 + k) * 2);
+      uvs.set([u + 0.5, v + 0.5], (i * 4 + k) * 2);
+    });
+    index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  });
+
+  const geometry = bin.add(new BufferGeometry());
+
+  geometry.setAttribute("position", new BufferAttribute(positions, 3));
+  geometry.setAttribute("corner", new BufferAttribute(corners, 2));
+  geometry.setAttribute("uv", new BufferAttribute(uvs, 2));
+  geometry.setIndex(index);
+  geometry.computeBoundingSphere();
+
+  if (geometry.boundingSphere) {
+    geometry.boundingSphere.radius += scale;
+  }
+
+  const level: IUniform<number> = { value: opacity };
+  const material = bin.add(
+    new ShaderMaterial({
+      uniforms: {
+        ...UniformsUtils.clone(UniformsLib.fog),
+        diffuse: { value: color },
+        map: { value: texture },
+        opacity: level,
+      },
+      vertexShader: /* glsl */ `
+        attribute vec2 corner;
+        varying vec2 vUv;
+        #include <common>
+        #include <fog_pars_vertex>
+        void main() {
+          vUv = uv;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          mvPosition.xy += corner;
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 diffuse;
+        uniform float opacity;
+        uniform sampler2D map;
+        varying vec2 vUv;
+        #include <common>
+        #include <fog_pars_fragment>
+        void main() {
+          gl_FragColor = vec4(diffuse, opacity) * texture2D(map, vUv);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          #include <fog_fragment>
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      fog: true,
+    }),
+  );
+
+  return { object: new Mesh(geometry, material), opacity: level };
 }
 
 export function skyDome(

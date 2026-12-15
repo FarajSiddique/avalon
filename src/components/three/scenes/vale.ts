@@ -7,9 +7,17 @@ import {
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
+  Vector3,
 } from "three";
 import { bufferAttribute, isMesh } from "../guards";
-import { type Bin, fbm2, glowSprite, glowTexture, seededRandom } from "../kit";
+import {
+  type Bin,
+  fbm2,
+  type GlowBillboards,
+  glowBillboards,
+  glowTexture,
+  seededRandom,
+} from "../kit";
 import { Model } from "../model";
 import type { Palette } from "../palette";
 import { standard } from "../props";
@@ -82,16 +90,20 @@ export function pathX(z: number): number {
   return Math.sin((z - PATH_START) * 0.135) * 4.5;
 }
 
-function lanterns(bin: Bin, p: Palette): Group {
+interface Lanterns {
+  object: Group;
+  glass: MeshBasicMaterial;
+  halos: GlowBillboards;
+}
+
+function lanterns(bin: Bin, p: Palette): Lanterns {
   const group = new Group();
   const model = new Model();
   const post = standard(bin, p.trunk);
   const glass = bin.add(
     new MeshBasicMaterial({ color: p.window.clone().multiplyScalar(2.8) }),
   );
-
-  const halo = glowTexture(bin, 2.2);
-  const halos = new Group();
+  const centres: Array<Vector3> = [];
 
   for (let i = 0; i < LANTERNS; i++) {
     const z = PATH_START - i * 4.3;
@@ -102,21 +114,25 @@ function lanterns(bin: Bin, p: Palette): Group {
     model.taper(post, [x, y + 1.29, z], [x, y + 1.46, z], 0.13, 0.27, 6);
     model.taper(glass, [x, y + 1.45, z], [x, y + 1.86, z], 0.16, 0.2, 6);
     model.taper(post, [x, y + 1.86, z], [x, y + 2.17, z], 0.29, 0.016, 6);
-    const light = glowSprite(bin, halo, p["fire-glow"], 3.4, 0.38);
-
-    light.position.set(x, y + 1.68, z);
-    halos.add(light);
+    centres.push(new Vector3(x, y + 1.68, z));
   }
 
-  halos.name = "lantern-halos";
-  group.add(halos);
+  const halos = glowBillboards(
+    bin,
+    glowTexture(bin, 2.2),
+    p["fire-glow"],
+    3.4,
+    0.38,
+    centres,
+  );
 
+  halos.object.name = "lantern-halos";
   const posts = model.finish(bin);
 
   posts.name = "lanterns";
-  group.add(posts);
+  group.add(posts, halos.object);
 
-  return group;
+  return { object: group, glass, halos };
 }
 
 const spread = (v: number) => v * (20 + 70 * v * v);
@@ -379,17 +395,19 @@ export class Vale extends Group {
       }),
     );
 
+    const lights = lanterns(bin, p);
+
     this.add(
       clearing(bin, p, lite),
       meadow(bin, p, lite, near),
       forest(bin, p, lite, near),
       ridges(bin, p, lite, far),
-      lanterns(bin, p),
+      lights.object,
     );
     const meshes: Array<Mesh> = [];
 
     this.traverse((node) => {
-      if (isMesh(node)) {
+      if (isMesh(node) && node !== lights.halos.object) {
         meshes.push(node);
       }
     });

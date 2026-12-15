@@ -145,19 +145,27 @@ describe("the moonlit vale", () => {
     }
 
     for (const scene of [high, lite]) {
-      const halos = scene.getObjectByName("lantern-halos");
-
-      expect(halos?.children).toHaveLength(LANTERNS);
-      expect(halos?.children.every((halo) => halo.type === "Sprite")).toBe(
-        true,
+      expect(triangles(named(scene, "lantern-halos").geometry)).toBe(
+        2 * LANTERNS,
       );
       expect(scene.getObjectByName("lanterns")).toBeDefined();
     }
   });
 
-  it("lists every static mesh as scenery and no sprites", () => {
-    expect(new Set(high.scenery)).toEqual(new Set(meshes(high)));
-    expect(high.scenery.every((m) => m.type === "Mesh")).toBe(true);
+  it("draws every lantern halo in one billboard mesh", () => {
+    const halos = named(high, "lantern-halos");
+
+    expect(halos.children).toHaveLength(0);
+    expect(Array.isArray(halos.material)).toBe(false);
+    expect(halos.geometry.getAttribute("corner").count).toBe(4 * LANTERNS);
+  });
+
+  it("lists every static mesh as scenery, leaving the halos to blend", () => {
+    const halos = named(high, "lantern-halos");
+
+    expect(new Set(high.scenery)).toEqual(
+      new Set(meshes(high).filter((m) => m !== halos)),
+    );
   });
 
   it("dims its unlit foliage and ridges with the ending", () => {

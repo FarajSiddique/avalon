@@ -22,6 +22,9 @@ import { tablePattern } from "./table-patterns";
 const turn = 2 * Math.PI;
 const SUNK = -0.05;
 
+export const WAYSTONE_RING = 6.62;
+export const WAYSTONE_DEPTH = 0.7;
+
 export function roundTable(bin: Bin, p: Palette, lite: boolean) {
   const model = new Model();
   const stone = standard(bin, p.stone, { flat: false });
@@ -247,7 +250,13 @@ export function waystone(bin: Bin, p: Palette) {
     model.oval(metal, [0, 0.884, side * 0.316], [0.062, 0.036, 0.036], 0, 0, 8);
   }
 
-  return model.finish(bin);
+  const carved = model.finish(bin);
+
+  for (const part of carved.children.filter(isMesh)) {
+    part.geometry.scale(1, 1, WAYSTONE_DEPTH);
+  }
+
+  return carved;
 }
 
 export function waystoneRing(bin: Bin, p: Palette, count: number) {

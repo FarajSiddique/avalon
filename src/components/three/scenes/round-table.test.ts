@@ -1,6 +1,7 @@
 import {
   type BufferGeometry,
   Color,
+  Group,
   type InstancedMesh,
   type Material,
   Matrix4,
@@ -10,6 +11,7 @@ import {
   Vector3,
 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BODIES, CLOAKS, DEFAULT_AVATAR, HEADWEAR } from "@/shared/avatar";
 import { isMesh, isStandardMaterial } from "../guards";
 import { Bin } from "../kit";
 import type { Palette } from "../palette";
@@ -19,8 +21,17 @@ import {
   type TableStyle,
   tableStyles,
 } from "../scene-settings";
-import { roundTable, runeFaces, waystone, waystoneRing } from "./round-table";
+import { Seating } from "../seating";
+import type { TablePlayer } from "../types";
+import {
+  roundTable,
+  runeFaces,
+  WAYSTONE_RING,
+  waystone,
+  waystoneRing,
+} from "./round-table";
 import { tablePattern } from "./table-patterns";
+import { PLAY_RADIUS } from "./vale";
 
 type Call = [string, ...Array<unknown>];
 
@@ -477,5 +488,165 @@ describe("the table patterns", () => {
     });
 
     expect(new Set(shapes).size).toBe(3);
+  });
+});
+
+const SEAT_ANGLES = Array.from(
+  { length: 10 },
+  (_, i) => (i / 10) * Math.PI * 2 + Math.PI / 10,
+);
+const TALLEST_STONE = 2.1;
+const HEM_CLEARANCE = 0.05;
+
+function figureCanvas() {
+  const drawing = new Proxy(
+    {},
+    {
+      get: (_, key) =>
+        key === "createImageData"
+          ? (w: number, h: number) => ({
+              data: new Uint8ClampedArray(w * h * 4),
+            })
+          : () => undefined,
+      set: () => true,
+    },
+  );
+
+  return { width: 0, height: 0, getContext: () => drawing };
+}
+
+function placedStones() {
+  const ring = waystoneRing(new Bin(), palette, SEAT_ANGLES.length);
+
+  SEAT_ANGLES.forEach((a, i) => {
+    const seat = new Node();
+
+    seat.position.set(
+      Math.cos(a) * WAYSTONE_RING,
+      0,
+      Math.sin(a) * WAYSTONE_RING,
+    );
+    seat.lookAt(0, 0, 0);
+    seat.updateMatrix();
+    ring.place(i, seat.matrix, TALLEST_STONE);
+  });
+
+  let inner = Infinity;
+  let outer = 0;
+  let top = 0;
+  const placed = new Matrix4();
+  const point = new Vector3();
+
+  for (const part of ring.group.children.filter(
+    (child): child is InstancedMesh => "isInstancedMesh" in child,
+  )) {
+    const position = part.geometry.getAttribute("position");
+
+    for (let i = 0; i < part.count; i++) {
+      part.getMatrixAt(i, placed);
+
+      for (let k = 0; k < position.count; k++) {
+        point.fromBufferAttribute(position, k).applyMatrix4(placed);
+        const r = Math.hypot(point.x, point.z);
+
+        inner = Math.min(inner, r);
+        outer = Math.max(outer, r);
+        top = Math.max(top, point.y);
+      }
+    }
+  }
+
+  return { inner, outer, top };
+}
+
+function furthestReach(below: number, sway: number): number {
+  const looks = BODIES.flatMap((body) =>
+    HEADWEAR.flatMap((headwear) =>
+      CLOAKS.map((cloak) => ({ ...DEFAULT_AVATAR, body, headwear, cloak })),
+    ),
+  );
+  const point = new Vector3();
+  let reach = 0;
+
+  for (let start = 0; start < looks.length; start += SEAT_ANGLES.length) {
+    const seating = new Seating(
+      palette,
+      new Bin(),
+      new Group(),
+      SEAT_ANGLES,
+      0,
+    );
+    const players: Array<TablePlayer> = looks
+      .slice(start, start + SEAT_ANGLES.length)
+      .map((avatar, i) => ({
+        id: `p${start + i}`,
+        name: `p${start + i}`,
+        avatar,
+        isHost: false,
+        isYou: false,
+        connected: true,
+        ready: true,
+      }));
+
+    seating.settings = { ...defaults, sway, head: 1.05 };
+    seating.set(players);
+    seating.settle();
+
+    for (let time = 0; time <= 6; time += 0.5) {
+      seating.update(0.5, time);
+
+      for (const { figure } of seating.standing()) {
+        figure.group.updateMatrixWorld(true);
+        figure.group.traverse((node) => {
+          if (!isMesh(node)) {
+            return;
+          }
+
+          const position = node.geometry.getAttribute("position");
+
+          for (let k = 0; k < position.count; k++) {
+            point
+              .fromBufferAttribute(position, k)
+              .applyMatrix4(node.matrixWorld);
+
+            if (point.y < below) {
+              reach = Math.max(reach, Math.hypot(point.x, point.z));
+            }
+          }
+        });
+      }
+    }
+  }
+
+  return reach;
+}
+
+describe("the waystones around the seated figures", () => {
+  beforeEach(() => {
+    vi.stubGlobal("document", { createElement: figureCanvas });
+    vi.stubGlobal(
+      "Path2D",
+      class {
+        constructor() {
+          return new Proxy(this, { get: () => () => undefined });
+        }
+      },
+    );
+  });
+
+  it("keeps every stone set into the Vale's flat play area", () => {
+    expect(placedStones().outer).toBeLessThan(PLAY_RADIUS);
+  });
+
+  it.each([
+    ["at rest", 0],
+    ["with the default idle motion", defaults.sway],
+    ["with the most idle motion", 2],
+  ])("keeps every look's cloak short of the stone behind it, %s", (_, sway) => {
+    const stones = placedStones();
+
+    expect(stones.inner - furthestReach(stones.top, sway)).toBeGreaterThan(
+      HEM_CLEARANCE,
+    );
   });
 });

@@ -33,7 +33,13 @@ import { campfire, mergeBackdrop, wavePennants } from "../props";
 import { isMesh, at as nth } from "../guards";
 import { loadSettings } from "../scene-settings";
 import { Seating } from "../seating";
-import { roundTable, runeFaces, waystoneRing } from "./round-table";
+import {
+  roundTable,
+  runeFaces,
+  WAYSTONE_DEPTH,
+  WAYSTONE_RING,
+  waystoneRing,
+} from "./round-table";
 import type {
   ConceptScene,
   CreateConcept,
@@ -199,7 +205,7 @@ export const createStarTable: CreateConcept = ({
     }),
   );
   const halo = glowTexture(bin, 2.2);
-  const runeFace = bin.add(runeFaces(0.56, 0.424));
+  const runeFace = bin.add(runeFaces(0.56, 0.424 * WAYSTONE_DEPTH));
 
   scene.add(stones.group);
 
@@ -207,7 +213,11 @@ export const createStarTable: CreateConcept = ({
     const a = (i / SEATS) * Math.PI * 2 + Math.PI / SEATS;
     const seat = new Group();
 
-    seat.position.set(Math.cos(a) * 6.4, 0, Math.sin(a) * 6.4);
+    seat.position.set(
+      Math.cos(a) * WAYSTONE_RING,
+      0,
+      Math.sin(a) * WAYSTONE_RING,
+    );
     seat.lookAt(0, 0, 0);
     const r = random();
     const h = 1.6 + r * 0.5;

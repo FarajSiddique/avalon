@@ -102,6 +102,7 @@ export const GROUPS = {
   ],
   "@3c-quest": [
     "e2e/quest.shots.ts",
+    "e2e/track.shots.ts",
     "e2e/quest-table.ts",
     "e2e/game-capture.ts",
     ...TABLE,

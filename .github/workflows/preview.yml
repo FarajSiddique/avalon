@@ -57,6 +57,10 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           browser: "true"
+      - name: Wait for the preview to serve its page, assets and health check
+        run: node scripts/wait-ready.mjs --url "$E2E_BASE_URL"
+        env:
+          E2E_BASE_URL: ${{ needs.preview.outputs.url }}
       - name: Smoke tests against the preview
         run: pnpm test:smoke
         env:

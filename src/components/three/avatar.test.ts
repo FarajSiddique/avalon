@@ -9,6 +9,7 @@ import {
   SKINS,
   type Avatar,
   type Body,
+  type Emblem,
 } from "@/shared/avatar";
 import { EmblemTextures, figure } from "./avatar";
 import {
@@ -22,7 +23,7 @@ import {
   TORSO_DEPTH,
   torsoProfile,
 } from "./costume";
-import { isMesh, isStandardMaterial } from "./guards";
+import { isColorMaterial, isMesh, isStandardMaterial } from "./guards";
 import { Bin } from "./kit";
 import type { Palette } from "./palette";
 import { settingLimits } from "./scene-settings";
@@ -43,6 +44,62 @@ const headLimit = settingLimits.find(([key]) => key === "head");
 const HEAD_SIZES = [headLimit?.[1] ?? 1, 1, headLimit?.[2] ?? 1] as const;
 const CLEARANCE = 0.012;
 const LONG_HAIRED = ["circlet", "cap", "wizard", "bare"] as const;
+
+class NamedEmblems extends EmblemTextures {
+  override get(emblem: Emblem): Texture {
+    const texture = new Texture();
+
+    texture.name = emblem;
+
+    return texture;
+  }
+}
+
+function tokenHue(token: string): number {
+  let hash = 7;
+
+  for (const char of token) {
+    hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 997;
+  }
+
+  return hash / 997;
+}
+
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in palette: every token reads as its own colour
+const tokenPalette = new Proxy(
+  {},
+  { get: (_, token) => new Color().setHSL(tokenHue(String(token)), 0.6, 0.45) },
+) as Palette;
+
+function drawing(look: Avatar): string {
+  const built = figure(tokenPalette, look, new NamedEmblems(new Bin()));
+  const parts: Array<string> = [];
+
+  built.group.traverse((node) => {
+    if (!isMesh(node)) {
+      return;
+    }
+
+    const materials = Array.isArray(node.material)
+      ? node.material
+      : [node.material];
+
+    parts.push(
+      [
+        node.name,
+        node.geometry.getAttribute("position").count,
+        ...materials.map((material) =>
+          isColorMaterial(material)
+            ? `${material.color.getHexString()}:map:${material.map?.name ?? ""}`
+            : material.type,
+        ),
+      ].join(" "),
+    );
+  });
+  built.dispose();
+
+  return parts.toSorted().join("\n");
+}
 
 function avatar(overrides: Partial<Avatar>): Avatar {
   return { ...DEFAULT_AVATAR, body: "female", ...overrides };
@@ -462,22 +519,26 @@ describe("the figure", () => {
     }
   });
 
-  it("builds every skin, cloak, headwear and emblem on both bodies", () => {
+  it("draws every skin, cloak, headwear and emblem differently on both bodies", () => {
+    const options: Array<Array<Partial<Avatar>>> = [
+      SKINS.map((skin) => ({ skin })),
+      CLOAKS.map((cloak) => ({ cloak })),
+      HEADWEAR.map((headwear) => ({ headwear })),
+      EMBLEMS.map((emblem) => ({ emblem })),
+    ];
+
     for (const body of BODIES) {
-      const looks: Array<Partial<Avatar>> = [
-        ...SKINS.map((skin) => ({ skin })),
-        ...CLOAKS.map((cloak) => ({ cloak })),
-        ...HEADWEAR.map((headwear) => ({ headwear })),
-        ...EMBLEMS.map((emblem) => ({ emblem })),
-        { cloak: "white", headwear: "wizard" },
-      ];
+      for (const looks of options) {
+        const drawn = looks.map((look) => drawing(avatar({ body, ...look })));
 
-      for (const look of looks) {
-        const built = made(avatar({ body, ...look }));
-
-        expect(built.group.children.length).toBeGreaterThan(2);
-        built.dispose();
+        expect(new Set(drawn).size).toBe(looks.length);
       }
+    }
+  });
+
+  it("shows the picked emblem on the chest", () => {
+    for (const emblem of EMBLEMS) {
+      expect(drawing(avatar({ emblem }))).toContain(`map:${emblem}`);
     }
   });
 

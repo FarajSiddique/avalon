@@ -148,6 +148,11 @@ export const GROUPS = {
     "src/components/table/table-fixtures.ts",
     "src/components/table/{end-screen,game-over-panel}.tsx",
   ],
+  "@199-lighting": [
+    "e2e/lighting.shots.ts",
+    "e2e/lose-context.ts",
+    "src/components/three/scene-settings.ts",
+  ],
   "@7-timer": TIMER,
   "@7-timeout": TIMER,
 } satisfies Record<string, ReadonlyArray<string>>;

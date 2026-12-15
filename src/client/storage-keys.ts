@@ -7,3 +7,5 @@ export const SAVED_LOOK_KEY = "avalon:starlit-avatar:v1";
 export const SOUND_STORAGE_KEY = "avalon:sound";
 
 export const TIER_STORAGE_KEY = "avalon:quality-tier:v1";
+
+export const SCENE_SETTINGS_KEY = "avalon:star-table:v1";

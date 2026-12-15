@@ -40,6 +40,7 @@ import {
   wavePennants,
 } from "../props";
 import { isMesh, at as nth } from "../guards";
+import { loadSettings } from "../scene-settings";
 import { Seating } from "../seating";
 import type {
   ConceptScene,
@@ -68,6 +69,16 @@ import {
 
 const SEATS = 10;
 
+const LIGHT = {
+  moon: 1.56,
+  rim: 1.05,
+  fill: 0.55,
+  fillAtTable: 1.1,
+  mist: 0.31,
+  fog: 0.012,
+  bloom: 0.51,
+} as const;
+
 export const createStarTable: CreateConcept = ({
   renderer,
   palette: p,
@@ -75,10 +86,11 @@ export const createStarTable: CreateConcept = ({
   low,
   displayFont,
 }) => {
+  const settings = loadSettings();
   const bin = new Bin();
   const scene = new Scene();
 
-  scene.fog = new FogExp2(p["sky-low"], 0.012);
+  scene.fog = new FogExp2(p["sky-low"], LIGHT.fog * settings.fog);
   const camera = new PerspectiveCamera(40, 1, 0.1, 1500);
   const random = seededRandom(5);
 
@@ -105,10 +117,18 @@ export const createStarTable: CreateConcept = ({
   const hemisphere = new HemisphereLight(p["hill-0"], p["ground-dark"], 1.6);
 
   scene.add(hemisphere);
-  const moonLight = new DirectionalLight(p.moon, 1.4);
+  const moonLight = new DirectionalLight(p.moon, LIGHT.moon * settings.moon);
 
   moonLight.position.set(-10, 40, -6);
   scene.add(moonLight);
+  const rim = new DirectionalLight(p["star-blue"], LIGHT.rim);
+
+  rim.position.set(6, 5, -10);
+
+  if (!low) {
+    scene.add(rim);
+  }
+
   const front = new DirectionalLight(p.moon, 0);
 
   front.position.set(0, 14, 18);
@@ -143,6 +163,7 @@ export const createStarTable: CreateConcept = ({
   keepHill.scale.set(1.4, 0.45, 1);
   keepHill.position.set(0, -3, -80);
   scene.add(keepHill, keep);
+  const scenery = [ground, ...trees, keepHill];
 
   const stone = standard(bin, p.stone);
   const shade = standard(bin, p["stone-shade"]);
@@ -194,10 +215,7 @@ export const createStarTable: CreateConcept = ({
   table.add(fire.object);
 
   if (low) {
-    mergeStaticBackdrop(
-      [ground, ...trees, keepHill, top, plinth, hearth],
-      keep,
-    );
+    mergeStaticBackdrop([...scenery, top, plinth, hearth], keep);
   }
 
   const runeTexture = runeMap(bin);
@@ -335,11 +353,13 @@ export const createStarTable: CreateConcept = ({
         map: puff,
         color: i % 2 ? p["cloud-light"] : p.cloud,
         transparent: true,
-        opacity: 0.32,
+        opacity: LIGHT.mist * settings.mist,
         depthWrite: false,
       }),
     );
     const sprite = new Sprite(material);
+
+    sprite.visible = settings.mist > 0;
     const s = 9 + random() * 8;
 
     sprite.scale.set(s, s * 0.32, 1);
@@ -439,7 +459,11 @@ export const createStarTable: CreateConcept = ({
   const concept: ConceptScene = {
     scene,
     camera,
-    bloom: { strength: 0.85, radius: 0.55, threshold: 0.7 },
+    bloom: {
+      strength: LIGHT.bloom * settings.bloom,
+      radius: 0.55,
+      threshold: 0.7,
+    },
     posterTime: 21,
     resize(next) {
       layout = next;
@@ -461,7 +485,8 @@ export const createStarTable: CreateConcept = ({
       const night = ending.dim();
 
       hemisphere.intensity = 1.6 * night;
-      moonLight.intensity = 1.4 * night;
+      moonLight.intensity = LIGHT.moon * settings.moon * night;
+      rim.intensity = LIGHT.rim * night;
       frame(b);
       const heroAz = -0.4 + time * 0.03 + pointer.x * 0.45;
       const heroDist = layout.aspect < 1 ? 24 : 20;
@@ -494,7 +519,7 @@ export const createStarTable: CreateConcept = ({
 
       camera.lookAt(look);
 
-      front.intensity = 1.3 * b;
+      front.intensity = (LIGHT.fill + LIGHT.fillAtTable * b) * settings.fill;
       fire.object.scale.setScalar(fireScale * (1 - 0.5 * play.calm()));
 
       const cycle = (time % 16) / 16;

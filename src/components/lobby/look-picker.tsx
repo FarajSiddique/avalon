@@ -1,4 +1,4 @@
-import { useCallback, type KeyboardEvent } from "react";
+import { useCallback, useRef } from "react";
 import { lookSummary } from "@/client/avatar";
 import type { Avatar } from "@/shared/avatar";
 import { IconCheck } from "@/components/ui/icons";
@@ -7,10 +7,8 @@ import "./look-picker.css";
 
 const FOCUSABLE = "button:not([disabled]), [href], [tabindex='0']";
 
-function keepFocusInside(event: KeyboardEvent<HTMLElement>) {
-  const items = [
-    ...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE),
-  ];
+function keepFocusInside(sheet: HTMLElement, event: KeyboardEvent) {
+  const items = [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)];
   const first = items.at(0);
   const last = items.at(-1);
 
@@ -19,8 +17,12 @@ function keepFocusInside(event: KeyboardEvent<HTMLElement>) {
   }
 
   const active = document.activeElement;
+  const inside = active !== sheet && sheet.contains(active);
 
-  if (event.shiftKey && (active === first || active === event.currentTarget)) {
+  if (!inside) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  } else if (event.shiftKey && active === first) {
     event.preventDefault();
     last.focus();
   } else if (!event.shiftKey && active === last) {
@@ -38,13 +40,39 @@ export function LookPicker({
   onChange: (next: Avatar) => void;
   onClose: () => void;
 }) {
-  const sheet = useCallback((el: HTMLElement | null) => {
+  const sheet = useRef<HTMLElement | null>(null);
+
+  const place = useCallback((el: HTMLElement | null) => {
+    sheet.current = el;
     el?.focus({ preventScroll: true });
   }, []);
+
+  const listen = useCallback(
+    (el: HTMLButtonElement | null) => {
+      if (!el) {
+        return;
+      }
+
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onClose();
+        } else if (event.key === "Tab" && sheet.current) {
+          keepFocusInside(sheet.current, event);
+        }
+      };
+
+      document.addEventListener("keydown", onKey);
+
+      return () => document.removeEventListener("keydown", onKey);
+    },
+    [onClose],
+  );
 
   return (
     <>
       <button
+        ref={listen}
         type="button"
         aria-label="Close your look"
         tabIndex={-1}
@@ -52,21 +80,13 @@ export function LookPicker({
         onClick={onClose}
       />
       <section
-        ref={sheet}
+        ref={place}
         role="dialog"
         aria-modal="true"
         aria-label="Your look"
         aria-describedby="look-picker-note"
         tabIndex={-1}
         data-picker=""
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            onClose();
-          } else if (event.key === "Tab") {
-            keepFocusInside(event);
-          }
-        }}
         className="sl-panel sl-rise sl-look-sheet outline-none"
       >
         <header className="sl-look-sheet__head">

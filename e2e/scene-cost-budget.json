@@ -11,11 +11,11 @@
         "triangles": 49743
       },
       "game_over": {
-        "calls": 202,
+        "calls": 193,
         "triangles": 58701
       },
       "ending_peak": {
-        "calls": 208,
+        "calls": 199,
         "triangles": 65085
       }
     },
@@ -29,11 +29,11 @@
         "triangles": 109556
       },
       "game_over": {
-        "calls": 211,
+        "calls": 202,
         "triangles": 118338
       },
       "ending_peak": {
-        "calls": 216,
+        "calls": 207,
         "triangles": 124636
       }
     },
@@ -47,7 +47,7 @@
         "triangles": 52981
       },
       "game_over": {
-        "calls": 226,
+        "calls": 217,
         "triangles": 61765
       },
       "ending_peak": {
@@ -65,47 +65,47 @@
         "triangles": 112620
       },
       "game_over": {
-        "calls": 235,
+        "calls": 226,
         "triangles": 121402
       },
       "ending_peak": {
-        "calls": 240,
+        "calls": 232,
         "triangles": 127700
       }
     },
     "10 seats, 390 px": {
       "team_building": {
-        "calls": 242,
-        "triangles": 58381
+        "calls": 239,
+        "triangles": 57419
       },
       "assassination": {
-        "calls": 237,
-        "triangles": 58535
+        "calls": 234,
+        "triangles": 57573
       },
       "game_over": {
-        "calls": 260,
+        "calls": 251,
         "triangles": 66353
       },
       "ending_peak": {
-        "calls": 266,
+        "calls": 261,
         "triangles": 72737
       }
     },
     "10 seats, 390 px, low": {
       "team_building": {
-        "calls": 230,
-        "triangles": 59831
+        "calls": 225,
+        "triangles": 59839
       },
       "assassination": {
         "calls": 214,
         "triangles": 59725
       },
       "game_over": {
-        "calls": 240,
+        "calls": 231,
         "triangles": 66339
       },
       "ending_peak": {
-        "calls": 245,
+        "calls": 240,
         "triangles": 70163
       }
     },
@@ -119,11 +119,11 @@
         "triangles": 117208
       },
       "game_over": {
-        "calls": 269,
+        "calls": 260,
         "triangles": 125990
       },
       "ending_peak": {
-        "calls": 274,
+        "calls": 266,
         "triangles": 132288
       }
     }

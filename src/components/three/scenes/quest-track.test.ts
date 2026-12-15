@@ -177,9 +177,10 @@ describe("the quest track", () => {
     run(track, 0.5, 0);
 
     expect(track.shown(0)?.state).toBe("current");
-    expect(track.shown(1)?.state).toBe("current");
+    expect(track.shown(1)?.state).toBe("upcoming");
     track.update(1 / 60, 0, null);
     expect(track.shown(0)?.state).toBe("success");
+    expect(track.shown(1)?.state).toBe("current");
   });
 
   it("shows the new look at once when settled mid-flight", () => {

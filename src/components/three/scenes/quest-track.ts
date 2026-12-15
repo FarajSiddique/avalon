@@ -35,6 +35,7 @@ import {
   STONE_COUNT,
   STONE_SIZE,
   staggered,
+  type StoneLook,
   stoneLooks,
   stoneSpot,
   TRACK_TOP,
@@ -70,6 +71,7 @@ interface Moon {
   face: Mesh<CircleGeometry, MeshBasicMaterial>;
   shown: TrackMoon | null;
   look: MoonFace | null;
+  dressed: TrackMoon | null;
   change: number;
 }
 
@@ -96,6 +98,8 @@ export class QuestTrackView {
   private rim: Color;
   private matrix = new Matrix4();
   private spin = new Quaternion();
+  private looksFor: number | null = null;
+  private looks: ReadonlyArray<StoneLook> | null = null;
   private at = new Vector3();
   private size = new Vector3();
   private glow = new Color();
@@ -125,7 +129,14 @@ export class QuestTrackView {
       face.rotation.x = -Math.PI / 2;
       pivot.add(face);
       this.group.add(pivot);
-      this.moons.push({ pivot, face, shown: null, look: null, change: 1 });
+      this.moons.push({
+        pivot,
+        face,
+        shown: null,
+        look: null,
+        dressed: null,
+        change: 1,
+      });
     }
 
     this.halos = this.instanced(
@@ -232,6 +243,7 @@ export class QuestTrackView {
       for (const moon of this.moons) {
         moon.shown = null;
         moon.look = null;
+        moon.dressed = null;
         moon.change = 1;
       }
 
@@ -270,7 +282,7 @@ export class QuestTrackView {
     this.moons.forEach((moon, i) => {
       const want = wanted[i] ?? null;
 
-      if (want && i !== held) {
+      if (want && (held === null || (i !== held && i !== held + 1))) {
         if (!moon.shown) {
           moon.shown = want;
           moon.change = 1;
@@ -282,7 +294,8 @@ export class QuestTrackView {
 
       moon.change = cut ? 1 : Math.min(1, moon.change + dt / CHANGE);
 
-      if (moon.shown) {
+      if (moon.shown && moon.shown !== moon.dressed) {
+        moon.dressed = moon.shown;
         this.dress(moon, moonFace(moon.shown));
       }
 
@@ -355,7 +368,14 @@ export class QuestTrackView {
   }
 
   private updateStones(dt: number, youAz: number, cut: boolean): void {
-    const looks = this.track ? stoneLooks(this.track.rejections) : null;
+    const count = this.track?.rejections ?? null;
+
+    if (count !== this.looksFor) {
+      this.looksFor = count;
+      this.looks = count === null ? null : stoneLooks(count);
+    }
+
+    const looks = this.looks;
     const step = cut ? 1 : dt / FILL;
     let standing = false;
     let burning = false;

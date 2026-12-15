@@ -224,6 +224,7 @@ export function EndScreen({
     (over !== null && !card) || questsDecided(held.quests),
   );
   const gather = gatherAt(card?.kind === "quest" ? card : null);
+  const landed = card?.kind === "quest" && card.landed;
   const shot =
     card?.kind === "quest"
       ? questShot(card.settled)
@@ -246,6 +247,7 @@ export function EndScreen({
       ending: endingPhase && elapsed ? { phase: endingPhase, elapsed } : null,
       track: trackFromKey(track),
       gather,
+      landed,
     }),
     [
       shot,
@@ -261,6 +263,7 @@ export function EndScreen({
       waiting,
       track,
       gather,
+      landed,
     ],
   );
 

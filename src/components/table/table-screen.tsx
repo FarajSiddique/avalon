@@ -404,6 +404,7 @@ export function TableScreen({
   const quests = heldQuests(view, reveal);
   const track = trackKey(quests.quests, quests.rejections, false);
   const gather = gatherAt(reveal?.kind === "quest" ? reveal : null);
+  const landed = reveal?.kind === "quest" && reveal.landed;
   const scene = useMemo<TablePlay>(
     () => ({
       shot,
@@ -415,6 +416,7 @@ export function TableScreen({
       skipped,
       track: trackFromKey(track),
       gather,
+      landed,
     }),
     [
       shot,
@@ -426,6 +428,7 @@ export function TableScreen({
       skipped,
       track,
       gather,
+      landed,
     ],
   );
   const hurry = new Set<PlayerId>(

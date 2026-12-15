@@ -306,6 +306,32 @@ describe("the card sweep", () => {
     expect(shownCards(parent)).toBe(0);
   });
 
+  it("ends the flight when the reveal reaches its landing mark", () => {
+    const { cards, parent } = cardsTable();
+
+    cards.set(withCards(2, { cardsSettled: true }));
+    land(cards);
+    cards.set(gathering(0));
+    cards.update(1 / 60, 0, null);
+    expect(cards.sweeping()).toBe(0);
+    cards.set({ ...gathering(0), landed: true });
+    cards.update(1 / 60, 0, null);
+
+    expect(cards.sweeping()).toBeNull();
+    expect(shownCards(parent)).toBe(0);
+  });
+
+  it("ends the flight when the reveal is skipped", () => {
+    const { cards } = cardsTable();
+
+    cards.set(withCards(2, { cardsSettled: true }));
+    land(cards);
+    cards.set(gathering(0));
+    cards.set({ ...gathering(0), skipped: true });
+
+    expect(cards.sweeping()).toBeNull();
+  });
+
   it("skips the flight when the play arrives already gathered", () => {
     const { cards, parent } = cardsTable();
 

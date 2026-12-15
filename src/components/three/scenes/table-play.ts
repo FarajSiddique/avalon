@@ -293,6 +293,10 @@ export class TablePlayView {
     }
 
     this.gatherFrom(play, changed);
+
+    if (play?.landed || play?.skipped) {
+      this.sweep = 1;
+    }
   }
 
   sweeping(): number | null {

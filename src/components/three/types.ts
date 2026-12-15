@@ -85,6 +85,7 @@ export interface TablePlay {
   ending?: TableEnding | null;
   track?: TrackPlay | null;
   gather?: number | null;
+  landed?: boolean;
 }
 
 export type MoonState =

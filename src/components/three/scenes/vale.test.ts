@@ -5,9 +5,15 @@ import {
   type Material,
   type Mesh,
   type Object3D,
+  type Texture,
 } from "three";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { isBasicMaterial, isMesh, isStandardMaterial } from "../guards";
+import {
+  isBasicMaterial,
+  isMesh,
+  isShaderMaterial,
+  isStandardMaterial,
+} from "../guards";
 import { Bin } from "../kit";
 import type { Palette } from "../palette";
 import { castle, mergeBackdrop, rock, standard, wavePennants } from "../props";
@@ -85,6 +91,25 @@ function eachVertex(
   for (let i = 0; i < pos.count; i++) {
     visit(pos.getX(i), pos.getY(i), pos.getZ(i));
   }
+}
+
+type Disposable = BufferGeometry | Material | Texture;
+
+function textures(material: Material): Array<Texture> {
+  const slots: Array<unknown> = [
+    "map" in material ? material.map : undefined,
+    ...(isShaderMaterial(material)
+      ? Object.values(material.uniforms).map((u: { value: unknown }) => u.value)
+      : []),
+  ];
+
+  return slots.filter(
+    (slot): slot is Texture =>
+      typeof slot === "object" &&
+      slot !== null &&
+      "isTexture" in slot &&
+      slot.isTexture === true,
+  );
 }
 
 function build(lite: boolean): Vale {
@@ -184,17 +209,21 @@ describe("the moonlit vale", () => {
     }
   });
 
-  it("frees every geometry and material on clean-up", () => {
+  it("frees every geometry, material and texture on clean-up", () => {
     const bin = new Bin();
     const scene = vale(bin, palette, false);
-    const freed = new Set<BufferGeometry | Material>();
-    const owned = new Set<BufferGeometry | Material>();
+    const owned = new Set<Disposable>();
+    const freed = new Set<Disposable>();
 
     for (const mesh of meshes(scene)) {
       owned.add(mesh.geometry);
 
       for (const material of [mesh.material].flat()) {
         owned.add(material);
+
+        for (const texture of textures(material)) {
+          owned.add(texture);
+        }
       }
     }
 
@@ -202,9 +231,9 @@ describe("the moonlit vale", () => {
       item.addEventListener("dispose", () => freed.add(item));
     }
 
-    bin.addTree(scene);
     bin.dispose();
-    expect(freed.size).toBe(owned.size);
+    expect(owned.size).toBeGreaterThan(8);
+    expect([...owned].filter((item) => !freed.has(item))).toEqual([]);
   });
 });
 

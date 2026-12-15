@@ -385,7 +385,7 @@ describe("the lobby portrait", () => {
     expect(after.dist).toBeCloseTo(before.dist, 5);
   });
 
-  it("shows the whole Round Table in the phone table shot at every seat count", () => {
+  it("shows the whole Round Table in the table shot on tall screens at every seat count", () => {
     const angles = Array.from(
       { length: 10 },
       (_, i) => (i / 10) * Math.PI * 2 + Math.PI / 10,
@@ -414,6 +414,7 @@ describe("the lobby portrait", () => {
           [320, 520],
           [390, 640],
           [390, 844],
+          [900, 1440],
         ] as const) {
           const layout = layoutOf(width, height);
           const pose = shotPose(makePose(), "table", {

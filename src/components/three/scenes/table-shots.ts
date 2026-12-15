@@ -331,9 +331,9 @@ const TABLE_RIM: ReadonlyArray<FitPoint> = Array.from(
         0.04,
         Math.cos(a) * PLINTH_RADIUS,
       ),
-      top: 6,
-      bottom: 6,
-      side: 6,
+      top: 10,
+      bottom: 10,
+      side: 10,
     };
   },
 );
@@ -366,7 +366,8 @@ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
 
     case "table": {
       const figures = figurePoints(standing, () => true);
-      const points = phone ? [...figures, ...TABLE_RIM] : figures;
+      const points =
+        phone || layout.aspect < 1 ? [...figures, ...TABLE_RIM] : figures;
 
       return fitPose(out, points, {
         layout,

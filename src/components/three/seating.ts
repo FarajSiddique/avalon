@@ -4,6 +4,7 @@ import {
   DataTexture,
   DoubleSide,
   type IUniform,
+  LinearFilter,
   type Object3D,
   Mesh,
   MeshBasicMaterial,
@@ -58,6 +59,8 @@ function contactShadowTexture(bin: Bin): DataTexture {
 
   const texture = bin.add(new DataTexture(data, size, size));
 
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearFilter;
   texture.needsUpdate = true;
 
   return texture;

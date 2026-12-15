@@ -1,6 +1,7 @@
 import {
   Color,
   Group,
+  LinearFilter,
   type Mesh,
   type Object3D,
   Raycaster,
@@ -9,7 +10,7 @@ import {
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_AVATAR, type Avatar } from "@/shared/avatar";
 import { hop, dissolve, type FigureMotion } from "./avatar";
-import { isMesh } from "./guards";
+import { isBasicMaterial, isMesh } from "./guards";
 import { Bin } from "./kit";
 import type { Palette } from "./palette";
 import { defaults } from "./scene-settings";
@@ -176,6 +177,19 @@ describe("seating", () => {
     for (const s of all.filter((one) => one.visible)) {
       expect(s.scale.x).toBeCloseTo(1);
     }
+  });
+
+  it("smooths the shadow's falloff instead of stepping it", () => {
+    const { parent } = table(player("a"));
+    const [shadow] = shadows(parent);
+    const material = shadow?.material;
+    const map =
+      material && !Array.isArray(material) && isBasicMaterial(material)
+        ? material.map
+        : null;
+
+    expect(map?.magFilter).toBe(LinearFilter);
+    expect(map?.minFilter).toBe(LinearFilter);
   });
 
   it("lays every shadow above the clearing it falls on", () => {

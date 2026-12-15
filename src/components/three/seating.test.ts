@@ -16,8 +16,8 @@ import { isBasicMaterial, isMesh } from "./guards";
 import { Bin } from "./kit";
 import type { Palette } from "./palette";
 import { defaults } from "./scene-settings";
-import { groundY, vale } from "./scenes/vale";
-import { HEAD, Seating } from "./seating";
+import { groundY, PLAY_RADIUS, vale } from "./scenes/vale";
+import { HEAD, SHADOW_SIZE, Seating, STAND } from "./seating";
 import type { TablePlayer } from "./types";
 
 function fakeCanvas() {
@@ -115,6 +115,24 @@ function figureOf(seating: Seating, id: string) {
   }
 
   return found.figure;
+}
+
+const lowest = new Box3();
+
+function expectBootsOnGround(
+  seating: Seating,
+  grounds: ReadonlyArray<Mesh>,
+): void {
+  for (const { figure: made, at } of seating.standing()) {
+    made.group.updateMatrixWorld(true);
+    const sole = lowest.setFromObject(made.group, true).min.y;
+
+    expect(Math.abs(sole - groundY(at.x, at.z))).toBeLessThan(1e-3);
+
+    for (const ground of grounds) {
+      expect(Math.abs(sole - groundAt(ground, at.x, at.z))).toBeLessThan(2e-3);
+    }
+  }
 }
 
 function headOf(seating: Seating, id: string): Object3D {
@@ -252,9 +270,24 @@ describe("seating", () => {
     }
   });
 
+  it("keeps every seat's shadow disc on the Vale's flat play area", () => {
+    for (const angles of SEAT_RINGS) {
+      const parent = new Group();
+
+      new Seating(palette, new Bin(), parent, angles, 0);
+
+      for (const shadow of shadows(parent)) {
+        const { x, z } = shadow.position;
+
+        expect(Math.hypot(x, z)).toBeCloseTo(STAND, 6);
+      }
+    }
+
+    expect(STAND + SHADOW_SIZE / 2).toBeLessThan(PLAY_RADIUS);
+  });
+
   it("stands every figure's boots on the Vale's ground, at every seat, as it sways", () => {
-    const ground = valeGround(false);
-    const lowest = new Box3();
+    const grounds = [valeGround(false), valeGround(true)];
 
     for (const angles of SEAT_RINGS) {
       for (const body of BODIES) {
@@ -266,19 +299,35 @@ describe("seating", () => {
 
         for (const time of [0, 0.7, 1.3, 2.1, 2.9, 3.6]) {
           seating.update(0, time);
-
-          for (const { figure: made, at } of seating.standing()) {
-            made.group.updateMatrixWorld(true);
-            const sole = lowest.setFromObject(made.group, true).min.y;
-
-            expect(Math.abs(sole - groundY(at.x, at.z))).toBeLessThan(1e-3);
-            expect(Math.abs(sole - groundAt(ground, at.x, at.z))).toBeLessThan(
-              2e-3,
-            );
-          }
+          expectBootsOnGround(seating, grounds);
         }
       }
     }
+  });
+
+  it("measures the new figure's soles when a player changes their look", () => {
+    const grounds = [valeGround(false), valeGround(true)];
+    const parent = new Group();
+    const seating = new Seating(palette, new Bin(), parent, ANGLES, 0);
+    const measured = vi.spyOn(Box3.prototype, "setFromObject");
+
+    seating.set([player("a"), player("b", { body: "male" })]);
+    seating.settle();
+    seating.set([
+      player("a"),
+      player("b", { body: "female", headwear: "wizard", cloak: "white" }),
+    ]);
+    seating.settle();
+    seating.update(0, 1.1);
+    const changed = figureOf(seating, "b").group;
+
+    expect(
+      measured.mock.calls.some(
+        ([node, precise]) => node === changed && precise,
+      ),
+    ).toBe(true);
+    measured.mockRestore();
+    expectBootsOnGround(seating, grounds);
   });
 
   it("grows the shadow with the arrival and drops it on removal", () => {

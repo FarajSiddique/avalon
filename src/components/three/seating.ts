@@ -34,10 +34,10 @@ const SCALE = 2.05;
 export const HEAD = 2.15 * SCALE;
 const RISE = 0.9;
 const STAGGER = 0.5;
-const SHADOW_SIZE = 2.7;
+
+export const SHADOW_SIZE = 2.7;
 const SHADOW_LIFT_FADE = 0.6;
 const SHADOW_GAP = 0.02;
-const GROUND_STEP = 0.25;
 const BOB = 0.018;
 const BODY_SWAY = 0.12;
 const HEAD_TURN = 0.12;
@@ -211,9 +211,7 @@ export class Seating {
       const at = new Vector3(Math.cos(a) * STAND, 0.04, Math.sin(a) * STAND);
       const shadow = new Mesh(shadowGeo, shadowMat);
 
-      shadow.position
-        .copy(at)
-        .setY(highestGround(at.x, at.z, SHADOW_SIZE / 2) + SHADOW_GAP);
+      shadow.position.copy(at).setY(groundY(at.x, at.z) + SHADOW_GAP);
       shadow.rotation.x = -Math.PI / 2;
       shadow.renderOrder = -1;
       shadow.visible = false;
@@ -294,6 +292,7 @@ export class Seating {
           this.parent.remove(existing.figure.group);
           existing.figure.dispose();
           existing.figure = this.place(player, existing.seat);
+          existing.floor = floorOf(existing.figure);
           existing.look = look;
         }
 
@@ -557,24 +556,6 @@ export class Seating {
 
     this.seats.clear();
   }
-}
-
-function highestGround(x: number, z: number, radius: number): number {
-  const steps = Math.ceil(radius / GROUND_STEP);
-  let highest = groundY(x, z);
-
-  for (let u = -steps; u <= steps; u++) {
-    for (let v = -steps; v <= steps; v++) {
-      if (u * u + v * v <= steps * steps) {
-        highest = Math.max(
-          highest,
-          groundY(x + (u * radius) / steps, z + (v * radius) / steps),
-        );
-      }
-    }
-  }
-
-  return highest;
 }
 
 function floorOf(made: Figure): number {

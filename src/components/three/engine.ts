@@ -740,7 +740,7 @@ export async function mountStarTable(
 
   const tick = (now: number) => {
     frameId = requestAnimationFrame(tick);
-    const elapsed = (now - last) / 1000;
+    const elapsed = Math.max(0, now - last) / 1000;
     const dt = Math.min(0.05, elapsed);
 
     last = now;

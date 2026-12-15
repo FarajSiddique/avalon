@@ -432,7 +432,7 @@ export class Vale extends Group {
   }
 }
 
-export const KEEP_SEAT = 6.8;
+const KEEP_SEAT = 7.8;
 
 export interface Stronghold {
   keep: Castle;

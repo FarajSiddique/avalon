@@ -112,6 +112,7 @@ export function wavePennants(root: Group, time: number): void {
 }
 
 const STONE_GLOW = 0.28;
+const FOOTING = 0.3;
 
 export class Castle extends Group {
   private readonly stone: MeshStandardMaterial;
@@ -158,7 +159,13 @@ export function castle(bin: Bin, p: Palette, tone: Color, seed = 3): Castle {
   const model = new Model();
 
   const box = (w: number, h: number, d: number, x: number, z: number) => {
-    model.add(stone, new BoxGeometry(w, h, d), x, h / 2, z);
+    model.add(
+      stone,
+      new BoxGeometry(w, h + FOOTING, d),
+      x,
+      (h - FOOTING) / 2,
+      z,
+    );
 
     for (let i = -w / 2 + 0.1; i <= w / 2 - 0.1; i += 0.36) {
       for (const dz of [-d / 2 + 0.08, d / 2 - 0.08]) {
@@ -186,7 +193,13 @@ export function castle(bin: Bin, p: Palette, tone: Color, seed = 3): Castle {
   };
 
   const tower = (r: number, h: number, x: number, z: number) => {
-    model.add(stone, new CylinderGeometry(r, r * 1.08, h, 14), x, h / 2, z);
+    model.add(
+      stone,
+      new CylinderGeometry(r, r * 1.08, h + FOOTING, 14),
+      x,
+      (h - FOOTING) / 2,
+      z,
+    );
 
     for (const offset of [0.56, 0.94, 1]) {
       model.add(

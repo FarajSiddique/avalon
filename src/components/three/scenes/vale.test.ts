@@ -22,7 +22,6 @@ import { castle, mergeBackdrop, wavePennants } from "../props";
 import {
   CAMERA_CLEARANCE,
   groundY,
-  KEEP_SEAT,
   LANTERNS,
   PLAY_RADIUS,
   stronghold,
@@ -367,31 +366,32 @@ describe("the keep on its hill", () => {
     const ground = named(vale(bin, palette, false), "clearing");
     const caster = new Raycaster();
     const down = new Vector3(0, -1, 0);
-    const gaps: Array<number> = [];
+    const stonework = meshes(keep).filter((m) => m.name !== "pennant");
+    const corners: Array<Vector3> = [];
 
     keep.updateWorldMatrix(true, true);
     hill.updateWorldMatrix(true, false);
 
-    for (const part of meshes(keep).filter((m) => m.name !== "pennant")) {
+    for (const part of stonework) {
       const pos = part.geometry.getAttribute("position");
-      const foot = new Vector3();
 
       for (let i = 0; i < pos.count; i++) {
-        foot.fromBufferAttribute(pos, i);
-        part.localToWorld(foot);
-
-        if (Math.abs(foot.y - KEEP_SEAT) > 0.01) {
-          continue;
-        }
-
-        caster.set(new Vector3(foot.x, 100, foot.z), down);
-        const [hit] = caster.intersectObjects([hill, ground]);
-
-        gaps.push(foot.y - (hit?.point.y ?? -Infinity));
+        corners.push(
+          part.localToWorld(new Vector3().fromBufferAttribute(pos, i)),
+        );
       }
     }
 
-    expect(gaps.length).toBeGreaterThan(20);
+    const sole = Math.min(...corners.map((c) => c.y));
+    const feet = corners.filter((c) => c.y - sole < 0.01);
+    const gaps = feet.map((foot) => {
+      caster.set(new Vector3(foot.x, 100, foot.z), down);
+      const [hit] = caster.intersectObjects([hill, ground]);
+
+      return foot.y - (hit?.point.y ?? -Infinity);
+    });
+
+    expect(feet.length).toBeGreaterThan(20);
     expect(Math.max(...gaps)).toBeLessThanOrEqual(0);
   });
 });

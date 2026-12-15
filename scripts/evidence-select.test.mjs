@@ -232,6 +232,8 @@ describe("runnersFor", () => {
       "7-timeout-1440",
       "201-finish-390",
       "201-finish-1440",
+      "203-combined-390",
+      "203-combined-1440",
     ]);
   });
 

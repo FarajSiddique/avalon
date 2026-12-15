@@ -402,16 +402,25 @@ for (const viewport of VIEWPORTS) {
       await expect
         .poll(panelState, STAGE_TIMEOUT)
         .toEqual({ opacity: "1", running: 0 });
-      await page.emulateMedia({ reducedMotion: "no-preference" });
-      await settleOn("lobby");
       await opener.click();
       await expect(picker).toBeVisible();
       await sound.click();
       await expect(sound).toHaveAttribute("aria-pressed", "true");
       await settleOn("portrait");
-      await page.emulateMedia({ reducedMotion: "reduce" });
       await capture(page, "11-lobby-look-sound", viewport.width);
+      await page.keyboard.press("Escape");
+      await expect(picker).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      await expect.poll(panelState).toEqual({ opacity: "1", running: 0 });
+      await settleOn("lobby");
+      await capture(page, "11-lobby-look-closed", viewport.width);
       await page.emulateMedia({ reducedMotion: "no-preference" });
+      await settleOn("lobby");
+      await opener.click();
+      await expect(picker).toBeVisible();
+      await settleOn("portrait");
+      await sound.click();
+      await expect(sound).toHaveAttribute("aria-pressed", "false");
       await expect
         .poll(panelState, STAGE_TIMEOUT)
         .toEqual({ opacity: "0", running: 0 });
@@ -420,9 +429,6 @@ for (const viewport of VIEWPORTS) {
       await expect(opener).toBeFocused();
       expect(await panelState()).toEqual({ opacity: "1", running: 0 });
       await settleOn("lobby");
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await capture(page, "11-lobby-look-closed", viewport.width);
-      await sound.click();
       const video = page.video();
 
       await recorded.close();

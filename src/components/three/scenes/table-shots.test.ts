@@ -18,6 +18,7 @@ import type { Palette } from "../palette";
 import { defaults } from "../scene-settings";
 import { HEAD, poseSeated, STAND, type Standing } from "../seating";
 import type { Layout } from "../types";
+import { PLINTH_RADIUS } from "./round-table";
 import {
   FigureExtents,
   PortraitTurn,
@@ -382,6 +383,60 @@ describe("the lobby portrait", () => {
 
     expect(after.az).toBeCloseTo(before.az, 5);
     expect(after.dist).toBeCloseTo(before.dist, 5);
+  });
+
+  it("shows the whole Round Table in the phone table shot at every seat count", () => {
+    const angles = Array.from(
+      { length: 10 },
+      (_, i) => (i / 10) * Math.PI * 2 + Math.PI / 10,
+    );
+    const rim = Array.from({ length: 64 }, (_, i) => {
+      const a = (i / 64) * Math.PI * 2;
+
+      return new Vector3(
+        Math.sin(a) * PLINTH_RADIUS,
+        0.04,
+        Math.cos(a) * PLINTH_RADIUS,
+      );
+    });
+    const cropped: Array<string> = [];
+
+    for (let count = 5; count <= 10; count++) {
+      for (let you = 0; you < count; you++) {
+        const standing = angles
+          .slice(0, count)
+          .map((angle, i) =>
+            seat(DEFAULT_AVATAR, angle, i === you ? "you" : `p${i}`),
+          );
+        const youAngle = angles[you] ?? 0;
+
+        for (const [width, height] of [
+          [320, 520],
+          [390, 640],
+          [390, 844],
+        ] as const) {
+          const layout = layoutOf(width, height);
+          const pose = shotPose(makePose(), "table", {
+            ...input(layout, standing),
+            youAz: Math.atan2(Math.cos(youAngle), Math.sin(youAngle)),
+          });
+          const camera = cameraFor(pose, layout);
+          const v = new Vector3();
+
+          if (
+            rim.some((p) => {
+              v.copy(p).project(camera);
+
+              return Math.abs(v.x) > 1 || Math.abs(v.y) > 1;
+            })
+          ) {
+            cropped.push(`${count} seats, you at ${you}, ${width}x${height}`);
+          }
+        }
+      }
+    }
+
+    expect(cropped).toEqual([]);
   });
 
   it("keeps the camera above the table and clear of every other seat", () => {

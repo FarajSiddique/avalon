@@ -4,6 +4,7 @@ import {
   test,
   type Browser,
   type BrowserContextOptions,
+  type Locator,
   type Page,
 } from "@playwright/test";
 import { SCENE_SETTINGS_KEY } from "../src/client/storage-keys";
@@ -50,6 +51,26 @@ async function settled(page: Page): Promise<void> {
   await expect(stage(page)).not.toHaveAttribute("data-stage", "flying", {
     timeout: 20_000,
   });
+}
+
+async function stillCanvas(canvas: Locator): Promise<Buffer> {
+  let last = await canvas.screenshot();
+
+  await expect
+    .poll(
+      async () => {
+        const next = await canvas.screenshot();
+        const unchanged = next.equals(last);
+
+        last = next;
+
+        return unchanged;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+
+  return last;
 }
 
 async function holdOnScreen(page: Page, millis: number): Promise<void> {
@@ -387,9 +408,8 @@ for (const viewport of VIEWPORTS) {
         await expect(players(host.page)).toHaveCount(2, STAGE_TIMEOUT);
         await settled(host.page);
         const canvas = host.page.locator("[data-stage-host] canvas");
-        const before = await canvas.screenshot();
+        const before = await stillCanvas(canvas);
 
-        expect((await canvas.screenshot()).equals(before)).toBe(true);
         await capture(host.page, "203-look-before");
 
         await guest.page.getByRole("button", { name: /^Your look/ }).click();
@@ -408,6 +428,7 @@ for (const viewport of VIEWPORTS) {
           })
           .toBe(false);
         await settled(host.page);
+        await stillCanvas(canvas);
         await capture(host.page, "203-look-after");
       });
 

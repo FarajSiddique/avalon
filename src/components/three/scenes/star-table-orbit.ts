@@ -38,7 +38,8 @@ export function flightOrbit(
   path: FlightPath | undefined,
   out: Orbit = makeOrbit(),
 ): Orbit {
-  const bow = Math.sin(Math.PI * blend);
+  const flying = blend > 0 && blend < 1;
+  const bow = flying ? Math.sin(Math.PI * blend) : 0;
   const lift = path === "create" ? 15 : path === "join" ? -3.5 : 2;
   const reach =
     path === "create"
@@ -48,16 +49,47 @@ export function flightOrbit(
           Math.max(0, UNDER_THE_PINES - Math.max(hero.dist, framed.dist)),
         );
   const swing = path === "join" ? 1.1 : 0;
+  const rise = flying ? lift + clearingLift(hero, framed, reach, lift) : 0;
 
   out.az = mix(hero.az, framed.az, blend) + swing * bow;
   out.dist = mix(hero.dist, framed.dist, blend) + reach * bow;
   out.height = Math.max(
     LOWEST_CAMERA,
-    mix(hero.height, framed.height, blend) + lift * bow,
-    Math.min(OVER_THE_CANOPY, (out.dist - UNDER_THE_PINES) * CANOPY_RISE),
+    mix(hero.height, framed.height, blend) + rise * bow,
   );
 
   return out;
+}
+
+const LIFT_SAMPLES = 32;
+const SAMPLED_BOWS = Array.from({ length: LIFT_SAMPLES - 1 }, (_, i) =>
+  Math.sin((Math.PI * (i + 1)) / LIFT_SAMPLES),
+);
+
+function canopyFloor(dist: number): number {
+  return Math.max(
+    LOWEST_CAMERA,
+    Math.min(OVER_THE_CANOPY, (dist - UNDER_THE_PINES) * CANOPY_RISE),
+  );
+}
+
+function clearingLift(
+  hero: Readonly<Orbit>,
+  framed: Readonly<Orbit>,
+  reach: number,
+  lift: number,
+): number {
+  let most = 0;
+
+  for (const [i, bow] of SAMPLED_BOWS.entries()) {
+    const blend = (i + 1) / LIFT_SAMPLES;
+    const dist = mix(hero.dist, framed.dist, blend) + reach * bow;
+    const height = mix(hero.height, framed.height, blend) + lift * bow;
+
+    most = Math.max(most, (canopyFloor(dist) - height) / bow);
+  }
+
+  return most;
 }
 
 function mix(a: number, b: number, t: number): number {

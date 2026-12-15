@@ -1,4 +1,5 @@
 import {
+  Box3,
   type BufferGeometry,
   Color,
   Group,
@@ -7,6 +8,7 @@ import {
   type Object3D,
   Raycaster,
   Texture,
+  Triangle,
   Vector3,
 } from "three";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -32,10 +34,11 @@ import {
   vale,
 } from "./vale";
 import { HEAD, type Seating, STAND, type Standing } from "../seating";
-import type { Layout } from "../types";
+import type { FlightPath, Layout } from "../types";
 import {
   flightOrbit,
   heroOrbit,
+  LOWEST_CAMERA,
   makeOrbit,
   type Orbit,
   PINE_CLEARANCE,
@@ -453,107 +456,92 @@ function lanternHits<T extends Orbit>(
   return hits;
 }
 
-const PINE_CELL = 0.5;
-const PINE_REACH = 4;
-const PINE_SPAN = 66;
-const PINE_FLOOR = -4;
-const PINE_LAYERS = 64;
+const PINE_CELL = PINE_CLEARANCE;
 const HERO_TIMES = [0, 25, 50, 75, 100, 125, 150, 175, 200];
 
+function cellKey(x: number, y: number, z: number): number {
+  return ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
+}
+
 class PineField {
-  private readonly side = (2 * PINE_SPAN) / PINE_CELL;
-  private readonly near = new Float32Array(
-    this.side * this.side * PINE_LAYERS,
-  ).fill(Infinity);
+  private readonly triangles: Array<Triangle> = [];
+  private readonly cells = new Map<number, Array<number>>();
+  private readonly seen: Array<number> = [];
+  private stamp = 0;
+  private readonly camera = new Vector3();
+  private readonly closest = new Vector3();
 
   constructor(roots: ReadonlyArray<Object3D>) {
-    const filled = new Set<number>();
-    const a = new Vector3();
-    const b = new Vector3();
-    const c = new Vector3();
-    const point = new Vector3();
-
     for (const root of roots) {
       const pos = named(root, "forest").geometry.getAttribute("position");
 
       for (let i = 0; i < pos.count; i += 3) {
-        a.fromBufferAttribute(pos, i);
-        b.fromBufferAttribute(pos, i + 1);
-        c.fromBufferAttribute(pos, i + 2);
-        const steps = Math.ceil(
-          Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) /
-            (PINE_CELL / 2),
+        const triangle = new Triangle(
+          new Vector3().fromBufferAttribute(pos, i),
+          new Vector3().fromBufferAttribute(pos, i + 1),
+          new Vector3().fromBufferAttribute(pos, i + 2),
         );
+        const box = new Box3().setFromPoints([
+          triangle.a,
+          triangle.b,
+          triangle.c,
+        ]);
+        const index = this.triangles.push(triangle) - 1;
 
-        for (let u = 0; u <= steps; u++) {
-          for (let v = 0; u + v <= steps; v++) {
-            point
-              .copy(a)
-              .multiplyScalar(1 - (u + v) / steps)
-              .addScaledVector(b, u / steps)
-              .addScaledVector(c, v / steps);
-            const cell = this.cell(point.x, point.y, point.z);
+        for (let x = this.cell(box.min.x); x <= this.cell(box.max.x); x++) {
+          for (let y = this.cell(box.min.y); y <= this.cell(box.max.y); y++) {
+            for (let z = this.cell(box.min.z); z <= this.cell(box.max.z); z++) {
+              const key = cellKey(x, y, z);
+              const list = this.cells.get(key);
 
-            if (cell !== undefined) {
-              filled.add(cell);
+              if (list) {
+                list.push(index);
+              } else {
+                this.cells.set(key, [index]);
+              }
             }
           }
         }
-      }
-    }
 
-    const offsets: Array<[number, number]> = [];
-
-    for (let dx = -PINE_REACH; dx <= PINE_REACH; dx++) {
-      for (let dy = -PINE_REACH; dy <= PINE_REACH; dy++) {
-        for (let dz = -PINE_REACH; dz <= PINE_REACH; dz++) {
-          const gap = Math.hypot(dx, dy, dz) * PINE_CELL;
-
-          if (gap <= PINE_REACH * PINE_CELL) {
-            offsets.push([(dx * this.side + dz) * PINE_LAYERS + dy, gap]);
-          }
-        }
-      }
-    }
-
-    for (const cell of filled) {
-      for (const [offset, gap] of offsets) {
-        const at = cell + offset;
-
-        if (at >= 0 && at < this.near.length && gap < (this.near[at] ?? 0)) {
-          this.near[at] = gap;
-        }
+        this.seen.push(0);
       }
     }
   }
 
   gap(orbit: Readonly<Orbit>): number {
-    const cell = this.cell(
+    const camera = this.camera.set(
       Math.sin(orbit.az) * orbit.dist,
       orbit.height,
       Math.cos(orbit.az) * orbit.dist,
     );
+    const cx = this.cell(camera.x);
+    const cy = this.cell(camera.y);
+    const cz = this.cell(camera.z);
+    let near = Infinity;
 
-    return cell === undefined ? Infinity : (this.near[cell] ?? Infinity);
-  }
+    this.stamp += 1;
 
-  private cell(x: number, y: number, z: number): number | undefined {
-    const ix = Math.floor((x + PINE_SPAN) / PINE_CELL);
-    const iz = Math.floor((z + PINE_SPAN) / PINE_CELL);
-    const iy = Math.floor((y - PINE_FLOOR) / PINE_CELL);
+    for (let x = cx - 1; x <= cx + 1; x++) {
+      for (let y = cy - 1; y <= cy + 1; y++) {
+        for (let z = cz - 1; z <= cz + 1; z++) {
+          for (const index of this.cells.get(cellKey(x, y, z)) ?? []) {
+            if (this.seen[index] === this.stamp) {
+              continue;
+            }
 
-    if (
-      ix < 0 ||
-      iz < 0 ||
-      iy < 0 ||
-      ix >= this.side ||
-      iz >= this.side ||
-      iy >= PINE_LAYERS
-    ) {
-      return undefined;
+            this.seen[index] = this.stamp;
+            this.triangles[index]?.closestPointToPoint(camera, this.closest);
+            near = Math.min(near, this.closest.distanceTo(camera));
+          }
+        }
+      }
     }
 
-    return (ix * this.side + iz) * PINE_LAYERS + iy;
+    return near;
+  }
+
+  private cell(value: number): number {
+    return Math.floor(value / PINE_CELL);
   }
 }
 
@@ -572,6 +560,41 @@ function pineGrazes<T extends Orbit>(
   }
 
   return hits;
+}
+
+const MOVE_PARTNERS = 6;
+const FLIGHT_STEPS = 200;
+const MOST_HEIGHT_BEND = 0.01;
+const LONGEST_HOLD = FLIGHT_STEPS / 20;
+
+interface Flight {
+  framed: Framing;
+  hero: Orbit;
+  path: FlightPath | undefined;
+}
+
+function* flights(shots: ReadonlyArray<Framing>): Generator<Flight> {
+  const seen = new Set<string>();
+
+  for (const framed of shots) {
+    const key = `${framed.aspect < 1}:${framed.dist.toFixed(2)}:${framed.height.toFixed(2)}`;
+
+    if (seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+
+    for (const y of [-1, 1]) {
+      for (const time of HERO_TIMES) {
+        const hero = heroOrbit(time, { x: 0, y }, framed.aspect);
+
+        for (const path of [undefined, "create", "join", "back"] as const) {
+          yield { framed, hero, path };
+        }
+      }
+    }
+  }
 }
 
 function* finelyInto(shots: ReadonlyArray<Framing>): Generator<Framing> {
@@ -723,6 +746,76 @@ describe("the moonlit vale", () => {
     expect(pineGrazes(pines, cameraSweep())).toEqual([]);
     expect(pineGrazes(pines, shots)).toEqual([]);
     expect(pineGrazes(pines, finelyInto(shots)).slice(0, 5)).toEqual([]);
+  }, 60_000);
+
+  it("leaves every move between two table shots on the straight line between them", () => {
+    const shots = tableShots();
+    const hero = heroOrbit(0, { x: 0, y: 0 }, 1);
+    const moved = makeOrbit();
+    const bent: Array<string> = [];
+
+    for (const [i, from] of shots.entries()) {
+      for (const to of shots.slice(i + 1, i + 1 + MOVE_PARTNERS)) {
+        if (to.aspect !== from.aspect) {
+          continue;
+        }
+
+        for (let t = 0; t <= 1; t += 0.05) {
+          const mixed = {
+            az: from.az + (to.az - from.az) * t,
+            dist: from.dist + (to.dist - from.dist) * t,
+            height: from.height + (to.height - from.height) * t,
+          };
+
+          for (const path of [undefined, "create", "join", "back"] as const) {
+            flightOrbit(hero, mixed, 1, path, moved);
+
+            if (
+              Math.abs(moved.az - mixed.az) > 1e-9 ||
+              Math.abs(moved.dist - mixed.dist) > 1e-9 ||
+              Math.abs(moved.height - Math.max(LOWEST_CAMERA, mixed.height)) >
+                1e-9
+            ) {
+              bent.push(`${from.shot} to ${to.shot} at ${t.toFixed(2)}`);
+            }
+          }
+        }
+      }
+    }
+
+    expect(bent.slice(0, 5)).toEqual([]);
+  }, 60_000);
+
+  it("changes the height of every flight smoothly, without a hold and then a drop", () => {
+    const rough: Array<string> = [];
+    const flown = makeOrbit();
+
+    for (const { framed, hero, path } of flights(tableShots())) {
+      const heights = Array.from(
+        { length: FLIGHT_STEPS + 1 },
+        (_, step) =>
+          flightOrbit(hero, framed, step / FLIGHT_STEPS, path, flown).height,
+      );
+      let held = 0;
+
+      for (let step = 1; step < FLIGHT_STEPS; step++) {
+        const before = at(heights, step - 1);
+        const now = at(heights, step);
+        const after = at(heights, step + 1);
+        const bend = Math.abs(after - 2 * now + before);
+
+        held = Math.abs(after - now) < 1e-9 ? held + 1 : 0;
+
+        if (bend > MOST_HEIGHT_BEND || held >= LONGEST_HOLD) {
+          rough.push(
+            `${path ?? "no"} flight into ${framed.shot} at ${step}: bend ${bend.toFixed(4)}, held ${held}`,
+          );
+          break;
+        }
+      }
+    }
+
+    expect(rough.slice(0, 5)).toEqual([]);
   }, 60_000);
 
   it("starts every flight on the landing orbit and ends it on the table shot", () => {

@@ -2,25 +2,24 @@ import type { ReactNode } from "react";
 import {
   BODY_LABELS,
   CLOAK_LABELS,
-  CLOAK_TOKENS,
   EMBLEM_LABELS,
   HEADWEAR_LABELS,
   SKIN_LABELS,
-  SKIN_TOKENS,
 } from "@/client/avatar";
 import {
   BODIES,
   CLOAKS,
   EMBLEMS,
-  FIRST_FANCY_SKIN,
   HEADWEAR,
   SKINS,
   type Avatar,
   type Emblem,
-  type Skin,
 } from "@/shared/avatar";
 import { sparklePath } from "@/components/art/seeded";
 import { IconCheck, IconMoon, IconSun } from "@/components/ui/icons";
+import { LookThumb } from "./look-thumb";
+
+type Part = Exclude<keyof Avatar, "emblem">;
 
 export function AvatarMaker({
   value: look,
@@ -31,154 +30,113 @@ export function AvatarMaker({
 }) {
   const choose = (change: Partial<Avatar>) => onChange({ ...look, ...change });
 
+  const pictured = <K extends Part>(
+    part: K,
+    items: ReadonlyArray<Avatar[K]>,
+    labels: Record<Avatar[K], string>,
+  ) =>
+    items.map((item) => (
+      <Option
+        key={item}
+        id={`${part}:${item}`}
+        chosen={look[part] === item}
+        onPick={() => choose({ [part]: item })}
+      >
+        <LookThumb look={{ ...look, [part]: item }} />
+        <span className="sl-look-option__label">{labels[item]}</span>
+      </Option>
+    ));
+
   return (
-    <div>
-      <p className="text-ink-muted text-base leading-snug">
-        How you appear at the table. Nobody can tell anything about your role
-        from it.
-      </p>
-
-      <Picker label="Body" value={BODY_LABELS[look.body]}>
-        {BODIES.map((body) => (
-          <button
-            key={body}
-            type="button"
-            aria-pressed={look.body === body}
-            data-look={`body:${body}`}
-            onClick={() => choose({ body })}
-            className="sl-toggle"
-          >
-            {BODY_LABELS[body]}
-          </button>
-        ))}
-      </Picker>
-
-      <Picker label="Skin" value={SKIN_LABELS[look.skin]}>
-        <SkinRow
-          label="Everyday"
-          skins={SKINS.slice(0, FIRST_FANCY_SKIN)}
-          chosen={look.skin}
-          onPick={(skin) => choose({ skin })}
-        />
-        <SkinRow
-          label="Fantastical"
-          skins={SKINS.slice(FIRST_FANCY_SKIN)}
-          chosen={look.skin}
-          onPick={(skin) => choose({ skin })}
-        />
-      </Picker>
-
-      <Picker label="Cloak" value={CLOAK_LABELS[look.cloak]}>
-        {CLOAKS.map((cloak) => (
-          <button
-            key={cloak}
-            type="button"
-            aria-pressed={look.cloak === cloak}
-            aria-label={CLOAK_LABELS[cloak]}
-            title={CLOAK_LABELS[cloak]}
-            data-look={`cloak:${cloak}`}
-            onClick={() => choose({ cloak })}
-            className="sl-swatch"
-            style={{ background: `var(${CLOAK_TOKENS[cloak]})` }}
-          >
-            {look.cloak === cloak ? <SwatchCheck /> : null}
-          </button>
-        ))}
-      </Picker>
-
-      <Picker label="Headwear" value={HEADWEAR_LABELS[look.headwear]}>
-        {HEADWEAR.map((headwear) => (
-          <button
-            key={headwear}
-            type="button"
-            aria-pressed={look.headwear === headwear}
-            data-look={`headwear:${headwear}`}
-            onClick={() => choose({ headwear })}
-            className="sl-toggle"
-          >
-            {HEADWEAR_LABELS[headwear]}
-          </button>
-        ))}
-      </Picker>
-
-      <Picker label="Emblem" value={EMBLEM_LABELS[look.emblem]}>
+    <div className="sl-look-groups">
+      <Group label="Body" value={BODY_LABELS[look.body]} kind="row">
+        {pictured("body", BODIES, BODY_LABELS)}
+      </Group>
+      <Group label="Skin" value={SKIN_LABELS[look.skin]} kind="tiles">
+        {pictured("skin", SKINS, SKIN_LABELS)}
+      </Group>
+      <Group
+        label="Headwear"
+        value={HEADWEAR_LABELS[look.headwear]}
+        kind="tiles"
+      >
+        {pictured("headwear", HEADWEAR, HEADWEAR_LABELS)}
+      </Group>
+      <Group label="Cloak" value={CLOAK_LABELS[look.cloak]} kind="tiles">
+        {pictured("cloak", CLOAKS, CLOAK_LABELS)}
+      </Group>
+      <Group label="Emblem" value={EMBLEM_LABELS[look.emblem]} kind="row">
         {EMBLEMS.map((emblem) => (
-          <button
+          <Option
             key={emblem}
-            type="button"
-            aria-pressed={look.emblem === emblem}
-            data-look={`emblem:${emblem}`}
-            onClick={() => choose({ emblem })}
-            className="sl-toggle"
+            id={`emblem:${emblem}`}
+            chosen={look.emblem === emblem}
+            onPick={() => choose({ emblem })}
           >
-            <EmblemIcon emblem={emblem} />
-            {EMBLEM_LABELS[emblem]}
-          </button>
+            <span className="sl-look-option__icon">
+              <EmblemIcon emblem={emblem} />
+            </span>
+            <span className="sl-look-option__label">
+              {EMBLEM_LABELS[emblem]}
+            </span>
+          </Option>
         ))}
-      </Picker>
+      </Group>
     </div>
   );
 }
 
-function SkinRow({
-  label,
-  skins,
+function Option({
+  id,
   chosen,
   onPick,
+  children,
 }: {
-  label: string;
-  skins: ReadonlyArray<Skin>;
-  chosen: Skin;
-  onPick: (skin: Skin) => void;
+  id: string;
+  chosen: boolean;
+  onPick: () => void;
+  children: ReactNode;
 }) {
   return (
-    <div role="group" aria-label={`${label} skins`} className="w-full">
-      <p className="text-ink-muted mb-1.5 text-sm">{label}</p>
-      <div className="flex flex-wrap gap-2">
-        {skins.map((skin) => (
-          <button
-            key={skin}
-            type="button"
-            aria-pressed={chosen === skin}
-            aria-label={SKIN_LABELS[skin]}
-            title={SKIN_LABELS[skin]}
-            data-look={`skin:${skin}`}
-            onClick={() => onPick(skin)}
-            className="sl-swatch"
-            style={{ background: `var(${SKIN_TOKENS[skin]})` }}
-          >
-            {chosen === skin ? <SwatchCheck /> : null}
-          </button>
-        ))}
-      </div>
-    </div>
+    <button
+      type="button"
+      aria-pressed={chosen}
+      data-look={id}
+      onClick={onPick}
+      className="sl-look-option"
+    >
+      {children}
+      {chosen ? <SwatchCheck /> : null}
+    </button>
   );
 }
 
 function SwatchCheck() {
   return (
-    <span className="sl-swatch__check" aria-hidden="true">
-      <IconCheck size={16} />
+    <span className="sl-look-option__tick" aria-hidden="true">
+      <IconCheck size={12} />
     </span>
   );
 }
 
-function Picker({
+function Group({
   label,
   value,
+  kind,
   children,
 }: {
   label: string;
   value: string;
+  kind: "row" | "tiles";
   children: ReactNode;
 }) {
   return (
-    <div role="group" aria-label={label} className="mt-4">
-      <p className="mb-2 text-base">
-        <span className="font-bold">{label}</span>
-        <span className="text-ink-muted">: {value}</span>
+    <div role="group" aria-label={label} className="sl-look-group">
+      <p className="sl-look-group__legend">
+        <span>{label}</span>
+        <span className="sl-look-group__value">{value}</span>
       </p>
-      <div className="flex flex-wrap gap-2">{children}</div>
+      <div className={`sl-look-grid sl-look-grid--${kind}`}>{children}</div>
     </div>
   );
 }
@@ -186,12 +144,12 @@ function Picker({
 function EmblemIcon({ emblem }: { emblem: Emblem }) {
   switch (emblem) {
     case "moon":
-      return <IconMoon size={16} />;
+      return <IconMoon size={20} />;
     case "sun":
-      return <IconSun size={16} />;
+      return <IconSun size={20} />;
     default:
       return (
-        <svg viewBox="-12 -12 24 24" width={16} height={16} aria-hidden="true">
+        <svg viewBox="-12 -12 24 24" width={20} height={20} aria-hidden="true">
           {emblem === "star" ? (
             <path d={sparklePath(11)} fill="currentColor" />
           ) : emblem === "leaf" ? (

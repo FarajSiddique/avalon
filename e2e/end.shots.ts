@@ -389,7 +389,9 @@ for (const viewport of VIEWPORTS) {
       await still(reloaded, "47-end-ending-reloaded");
       await full(reloaded, "47-end-ending-reloaded");
     });
+  });
 
+  test.describe(`end ${viewport.width}`, { tag: "@4c-end-more" }, () => {
     test("4c the Assassin names Merlin", async ({ browser }) => {
       test.setTimeout(600_000);
       const t = await endTable(browser, viewport);
@@ -555,6 +557,8 @@ for (const viewport of VIEWPORTS) {
   });
 
   test.describe(`charm ${viewport.width}`, { tag: "@4c-charm" }, () => {
+    test.describe.configure({ mode: "default" });
+
     for (const outcome of ["hit", "miss"] as const) {
       test(`4c the charm ${outcome}`, async ({ browser }) => {
         test.setTimeout(600_000);
@@ -580,6 +584,7 @@ for (const viewport of VIEWPORTS) {
         for (const [index, [beat, label]] of BEATS.entries()) {
           for (; at < beat; at += STEP) {
             await page.clock.fastForward(STEP);
+            await finishDrawing(page);
           }
 
           await frame(page, `48-end-charm-${outcome}-${index + 1}-${label}`);
@@ -593,6 +598,15 @@ for (const viewport of VIEWPORTS) {
         ).toHaveCount(0);
       });
     }
+  });
+}
+
+async function finishDrawing(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document
+      .querySelector<HTMLCanvasElement>("[data-stage-host] canvas")
+      ?.getContext("webgl2")
+      ?.finish();
   });
 }
 

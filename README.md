@@ -9,7 +9,8 @@ team votes, quests and the Lady of the Lake to the assassination and back to
 the lobby. Every screen uses Starlit Vale, the design system, on the 3D Star
 Table.
 
-Live: <https://avalon.hong-ladder.workers.dev>
+Live: <https://avalononline.app> (also at
+<https://avalon.hong-ladder.workers.dev>, kept as a fallback).
 
 ## Run it
 
@@ -31,7 +32,7 @@ pnpm check
 checks format and lint on staged files.
 
 Every pull request gets a preview deploy with its address in a comment, and a
-merge to `main` deploys to <https://avalon.hong-ladder.workers.dev>.
+merge to `main` deploys to <https://avalononline.app>.
 
 ## Where things are
 

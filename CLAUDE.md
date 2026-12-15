@@ -39,6 +39,7 @@ pnpm test          # vitest
 pnpm test:e2e      # playwright against the production build (run pnpm build first)
 pnpm test:restart  # proves a room survives a server restart (run pnpm build first)
 pnpm test:api      # bruno collection (server must be running on :3000)
+pnpm test:api:prod # bruno collection against https://avalononline.app
 pnpm screenshots   # regenerate docs/design/screenshots (run pnpm build first)
 pnpm format        # prettier
 pnpm check         # every gate CI runs: format, lint, types, unit, build, e2e, restart

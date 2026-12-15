@@ -28,7 +28,6 @@ export const SKINS = [
   "gilded",
   "starborn",
 ] as const;
-export const FIRST_FANCY_SKIN = SKINS.indexOf("moss");
 export const EMBLEMS = ["star", "moon", "sun", "leaf", "key"] as const;
 
 export type Cloak = (typeof CLOAKS)[number];

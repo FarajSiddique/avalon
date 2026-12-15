@@ -470,7 +470,9 @@ export function costume(
 
   const head = portrait.finish(bin);
 
-  head.add(...hats);
+  for (const hat of hats) {
+    head.add(hat);
+  }
 
   if (long) {
     const fall =

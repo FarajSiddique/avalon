@@ -1,5 +1,5 @@
 import { Color, DoubleSide, Matrix4, type Mesh, Texture, Vector3 } from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   BODIES,
   CLOAKS,
@@ -446,6 +446,22 @@ describe("long hair", () => {
 });
 
 describe("the figure", () => {
+  it("builds every headwear on both bodies without a three.js error", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      for (const body of BODIES) {
+        for (const headwear of HEADWEAR) {
+          made(avatar({ body, headwear })).dispose();
+        }
+      }
+
+      expect(logged.mock.calls).toEqual([]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it("builds every skin, cloak, headwear and emblem on both bodies", () => {
     for (const body of BODIES) {
       const looks: Array<Partial<Avatar>> = [

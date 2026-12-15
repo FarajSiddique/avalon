@@ -71,7 +71,13 @@ export const GROUPS = {
     "src/components/table/{end-screen,ending-sky,game-over-panel}.tsx",
     "src/components/table/end-words.ts",
   ],
-  "@3b-vote": ["e2e/vote.shots.ts", "e2e/game-capture.ts", ...TABLE, ...VOTE],
+  "@3b-vote": [
+    "e2e/vote.shots.ts",
+    "e2e/panel-fold.shots.ts",
+    "e2e/game-capture.ts",
+    ...TABLE,
+    ...VOTE,
+  ],
   "@3c-quest": [
     "e2e/quest.shots.ts",
     "e2e/quest-table.ts",

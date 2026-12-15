@@ -1,0 +1,296 @@
+import {
+  Color,
+  type Object3D,
+  PerspectiveCamera,
+  Texture,
+  Vector3,
+} from "three";
+import { describe, expect, it } from "vitest";
+import { BODIES, DEFAULT_AVATAR, type Avatar } from "@/shared/avatar";
+import { EmblemTextures, figure } from "../avatar";
+import { isMesh } from "../guards";
+import { Bin, frameCamera } from "../kit";
+import type { Palette } from "../palette";
+import { HEAD, STAND, type Standing } from "../seating";
+import type { Layout } from "../types";
+import {
+  FigureExtents,
+  PortraitSide,
+  makePose,
+  type Pose,
+  shotPose,
+  type ShotInput,
+} from "./table-shots";
+
+class BlankEmblems extends EmblemTextures {
+  override get(): Texture {
+    return new Texture();
+  }
+}
+
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in palette: every token reads as one colour
+const palette = new Proxy(
+  {},
+  { get: () => new Color(0.5, 0.4, 0.3) },
+) as Palette;
+
+const SEATED_SCALE = HEAD / 2.15;
+const YOU_ANGLE = (7 / 10) * Math.PI * 2 + Math.PI / 10;
+
+const TALLEST: Avatar = {
+  ...DEFAULT_AVATAR,
+  body: "female",
+  headwear: "wizard",
+};
+
+function seat(look: Avatar, angle = YOU_ANGLE, id = "you"): Standing {
+  const made = figure(palette, look, new BlankEmblems(new Bin()));
+  const at = new Vector3(Math.cos(angle) * STAND, 0, Math.sin(angle) * STAND);
+
+  made.group.position.copy(at);
+  made.group.rotation.y = Math.atan2(-Math.cos(angle), -Math.sin(angle));
+  made.group.scale.setScalar(SEATED_SCALE);
+  made.group.updateMatrixWorld(true);
+
+  return { id, isYou: id === "you", angle, at, arrive: 1, figure: made };
+}
+
+function layoutOf(width: number, height: number): Layout {
+  return { width, height, aspect: width / height, wide: false };
+}
+
+function input(
+  layout: Layout,
+  standing: ReadonlyArray<Standing>,
+  extents = new FigureExtents(),
+  side = new PortraitSide(),
+): ShotInput {
+  return {
+    layout,
+    standing,
+    teamIds: [],
+    youAz: 0,
+    cardCorners: [],
+    time: 0,
+    pointer: { x: 0, y: 0 },
+    extents,
+    side,
+  };
+}
+
+function cameraFor(pose: Pose, layout: Layout): PerspectiveCamera {
+  const camera = new PerspectiveCamera();
+
+  frameCamera(camera, layout, {
+    fov: pose.fov,
+    tallFov: pose.tallFov,
+    shift: 0,
+  });
+  camera.position.set(
+    Math.sin(pose.az) * pose.dist,
+    pose.height,
+    Math.cos(pose.az) * pose.dist,
+  );
+  camera.lookAt(pose.look);
+  camera.updateMatrixWorld(true);
+
+  return camera;
+}
+
+function screenBounds(root: Object3D, camera: PerspectiveCamera) {
+  const bounds = { left: 1, right: -1, bottom: 1, top: -1 };
+  const v = new Vector3();
+
+  root.updateMatrixWorld(true);
+  root.traverse((node) => {
+    if (!isMesh(node)) {
+      return;
+    }
+
+    const position = node.geometry.getAttribute("position");
+
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i)
+        .applyMatrix4(node.matrixWorld)
+        .project(camera);
+      bounds.left = Math.min(bounds.left, v.x);
+      bounds.right = Math.max(bounds.right, v.x);
+      bounds.bottom = Math.min(bounds.bottom, v.y);
+      bounds.top = Math.max(bounds.top, v.y);
+    }
+  });
+
+  return bounds;
+}
+
+function nearest(root: Object3D, from: Vector3): number {
+  const v = new Vector3();
+  let near = Infinity;
+
+  root.traverse((node) => {
+    if (!isMesh(node)) {
+      return;
+    }
+
+    const position = node.geometry.getAttribute("position");
+
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld);
+      near = Math.min(near, v.distanceTo(from));
+    }
+  });
+
+  return near;
+}
+
+const seatAngle = (seat: number) => (seat / 10) * Math.PI * 2 + Math.PI / 10;
+
+const PORTRAIT_AREAS: ReadonlyArray<[string, number, number]> = [
+  ["a phone with the Your look sheet open", 390, 350],
+  ["a short phone with the sheet open", 390, 228],
+  ["a phone with the keyboard open", 390, 144],
+  ["a desktop beside the sheet", 992, 788],
+  ["a wide desktop", 1712, 900],
+];
+
+describe("the lobby portrait", () => {
+  for (const body of BODIES) {
+    for (const [name, width, height] of PORTRAIT_AREAS) {
+      it(`shows the whole ${body} figure, boots to wizard hat tip, on ${name}`, () => {
+        const layout = layoutOf(width, height);
+        const you = seat({ ...TALLEST, body });
+        const pose = shotPose(makePose(), "portrait", input(layout, [you]));
+        const bounds = screenBounds(you.figure.group, cameraFor(pose, layout));
+        const edge = 1 - (2 * 8) / height;
+
+        expect(bounds.top).toBeLessThan(edge);
+        expect(bounds.bottom).toBeGreaterThan(-edge);
+        expect(bounds.left).toBeGreaterThan(-1);
+        expect(bounds.right).toBeLessThan(1);
+        expect(bounds.top - bounds.bottom).toBeGreaterThan(1.4);
+      });
+    }
+  }
+
+  it("stays put when the player trades the wizard hat for a bare head", () => {
+    const layout = layoutOf(390, 350);
+    const extents = new FigureExtents();
+    const tall = shotPose(
+      makePose(),
+      "portrait",
+      input(layout, [seat(TALLEST)], extents),
+    );
+    const bare = shotPose(
+      makePose(),
+      "portrait",
+      input(layout, [seat({ ...TALLEST, headwear: "bare" })], extents),
+    );
+
+    expect(bare.dist).toBeCloseTo(tall.dist, 5);
+    expect(bare.height).toBeCloseTo(tall.height, 5);
+    expect(bare.look.y).toBeCloseTo(tall.look.y, 5);
+  });
+
+  it("keeps a resting frame while the new look is still rising", () => {
+    const layout = layoutOf(390, 350);
+    const rising = seat(TALLEST);
+
+    rising.figure.group.scale.setScalar(0.001);
+    rising.figure.group.updateMatrixWorld(true);
+    const pose = shotPose(
+      makePose(),
+      "portrait",
+      input(layout, [{ ...rising, arrive: 0.2 }]),
+    );
+
+    expect(pose.look.y).toBeGreaterThan(1);
+    expect(
+      Math.hypot(pose.look.x - rising.at.x, pose.look.z - rising.at.z),
+    ).toBeLessThan(1.5);
+  });
+
+  for (const [side, hostSeat] of [
+    ["before", 7],
+    ["after", 9],
+  ] as const) {
+    it(`keeps the one other player, seated just ${side} you, behind you in the frame`, () => {
+      const you = seat(TALLEST, seatAngle(8));
+      const host = seat(TALLEST, seatAngle(hostSeat), "host");
+
+      for (const [width, height] of [
+        [390, 350],
+        [992, 788],
+      ] as const) {
+        const layout = layoutOf(width, height);
+        const camera = cameraFor(
+          shotPose(makePose(), "portrait", input(layout, [host, you])),
+          layout,
+        );
+
+        expect(nearest(host.figure.group, camera.position)).toBeGreaterThan(
+          nearest(you.figure.group, camera.position) + 1,
+        );
+      }
+    });
+  }
+
+  it("keeps its side when another player sits down during the portrait", () => {
+    const layout = layoutOf(390, 350);
+    const side = new PortraitSide();
+    const you = seat(TALLEST, seatAngle(8));
+    const host = seat(TALLEST, seatAngle(7), "host");
+    const before = shotPose(
+      makePose(),
+      "portrait",
+      input(layout, [host, you], new FigureExtents(), side),
+    );
+    const after = shotPose(
+      makePose(),
+      "portrait",
+      input(
+        layout,
+        [host, you, seat(TALLEST, seatAngle(9), "late")],
+        new FigureExtents(),
+        side,
+      ),
+    );
+
+    expect(after.az).toBeCloseTo(before.az, 5);
+    expect(after.dist).toBeCloseTo(before.dist, 5);
+  });
+
+  it("keeps the camera above the table and clear of every other seat", () => {
+    const angles = Array.from(
+      { length: 10 },
+      (_, i) => (i / 10) * Math.PI * 2 + Math.PI / 10,
+    );
+    const standing = angles.map((angle, i) =>
+      seat(TALLEST, angle, i === 7 ? "you" : `p${i}`),
+    );
+
+    for (const [width, height] of [
+      [390, 350],
+      [390, 144],
+      [992, 788],
+    ] as const) {
+      const pose = shotPose(
+        makePose(),
+        "portrait",
+        input(layoutOf(width, height), standing),
+      );
+      const camera = new Vector3(
+        Math.sin(pose.az) * pose.dist,
+        pose.height,
+        Math.cos(pose.az) * pose.dist,
+      );
+
+      expect(camera.y).toBeGreaterThan(1.5);
+
+      for (const other of standing.filter((s) => !s.isYou)) {
+        expect(
+          Math.hypot(camera.x - other.at.x, camera.z - other.at.z),
+        ).toBeGreaterThan(1.2);
+      }
+    }
+  });
+});

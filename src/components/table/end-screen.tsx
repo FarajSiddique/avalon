@@ -31,6 +31,7 @@ import {
 } from "./lady-words";
 import { LockedNote } from "./locked-note";
 import { cardsFromKey, cardsKey } from "./quest-cards";
+import { gatherAt, questShot, trackFromKey, trackKey } from "./track-play";
 import { QuestRevealCard } from "./quest-reveal-card";
 import { TableShell } from "./table-shell";
 import { TimeoutNotice } from "./timeout-notice";
@@ -188,11 +189,45 @@ export function EndScreen({
   const markTone = lady.holder ? "lady" : "fail";
   const waiting = !card && phase.name === "assassination";
   const skipped = reveal?.skipped ?? false;
+  let cardQuests:
+    | Pick<GameView, "score" | "questIndex" | "quests" | "rejections">
+    | undefined;
+
+  if (card?.kind === "quest") {
+    const { after, before } = card;
+
+    cardQuests = {
+      score: card.scored ? after.score : before.score,
+      quests: card.settled ? after.quests : before.quests,
+      questIndex: card.settled ? after.questIndex : before.questIndex,
+      rejections: after.rejections,
+    };
+  } else if (card) {
+    cardQuests = {
+      ...card.after,
+      rejections: !(card.record.approved ? card.tallied : card.pipped)
+        ? card.before.rejections
+        : card.after.rejections,
+    };
+  }
+
+  const track = trackKey(
+    (cardQuests ?? view).quests,
+    (cardQuests ?? view).rejections,
+    over !== null && !card,
+  );
+  const gather = gatherAt(card?.kind === "quest" ? card : null);
+  const shot =
+    card?.kind === "quest"
+      ? questShot(card.settled)
+      : cards
+        ? "cards"
+        : "table";
   const endingPhase = over && !card ? (ending?.phase ?? null) : null;
   const elapsed = ending?.elapsed ?? null;
   const scene = useMemo<TablePlay>(
     () => ({
-      shot: cards ? "cards" : "table",
+      shot,
       leaderId: null,
       teamIds: [],
       cards: cardsFromKey(cards),
@@ -202,8 +237,11 @@ export function EndScreen({
       mark: markId ? { id: markId, solid: markSolid, tone: markTone } : null,
       waiting,
       ending: endingPhase && elapsed ? { phase: endingPhase, elapsed } : null,
+      track: trackFromKey(track),
+      gather,
     }),
     [
+      shot,
       endingPhase,
       elapsed,
       cards,
@@ -214,6 +252,8 @@ export function EndScreen({
       markSolid,
       markTone,
       waiting,
+      track,
+      gather,
     ],
   );
 
@@ -505,27 +545,6 @@ export function EndScreen({
   }
 
   const motion = reveal?.moving ?? false;
-  let cardQuests:
-    | Pick<GameView, "score" | "questIndex" | "quests" | "rejections">
-    | undefined;
-
-  if (card?.kind === "quest") {
-    const { after, before } = card;
-
-    cardQuests = {
-      score: card.scored ? after.score : before.score,
-      quests: card.settled ? after.quests : before.quests,
-      questIndex: card.settled ? after.questIndex : before.questIndex,
-      rejections: after.rejections,
-    };
-  } else if (card) {
-    cardQuests = {
-      ...card.after,
-      rejections: !(card.record.approved ? card.tallied : card.pipped)
-        ? card.before.rejections
-        : card.after.rejections,
-    };
-  }
 
   return (
     <TableShell

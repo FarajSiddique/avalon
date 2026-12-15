@@ -49,3 +49,13 @@ export function trackFromKey(key: string): TrackPlay | null {
 
   return { moons, rejections: Number(count) };
 }
+
+export function questShot(settled: boolean): "cards" | "table" {
+  return settled ? "table" : "cards";
+}
+
+export function gatherAt(
+  reveal: { settled: boolean; index: number } | null,
+): number | null {
+  return reveal?.settled ? reveal.index : null;
+}

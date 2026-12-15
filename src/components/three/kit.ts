@@ -309,16 +309,20 @@ const CLOUD_UV = /* glsl */ `
 
 export function bakeClouds(bin: Bin, renderer: WebGLRenderer): Texture {
   const target = bin.add(
-    new WebGLRenderTarget(4096, 512, {
-      format: RGFormat,
-      type: UnsignedByteType,
-      minFilter: LinearFilter,
-      magFilter: LinearFilter,
-      wrapS: RepeatWrapping,
-      wrapT: ClampToEdgeWrapping,
-      generateMipmaps: false,
-      depthBuffer: false,
-    }),
+    new WebGLRenderTarget(
+      Math.min(4096, renderer.capabilities.maxTextureSize),
+      512,
+      {
+        format: RGFormat,
+        type: UnsignedByteType,
+        minFilter: LinearFilter,
+        magFilter: LinearFilter,
+        wrapS: RepeatWrapping,
+        wrapT: ClampToEdgeWrapping,
+        generateMipmaps: false,
+        depthBuffer: false,
+      },
+    ),
   );
   const painter = new ShaderMaterial({
     depthTest: false,

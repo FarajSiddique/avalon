@@ -43,16 +43,18 @@ function idOf(player: HeldPlayer): string {
 
 const TALL_PHONE = { width: 390, height: 844 };
 
-async function drawFrames(page: Page, count: number): Promise<void> {
+async function holdOnScreen(page: Page, millis: number): Promise<void> {
   await page.evaluate(
-    (frames) =>
+    (hold) =>
       new Promise<void>((done) => {
+        let start: number | null = null;
         let drawn = 0;
 
-        const tick = () => {
+        const tick = (now: number) => {
+          start ??= now;
           drawn += 1;
 
-          if (drawn >= frames) {
+          if (drawn >= 2 && now - start >= hold) {
             done();
           } else {
             requestAnimationFrame(tick);
@@ -61,7 +63,7 @@ async function drawFrames(page: Page, count: number): Promise<void> {
 
         requestAnimationFrame(tick);
       }),
-    count,
+    millis,
   );
 }
 
@@ -218,13 +220,14 @@ test.describe("phone panel fold 390", { tag: "@3b-vote" }, () => {
       "false",
       STAGE_TIMEOUT,
     );
-    await drawFrames(film, 90);
+    await watch.close();
+    await holdOnScreen(film, 1500);
     await filmBar.click();
     await expect(film.locator("[data-step-panel]")).toBeVisible();
-    await drawFrames(film, 90);
+    await holdOnScreen(film, 1500);
     await filmBar.click();
     await expect(film.locator("[data-step-panel]")).toBeHidden();
-    await drawFrames(film, 45);
+    await holdOnScreen(film, 750);
     const history = film.getByRole("button", { name: /^Vote history/ });
 
     await history.click();
@@ -235,24 +238,24 @@ test.describe("phone panel fold 390", { tag: "@3b-vote" }, () => {
 
     await lastRow.scrollIntoViewIfNeeded();
     await expect(lastRow).toBeInViewport();
-    await drawFrames(film, 120);
+    await holdOnScreen(film, 2000);
     await filmBar.click();
     await expect(film.locator("[data-step-panel]")).toBeVisible();
-    await drawFrames(film, 90);
+    await holdOnScreen(film, 1500);
     await filmBar.click();
     await expect(film.locator("[data-step-panel]")).toBeHidden();
-    await drawFrames(film, 60);
+    await holdOnScreen(film, 1000);
 
     await propose(seatAt(1));
     await voteAll("reject");
     await expect(film.locator("[data-vote-reveal]")).toBeVisible(STAGE_TIMEOUT);
-    await drawFrames(film, 60);
+    await holdOnScreen(film, 1000);
     await continueReveal(film);
     await expect(
       film.getByRole("button", { name: "Propose this team" }),
     ).toBeVisible(STAGE_TIMEOUT);
     await expect(filmBar).toHaveAttribute("aria-expanded", "true");
-    await drawFrames(film, 150);
+    await holdOnScreen(film, 2500);
     const video = film.video();
 
     await filmed.close();

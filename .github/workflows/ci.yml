@@ -106,6 +106,9 @@ jobs:
           WORKERS: ${{ matrix.runner.workers }}
         run: pnpm screenshots --grep "$GREP" --workers="$WORKERS"
       - name: Collect the screenshots, videos and GIFs under flat names
+        env:
+          DIRECT: ${{ matrix.runner.direct }}
+          RUNNER: ${{ matrix.runner.name }}
         run: |
           mkdir -p evidence
           for f in docs/design/screenshots/*/*.jpg; do
@@ -123,6 +126,9 @@ jobs:
                 -loop 0 "$out.gif"
             fi
           done
+          if [ "$DIRECT" = "true" ]; then
+            ls evidence | sed -nE 's/--(390|1440)\.(jpg|gif|webm)$//p' | sort -u > "evidence/direct-$RUNNER.txt"
+          fi
           ls -l evidence
       - uses: actions/upload-artifact@v7
         with:
@@ -144,9 +150,10 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-    outputs:
-      body: ${{ steps.publish.outputs.body }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
       - uses: actions/download-artifact@v8
         with:
           pattern: evidence-pr-${{ github.event.pull_request.number }}-*
@@ -230,8 +237,16 @@ jobs:
               fi
             done
           } > body.md
-          delimiter="EOF_$(openssl rand -hex 8)"
-          { echo "body<<$delimiter"; cat body.md; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          cat "$IN"/direct-*.txt 2> /dev/null | sort -u > direct.txt || true
+          node "$GITHUB_WORKSPACE/scripts/evidence-comment.mjs" --body body.md --direct direct.txt \
+            --folder "$GITHUB_SERVER_URL/$GH_REPO/tree/ci-evidence/$dir" --out comment.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: evidence-body
+          path: ${{ runner.temp }}/pub/comment.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
 
   evidence-comment:
     needs: [evidence-select, evidence-publish]
@@ -246,25 +261,33 @@ jobs:
     permissions:
       pull-requests: write
     steps:
+      - if: needs.evidence-publish.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: evidence-body
+          path: ${{ runner.temp }}/body
       - name: Post or update the evidence comment
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-          BODY: ${{ needs.evidence-publish.outputs.body }}
           SUMMARY: ${{ needs.evidence-select.outputs.summary }}
           SHA: ${{ github.event.pull_request.head.sha }}
+          BODY_FILE: ${{ runner.temp }}/body/comment.md
+          PAYLOAD: ${{ runner.temp }}/payload.json
         run: |
           marker='<!-- avalon-evidence -->'
-          if [ -z "$BODY" ]; then
-            BODY=$(printf '%s\n### Evidence for %s\n\n%s\n' "$marker" "${SHA:0:7}" "$SUMMARY")
+          if [ ! -s "$BODY_FILE" ]; then
+            mkdir -p "$(dirname "$BODY_FILE")"
+            printf '%s\n### Evidence for %s\n\n%s\n' "$marker" "${SHA:0:7}" "$SUMMARY" > "$BODY_FILE"
           fi
+          jq -n --rawfile body "$BODY_FILE" '{body: $body}' > "$PAYLOAD"
           id=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
           if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$BODY" > /dev/null
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" --input "$PAYLOAD" > /dev/null
           else
-            gh api "repos/$GH_REPO/issues/$PR/comments" -f body="$BODY" > /dev/null
+            gh api "repos/$GH_REPO/issues/$PR/comments" --input "$PAYLOAD" > /dev/null
           fi
 
   deploy:

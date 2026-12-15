@@ -28,6 +28,17 @@ describe("selectGroups", () => {
     expect(picked.everything).toBe("src/styles/tokens.css");
   });
 
+  test("only groups a changed file maps to are direct, not those a shared file adds", () => {
+    const picked = selectGroups([
+      "src/styles/tokens.css",
+      "e2e/lighting.shots.ts",
+    ]);
+
+    expect(picked.groups).toEqual(EVERY);
+    expect(picked.direct).toEqual(["@199-lighting"]);
+    expect(selectGroups(["src/styles/tokens.css"]).direct).toEqual([]);
+  });
+
   test("a server-only change runs nothing", () => {
     const picked = selectGroups([
       "src/server/room/room-object.ts",
@@ -222,6 +233,17 @@ describe("runnersFor", () => {
     expect(ran.toSorted((a, b) => a.test.localeCompare(b.test))).toEqual(
       SPECS.toSorted((a, b) => a.test.localeCompare(b.test)),
     );
+  });
+
+  test("a runner is direct when one of its groups is", () => {
+    const marked = runnersFor(EVERY, ["@199-lighting", "@landing"]);
+
+    expect(marked.filter((r) => r.direct).map((r) => r.name)).toEqual([
+      "pages",
+      "199-lighting-390",
+      "199-lighting-1440",
+    ]);
+    expect(runnersFor(EVERY).some((r) => r.direct)).toBe(false);
   });
 
   test("no group means no runner", () => {

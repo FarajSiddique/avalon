@@ -229,8 +229,8 @@ export class QuestTrackView {
     return this.moons[index]?.shown ?? null;
   }
 
-  settle(youAz: number): void {
-    this.update(10, youAz, null, true);
+  settle(youAz: number, held: number | null = null): void {
+    this.update(10, youAz, held, true);
   }
 
   update(dt: number, youAz: number, held: number | null, snap = false): void {

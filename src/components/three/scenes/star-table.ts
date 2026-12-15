@@ -560,6 +560,13 @@ export const createStarTable: CreateConcept = ({
       extents.settle();
       shotNow = { ...shotNow, progress: 1 };
     },
+    cut() {
+      seating.settle();
+      play.settle(true);
+      track.settle(play.youAzimuth(), play.sweeping());
+      extents.settle();
+      shotNow = { ...shotNow, progress: 1 };
+    },
     setPlay(next) {
       play.set(next);
       track.set(next?.track ?? null);

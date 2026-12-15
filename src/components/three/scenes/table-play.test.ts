@@ -286,6 +286,26 @@ describe("the card sweep", () => {
     expect(shownCards(parent)).toBe(0);
   });
 
+  it("keeps the flight going through a camera cut", () => {
+    const { cards, parent } = cardsTable();
+
+    cards.set(withCards(2, { cardsSettled: true }));
+    land(cards);
+    cards.set(gathering(0));
+    cards.settle(true);
+
+    expect(cards.sweeping()).toBe(0);
+    cards.update(0.2, 0, null);
+    expect(shownCards(parent)).toBe(2);
+
+    for (let i = 0; i < 43; i += 1) {
+      cards.update(1 / 60, i / 60, null);
+    }
+
+    expect(cards.sweeping()).toBeNull();
+    expect(shownCards(parent)).toBe(0);
+  });
+
   it("skips the flight when the play arrives already gathered", () => {
     const { cards, parent } = cardsTable();
 

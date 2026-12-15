@@ -143,6 +143,7 @@ export interface ConceptScene {
   anchors?(): ReadonlyMap<string, Vector3>;
   seated?(): number;
   settle?(): void;
+  cut?(): void;
   setPlay?(play: TablePlay | null): void;
   pick?(x: number, y: number): string | null;
 }

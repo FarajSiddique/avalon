@@ -375,8 +375,14 @@ export class TablePlayView {
     return this.cardsLevel;
   }
 
-  settle(): void {
+  settle(keepSweep = false): void {
+    const sweep = this.sweep;
+
     this.update(10, 0, null, true);
+
+    if (keepSweep && this.swept) {
+      this.sweep = sweep;
+    }
   }
 
   update(

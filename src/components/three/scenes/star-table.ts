@@ -52,6 +52,8 @@ import type {
 import { TablePlayView } from "./table-play";
 import {
   copyPose,
+  FigureExtents,
+  PortraitTurn,
   makePose,
   mixPose,
   type Pose,
@@ -401,6 +403,8 @@ export const createStarTable: CreateConcept = ({
   let shotNow: ShotMove = { to: null, progress: 1, id: 0 };
   let blendNow = 0;
   const corners: Array<Vector3> = [];
+  const extents = new FigureExtents();
+  const portraitTurn = new PortraitTurn();
   const others = new Map<string, Vector3>();
 
   const lobbyPose = (out: Pose, time: number, pointer: Pointer): Pose => {
@@ -425,7 +429,13 @@ export const createStarTable: CreateConcept = ({
       cardCorners: play.cardCorners(corners),
       time,
       pointer,
+      extents,
+      turn: portraitTurn,
     };
+
+    if (shot.id !== moveId) {
+      portraitTurn.forget();
+    }
 
     if (shot.to) {
       shotPose(target, shot.to, input);
@@ -557,10 +567,12 @@ export const createStarTable: CreateConcept = ({
     },
     setPlayers(players) {
       seating.set(players);
+      extents.keep(new Set(players.map((player) => player.id)));
     },
     settle() {
       seating.settle();
       play.settle();
+      extents.settle();
       shotNow = { ...shotNow, progress: 1 };
     },
     setPlay(next) {
@@ -574,17 +586,18 @@ export const createStarTable: CreateConcept = ({
     },
     anchors() {
       const all = seating.anchors();
-      const close = shotNow.to === "role" || shotNow.to === "portrait";
-      const you =
-        shotNow.to === "portrait"
-          ? (seating.standing().find((s) => s.isYou)?.id ?? null)
-          : play.youId();
-
-      if (!close || !you || !all.has(you)) {
-        return all;
-      }
 
       others.clear();
+
+      if (shotNow.to === "portrait") {
+        return others;
+      }
+
+      const you = play.youId();
+
+      if (shotNow.to !== "role" || !you || !all.has(you)) {
+        return all;
+      }
 
       for (const [id, at] of all) {
         if (id !== you) {

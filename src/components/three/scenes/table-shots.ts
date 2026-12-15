@@ -57,7 +57,7 @@ export interface ShotInput {
   namedId?: string | null;
   merlinId?: string | null;
   extents: FigureExtents;
-  side: PortraitSide;
+  turn: PortraitTurn;
 }
 
 export interface Extent {
@@ -67,11 +67,11 @@ export interface Extent {
 
 const RESTING: Extent = { top: HEAD, reach: 1.1 };
 
-export class PortraitSide {
-  private chosen: 1 | -1 | null = null;
+export class PortraitTurn {
+  private chosen: number | null = null;
 
-  of(you: Standing, standing: ReadonlyArray<Standing>): 1 | -1 {
-    this.chosen ??= awayFromNeighbour(you, standing);
+  of(you: Standing, standing: ReadonlyArray<Standing>): number {
+    this.chosen ??= clearTurn(you, standing);
 
     return this.chosen;
   }
@@ -244,7 +244,7 @@ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
         return shotPose(out, "table", input);
       }
 
-      const turn = 0.62 * input.side.of(you, standing) + pointer.x * 0.04;
+      const turn = input.turn.of(you, standing) + pointer.x * 0.04;
       const ux = Math.cos(you.angle);
       const uz = Math.sin(you.angle);
       const extent = input.extents.of(you);
@@ -344,10 +344,14 @@ function figurePoints(
   return out;
 }
 
-function awayFromNeighbour(
-  you: Standing,
-  standing: ReadonlyArray<Standing>,
-): 1 | -1 {
+const PORTRAIT_TURNS: ReadonlyArray<{ freeArc: number; turn: number }> = [
+  { freeArc: 1.5, turn: 0.62 },
+  { freeArc: 0.9, turn: 0.4 },
+];
+
+const WEDGED_TURN = 0.3;
+
+function clearTurn(you: Standing, standing: ReadonlyArray<Standing>): number {
   let below = Math.PI;
   let above = Math.PI;
 
@@ -368,7 +372,11 @@ function awayFromNeighbour(
     }
   }
 
-  return above > below ? -1 : 1;
+  const freeArc = Math.max(above, below);
+  const turn =
+    PORTRAIT_TURNS.find((t) => freeArc > t.freeArc)?.turn ?? WEDGED_TURN;
+
+  return above > below ? -turn : turn;
 }
 
 const PORTRAIT_MARGIN = { top: 18, bottom: 14, side: 14 };

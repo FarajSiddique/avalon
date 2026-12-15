@@ -15,7 +15,7 @@ import { HEAD, STAND, type Standing } from "../seating";
 import type { Layout } from "../types";
 import {
   FigureExtents,
-  PortraitSide,
+  PortraitTurn,
   makePose,
   type Pose,
   shotPose,
@@ -63,7 +63,7 @@ function input(
   layout: Layout,
   standing: ReadonlyArray<Standing>,
   extents = new FigureExtents(),
-  side = new PortraitSide(),
+  turn = new PortraitTurn(),
 ): ShotInput {
   return {
     layout,
@@ -74,7 +74,7 @@ function input(
     time: 0,
     pointer: { x: 0, y: 0 },
     extents,
-    side,
+    turn,
   };
 }
 
@@ -143,6 +143,28 @@ function nearest(root: Object3D, from: Vector3): number {
   return near;
 }
 
+function inFrame(root: Object3D, camera: PerspectiveCamera): boolean {
+  const v = new Vector3();
+  let seen = false;
+
+  root.traverse((node) => {
+    if (seen || !isMesh(node)) {
+      return;
+    }
+
+    const position = node.geometry.getAttribute("position");
+
+    for (let i = 0; i < position.count && !seen; i++) {
+      v.fromBufferAttribute(position, i)
+        .applyMatrix4(node.matrixWorld)
+        .project(camera);
+      seen = v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
+    }
+  });
+
+  return seen;
+}
+
 const seatAngle = (seat: number) => (seat / 10) * Math.PI * 2 + Math.PI / 10;
 
 const PORTRAIT_AREAS: ReadonlyArray<[string, number, number]> = [
@@ -209,13 +231,19 @@ describe("the lobby portrait", () => {
     ).toBeLessThan(1.5);
   });
 
-  for (const [side, hostSeat] of [
-    ["before", 7],
-    ["after", 9],
-  ] as const) {
-    it(`keeps the one other player, seated just ${side} you, behind you in the frame`, () => {
+  const SEATINGS: ReadonlyArray<[string, ReadonlyArray<number>, number]> = [
+    ["the host just before you", [7], 0.5],
+    ["the host just after you", [9], 0.5],
+    ["a neighbour before and one two seats after", [7, 0], 0.5],
+    ["a neighbour on each side", [7, 9], 1.5],
+    ["a five-player lobby", [7, 9, 0, 1], 1.5],
+    ["a full table", [0, 1, 2, 3, 4, 5, 6, 7, 9], 1.5],
+  ];
+
+  for (const [name, seats, slack] of SEATINGS) {
+    it(`keeps every other player in the frame out of the foreground, with ${name}`, () => {
       const you = seat(TALLEST, seatAngle(8));
-      const host = seat(TALLEST, seatAngle(hostSeat), "host");
+      const others = seats.map((s) => seat(TALLEST, seatAngle(s), `p${s}`));
 
       for (const [width, height] of [
         [390, 350],
@@ -223,26 +251,31 @@ describe("the lobby portrait", () => {
       ] as const) {
         const layout = layoutOf(width, height);
         const camera = cameraFor(
-          shotPose(makePose(), "portrait", input(layout, [host, you])),
+          shotPose(makePose(), "portrait", input(layout, [...others, you])),
           layout,
         );
+        const yours = nearest(you.figure.group, camera.position);
 
-        expect(nearest(host.figure.group, camera.position)).toBeGreaterThan(
-          nearest(you.figure.group, camera.position) + 1,
-        );
+        for (const other of others.filter((o) =>
+          inFrame(o.figure.group, camera),
+        )) {
+          expect(nearest(other.figure.group, camera.position)).toBeGreaterThan(
+            yours - slack,
+          );
+        }
       }
     });
   }
 
   it("keeps its side when another player sits down during the portrait", () => {
     const layout = layoutOf(390, 350);
-    const side = new PortraitSide();
+    const turn = new PortraitTurn();
     const you = seat(TALLEST, seatAngle(8));
     const host = seat(TALLEST, seatAngle(7), "host");
     const before = shotPose(
       makePose(),
       "portrait",
-      input(layout, [host, you], new FigureExtents(), side),
+      input(layout, [host, you], new FigureExtents(), turn),
     );
     const after = shotPose(
       makePose(),
@@ -251,7 +284,7 @@ describe("the lobby portrait", () => {
         layout,
         [host, you, seat(TALLEST, seatAngle(9), "late")],
         new FigureExtents(),
-        side,
+        turn,
       ),
     );
 

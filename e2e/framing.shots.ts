@@ -10,6 +10,7 @@ import {
   onStage,
   openLanding,
   players,
+  seatOnPlainPage,
   STAGE_TIMEOUT,
   startHeldGame,
 } from "./room-helpers";
@@ -155,6 +156,38 @@ for (const viewport of VIEWPORTS) {
       await expectYourTag(page, true);
       await capture(page, "framing-portrait-closed");
       await keepVideo(page);
+    });
+
+    test("look between two", async ({ browser }) => {
+      test.setTimeout(240_000);
+      const still = {
+        viewport,
+        deviceScaleFactor: scale,
+        reducedMotion: "reduce",
+      } as const;
+      const capture = capturer(viewport.width, false);
+      const host = await newPlayer(browser, still);
+      const code = await createRoom(host.page, "Wren");
+      const { page } = await newPlayer(browser, still);
+
+      await page.goto(`/room/${code}`);
+      await onStage(page, "lobby");
+      await field(page, "Your name").fill("Ansel");
+      await page.getByRole("button", { name: "Join room" }).click();
+      await expect(
+        players(page).filter({ hasText: "Ansel (you)" }),
+      ).toHaveCount(1, STAGE_TIMEOUT);
+      const third = await newPlayer(browser, still);
+
+      await seatOnPlainPage(third.context, code, "room:join", "Bram");
+      await expect(players(page)).toHaveCount(3);
+      await settled(page);
+      await page.getByRole("button", { name: /^Your look/ }).click();
+      await picker(page).locator('[data-look="headwear:wizard"]').click();
+      await expect(stage(page)).toHaveAttribute("data-shot", "portrait");
+      await settled(page);
+      await expectEveryTagHidden(page, 3);
+      await capture(page, "framing-portrait-between");
     });
 
     test("lobby to table", async ({ browser }) => {

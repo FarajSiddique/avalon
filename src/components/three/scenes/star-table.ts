@@ -52,7 +52,7 @@ import { TablePlayView } from "./table-play";
 import {
   copyPose,
   FigureExtents,
-  PortraitSide,
+  PortraitTurn,
   makePose,
   mixPose,
   type Pose,
@@ -386,7 +386,7 @@ export const createStarTable: CreateConcept = ({
   let blendNow = 0;
   const corners: Array<Vector3> = [];
   const extents = new FigureExtents();
-  const side = new PortraitSide();
+  const portraitTurn = new PortraitTurn();
   const others = new Map<string, Vector3>();
 
   const lobbyPose = (out: Pose, time: number, pointer: Pointer): Pose => {
@@ -412,11 +412,11 @@ export const createStarTable: CreateConcept = ({
       time,
       pointer,
       extents,
-      side,
+      turn: portraitTurn,
     };
 
     if (shot.id !== moveId) {
-      side.forget();
+      portraitTurn.forget();
     }
 
     if (shot.to) {

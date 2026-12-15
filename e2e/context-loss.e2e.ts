@@ -108,8 +108,8 @@ test("a table that stays away for 3 s offers to reload it and the sheet keeps wo
     round(page).getByRole("button", { name: "Back to lobby" }),
   ).toBeEnabled();
   await expect(
-    round(page).getByRole("button", { name: "Replay ending" }),
-  ).toBeEnabled();
+    round(page).getByRole("button", { name: /replay/i }),
+  ).toHaveCount(0);
 
   await reload.click();
   await waitForRecovery(page);

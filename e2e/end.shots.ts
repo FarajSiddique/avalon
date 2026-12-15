@@ -2,10 +2,10 @@ import { renameSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { capturer, frameCapturer, VIEWPORTS } from "./game-capture";
 import { questTableKeeping, roleOf, round, type Seat } from "./quest-table";
-import { startEnding } from "./mock-room";
+import { endingView } from "../src/components/table/table-fixtures";
+import { mockedRoom, startEnding } from "./mock-room";
 import {
   closePlayers,
-  holdClock,
   newPlayer,
   openGamePage,
   STAGE_TIMEOUT,
@@ -299,7 +299,7 @@ for (const viewport of VIEWPORTS) {
       await both(guestPage, "38-end-lobby-reset-guest");
     });
 
-    test("4c the ending plays with Skip, then Replay ending", async ({
+    test("4c the ending plays with Skip, then lands with no replay", async ({
       browser,
     }) => {
       test.setTimeout(180_000);
@@ -310,6 +310,7 @@ for (const viewport of VIEWPORTS) {
       });
       const full = capturer(viewport.width, false);
       const still = capturer(viewport.width, true);
+      const replay = round(page).getByRole("button", { name: /replay/i });
 
       await startEnding(page, "miss", true);
       await page.clock.fastForward(1000);
@@ -320,10 +321,44 @@ for (const viewport of VIEWPORTS) {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await round(page).getByRole("button", { name: "Skip" }).click();
       await expect(
-        round(page).getByRole("button", { name: "Replay ending" }),
+        round(page).getByRole("button", { name: "Back to lobby" }),
       ).toBeVisible(STAGE_TIMEOUT);
-      await still(page, "47-end-ending-replay");
-      await full(page, "47-end-ending-replay");
+      await expect(replay).toHaveCount(0);
+      await still(page, "47-end-ending-skipped");
+      await full(page, "47-end-ending-skipped");
+
+      const reloaded = (
+        await newPlayer(browser, {
+          viewport,
+          deviceScaleFactor: viewport.width < 600 ? 2 : 1,
+          reducedMotion: "no-preference",
+        })
+      ).page;
+
+      await mockedRoom(reloaded, endingView("miss", true), {
+        clock: "frozen",
+      });
+      await reloaded.reload();
+      await expect(reloaded.locator("[data-stage-host] canvas")).toBeVisible(
+        STAGE_TIMEOUT,
+      );
+
+      for (let at = 0; at < 4000; at += STEP) {
+        await reloaded.clock.fastForward(STEP);
+      }
+
+      await expect(
+        round(reloaded).getByRole("button", { name: "Back to lobby" }),
+      ).toBeVisible(STAGE_TIMEOUT);
+      await expect(reloaded.locator("[data-verdict]")).toHaveAttribute(
+        "data-verdict",
+        "good",
+      );
+      await expect(
+        round(reloaded).getByRole("button", { name: /replay/i }),
+      ).toHaveCount(0);
+      await still(reloaded, "47-end-ending-reloaded");
+      await full(reloaded, "47-end-ending-reloaded");
     });
 
     test("4c the Assassin names Merlin", async ({ browser }) => {
@@ -400,30 +435,19 @@ for (const viewport of VIEWPORTS) {
     for (const outcome of ["hit", "miss"] as const) {
       test(`4c the charm ${outcome}`, async ({ browser }) => {
         test.setTimeout(600_000);
-        const filmed = viewport.width < 600;
-        const { context, page } = await newPlayer(browser, {
-          viewport,
-          deviceScaleFactor: filmed ? 2 : 1,
-          reducedMotion: "no-preference",
-          ...(filmed && {
-            recordVideo: { dir: test.info().outputPath("raw"), size: viewport },
-          }),
-        });
-        const frame = frameCapturer(viewport.width);
-        const replay = round(page).getByRole("button", {
-          name: "Replay ending",
-        });
 
-        await startEnding(page, outcome, true);
-
-        if (filmed) {
-          await page.clock.resume();
-          await expect(replay).toBeVisible({ timeout: 30_000 });
-          await page.waitForTimeout(1500);
-          await holdClock(page);
-          await replay.dispatchEvent("click");
+        if (viewport.width < 600) {
+          await filmEnding(browser, viewport, outcome);
         }
 
+        const { page } = await newPlayer(browser, {
+          viewport,
+          deviceScaleFactor: viewport.width < 600 ? 2 : 1,
+          reducedMotion: "no-preference",
+        });
+        const frame = frameCapturer(viewport.width);
+
+        await startEnding(page, outcome, true);
         await expect(
           round(page).getByRole("button", { name: "Skip" }),
         ).toBeVisible(STAGE_TIMEOUT);
@@ -438,15 +462,63 @@ for (const viewport of VIEWPORTS) {
           await frame(page, `48-end-charm-${outcome}-${index + 1}-${label}`);
         }
 
-        await expect(replay).toBeVisible(STAGE_TIMEOUT);
-        const video = page.video();
-
-        await context.close();
-
-        if (video) {
-          renameSync(await video.path(), test.info().outputPath("video.webm"));
-        }
+        await expect(
+          round(page).getByRole("button", { name: "Back to lobby" }),
+        ).toBeVisible(STAGE_TIMEOUT);
+        await expect(
+          round(page).getByRole("button", { name: /replay/i }),
+        ).toHaveCount(0);
       });
     }
   });
+}
+
+async function filmEnding(
+  browser: Browser,
+  viewport: Viewport,
+  outcome: "hit" | "miss",
+): Promise<void> {
+  const { context, page } = await newPlayer(browser, {
+    viewport,
+    deviceScaleFactor: 2,
+    reducedMotion: "no-preference",
+    recordVideo: { dir: test.info().outputPath("raw"), size: viewport },
+  });
+
+  await startEnding(page, outcome, true);
+  await page.clock.resume();
+  await expect(page.locator("[data-verdict]")).toHaveAttribute(
+    "data-verdict",
+    outcome === "hit" ? "evil" : "good",
+    { timeout: 30_000 },
+  );
+  await expect(
+    round(page).getByRole("button", { name: "Back to lobby" }),
+  ).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let drawn = 0;
+
+        const tick = () => {
+          drawn += 1;
+
+          if (drawn >= 90) {
+            done();
+          } else {
+            requestAnimationFrame(tick);
+          }
+        };
+
+        requestAnimationFrame(tick);
+      }),
+  );
+
+  const video = page.video();
+
+  await context.close();
+
+  if (video) {
+    renameSync(await video.path(), test.info().outputPath("video.webm"));
+  }
 }

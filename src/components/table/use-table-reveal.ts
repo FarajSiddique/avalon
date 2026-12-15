@@ -471,7 +471,6 @@ export interface EndingReveal extends RevealBase {
   turned: boolean;
   played: boolean;
   elapsed: () => number;
-  replay: () => void;
 }
 
 export type Reveal = TableReveal | EndingReveal;
@@ -574,15 +573,6 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
       })),
     [],
   );
-  const replay = useCallback(
-    () =>
-      setHeld((h) =>
-        h.seen.phase.name === "game_over" && h.queue.length === 0
-          ? { ...h, open: endingOpen(h.seen.phase, h.seen) }
-          : h,
-      ),
-    [],
-  );
   const playing =
     open?.kind === "ending" &&
     !open.skipped &&
@@ -614,7 +604,6 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
           turned: true,
           played: false,
           elapsed: ENDED,
-          replay,
         }
       : null;
   }
@@ -665,7 +654,6 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
       moving: playing,
       played: true,
       elapsed: done ? ENDED : open.elapsed,
-      replay,
     };
   }
 

@@ -288,6 +288,9 @@ test("the assassination, both endings and back to the lobby", async ({
     STAGE_TIMEOUT,
   );
   await expect(watcher.scene.locator("[data-tag] [data-role]")).toHaveCount(5);
+  await expect(
+    round(watcher.scene).getByRole("button", { name: /replay/i }),
+  ).toHaveCount(0);
 
   const guest = seats.find((s) => s !== host);
 
@@ -626,47 +629,48 @@ test("the scene draws a hit and a miss the same until the strike and compiles no
   }
 });
 
-test("the host waits for their own ending, skips it and replays it", async ({
-  browser,
-}) => {
-  const { page } = await newPlayer(browser, {
-    viewport: { width: 390, height: 844 },
-    reducedMotion: "no-preference",
+const SKIPS = {
+  "the Skip button": (page: Page) =>
+    round(page).getByRole("button", { name: "Skip" }).click(),
+  Escape: (page: Page) => page.keyboard.press("Escape"),
+  "a tap on the table": (page: Page) => page.mouse.click(195, 300),
+};
+
+for (const [way, skip] of Object.entries(SKIPS)) {
+  test(`the host waits for their own ending and ends it with ${way}, with no replay`, async ({
+    browser,
+  }) => {
+    const { page } = await newPlayer(browser, {
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "no-preference",
+    });
+
+    await startEnding(page, "miss", true);
+
+    const shell = round(page);
+    const lobby = shell.getByRole("button", { name: "Back to lobby" });
+    const skipButton = shell.getByRole("button", { name: "Skip" });
+
+    await expect(skipButton).toBeVisible(STAGE_TIMEOUT);
+    await expect(page.locator("header [data-turn-line]")).toHaveText(
+      "You name Tobias.",
+    );
+    await expect(lobby).toHaveCount(0);
+
+    const box = await skipButton.boundingBox();
+
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    await skip(page);
+    await expect(lobby).toBeVisible();
+    await expect(page.locator("[data-verdict]")).toHaveAttribute(
+      "data-verdict",
+      "good",
+    );
+    await expect(skipButton).toHaveCount(0);
+    await expect(shell.getByRole("button", { name: /replay/i })).toHaveCount(0);
   });
-
-  await startEnding(page, "miss", true);
-
-  const shell = round(page);
-  const lobby = shell.getByRole("button", { name: "Back to lobby" });
-
-  await expect(shell.getByRole("button", { name: "Skip" })).toBeVisible(
-    STAGE_TIMEOUT,
-  );
-  await expect(page.locator("header [data-turn-line]")).toHaveText(
-    "You name Tobias.",
-  );
-  await expect(lobby).toHaveCount(0);
-
-  await page.keyboard.press("Escape");
-  await expect(lobby).toBeVisible();
-  await expect(page.locator("[data-verdict]")).toHaveAttribute(
-    "data-verdict",
-    "good",
-  );
-
-  const replay = shell.getByRole("button", { name: "Replay ending" });
-  const box = await replay.boundingBox();
-
-  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-
-  await replay.click();
-  await expect(lobby).toHaveCount(0);
-  await expect(page.locator("[data-verdict='pending']")).toBeVisible();
-
-  await page.clock.fastForward(6000);
-  await expect(lobby).toBeVisible();
-  await expect(page.locator("[data-verdict-heading]")).toBeFocused();
-});
+}
 
 test("a phone still playing finishes its ending before it flies to the lobby", async ({
   browser,
@@ -717,9 +721,7 @@ test("under reduced motion the ending lands on its end state at once", async ({
   );
   await expect(page.locator("[data-roles] [data-side]")).toHaveCount(2);
   await expect(shell.getByRole("button", { name: "Skip" })).toHaveCount(0);
-  await expect(
-    shell.getByRole("button", { name: "Replay ending" }),
-  ).toBeVisible();
+  await expect(shell.getByRole("button", { name: /replay/i })).toHaveCount(0);
   await expect(
     shell.getByRole("button", { name: "Back to lobby" }),
   ).toBeVisible();

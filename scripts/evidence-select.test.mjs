@@ -246,6 +246,24 @@ describe("runnersFor", () => {
     expect(runnersFor(EVERY).some((r) => r.direct)).toBe(false);
   });
 
+  test("the figures run once, on their own runner at each width, direct when their spec changes", () => {
+    const picked = selectGroups(["e2e/figures.shots.ts"]);
+
+    expect(picked.groups).toEqual(["@200-figures"]);
+    expect(picked.direct).toEqual(["@200-figures"]);
+    expect(runnersFor(picked.groups, picked.direct)).toMatchObject([
+      { name: "200-figures-390", workers: 2, direct: true },
+      { name: "200-figures-1440", workers: 1, direct: true },
+    ]);
+    expect(
+      runners
+        .filter((r) =>
+          matching(r.grep).some((s) => s.groups.includes("@200-figures")),
+        )
+        .map((r) => r.name),
+    ).toEqual(["200-figures-390", "200-figures-1440"]);
+  });
+
   test("no group means no runner", () => {
     expect(runnersFor([])).toEqual([]);
   });

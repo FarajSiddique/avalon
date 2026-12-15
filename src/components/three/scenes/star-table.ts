@@ -1,12 +1,11 @@
 import {
   AdditiveBlending,
-  BoxGeometry,
-  CylinderGeometry,
   DirectionalLight,
   FogExp2,
   Group,
   HemisphereLight,
   type IUniform,
+  type Matrix4,
   Mesh,
   MeshBasicMaterial,
   PerspectiveCamera,
@@ -32,7 +31,6 @@ import {
 import {
   campfire,
   castle,
-  jitter,
   mergeBackdrop,
   pine,
   rock,
@@ -42,6 +40,7 @@ import {
 import { isMesh, at as nth } from "../guards";
 import { loadSettings } from "../scene-settings";
 import { Seating } from "../seating";
+import { roundTable, runeFaces, waystoneRing } from "./round-table";
 import type {
   ConceptScene,
   CreateConcept,
@@ -68,6 +67,7 @@ import {
 } from "./star-table-world";
 
 const SEATS = 10;
+const RUNE_HEIGHT = 0.47;
 
 const LIGHT = {
   moon: 1.56,
@@ -165,42 +165,22 @@ export const createStarTable: CreateConcept = ({
   scene.add(keepHill, keep);
   const scenery = [ground, ...trees, keepHill];
 
-  const stone = standard(bin, p.stone);
-  const shade = standard(bin, p["stone-shade"]);
-  const table = new Group();
+  const furniture = roundTable(bin, p, lite);
+  const table = furniture.group;
+  const accent = furniture.tune(settings);
+  const stones = waystoneRing(bin, p, SEATS);
 
   scene.add(table);
-  const top = new Mesh(
-    bin.add(jitter(new CylinderGeometry(3.6, 3.9, 1.1, 40, 1), 0.06, 4)),
-    stone,
-  );
-
-  top.position.y = 0.55;
-  table.add(top);
-  const plinth = new Mesh(
-    bin.add(new CylinderGeometry(4.4, 4.7, 0.35, 40)),
-    shade,
-  );
-
-  plinth.position.y = 0.05;
-  table.add(plinth);
-  const hearth = new Mesh(
-    bin.add(new CylinderGeometry(1.2, 1.2, 0.02, 32)),
-    standard(bin, p["ground-dark"]),
-  );
-
-  hearth.position.y = 1.11;
-  table.add(hearth);
   const ringMat = bin.add(
     new MeshBasicMaterial({
-      color: p.gold.clone().multiplyScalar(1.6),
+      color: accent.clone().multiplyScalar(1.6),
       transparent: true,
       opacity: 0.7,
       blending: AdditiveBlending,
       depthWrite: false,
     }),
   );
-  const ring = new Mesh(bin.add(new RingGeometry(2.85, 3.0, 80)), ringMat);
+  const ring = new Mesh(bin.add(new RingGeometry(2.86, 2.895, 96)), ringMat);
 
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 1.125;
@@ -215,7 +195,7 @@ export const createStarTable: CreateConcept = ({
   table.add(fire.object);
 
   if (low) {
-    mergeStaticBackdrop([...scenery, top, plinth, hearth], keep);
+    mergeStaticBackdrop(scenery, keep);
   }
 
   const runeTexture = runeMap(bin);
@@ -225,7 +205,7 @@ export const createStarTable: CreateConcept = ({
     glow: Sprite;
     spoke: Mesh;
     spokeLevel: IUniform<number>;
-    slab: Mesh;
+    stand: Matrix4;
     tall: number;
     low: number;
     phase: number;
@@ -250,6 +230,9 @@ export const createStarTable: CreateConcept = ({
     }),
   );
   const halo = glowTexture(bin, 2.2);
+  const runeFace = bin.add(runeFaces(0.56, 0.424));
+
+  scene.add(stones.group);
 
   for (let i = 0; i < SEATS; i++) {
     const a = (i / SEATS) * Math.PI * 2 + Math.PI / SEATS;
@@ -260,13 +243,9 @@ export const createStarTable: CreateConcept = ({
     const r = random();
     const h = 1.6 + r * 0.5;
     const low = 1.0 + r * 0.25;
-    const slab = new Mesh(
-      bin.add(jitter(new BoxGeometry(1.3, h, 0.7, 2, 3, 1), 0.12, 60 + i)),
-      i % 3 ? stone : shade,
-    );
 
-    slab.position.y = h / 2 - 0.1;
-    seat.add(slab);
+    seat.updateMatrix();
+    stones.place(i, seat.matrix, h);
     const runeMat = bin.add(
       new MeshBasicMaterial({
         map: runeTexture,
@@ -277,13 +256,13 @@ export const createStarTable: CreateConcept = ({
         opacity: 0.15,
       }),
     );
-    const rune = new Mesh(bin.add(new PlaneGeometry(0.75, 0.75)), runeMat);
+    const rune = new Mesh(runeFace, runeMat);
 
-    rune.position.set(0, h * 0.62, 0.37);
+    rune.position.y = h * RUNE_HEIGHT;
     seat.add(rune);
     const glow = glowSprite(bin, halo, p["fire-glow"], 2.2, 0);
 
-    glow.position.set(0, h * 0.62, 0.6);
+    glow.position.set(0, h * RUNE_HEIGHT, 0.6);
     seat.add(glow);
     scene.add(seat);
     const spokeMaterial = spokeMat.clone();
@@ -305,7 +284,7 @@ export const createStarTable: CreateConcept = ({
       glow,
       spoke,
       spokeLevel,
-      slab,
+      stand: seat.matrix,
       tall: h,
       low,
       phase: i,
@@ -520,7 +499,9 @@ export const createStarTable: CreateConcept = ({
       camera.lookAt(look);
 
       front.intensity = (LIGHT.fill + LIGHT.fillAtTable * b) * settings.fill;
-      fire.object.scale.setScalar(fireScale * (1 - 0.5 * play.calm()));
+      fire.object.scale.setScalar(
+        fireScale * settings.hearth * (1 - 0.5 * play.calm()),
+      );
 
       const cycle = (time % 16) / 16;
       const flare =
@@ -545,15 +526,17 @@ export const createStarTable: CreateConcept = ({
         seat.spokeLevel.value = level * (game ? 0.3 : 0.9);
         const h = mix(seat.tall, seat.low, b);
 
-        seat.slab.scale.y = h / seat.tall;
-        seat.slab.position.y = h / 2 - 0.1;
-        seat.rune.position.y = h * 0.62;
-        seat.glow.position.y = h * 0.62;
+        stones.place(i, seat.stand, h);
+        seat.rune.position.y = h * RUNE_HEIGHT;
+        seat.glow.position.y = h * RUNE_HEIGHT;
       }
 
       const heroRing = 0.35 + 0.35 * Math.min(1, cycle * 1.3);
 
-      ringMat.opacity = Math.min(1, mix(heroRing, 0.55, b) + flare * 0.6);
+      ringMat.opacity = Math.min(
+        1,
+        mix(heroRing, 0.55, b) * settings.inlay + flare * 0.6,
+      );
       tick(time, dt);
     },
     setPlayers(players) {
@@ -638,6 +621,7 @@ export const createStarTable: CreateConcept = ({
     stars.update(time);
     beam.update(time);
     fire.update(time, dt, camera);
+    fire.light.intensity *= settings.fire;
     dust.update(time, dt, camera);
     flies.update(time, dt, camera);
     wavePennants(keep, time);

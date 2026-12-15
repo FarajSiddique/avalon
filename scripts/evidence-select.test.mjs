@@ -186,6 +186,8 @@ describe("runnersFor", () => {
       "7-timer-1440",
       "7-timeout-390",
       "7-timeout-1440",
+      "201-finish-390",
+      "201-finish-1440",
     ]);
   });
 

@@ -13,3 +13,5 @@ export const VOLUME_STORAGE_KEY = "avalon:volume";
 export const TIER_STORAGE_KEY = "avalon:quality-tier:v1";
 
 export const SCENE_SETTINGS_KEY = "avalon:star-table:v1";
+
+export const TABLE_HERE_KEY = "avalon:table-here";

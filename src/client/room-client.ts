@@ -28,6 +28,7 @@ import {
 } from "./session";
 import { roomCues } from "./room-cues";
 import { play } from "./sound";
+import { isController, readTableHere } from "./table-here";
 import { loadSavedAvatar } from "./use-avatar";
 
 export type ActOutcome = "ok" | "refused" | "offline";
@@ -225,6 +226,11 @@ export class RoomClient {
       notice: text ? { text, id: (notice?.id ?? 0) + 1 } : notice,
       link: this.opened,
     });
+
+    if (isController(view, readTableHere())) {
+      return;
+    }
+
     roomCues(before, view, {
       relinked: link !== this.opened,
       tookSeat,

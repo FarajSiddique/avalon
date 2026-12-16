@@ -7,6 +7,7 @@ import {
   SCREEN_KEY_PREFIX,
   SEAT_KEY_PREFIX,
   SOUND_STORAGE_KEY,
+  TABLE_HERE_KEY,
   TIER_STORAGE_KEY,
   VOLUME_STORAGE_KEY,
 } from "./storage-keys";
@@ -99,6 +100,13 @@ describe("a storage key is written in one module", () => {
     expect(
       copiesOf(SCENE_SETTINGS_KEY, "src/client/storage-keys.ts"),
       `Import SCENE_SETTINGS_KEY from @/client/storage-keys instead of writing ${SCENE_SETTINGS_KEY} by hand.`,
+    ).toEqual([]);
+  });
+
+  it("the table-here switch goes through TABLE_HERE_KEY", () => {
+    expect(
+      copiesOf(TABLE_HERE_KEY, "src/client/storage-keys.ts"),
+      `Import TABLE_HERE_KEY from @/client/storage-keys instead of writing ${TABLE_HERE_KEY} by hand.`,
     ).toEqual([]);
   });
 });

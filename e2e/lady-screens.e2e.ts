@@ -18,7 +18,12 @@ import {
   ladyTable,
   openSection,
 } from "./lady-table";
-import { closePlayers, openGamePage, STAGE_TIMEOUT } from "./room-helpers";
+import {
+  closePlayers,
+  holdClock,
+  openGamePage,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
 
 test.afterEach(closePlayers);
 
@@ -252,6 +257,11 @@ test(
     expect((await t.now()).phase?.name).toBe("lady");
 
     await expectNoAnswer([holderPage]);
+
+    for (const page of [goodPage, evilPage, targetPage]) {
+      await holdClock(page);
+    }
+
     await holdFor(holderPage, examineButton(holderPage), 1300);
     await expect(holderPage.locator("[data-lady-layer]")).toBeVisible(
       STAGE_TIMEOUT,
@@ -290,6 +300,7 @@ test(
     }
 
     await expectNoAnswer([goodPage, evilPage, targetPage]);
+    await targetPage.clock.resume();
     await targetPage.close();
     await expect(goodPage.locator("[data-lady-line] button")).toHaveCount(0);
     await expectSamePages(goodPage, evilPage, masked);
@@ -310,6 +321,7 @@ test(
     });
 
     for (const page of [goodPage, evilPage]) {
+      await page.clock.resume();
       await expect(page.locator("[data-lady-line]")).toHaveCount(
         0,
         STAGE_TIMEOUT,

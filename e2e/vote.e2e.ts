@@ -342,6 +342,7 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
 
   await holdClock(skipper.page);
   await holdClock(watcher.page);
+  await holdClock(reloader.page);
   const lastSeat = seats[4];
 
   if (!lastSeat) {
@@ -394,6 +395,7 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
   await watcher.page.clock.resume();
 
   await expect(reloader.page.locator("[data-vote-reveal]")).toBeVisible();
+  await reloader.page.clock.resume();
   await reloader.page.reload();
   await expect(
     reloader.page.locator("main[data-step='team_building']"),

@@ -216,6 +216,12 @@ export async function sendRequest(
       const token = window.localStorage.getItem(tokenKey);
       const socket = window.openAvalonRoomSocket(code);
       const frames: Array<string> = [];
+      const waiting = new Map<number, (at: number) => void>();
+      const ackOf = (frame: string) =>
+        [...waiting.keys()].find(
+          (id) =>
+            frame.includes('"type":"ack"') && frame.includes(`"id":${id},`),
+        );
 
       await new Promise((resolve) => {
         socket.addEventListener("open", resolve);
@@ -223,23 +229,17 @@ export async function sendRequest(
       socket.addEventListener("message", (message) => {
         if (typeof message.data === "string" && message.data !== "pong") {
           frames.push(message.data);
+          const id = ackOf(message.data);
+
+          if (id !== undefined) {
+            waiting.get(id)?.(frames.length - 1);
+            waiting.delete(id);
+          }
         }
       });
       const answered = (id: number) =>
         new Promise<number>((resolve) => {
-          const check = () => {
-            const at = frames.findIndex(
-              (f) => f.includes('"type":"ack"') && f.includes(`"id":${id},`),
-            );
-
-            if (at === -1) {
-              window.setTimeout(check, 20);
-            } else {
-              resolve(at);
-            }
-          };
-
-          check();
+          waiting.set(id, resolve);
         });
 
       socket.send(

@@ -8,7 +8,7 @@ import {
   ladyTable,
 } from "./lady-table";
 import { continueFrom } from "./quest-table";
-import { closePlayers, STAGE_TIMEOUT } from "./room-helpers";
+import { closePlayers, holdClock, STAGE_TIMEOUT } from "./room-helpers";
 
 test.afterEach(closePlayers);
 
@@ -37,6 +37,8 @@ test("a holder who drops right after examining gets the answer card once after r
 
   const watcherPage = await t.open(watcher, "lady");
   const { page, dropped } = await droppingAfterExamine(holder, t.code);
+
+  await holdClock(watcherPage);
 
   await ladyRow(page, target).click();
   await expect(ladyRow(page, target)).toHaveAttribute("aria-pressed", "true");

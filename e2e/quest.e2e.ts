@@ -7,6 +7,7 @@ import {
 } from "./room-helpers";
 import {
   continueFrom,
+  continueFromAll,
   expectTurnTitle,
   questTable,
   round,
@@ -112,20 +113,22 @@ test("a five-player game to three quest results and the assassination", async ({
   good2.held = back.page;
   await act(good2, { type: "play_card", card: "success" });
 
-  for (const phone of phones) {
-    const card = phone.scene.locator("[data-quest-reveal]");
+  await Promise.all(
+    phones.map(async (phone) => {
+      const card = phone.scene.locator("[data-quest-reveal]");
 
-    await expect(card).toHaveAttribute(
-      "data-quest-reveal",
-      "success",
-      STAGE_TIMEOUT,
-    );
-    await expect(card.locator("[data-outcome]")).toHaveText(
-      "Quest succeeded.No Fail cards were played.Good 1, Evil 0",
-    );
-    await expect(card.locator("[data-face='up']")).toHaveCount(2);
-    await continueFrom(phone.scene, "[data-quest-reveal]");
-  }
+      await expect(card).toHaveAttribute(
+        "data-quest-reveal",
+        "success",
+        STAGE_TIMEOUT,
+      );
+      await expect(card.locator("[data-outcome]")).toHaveText(
+        "Quest succeeded.No Fail cards were played.Good 1, Evil 0",
+      );
+      await expect(card.locator("[data-face='up']")).toHaveCount(2);
+      await continueFrom(phone.scene, "[data-quest-reveal]");
+    }),
+  );
 
   await voteOn([good, evil, good2], "approve", { titles: true });
   const evilHand = round(evilPage).locator("[data-hand]");
@@ -203,9 +206,10 @@ test("a five-player game to three quest results and the assassination", async ({
   await goodPage.emulateMedia({ reducedMotion: "reduce" });
   await goodPage.clock.resume();
 
-  for (const phone of phones) {
-    await continueFrom(phone.scene, "[data-quest-reveal]");
-  }
+  await continueFromAll(
+    phones.map((phone) => phone.scene),
+    "[data-quest-reveal]",
+  );
 
   await voteOn([good, good2], "approve", { titles: true });
   await act(good, { type: "play_card", card: "success" });
@@ -236,6 +240,7 @@ test("a five-player game to three quest results and the assassination", async ({
       .evaluateAll((moons) => moons.map((m) => m.getAttribute("data-status"))),
   ).toEqual(["success", "fail", "success", "current", "upcoming"]);
 
+  await holdClock(evilPage);
   await voteOn([good, good2, good3], "approve", {
     titles: true,
     keepOpen: [evil],
@@ -243,6 +248,12 @@ test("a five-player game to three quest results and the assassination", async ({
   const evilVote = evilPage.locator("[data-vote-reveal]");
 
   await expect(evilVote).toBeVisible(STAGE_TIMEOUT);
+
+  for (const phone of phones) {
+    if (phone.scene !== evilPage) {
+      await holdClock(phone.scene);
+    }
+  }
 
   for (const seat of [good, good2, good3]) {
     await act(seat, { type: "play_card", card: "success" });
@@ -258,22 +269,26 @@ test("a five-player game to three quest results and the assassination", async ({
     "The team goes on the quest.",
   );
   await expect(evilPage.locator("main")).not.toContainText("Good 3");
-  await continueFrom(evilPage, "[data-vote-reveal]");
+  await evilPage.clock.fastForward(5000);
+  await expect(evilVote).toHaveCount(0);
 
-  for (const phone of phones) {
-    const card = phone.scene.locator("[data-quest-reveal]");
+  await Promise.all(
+    phones.map(async (phone) => {
+      const card = phone.scene.locator("[data-quest-reveal]");
 
-    await expect(card).toHaveAttribute(
-      "data-quest-reveal",
-      "success",
-      STAGE_TIMEOUT,
-    );
-    await expect(card.locator("[data-outcome]")).toHaveText(
-      "Quest succeeded.No Fail cards were played.Good 3, Evil 1",
-    );
-    await continueFrom(phone.scene, "[data-quest-reveal]");
-    await expect(
-      phone.scene.locator("main[data-step='assassination']"),
-    ).toBeVisible(STAGE_TIMEOUT);
-  }
+      await expect(card).toHaveAttribute(
+        "data-quest-reveal",
+        "success",
+        STAGE_TIMEOUT,
+      );
+      await expect(card.locator("[data-outcome]")).toHaveText(
+        "Quest succeeded.No Fail cards were played.Good 3, Evil 1",
+      );
+      await phone.scene.clock.resume();
+      await continueFrom(phone.scene, "[data-quest-reveal]");
+      await expect(
+        phone.scene.locator("main[data-step='assassination']"),
+      ).toBeVisible(STAGE_TIMEOUT);
+    }),
+  );
 });

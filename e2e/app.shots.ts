@@ -33,7 +33,12 @@ function watchErrors(page: Page): Array<string> {
   return errors;
 }
 
-async function capture(page: Page, name: string, width: number) {
+async function capture(
+  page: Page,
+  name: string,
+  width: number,
+  { fullPage = true } = {},
+) {
   const overflow = await page.evaluate(
     () =>
       document.documentElement.scrollWidth -
@@ -48,7 +53,7 @@ async function capture(page: Page, name: string, width: number) {
     path: path.join(OUT, `${name}-${width}.jpg`),
     type: "jpeg",
     quality: 82,
-    fullPage: true,
+    fullPage,
   });
 }
 
@@ -122,6 +127,24 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole("button", { name: "Join", exact: true }).click();
       await expect(page.getByText("A room code is 4 letters.")).toBeVisible();
       await capture(page, "01-landing-code-missing", viewport.width);
+    });
+
+    test("01-landing-about", { tag: "@landing" }, async ({ page }) => {
+      test.setTimeout(180_000);
+      const errors = watchErrors(page);
+
+      await page.goto("/");
+      const stage = page.locator("[data-stage-host]");
+
+      await expect(stage).toHaveAttribute("data-stage", "hero", STAGE_TIMEOUT);
+      await page.getByRole("button", { name: "About" }).click();
+      await expect(
+        page.getByRole("dialog", { name: "Made for the love of the game" }),
+      ).toBeVisible();
+      await capture(page, "01-landing-about-open", viewport.width, {
+        fullPage: false,
+      });
+      expect(errors, "console errors").toEqual([]);
     });
 
     test("02-landing-no-webgl", { tag: "@landing" }, async ({ page }) => {

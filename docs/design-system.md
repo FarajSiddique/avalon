@@ -36,7 +36,7 @@ Why: server-rendering the drawings cost about 37 ms of Worker CPU per page again
 
 | Screen  | URL           | What it shows                                                                                                                                                                   |
 | ------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Landing | `/`           | Title, the 3D Star Table hero, name, create a room, join with a 4-letter code.                                                                                                  |
+| Landing | `/`           | Title, the 3D Star Table hero, name, create a room, join with a 4-letter code, and the fan-made note whose About link opens a sheet.                                            |
 | Room    | `/room/$code` | The join form, then the lobby, the role reveal, the table (team, vote, quest, Lady of the Lake, assassination) and game over. The screen comes from the room view, not the URL. |
 
 Screenshots at 390px and 1440px are written by `pnpm build && pnpm screenshots` (software WebGL in headless Chromium) to `docs/design/screenshots/app/` (landing, room and lobby) and `docs/design/screenshots/game/` (the game screens). They are not committed.
@@ -104,7 +104,7 @@ Blue dominant. All values live in `src/styles/tokens.css` on `:root`.
 
 ### Component tokens
 
-Defined after the semantic layer and built only from it or from primitives: `--panel-bg` (the surface at 92% opacity), `--panel-border`, `--panel-highlight`, `--panel-shadow`, `--surface-raised`, `--glow-fire`, `--glow-star`, `--button-height` (52px), `--button-radius`, `--input-height` (54px), `--seat-size`, `--moon-size`, `--skycard-height`, `--ease-out`, `--ease-in`, `--ease-spring`, `--ease-travel`, `--dur-control` (250ms), `--dur-part` (560ms), `--dur-close` (280ms), and one `--art-*` token for every colour used in the illustrations. Seat, moon and card sizes are overridden once at 1024px.
+Defined after the semantic layer and built only from it or from primitives: `--panel-bg` (the surface at 92% opacity), `--panel-border`, `--panel-highlight`, `--panel-shadow`, `--scrim` (the night at 72%, behind a sheet), `--surface-raised`, `--glow-fire`, `--glow-star`, `--button-height` (52px), `--button-radius`, `--input-height` (54px), `--seat-size`, `--moon-size`, `--skycard-height`, `--ease-out`, `--ease-in`, `--ease-spring`, `--ease-travel`, `--dur-control` (250ms), `--dur-part` (560ms), `--dur-close` (280ms), and one `--art-*` token for every colour used in the illustrations. Seat, moon and card sizes are overridden once at 1024px.
 
 ### Contrast
 
@@ -121,6 +121,8 @@ Measured with `node scripts/contrast.mjs`. "Worst case" rows are for the two see
 | ink on sky at the horizon                      | `#f7f0dc`  | `#1b2d6e`  | 11.20:1 | AAA                       |
 | ink on farthest hill (landing, wide)           | `#f7f0dc`  | `#344e9c`  | 6.79:1  | AA                        |
 | ink-muted on canvas                            | `#b4bce0`  | `#0a1030`  | 9.92:1  | AAA                       |
+| ink-muted on landing ground (fan note, phone)  | `#b4bce0`  | `#081a2c`  | 9.39:1  | AAA                       |
+| ink-muted on lit grass (fan note, wide)        | `#b4bce0`  | `#1c4648`  | 5.55:1  | AA                        |
 | ink-muted on surface (panel)                   | `#b4bce0`  | `#19235a`  | 7.84:1  | AAA                       |
 | ink-muted on panel, worst case                 | `#b4bce0`  | `#2b3364`  | 6.37:1  | AA                        |
 | ink-muted on well                              | `#b4bce0`  | `#070b22`  | 10.38:1 | AAA                       |
@@ -249,6 +251,7 @@ Motion in the vale has one job: say what just happened, whose turn it is, or tha
 | Landing      | The living sky              | One star in five twinkles, clouds drift, fire breathes and flickers, sparks rise, pennant stirs, a shooting star now and then                                                                                                     | Loops of 0.9 to 7.5s; clouds 110 and 160s; shooting star 1.1s                  | ease-in-out         | none                                                                           | Yes (loops)                           | Loops off; sparks and shooting star removed |
 | Landing      | The title arriving          | Eyebrow rises, the word rises and fades in, the line and the form follow, a star lights above the last letter                                                                                                                     | 250ms; 900ms from 120ms; 360ms; 520ms; star 520ms at 880ms                     | ease-out, spring    | none (no gesture yet on a first visit)                                         | Yes                                   | Title, line and star shown at once          |
 | Landing      | A button press              | Button sinks 2%; a ring of firelight tightens while held, opens back to the edge and fades on release                                                                                                                             | Press 60ms, release 450ms                                                      | ease-out            | `tap` (Continue buttons)                                                       | Yes, every primary                    | Ring appears and goes without travel        |
+| Landing      | The About sheet             | The sheet rises 24px and fades in over a blurred, dimmed backdrop; a bottom sheet on phones, a centred panel from 640px                                                                                                           | 560ms; backdrop 250ms                                                          | ease-out            | none                                                                           | Yes                                   | Shown at once                               |
 | Lobby        | A player joins              | An empty dashed seat becomes a star, one ring opens round it, the count pops                                                                                                                                                      | Star 420ms, ring 640ms                                                         | spring, ease-out    | `join` (one ripple per new seat)                                               | Gallery                               | Full table shown                            |
 | Lobby        | Ready, away and back        | The new state pops in where the old one was (ring to tick, Ready to Away with a moon)                                                                                                                                             | 250ms                                                                          | spring              | `ready`, `unready`, `away`, `back`                                             | Yes (your ready)                      | New state shown                             |
 | Lobby        | The link copied or shared   | A wave runs through the four letters; the copy or share icon pops into a tick                                                                                                                                                     | 440ms a letter, 55ms apart; tick 250ms                                         | ease-out, spring    | `copy`                                                                         | Yes                                   | "Copied" shown                              |
@@ -570,6 +573,19 @@ after joining adds a Reload button.
     tag or a name in the Team list to pick; a drag never picks. The quest
     draws the camera in on the team; the result lays the shuffled cards face
     down by the fire and turns them one at a time.
+  - _The quest track on the table._ (`scenes/quest-track.ts`.) Five quest
+    moons lie flat on the far side of the fire from your seat (r 2.35, Quest
+    1 to 5 left to right from your camera), with five rejection stones
+    between them and the fire (r 1.7). A moon to come is a dim disc engraved
+    with its team size; the current one is lit (static); a success is an
+    `--art-success` disc with a check, a fail an `--art-fail` disc, cracked,
+    with a cross; an unplayed quest at game over is dark and empty. A
+    two-fail quest has a double rim. The rim is the finish's inlay metal and
+    follows the Gold inlay setting; the result colours do not change with the
+    finish. A filled stone holds an ember; at four rejections the fifth stone
+    is ringed as a warning. When a quest resolves, the face-up cards fly into
+    its moon, which lights or cracks when they land. Nothing loops; a direct
+    load, reduced motion and the lite tier cut to the end state.
   - _Panels._ Quests and Vote history are collapsible, with a one-line state
     when closed ("Good 1, Evil 1 · Quest 3 needs 3 · 1 of 5 rejected", "Last:
     rejected 4 to 3"). On a phone both start closed; a wide screen opens

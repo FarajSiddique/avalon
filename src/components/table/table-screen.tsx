@@ -20,6 +20,7 @@ import { TeamList } from "./team-list";
 import { useLeaderDraft, type LeaderDraft } from "./use-leader-draft";
 import { useTablePlayers } from "./use-table-players";
 import { cardsFromKey, cardsKey } from "./quest-cards";
+import { gatherAt, questShot, trackFromKey, trackKey } from "./track-play";
 import { QuestHandPanel } from "./quest-hand-panel";
 import { QuestRevealCard } from "./quest-reveal-card";
 import { useQuestHand } from "./use-quest-hand";
@@ -261,6 +262,35 @@ function stepCue(phase: TablePhase, reveal: CardReveal | null): CueName | null {
   }
 }
 
+type HeldQuests = Pick<
+  GameView,
+  "score" | "questIndex" | "quests" | "rejections"
+>;
+
+function heldQuests(view: GameView, reveal: TableReveal | null): HeldQuests {
+  if (reveal?.kind === "vote") {
+    return {
+      ...reveal.after,
+      rejections: !(reveal.record.approved ? reveal.tallied : reveal.pipped)
+        ? reveal.before.rejections
+        : reveal.after.rejections,
+    };
+  }
+
+  if (reveal?.kind === "quest") {
+    const { after, before } = reveal;
+
+    return {
+      score: reveal.scored ? after.score : before.score,
+      quests: reveal.settled ? after.quests : before.quests,
+      questIndex: reveal.settled ? after.questIndex : before.questIndex,
+      rejections: after.rejections,
+    };
+  }
+
+  return view;
+}
+
 export function TableScreen({
   view,
   phase,
@@ -355,7 +385,7 @@ export function TableScreen({
   const cardsSettled = reveal?.kind === "quest" && reveal.settled;
   const shot =
     reveal?.kind === "quest"
-      ? "cards"
+      ? questShot(reveal.settled)
       : phase.name === "quest" && !card
         ? "team"
         : "table";
@@ -371,6 +401,10 @@ export function TableScreen({
       : team;
   const teamKey = shownTeam.join(",");
   const skipped = card?.skipped ?? false;
+  const quests = heldQuests(view, reveal);
+  const track = trackKey(quests.quests, quests.rejections, false);
+  const gather = gatherAt(reveal?.kind === "quest" ? reveal : null);
+  const landed = reveal?.kind === "quest" && reveal.landed;
   const scene = useMemo<TablePlay>(
     () => ({
       shot,
@@ -380,8 +414,22 @@ export function TableScreen({
       cardsShown,
       cardsSettled,
       skipped,
+      track: trackFromKey(track),
+      gather,
+      landed,
     }),
-    [shot, shownLeader, teamKey, cards, cardsShown, cardsSettled, skipped],
+    [
+      shot,
+      shownLeader,
+      teamKey,
+      cards,
+      cardsShown,
+      cardsSettled,
+      skipped,
+      track,
+      gather,
+      landed,
+    ],
   );
   const hurry = new Set<PlayerId>(
     stage === "last" && !card
@@ -628,8 +676,6 @@ export function TableScreen({
       <PrimaryButton onClick={layer.close}>Continue</PrimaryButton>
     </>
   ) : null;
-  let quests: Pick<GameView, "score" | "questIndex" | "quests" | "rejections"> =
-    view;
   let revealPeek: { title: string; state: string } | null = answer
     ? { title: "The Lady’s answer", state: "For your eyes only" }
     : null;
@@ -637,25 +683,11 @@ export function TableScreen({
   if (reveal?.kind === "vote") {
     const tally = tallyOf(reveal.record).text;
 
-    quests = {
-      ...reveal.after,
-      rejections: !(reveal.record.approved ? reveal.tallied : reveal.pipped)
-        ? reveal.before.rejections
-        : reveal.after.rejections,
-    };
     revealPeek = {
       title: "The vote",
       state: reveal.turned ? tally : "The votes turn over together",
     };
   } else if (reveal?.kind === "quest") {
-    const { after, before } = reveal;
-
-    quests = {
-      score: reveal.scored ? after.score : before.score,
-      quests: reveal.settled ? after.quests : before.quests,
-      questIndex: reveal.settled ? after.questIndex : before.questIndex,
-      rejections: after.rejections,
-    };
     revealPeek = {
       title: "The quest",
       state: reveal.settled

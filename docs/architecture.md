@@ -1020,7 +1020,28 @@ Avatar picker (decided in issue 21):
 ## Deployment
 
 First deployed on 16 November 2026, with the owner's approval, to the owner's
-Cloudflare account: <https://avalon.hong-ladder.workers.dev>.
+Cloudflare account. The live address is <https://avalononline.app>.
+
+- **Custom domains.** `wrangler.jsonc` lists `avalononline.app` and
+  `www.avalononline.app` under `routes` as Workers Custom Domains, so the deploy
+  itself creates their DNS records and certificates; nothing is set up by hand.
+  `avalononline.app` is a Cloudflare zone in the same account (bought through
+  Cloudflare Registrar). `.app` is on the HSTS preload list, so it only works
+  over HTTPS.
+- **www.** `www.avalononline.app` is a second custom domain on the same Worker,
+  and `src/server/www-redirect.ts` answers it with a 301 to the apex, keeping
+  the path and query, before anything else runs. That needs no Redirect Rule
+  or other zone setting outside the deploy. It matches that one exact
+  hostname, so workers.dev, previews and local dev are never redirected.
+- **workers.dev stays on as a fallback.** <https://avalon.hong-ladder.workers.dev>
+  serves the same Worker and the same rooms. `wrangler.jsonc` sets
+  `workers_dev: true` and `preview_urls: true` explicitly: once `routes` is not
+  empty, wrangler's default for `workers_dev` turns to false, and a deploy
+  without these keys would switch off the workers.dev address and, with it,
+  the workers.dev Preview URLs that `preview-smoke` tests.
+- **Previews never get the domain.** Each custom domain sets
+  `previews_enabled: false`, and `previews` has no `routes` key, so
+  `wrangler preview` keeps using workers.dev Preview URLs only.
 
 Since Part B of `docs/plans/01-standards-and-ci-cd.md`, deploys and previews
 run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
@@ -1074,9 +1095,16 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
   from Dependabot have no secrets, so they get no preview.
 - **The token** is a Cloudflare API token from the "Edit Cloudflare Workers"
   template, limited to the one account, stored as the repository secrets
-  `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+  `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Because the deploy
+  manages the custom domains, the token's Zone > Workers Routes > Edit
+  permission must cover the `avalononline.app` zone (all zones in the
+  account, or that zone by name).
 - **Rolling back** is by hand: `pnpm exec wrangler rollback`, then revert the
-  commit on `main` so the next deploy does not bring it back.
+  commit on `main` so the next deploy does not bring it back. A rollback
+  changes code, not the custom domains. To take the domains away, remove the
+  `routes` entries and let the next deploy run, then detach both hostnames
+  under Workers & Pages > avalon > Settings > Domains & Routes: a deploy with
+  no custom domains in its config leaves the attached ones in place.
 - Dependabot opens grouped update pull requests weekly, and `audit.yml` runs
   `pnpm audit` weekly.
 
@@ -1084,9 +1112,9 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Account | The owner's Cloudflare account, signed in with `wrangler login`.                                                                                                   |
 | Deploy  | The `deploy` job on a merge to `main` (`pnpm build`, then `wrangler deploy` with a bounded retry). The first deploy created the Worker and the `RoomObject` class. |
-| Address | `avalon.hong-ladder.workers.dev`. A custom domain is optional.                                                                                                     |
+| Address | `avalononline.app` (custom domain; `www.` redirects to it). `avalon.hong-ladder.workers.dev` stays on as a fallback.                                               |
 | Secrets | None in the Worker. GitHub holds `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` for the workflows.                                                             |
-| Check   | `E2E_BASE_URL=https://avalon.hong-ladder.workers.dev pnpm test:e2e` runs the browser tests against the live site.                                                  |
+| Check   | `E2E_BASE_URL=https://avalononline.app pnpm test:e2e` runs the browser tests against the live site, and `pnpm test:api:prod` runs the Bruno collection against it. |
 
 ### Measured CPU time on the live Worker
 

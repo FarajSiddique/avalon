@@ -205,3 +205,140 @@ describe("the quest cards", () => {
     expect(flips(parent)).toEqual([0, 0]);
   });
 });
+
+function gathering(gather: number | null): TablePlay {
+  return {
+    ...withCards(2, { cardsSettled: true }),
+    shot: "table",
+    gather,
+  };
+}
+
+function shownCards(parent: Group): number {
+  let count = 0;
+
+  parent.traverse((node) => {
+    if (node.name === "quest-card" && node.parent?.visible) {
+      count += 1;
+    }
+  });
+
+  return count;
+}
+
+describe("the card sweep", () => {
+  it("flies the face-up cards into the moon, then lets it change", () => {
+    const { cards, parent } = cardsTable();
+
+    cards.set(withCards(2, { cardsSettled: true }));
+    land(cards);
+    cards.set(gathering(1));
+
+    expect(cards.sweeping()).toBe(1);
+    cards.update(0.3, 0, null);
+    expect(shownCards(parent)).toBe(2);
+    expect(cards.sweeping()).toBe(1);
+
+    for (let i = 0; i < 30; i += 1) {
+      cards.update(1 / 60, i / 60, null);
+    }
+
+    expect(cards.sweeping()).toBeNull();
+    expect(shownCards(parent)).toBe(0);
+  });
+
+  it("is done well inside the time the reveal leaves it", () => {
+    const { cards } = cardsTable();
+
+    cards.set(withCards(2, { cardsSettled: true }));
+    land(cards);
+    cards.set(gathering(0));
+
+    for (let i = 0; i < 43; i += 1) {
+      cards.update(1 / 60, i / 60, null);
+    }
+
+    expect(cards.sweeping()).toBeNull();
+  });
+
+  it("does not bring the cards back once they are gone", () => {
+    const { cards, parent } = cardsTable();
+
+    cards.set(withCards(2, { cardsSettled: true }));
+    land(cards);
+    cards.set(gathering(0));
+    land(cards);
+    cards.set({ ...gathering(null), cards: null, cardsShown: 0 });
+    cards.update(1 / 60, 0, null);
+
+    expect(shownCards(parent)).toBe(0);
+  });
+
+  it("skips the flight when settled", () => {
+    const { cards, parent } = cardsTable();
+
+    cards.set(withCards(2, { cardsSettled: true }));
+    land(cards);
+    cards.set(gathering(0));
+    cards.settle();
+
+    expect(cards.sweeping()).toBeNull();
+    expect(shownCards(parent)).toBe(0);
+  });
+
+  it("keeps the flight going through a camera cut", () => {
+    const { cards, parent } = cardsTable();
+
+    cards.set(withCards(2, { cardsSettled: true }));
+    land(cards);
+    cards.set(gathering(0));
+    cards.settle(true);
+
+    expect(cards.sweeping()).toBe(0);
+    cards.update(0.2, 0, null);
+    expect(shownCards(parent)).toBe(2);
+
+    for (let i = 0; i < 43; i += 1) {
+      cards.update(1 / 60, i / 60, null);
+    }
+
+    expect(cards.sweeping()).toBeNull();
+    expect(shownCards(parent)).toBe(0);
+  });
+
+  it("ends the flight when the reveal reaches its landing mark", () => {
+    const { cards, parent } = cardsTable();
+
+    cards.set(withCards(2, { cardsSettled: true }));
+    land(cards);
+    cards.set(gathering(0));
+    cards.update(1 / 60, 0, null);
+    expect(cards.sweeping()).toBe(0);
+    cards.set({ ...gathering(0), landed: true });
+    cards.update(1 / 60, 0, null);
+
+    expect(cards.sweeping()).toBeNull();
+    expect(shownCards(parent)).toBe(0);
+  });
+
+  it("ends the flight when the reveal is skipped", () => {
+    const { cards } = cardsTable();
+
+    cards.set(withCards(2, { cardsSettled: true }));
+    land(cards);
+    cards.set(gathering(0));
+    cards.set({ ...gathering(0), skipped: true });
+
+    expect(cards.sweeping()).toBeNull();
+  });
+
+  it("skips the flight when the play arrives already gathered", () => {
+    const { cards, parent } = cardsTable();
+
+    cards.set(gathering(2));
+    cards.update(1 / 60, 0, null);
+
+    expect(cards.sweeping()).toBeNull();
+    expect(shownCards(parent)).toBe(0);
+  });
+});

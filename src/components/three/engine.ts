@@ -352,7 +352,9 @@ export async function mountStarTable(
       shotMove = null;
       mark("moving", null);
 
-      if (to) {
+      if (to && !motion.matches && concept.cut) {
+        concept.cut();
+      } else if (to) {
         concept.settle?.();
       }
     }

@@ -21,6 +21,7 @@
     "test:restart": "node scripts/restart-check.mjs",
     "test:cpu": "node scripts/cpu-check.mjs",
     "test:api": "cd bruno && pnpm dlx @usebruno/cli@4 run --env local",
+    "test:api:prod": "cd bruno && pnpm dlx @usebruno/cli@4 run --env production",
     "stores": "node scripts/stores.mjs",
     "screenshots": "playwright test --project=screenshots",
     "screenshots:changed": "node scripts/evidence-select.mjs --run",

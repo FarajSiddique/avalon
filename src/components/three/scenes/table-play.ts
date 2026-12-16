@@ -33,6 +33,7 @@ import {
   drawCard,
   hitCylinder,
 } from "./table-play-art";
+import { moonSpot, staggered, TRACK_TOP } from "./quest-track-layout";
 import type { Layout, TablePlay } from "../types";
 
 const MARK_MOVE = 0.32;
@@ -58,6 +59,10 @@ const CARD_STAGGER = 0.16;
 const CARD_FLIP = 0.35;
 const GLOW_FADE = 0.35;
 const CROWN_FLIGHT = 0.6;
+const SWEEP = 0.7;
+const SWEEP_SPREAD = 0.25;
+const SWEEP_ARC = 1.7;
+const SWEEP_SHRINK = 0.82;
 const CROWN_ARC = 0.9;
 const LINE_Y = 1.95;
 const HIT_TOP = HEAD - 0.2;
@@ -65,6 +70,7 @@ const HIT_MIN_PX = 44;
 
 interface Card {
   group: Group;
+  home: Vector3;
   flipper: Group;
   front: Mesh;
   face: QuestCard | null;
@@ -101,6 +107,11 @@ export class TablePlayView {
   private cards: Array<Card> = [];
   private cardKey = "";
   private cardsLevel = 0;
+  private gatherSeen: number | null = null;
+  private swept = false;
+  private sweepFor: number | null = null;
+  private sweep = 1;
+  private sweepTo = new Vector3();
   private textures: Partial<Record<QuestCard | "back", CanvasTexture>> = {};
   private cardGeo: PlaneGeometry;
   private backMat: MeshBasicMaterial | null = null;
@@ -128,6 +139,7 @@ export class TablePlayView {
     parent: Object3D,
     private seating: Seating,
     private font = "serif",
+    private lite = false,
   ) {
     parent.add(this.group);
     this.teamColor = p["star-blue"].clone();
@@ -260,12 +272,60 @@ export class TablePlayView {
     const cards = play?.cards ?? null;
     const key = cards ? cards.join(",") : "";
 
-    if (key !== this.cardKey) {
+    const changed = key !== this.cardKey;
+
+    if (changed) {
       const fresh = !this.cardKey;
 
+      if (this.swept) {
+        for (const card of this.cards) {
+          card.land = 0;
+          card.flip = 0;
+          card.group.visible = false;
+        }
+      }
+
       this.cardKey = key;
+      this.swept = false;
+      this.sweepFor = null;
+      this.sweep = 1;
       this.layCards(cards ?? [], fresh);
     }
+
+    this.gatherFrom(play, changed);
+
+    if (play?.landed || play?.skipped) {
+      this.sweep = 1;
+    }
+  }
+
+  sweeping(): number | null {
+    return this.swept && this.sweep < 1 ? this.sweepFor : null;
+  }
+
+  private gatherFrom(play: TablePlay | null, freshCards: boolean): void {
+    const gather = play?.gather ?? null;
+
+    if (gather === this.gatherSeen) {
+      return;
+    }
+
+    this.gatherSeen = gather;
+
+    if (gather === null || !play || !this.cardKey || this.swept) {
+      return;
+    }
+
+    const flying =
+      !freshCards &&
+      !this.lite &&
+      !(play.skipped ?? false) &&
+      (play.cardsSettled ?? false) &&
+      play.cardsShown > 0;
+
+    this.swept = true;
+    this.sweepFor = gather;
+    this.sweep = flying ? 0 : 1;
   }
 
   active(): boolean {
@@ -319,8 +379,14 @@ export class TablePlayView {
     return this.cardsLevel;
   }
 
-  settle(): void {
+  settle(keepSweep = false): void {
+    const sweep = this.sweep;
+
     this.update(10, 0, null, true);
+
+    if (keepSweep && this.swept) {
+      this.sweep = sweep;
+    }
   }
 
   update(
@@ -445,6 +511,7 @@ export class TablePlayView {
     }
 
     this.updateCards(dt, snap);
+    this.updateSweep(dt, snap);
     this.updateMark(standing, dt, snap);
     this.updateWaiting(dt, time, snap);
   }
@@ -618,11 +685,12 @@ export class TablePlayView {
       const t = cards.length > 1 ? i / (cards.length - 1) : 0.5;
       const phi = az - half + t * half * 2;
 
-      card.group.position.set(
+      card.home.set(
         Math.sin(phi) * CARD_ARC,
-        TABLE_TOP,
+        TABLE_TOP + 0.02,
         Math.cos(phi) * CARD_ARC,
       );
+      card.group.position.copy(card.home);
       card.group.rotation.y = phi;
 
       if (fresh) {
@@ -678,9 +746,51 @@ export class TablePlayView {
     });
     this.cardsLevel = toward(
       this.cardsLevel,
-      any && this.cardKey ? 1 : 0,
+      any && this.cardKey && !this.gathered() ? 1 : 0,
       snap ? 1 : dt / 0.6,
     );
+  }
+
+  private updateSweep(dt: number, snap: boolean): void {
+    if (!this.swept) {
+      return;
+    }
+
+    this.sweep = snap ? 1 : Math.min(1, this.sweep + dt / SWEEP);
+    const faces = this.cards.filter((card) => card.face);
+    const done = this.sweep >= 1 || this.sweepFor === null;
+
+    if (!done && this.sweepFor !== null) {
+      const at = moonSpot(this.youAzimuth(), this.sweepFor);
+
+      this.sweepTo.set(at.x, TRACK_TOP + 0.06, at.z);
+    }
+
+    faces.forEach((card, i) => {
+      const t = done ? 1 : staggered(this.sweep, i, faces.length, SWEEP_SPREAD);
+
+      card.group.visible = t < 1;
+
+      if (!card.group.visible) {
+        return;
+      }
+
+      const u = easeInOut(t);
+      const lift = Math.sin(Math.PI * Math.min(1, t * 1.15)) * SWEEP_ARC;
+
+      card.flipper.rotation.z = 0;
+      card.flipper.position.y = 0;
+      card.group.position.set(
+        card.home.x + (this.sweepTo.x - card.home.x) * u,
+        card.home.y + (this.sweepTo.y - card.home.y) * u + lift,
+        card.home.z + (this.sweepTo.z - card.home.z) * u,
+      );
+      card.group.scale.setScalar(Math.max(0.001, 1 - SWEEP_SHRINK * u));
+    });
+  }
+
+  private gathered(): boolean {
+    return this.swept && this.sweep >= 1;
   }
 
   private makeCard(): Card {
@@ -702,7 +812,16 @@ export class TablePlayView {
     group.visible = false;
     this.group.add(group);
 
-    return { group, flipper, front, face: null, land: 0, flip: 0, delay: 0 };
+    return {
+      group,
+      home: new Vector3(),
+      flipper,
+      front,
+      face: null,
+      land: 0,
+      flip: 0,
+      delay: 0,
+    };
   }
 
   private backMaterial(): MeshBasicMaterial {

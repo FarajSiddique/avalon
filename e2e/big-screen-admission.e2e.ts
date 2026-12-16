@@ -1,7 +1,10 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { z } from "zod";
 import { seatKey } from "../src/client/session";
-import { MAX_SCREEN_REQUESTS } from "../src/shared/constants";
+import {
+  HOST_UPDATE_GAP_MS,
+  MAX_SCREEN_REQUESTS,
+} from "../src/shared/constants";
 import { closePlayers, createRoom, joinRoom, newPlayer } from "./room-helpers";
 import { installRoomSocket } from "./room-socket";
 
@@ -412,4 +415,106 @@ test("a screen that asks and hangs up tells only the host", async ({
   }
 
   expect(await guestStates()).toBe(guestBefore);
+});
+
+test("a burst of screens that ask and hang up sends the host a few updates that end on the waiting list", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const code = await createRoom(host.page, "Wren");
+  const hostSeat = await seatSocket(host.context, code, "host");
+  const hostStates = async () =>
+    (await frames(hostSeat)).filter((f) => f.type === "state").length;
+
+  await expect.poll(hostStates).toBeGreaterThan(0);
+  const before = await hostStates();
+  const outsider = await newPlayer(browser);
+  const page = await rawPage(outsider.context);
+  const burst = await page.evaluate(
+    async ({ code, knocks, kept }) => {
+      const startedAt = performance.now();
+      const keptAcks: Array<string> = [];
+
+      for (let i = 0; i < knocks; i += 1) {
+        const socket = window.openAvalonRoomSocket(code);
+
+        await new Promise((resolve) => {
+          socket.addEventListener("open", resolve);
+        });
+        const ack = new Promise<string>((resolve) => {
+          socket.addEventListener("message", (message) => {
+            const data = String(message.data);
+
+            if (data.includes('"type":"ack"')) {
+              resolve(data);
+            }
+          });
+        });
+
+        socket.send(
+          JSON.stringify({ id: 1, event: "room:watch", payload: {} }),
+        );
+        const frame = await ack;
+
+        if (i < knocks - kept) {
+          await new Promise((resolve) => {
+            socket.addEventListener("close", resolve);
+            socket.close();
+          });
+        } else {
+          keptAcks.push(frame);
+          window.rawSockets[`kept-${i}`] = {
+            socket,
+            frames: [],
+            closedWith: null,
+          };
+        }
+      }
+
+      return { keptAcks, elapsedMs: performance.now() - startedAt };
+    },
+    { code, knocks: 40, kept: 2 },
+  );
+
+  const keptIds = burst.keptAcks.map((raw) => {
+    const frame = frameSchema.parse(JSON.parse(raw));
+
+    if (frame.type !== "ack") {
+      throw new Error(`Expected an ack, got ${raw}`);
+    }
+
+    return grantSchema.parse(frame.result.data).screenId;
+  });
+
+  await expect
+    .poll(async () =>
+      (await lastView(hostSeat))?.you?.screenRequests.toSorted(),
+    )
+    .toEqual(keptIds.toSorted());
+  const updates = (await hostStates()) - before;
+
+  expect(updates).toBeGreaterThan(0);
+  expect(updates).toBeLessThanOrEqual(
+    Math.ceil(burst.elapsedMs / HOST_UPDATE_GAP_MS) + 2,
+  );
+  expect(updates).toBeLessThan(40);
+
+  const laptop = await newPlayer(browser);
+  const real = await open(await rawPage(laptop.context), "real", code);
+  const request = await watch(real);
+
+  await expect
+    .poll(async () => (await lastView(hostSeat))?.you?.screenRequests, {
+      timeout: 2000,
+    })
+    .toContain(request.screenId);
+  expect(
+    (
+      await ask(hostSeat, "screen:admit", {
+        screenId: request.screenId,
+        allow: true,
+      })
+    ).ok,
+  ).toBe(true);
+  await expect.poll(async () => (await lastView(real))?.stage).toBe("watch");
 });

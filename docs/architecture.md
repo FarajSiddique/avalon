@@ -986,7 +986,7 @@ seat that shows the table to a room of players. The host admits it.
 - Neither request counts as activity for the idle-lobby rule. A screen
   socket closing republishes (a waiting id leaves the host's list, `bigScreen`
   may turn false). A waiting screen arriving or leaving changes only the
-  host's view, so only the host's sockets are sent a new state. The room ending or expiring closes screen sockets like any
+  host's view, so only the host's sockets are sent a new state. These host updates go at most once every `HOST_UPDATE_GAP_MS` (250 ms): a change inside the gap sets the room's alarm for the end of the gap, which sends the latest list. The room ending or expiring closes screen sockets like any
   other.
 - An attached big screen holds the host hand-over and the empty-room clocks
   while a game is in progress (see "A big screen holds the clocks" under

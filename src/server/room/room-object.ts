@@ -43,6 +43,7 @@ import {
   applyRoomAction,
   createRoom,
   findSeat,
+  hostUpdate,
   joinRoom,
   kickSeat,
   leaveRoom,
@@ -194,6 +195,8 @@ function fail(code: ProtocolError["code"], message: string): Result<never> {
 
 export class RoomObject extends DurableObject<Env> {
   private room: RoomState | null | undefined;
+  private hostSentAt = 0;
+  private hostDueAt: number | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -370,6 +373,7 @@ export class RoomObject extends DurableObject<Env> {
     const next = this.present(expireRoomTurn(state, now));
 
     if (next === state) {
+      this.sendToHost(state);
       await this.scheduleAlarm(state);
     } else {
       await this.commit(next);
@@ -585,7 +589,7 @@ export class RoomObject extends DurableObject<Env> {
     if (opened.ticket.admitted) {
       await this.refresh(state);
     } else {
-      this.publishToHost(state);
+      await this.publishToHost(state);
     }
 
     return {
@@ -780,6 +784,9 @@ export class RoomObject extends DurableObject<Env> {
     const now = deps.now();
     let watchView: WatchView | null = null;
 
+    this.hostSentAt = now;
+    this.hostDueAt = null;
+
     for (const socket of this.ctx.getWebSockets()) {
       if (socket === except) {
         continue;
@@ -817,7 +824,7 @@ export class RoomObject extends DurableObject<Env> {
     }
 
     if (!playerId && !screen?.admitted) {
-      this.publishToHost(loaded, socket);
+      await this.publishToHost(loaded, socket);
 
       return;
     }
@@ -825,10 +832,27 @@ export class RoomObject extends DurableObject<Env> {
     await this.refresh(loaded, socket);
   }
 
-  private publishToHost(state: RoomState, except?: WebSocket): void {
+  private async publishToHost(
+    state: RoomState,
+    except?: WebSocket,
+  ): Promise<void> {
+    const update = hostUpdate(this.hostSentAt, this.hostDueAt, deps.now());
+
+    if (update.kind === "send") {
+      this.sendToHost(state, except);
+    } else if (update.kind === "later") {
+      this.hostDueAt = update.at;
+      await this.scheduleAlarm(state, except);
+    }
+  }
+
+  private sendToHost(state: RoomState, except?: WebSocket): void {
     const connected = this.connectedIds(except);
     const live = this.liveScreens(except);
     const now = deps.now();
+
+    this.hostSentAt = now;
+    this.hostDueAt = null;
 
     for (const socket of this.socketsOf(state.hostId)) {
       if (socket !== except) {
@@ -852,8 +876,12 @@ export class RoomObject extends DurableObject<Env> {
     state: RoomState,
     except?: WebSocket,
   ): Promise<void> {
-    const at = nextDue(state, deps.now(), this.screenAttached(except));
+    const now = deps.now();
+    const due = nextDue(state, now, this.screenAttached(except));
+    const at = due === "expired" ? now : due;
 
-    await this.ctx.storage.setAlarm(at === "expired" ? deps.now() : at);
+    await this.ctx.storage.setAlarm(
+      this.hostDueAt === null ? at : Math.min(at, this.hostDueAt),
+    );
   }
 }

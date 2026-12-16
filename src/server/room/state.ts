@@ -3,6 +3,7 @@ import { avatarFor, avatarKey, type Avatar } from "@/shared/avatar";
 import {
   EMPTY_ROOM_TTL_MS,
   HOST_AWAY_MS,
+  HOST_UPDATE_GAP_MS,
   LOBBY_IDLE_TTL_MS,
   MAX_PLAYERS,
   MAX_SCREEN_REQUESTS,
@@ -439,6 +440,25 @@ export function recordActivity(state: RoomState, now: number): RoomState {
   return state.lastActivityAt === now
     ? state
     : { ...state, lastActivityAt: now };
+}
+
+export type HostUpdate =
+  { kind: "send" } | { kind: "later"; at: number } | { kind: "queued" };
+
+export function hostUpdate(
+  sentAt: number,
+  dueAt: number | null,
+  now: number,
+): HostUpdate {
+  if (dueAt !== null) {
+    return { kind: "queued" };
+  }
+
+  if (now - sentAt >= HOST_UPDATE_GAP_MS) {
+    return { kind: "send" };
+  }
+
+  return { kind: "later", at: sentAt + HOST_UPDATE_GAP_MS };
 }
 
 export function nextDue(

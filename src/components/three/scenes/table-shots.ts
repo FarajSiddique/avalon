@@ -486,6 +486,8 @@ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
 }
 
 const TABLE_Y = 1.12;
+const BODY_POINTS = 8;
+const BODY_MARGIN = { top: 6, bottom: 16, side: 12 };
 
 interface FitPoint {
   p: Vector3;
@@ -514,6 +516,21 @@ function figurePoints(
         side: TAG_HALF_W,
       },
     );
+
+    for (const y of [0, HEAD]) {
+      for (let i = 0; i < BODY_POINTS; i++) {
+        const a = (i * Math.PI * 2) / BODY_POINTS;
+
+        out.push({
+          p: new Vector3(
+            s.at.x + Math.cos(a) * RESTING.reach,
+            y,
+            s.at.z + Math.sin(a) * RESTING.reach,
+          ),
+          ...BODY_MARGIN,
+        });
+      }
+    }
   }
 
   return out;

@@ -687,3 +687,47 @@ describe("the table shot", () => {
     expect(cropped).toEqual([]);
   });
 });
+
+describe("the table shot on wide screens", () => {
+  it("keeps every figure whole, the nearest ones included, at every seat count", () => {
+    const angles = Array.from(
+      { length: 10 },
+      (_, i) => (i / 10) * Math.PI * 2 + Math.PI / 10,
+    );
+    const cropped: Array<string> = [];
+
+    for (let count = 5; count <= 10; count++) {
+      for (let you = 0; you < count; you++) {
+        const standing = angles
+          .slice(0, count)
+          .map((angle, i) => seat(TALLEST, angle, i === you ? "you" : `p${i}`));
+        const youAngle = angles[you] ?? 0;
+
+        for (const [width, height] of [
+          [1000, 900],
+          [1440, 900],
+          [1540, 1020],
+        ] as const) {
+          const layout = layoutOf(width, height);
+          const pose = shotPose(makePose(), "table", {
+            ...input(layout, standing),
+            youAz: Math.atan2(Math.cos(youAngle), Math.sin(youAngle)),
+          });
+          const camera = cameraFor(pose, layout);
+
+          for (const s of standing) {
+            const b = screenBounds(s.figure.group, camera);
+
+            if (b.left < -1 || b.right > 1 || b.bottom < -1 || b.top > 1) {
+              cropped.push(
+                `${count} seats, you at ${you}, ${s.id}, ${width}x${height}`,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    expect(cropped).toEqual([]);
+  });
+});

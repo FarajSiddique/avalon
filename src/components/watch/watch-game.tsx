@@ -1,4 +1,5 @@
-import { useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { cssVars } from "@/client/css-vars";
 import { useChangeCue } from "@/client/use-change-cue";
 import { useCountCues } from "@/client/use-count-cues";
 import { useReducedMotion } from "@/client/use-reduced-motion";
@@ -55,6 +56,21 @@ export function WatchGame({
   const { game } = view;
   const { phase } = game;
   const focus = useRef<HTMLDivElement>(null);
+  const [headHeight, setHeadHeight] = useState(240);
+  const head = useCallback((node: HTMLElement | null) => {
+    if (!node) {
+      return undefined;
+    }
+
+    const read = () => setHeadHeight(node.offsetTop + node.offsetHeight);
+
+    read();
+    const observer = new ResizeObserver(read);
+
+    observer.observe(node);
+
+    return () => observer.disconnect();
+  }, []);
   const reveal = useWatchReveal(view.code, game, link);
   const reduced = useReducedMotion();
   const card =
@@ -241,19 +257,23 @@ export function WatchGame({
       data-step={phase.name}
       data-big-screen-reveal={reveal?.kind}
       data-skip={reveal && !moving ? "true" : undefined}
+      style={cssVars({ "--watch-head-h": `${headHeight}px` })}
     >
       <div
         ref={focus}
         aria-hidden="true"
         data-stage-slot="table"
-        className="sl-watch-table pointer-events-none absolute top-[clamp(10rem,24vh,20rem)] bottom-0 left-0"
+        className="sl-watch-table pointer-events-none absolute top-[calc(var(--watch-head-h)+1.5rem)] bottom-[clamp(1.5rem,4vh,3rem)] left-0"
       />
 
       <div className="sl-watch-tags pointer-events-none absolute inset-0 z-10">
         <StageTags players={players} marks={marks} />
       </div>
 
-      <header className="sl-watch-top sl-overlay-in absolute top-8 left-10 z-20 flex max-w-[calc(100vw-var(--watch-panel-w)-6rem)] flex-col gap-3">
+      <header
+        ref={head}
+        className="sl-watch-top sl-overlay-in absolute top-8 left-10 z-20 flex max-w-[calc(100vw-var(--watch-panel-w)-6rem)] flex-col gap-3"
+      >
         <p className="sl-watch-eyebrow sl-over-scene">
           Room <span data-testid="room-code">{view.code}</span> · {eyebrow}
         </p>

@@ -401,15 +401,25 @@ function upgradeTurnTimer(room: RoomState): RoomState {
   };
 }
 
+function gameInProgress(state: RoomState): boolean {
+  return state.game !== null && state.game.phase.name !== "game_over";
+}
+
+function clocksHeld(state: RoomState, screenAttached: boolean): boolean {
+  return screenAttached && gameInProgress(state);
+}
+
 export function withPresence(
   state: RoomState,
   connected: ReadonlySet<PlayerId>,
   now: number,
+  screenAttached: boolean,
 ): RoomState {
-  const emptySince = connected.size > 0 ? null : (state.emptySince ?? now);
-  const hostAwaySince = connected.has(state.hostId)
-    ? null
-    : (state.hostAwaySince ?? now);
+  const held = clocksHeld(state, screenAttached);
+  const emptySince =
+    held || connected.size > 0 ? null : (state.emptySince ?? now);
+  const hostAwaySince =
+    held || connected.has(state.hostId) ? null : (state.hostAwaySince ?? now);
   const next =
     emptySince === state.emptySince && hostAwaySince === state.hostAwaySince
       ? state
@@ -430,14 +440,17 @@ export function recordActivity(state: RoomState, now: number): RoomState {
     : { ...state, lastActivityAt: now };
 }
 
-function gameInProgress(state: RoomState): boolean {
-  return state.game !== null && state.game.phase.name !== "game_over";
-}
-
-export function nextDue(state: RoomState, now: number): number | "expired" {
+export function nextDue(
+  state: RoomState,
+  now: number,
+  screenAttached: boolean,
+): number | "expired" {
+  const held = clocksHeld(state, screenAttached);
   const tooOldAt = state.createdAt + ROOM_MAX_AGE_MS;
   const idleAt =
-    state.emptySince === null ? Infinity : state.emptySince + EMPTY_ROOM_TTL_MS;
+    held || state.emptySince === null
+      ? Infinity
+      : state.emptySince + EMPTY_ROOM_TTL_MS;
   const lobbyIdleAt = gameInProgress(state)
     ? Infinity
     : state.lastActivityAt + LOBBY_IDLE_TTL_MS;
@@ -448,7 +461,7 @@ export function nextDue(state: RoomState, now: number): number | "expired" {
   }
 
   const handOverAt =
-    state.hostAwaySince === null
+    held || state.hostAwaySince === null
       ? Infinity
       : state.hostAwaySince + HOST_AWAY_MS;
 

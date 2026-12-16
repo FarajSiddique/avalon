@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { chromium } from "@playwright/test";
 import { HOST_AWAY_MS, REVEAL_GRACE_MS } from "../src/shared/constants.ts";
 import { SEAT_KEY_PREFIX } from "../src/client/storage-keys.ts";
+import { attachScreen, resumeScreen } from "./lib/big-screen.mjs";
 import {
   msUntilView,
   openSeat,
@@ -15,6 +16,7 @@ import {
   closeAll,
   playOneQuestCard,
   resumeAll,
+  seatTable,
   seatTimedTable,
   voteAllButOne,
 } from "./lib/timed-vote.mjs";
@@ -104,6 +106,26 @@ async function tapToLobby(page) {
 
 try {
   const motion = { reducedMotion: "reduce" };
+
+  async function createRoomAs(name) {
+    const page = await (await browser.newContext(motion)).newPage();
+
+    await page.goto(base);
+    await onStage(page);
+    await page.getByRole("textbox", { name: "Your name" }).fill(name);
+    await page.getByRole("button", { name: "Create a room" }).click();
+    await page.getByTestId("room-code").waitFor();
+    const created = await page.getByTestId("room-code").innerText();
+    const token = await page.evaluate(
+      (key) => window.localStorage.getItem(key),
+      `${SEAT_KEY_PREFIX}${created}`,
+    );
+
+    await page.context().close();
+
+    return { code: created, token };
+  }
+
   const host = await (await browser.newContext(motion)).newPage();
   const guest = await (await browser.newContext(motion)).newPage();
 
@@ -163,20 +185,34 @@ try {
     .waitFor({ timeout: 20_000 });
   console.log(`The guest is ready and wears a ${cloak} cloak.`);
 
-  const timer = await (await browser.newContext(motion)).newPage();
+  const screenRoom = await createRoomAs("Gwen");
+  const screenTable = await seatTable(
+    base,
+    screenRoom.code,
+    screenRoom.token,
+    null,
+    ["Elaine", "Tristan", "Iseult", "Percy"],
+  );
+  const [screenHost, ...screenGuests] = screenTable;
+  const [{ seat: screenWitness }] = screenGuests;
+  const attached = await attachScreen(base, screenRoom.code, screenHost.seat);
 
-  await timer.goto(base);
-  await onStage(timer);
-  await timer.getByRole("textbox", { name: "Your name" }).fill("Mira");
-  await timer.getByRole("button", { name: "Create a room" }).click();
-  await timer.getByTestId("room-code").waitFor();
-  const timedCode = await timer.getByTestId("room-code").innerText();
-  const timerToken = await timer.evaluate(
-    (key) => window.localStorage.getItem(key),
-    `${SEAT_KEY_PREFIX}${timedCode}`,
+  check(
+    attached.view.game?.phase.name === "team_building",
+    `the big screen shows ${JSON.stringify(attached.view.game?.phase)}, not the game in progress`,
+  );
+  screenHost.seat.socket.close();
+  await viewWhere(
+    screenWitness,
+    (view) =>
+      view.players.find((p) => p.id === screenHost.id)?.connected === false,
+    10_000,
+  );
+  console.log(
+    `Room ${screenRoom.code}: five seats in a game, a big screen the host let in, and the host's socket closed.`,
   );
 
-  await timer.context().close();
+  const { code: timedCode, token: timerToken } = await createRoomAs("Mira");
   const timed = await seatTimedTable(base, timedCode, timerToken);
   const vote = await voteAllButOne(timed);
 
@@ -197,6 +233,38 @@ try {
   const firstRestartAt = Date.now();
 
   console.log("Server started again as a new process.");
+
+  await resumeAll(base, screenRoom.code, screenGuests);
+  const screenBack = await resumeScreen(base, screenRoom.code, attached.token);
+  const screenBackAt = Date.now();
+  const awayHostSeat = screenBack.view.players.find(
+    (p) => p.id === screenHost.id,
+  );
+
+  check(
+    screenBack.grant.screenId === attached.screenId &&
+      screenBack.grant.token === attached.token,
+    `the big screen came back as ${screenBack.grant.screenId}, not ${attached.screenId}`,
+  );
+  check(
+    screenBack.view.game?.phase.name === "team_building",
+    `the big screen came back to ${JSON.stringify(screenBack.view.game?.phase)}, not the game in progress`,
+  );
+  check(
+    awayHostSeat?.isHost === true && awayHostSeat.connected === false,
+    `the big screen shows the away host as ${JSON.stringify(awayHostSeat)}`,
+  );
+
+  const screenHandOver = msUntilView(
+    screenGuests[0].seat.socket,
+    (view) => view.players.find((p) => p.id === screenHost.id)?.isHost !== true,
+    screenBackAt,
+    HOST_AWAY_MS + 5000,
+  );
+
+  console.log(
+    "@6-check-10 The big screen resumed from its token into the game in progress, admitted without the host. OK.",
+  );
   await online(host, true);
   await online(guest, true);
   await host
@@ -269,6 +337,24 @@ try {
   console.log(
     `With the timer on, every quest view says ${questViews[0].phase.playedCount} of ${vote.team.length} played and names nobody. OK.`,
   );
+
+  const screenHandOverMs = await screenHandOver;
+  const screenGuestSees = screenGuests[0].seat.view;
+
+  check(
+    screenHandOverMs === null,
+    `with the big screen back, the away host lost the role ${screenHandOverMs} ms after the screen resumed`,
+  );
+  check(
+    screenGuestSees?.players.find((p) => p.id === screenHost.id)?.isHost ===
+      true,
+    "the away host is no longer the host of the big screen's room",
+  );
+  console.log(
+    `With the big screen attached, the away host kept the role for ${Math.round((Date.now() - screenBackAt) / 1000)} s after the screen resumed. OK.`,
+  );
+  closeAll(screenGuests);
+  screenBack.screen.socket.close();
 
   const roomWatcher = await openSeat(base, code);
 

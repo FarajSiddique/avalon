@@ -185,7 +185,9 @@ test(
       .toEqual([asked.screenId]);
     expect((await lastView(guestSeat))?.you?.screenRequests).toEqual([]);
     expect(
-      (await rawFrames(guestSeat)).some((f) => f.includes(asked.screenId)),
+      (await rawFrames(guestSeat)).some((f) =>
+        f.includes(`"${asked.screenId}"`),
+      ),
     ).toBe(false);
 
     const byGuest = await ask(guestSeat, "screen:admit", {

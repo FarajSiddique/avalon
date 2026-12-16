@@ -14,6 +14,8 @@ import type { GameView, ProposalRecord } from "@/shared/views";
 import { IconChevronDown } from "@/components/ui/icons";
 import { Disclosure } from "@/components/lobby/disclosure";
 import { RolePeek } from "@/components/role/role-peek";
+import { TableHereSwitch } from "@/components/controller/table-here-switch";
+import { useTableHere } from "@/client/table-here";
 import {
   usePickAt,
   useStage,
@@ -253,6 +255,7 @@ export function TableShell({
   fold?: { id: string; folded: boolean };
 }) {
   const stage = useStage();
+  const here = useTableHere();
   const focus = useRef<HTMLDivElement>(null);
 
   useStageSlot({ mode: "table", reveal: "whole", fade: 0 }, focus);
@@ -498,6 +501,11 @@ export function TableShell({
             >
               <LadyFindings view={view} />
             </Disclosure>
+          ) : null}
+          {view.bigScreen || here ? (
+            <div className="border-line border-t py-3">
+              <TableHereSwitch />
+            </div>
           ) : null}
         </div>
 

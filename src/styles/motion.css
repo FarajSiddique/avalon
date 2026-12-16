@@ -17,6 +17,10 @@
     z-index: 40;
   }
 
+  [data-app-shell]:has([data-controller]) .sl-sound {
+    display: none;
+  }
+
   .sl-soundtoggle {
     display: inline-flex;
     align-items: center;

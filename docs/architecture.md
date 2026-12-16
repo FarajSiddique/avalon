@@ -949,14 +949,17 @@ seat that shows the table to a room of players. The host admits it.
   `refused`. An id that is neither waiting nor admitted is `NOT_ALLOWED`.
   Admitting a fifth record forgets the oldest admitted screen that is not
   open; if all four are open it is `SCREENS_FULL`.
-- At most `MAX_SCREENS` (4) screen sockets per room, waiting and admitted
-  together. One more `room:watch` is `SCREENS_FULL`.
+- Only admitted screens count against `MAX_SCREENS` (4). A `room:watch`
+  whose token matches a stored record always resumes that screen. At most
+  `MAX_SCREEN_REQUESTS` (4) screens wait at once; one more replaces the oldest
+  waiting screen, whose socket closes with 1013 `replaced` and asks again.
 - A big screen never acts: any other request from a screen socket is
   `NOT_ALLOWED` (`screen:admit` is `NOT_IN_ROOM`), and a seated socket's
   `room:watch` is `NOT_ALLOWED`.
 - Neither request counts as activity for the idle-lobby rule. A screen
   socket closing republishes (a waiting id leaves the host's list, `bigScreen`
-  may turn false). The room ending or expiring closes screen sockets like any
+  may turn false). A waiting screen arriving or leaving changes only the
+  host's view, so only the host's sockets are sent a new state. The room ending or expiring closes screen sockets like any
   other.
 
 ## Client

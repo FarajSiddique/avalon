@@ -31,9 +31,19 @@ export function WatchLobby({ view }: { view: WatchLobbyView }) {
       <div className="flex items-center gap-6">
         <JoinQr link={link} label={`QR code to join room ${spoken}`} />
         <p className="sl-watch-status text-ink-muted">
-          Or scan this with your phone camera.
+          Or scan it with your phone.
         </p>
       </div>
+
+      <ul aria-label="Seats at the table" className="sr-only">
+        {view.players.map((player) => (
+          <li key={player.id} data-testid="watch-seat">
+            {player.name}
+            {player.isHost ? ", host" : ""}
+            {player.connected ? "" : ", away"}
+          </li>
+        ))}
+      </ul>
 
       <div role="status" aria-live="polite" aria-label="Before the game starts">
         <ul className="flex flex-col gap-2">

@@ -23,6 +23,7 @@ import { cardsFromKey, cardsKey } from "./quest-cards";
 import { gatherAt, questShot, trackFromKey, trackKey } from "./track-play";
 import { QuestHandPanel } from "./quest-hand-panel";
 import { QuestRevealCard } from "./quest-reveal-card";
+import { RevealAction, RevealActions } from "./reveal-actions";
 import { useQuestHand } from "./use-quest-hand";
 import { LadyAnswerCard } from "./lady-answer-card";
 import { LadyLineCard } from "./lady-line-card";
@@ -662,20 +663,7 @@ export function TableScreen({
     </>
   );
 
-  const revealActions = layer ? (
-    <>
-      {layer.moving ? (
-        <button
-          type="button"
-          className="sl-btn sl-btn--ghost w-full"
-          onClick={layer.skip}
-        >
-          Skip
-        </button>
-      ) : null}
-      <PrimaryButton onClick={layer.close}>Continue</PrimaryButton>
-    </>
-  ) : null;
+  const revealActions = layer ? <RevealActions layer={layer} /> : null;
   let revealPeek: { title: string; state: string } | null = answer
     ? { title: "The Lady’s answer", state: "For your eyes only" }
     : null;
@@ -767,9 +755,7 @@ export function TableScreen({
         layer && revealPeek
           ? {
               ...revealPeek,
-              action: (
-                <PrimaryButton onClick={layer.close}>Continue</PrimaryButton>
-              ),
+              action: <RevealAction layer={layer} />,
               timer,
             }
           : {

@@ -5,6 +5,7 @@ import {
   endingFrame,
   endingScript,
   ENDING_OPENING,
+  REVEAL_TIMELINE,
   type GameOverPhase,
 } from "./timelines";
 import { EndingClock, type ClockHost } from "./use-table-reveal";
@@ -201,5 +202,14 @@ describe("the ending clock", () => {
     stop();
 
     expect(page.stopped).toEqual(["charm-rise"]);
+  });
+});
+
+describe("the approved vote", () => {
+  it("rests long enough after the tally to read it", () => {
+    expect(REVEAL_TIMELINE.rest).toBeGreaterThan(REVEAL_TIMELINE.end);
+    expect(REVEAL_TIMELINE.rest - REVEAL_TIMELINE.tally).toBeGreaterThanOrEqual(
+      3000,
+    );
   });
 });

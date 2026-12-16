@@ -308,7 +308,10 @@ test(
     expect(played.view?.phase?.playedIds).toBeUndefined();
 
     for (const page of [watch, leadPage]) {
-      await page.getByRole("button", { name: "Continue" }).first().click();
+      await expect(page.locator("[data-vote-reveal]")).toHaveCount(
+        0,
+        STAGE_TIMEOUT,
+      );
       await expect(page.locator("[data-cards-played]")).toHaveText(
         "1 of 2 cards played",
       );

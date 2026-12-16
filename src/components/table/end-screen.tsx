@@ -22,6 +22,7 @@ import {
 import { turnLine, turnTitle, waitingLine } from "./game-words";
 import { GameOverPanel } from "./game-over-panel";
 import { HoldConfirmButton } from "./hold-confirm-button";
+import { RevealAction, RevealActions } from "./reveal-actions";
 import { LadyPickList } from "./lady-pick-list";
 import {
   examineLabel,
@@ -310,20 +311,7 @@ export function EndScreen({
 
   if (card) {
     const title = card.kind === "vote" ? "The vote" : "The quest";
-    const actions = (
-      <>
-        {card.moving ? (
-          <button
-            type="button"
-            className="sl-btn sl-btn--ghost w-full"
-            onClick={card.skip}
-          >
-            Skip
-          </button>
-        ) : null}
-        <PrimaryButton onClick={card.close}>Continue</PrimaryButton>
-      </>
-    );
+    const actions = <RevealActions layer={card} />;
 
     shown = {
       eyebrow: quest,
@@ -338,8 +326,12 @@ export function EndScreen({
       actions,
       peek: {
         title,
-        state: card.moving ? "It turns over" : "Continue when you are ready",
-        action: <PrimaryButton onClick={card.close}>Continue</PrimaryButton>,
+        state: card.moving
+          ? "It turns over"
+          : card.auto
+            ? "The team sets out"
+            : "Continue when you are ready",
+        action: <RevealAction layer={card} />,
       },
     };
   } else if (phase.name === "assassination") {

@@ -8,6 +8,7 @@ import {
 } from "@playwright/test";
 import { ROLES, type Role } from "../src/shared/roles";
 import {
+  passReveal,
   currentView,
   openGamePage,
   type HeldPlayer,
@@ -77,10 +78,8 @@ export function round(page: Page): Locator {
 export async function continueFrom(page: Page, card: string): Promise<void> {
   await expect(page.locator(card)).toBeVisible(STAGE_TIMEOUT);
 
-  await round(page)
-    .getByRole("button", { name: "Continue", exact: true })
-    .click(STAGE_TIMEOUT);
-  await expect(page.locator(card)).toHaveCount(0);
+  await passReveal(page);
+  await expect(page.locator(card)).toHaveCount(0, STAGE_TIMEOUT);
 }
 
 export interface TableSetup {

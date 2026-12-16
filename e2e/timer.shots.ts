@@ -4,6 +4,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import { openSection } from "./lady-table";
 import {
+  passReveal,
   closePlayers,
   confirmAll,
   createRoom,
@@ -245,8 +246,6 @@ async function timedGame(
 }
 
 async function dismissRevealOn(page: Page): Promise<void> {
-  const round = page.getByRole("region", { name: "The round" });
-
   for (let step = 0; step < 4; step += 1) {
     const reveal = page.locator("[data-vote-reveal], [data-quest-reveal]");
 
@@ -254,9 +253,7 @@ async function dismissRevealOn(page: Page): Promise<void> {
       return;
     }
 
-    await round
-      .getByRole("button", { name: "Continue", exact: true })
-      .click(STAGE_TIMEOUT);
+    await passReveal(page);
     await page.waitForTimeout(300);
   }
 }

@@ -7,8 +7,9 @@ import {
   loadScreenToken,
   saveScreenToken,
 } from "./screen-token";
-import { setEnabled } from "./sound";
+import { play, setEnabled } from "./sound";
 import { holdWakeLock } from "./wake-lock";
+import { watchCues } from "./watch-cues";
 import {
   afterClosed,
   afterDrop,
@@ -26,6 +27,7 @@ export class WatchClient {
   private readonly store: StoreApi<WatchSnapshot>;
   private readonly connection: RoomConnection;
   private subscribers = 0;
+  private opened = 0;
   private releaseWake: (() => void) | null = null;
 
   constructor(private readonly code: RoomCode) {
@@ -86,10 +88,21 @@ export class WatchClient {
   }
 
   private readonly onState = (view: ServerView): void => {
-    this.update((snapshot) => afterState(snapshot, view));
+    const before = this.store.getState();
+
+    this.update((snapshot) => afterState(snapshot, view, this.opened));
+
+    if (view.stage !== "watch" || before.status === "closed") {
+      return;
+    }
+
+    watchCues(before.view, view, before.link !== this.opened).forEach(
+      ({ cue, index }) => play(cue, { index }),
+    );
   };
 
   private readonly onOpen = (): void => {
+    this.opened += 1;
     this.update(afterOpen);
     const token = loadScreenToken(this.code);
 

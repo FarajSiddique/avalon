@@ -2,6 +2,7 @@ import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { openSection } from "./lady-table";
 import {
+  passReveal,
   confirmAll,
   currentView,
   onStage,
@@ -37,10 +38,7 @@ async function dismissReveal(page: Page): Promise<void> {
       return;
     }
 
-    await page
-      .getByRole("region", { name: "The round" })
-      .getByRole("button", { name: "Continue", exact: true })
-      .click(STAGE_TIMEOUT);
+    await passReveal(page);
     await page.waitForTimeout(300);
   }
 }

@@ -17,6 +17,23 @@ export const field = (page: Page, name: string) =>
 
 export const STAGE_TIMEOUT = { timeout: 60_000 };
 
+const APPROVED = '[data-vote-reveal="approved"]';
+
+export async function passReveal(page: Page): Promise<void> {
+  const approved = page.locator(APPROVED);
+
+  if ((await approved.count()) > 0) {
+    await expect(approved).toHaveCount(0, STAGE_TIMEOUT);
+
+    return;
+  }
+
+  await page
+    .getByRole("region", { name: "The round" })
+    .getByRole("button", { name: "Continue", exact: true })
+    .click(STAGE_TIMEOUT);
+}
+
 export async function onStage(page: Page, phase?: string): Promise<void> {
   await expect(page.locator("[data-stage-host]")).toHaveAttribute(
     "data-stage",

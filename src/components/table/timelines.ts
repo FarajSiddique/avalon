@@ -34,6 +34,7 @@ export const REVEAL_TIMELINE = {
   pip: 1350,
   crown: 1650,
   end: 2300,
+  rest: 4000,
 } as const;
 
 export type GameOverPhase = Extract<GameView["phase"], { name: "game_over" }>;

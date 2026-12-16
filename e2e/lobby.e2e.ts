@@ -1,4 +1,10 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { SAVED_LOOK_KEY } from "../src/client/storage-keys";
 import {
   BODY_LABELS,
@@ -626,7 +632,34 @@ test("a scroll arrow moves keyboard focus to a tile it leaves in view", async ({
   await expect(last).not.toBeFocused();
 });
 
+test("a scroll arrow keeps focus on a tile it brings fully into view", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    viewport: { width: 390, height: 844 },
+  });
+
+  await createRoom(page, "Wren");
+  await openPicker(page);
+  const sheet = picker(page);
+
+  await showLookPart(sheet, "headwear");
+  const row = sheet.locator('[data-scroller="headwear"]');
+  const track = row.locator(".sl-look-scroll__track");
+  const first = sheet.locator(`[data-look="headwear:${HEADWEAR[0]}"]`);
+
+  await first.focus();
+  await track.evaluate((el) => el.scrollTo({ left: 8, behavior: "instant" }));
+  await expect(row).toHaveAttribute("data-more-start", "");
+  await row.locator(".sl-look-scroll__nudge--start").click();
+  await expect.poll(() => track.evaluate((el) => el.scrollLeft)).toBe(0);
+  await expect(first).toBeFocused();
+  await expect(first).toBeInViewport({ ratio: 1 });
+});
+
 for (const viewport of [
+  { width: 480, height: 300 },
+  { width: 563, height: 260 },
   { width: 667, height: 256 },
   { width: 844, height: 390 },
 ]) {
@@ -656,6 +689,12 @@ for (const viewport of [
       (box?.x ?? 0) + 1,
     );
     expect(portrait?.height ?? 0).toBeGreaterThan(viewport.height / 2);
+    const sound = await page.locator(".sl-soundtoggle").boundingBox();
+
+    expect(
+      (sound?.y ?? 0) + (sound?.height ?? 0),
+      "the sound switch sits above the sheet, not over it",
+    ).toBeLessThanOrEqual((box?.y ?? 0) + 1);
 
     for (const part of LOOK_PARTS) {
       await showLookPart(sheet, part);
@@ -906,16 +945,10 @@ test("a refused look is not shown to others or saved on the device", async ({
   expect(stored ?? "").not.toContain('"cloak":"white"');
 });
 
-test("reopening the look picker while a save is on its way starts from the look being saved", async ({
-  browser,
-}) => {
-  const host = await newPlayer(browser);
-  const code = await createRoom(host.page, "Wren");
-  const guest = await newPlayer(browser);
-  const sent = countLookRequests(guest.page);
+async function holdRepliesAfterLook(context: BrowserContext) {
   const held = { on: false, release: () => {} };
 
-  await guest.context.routeWebSocket(/\/api\/socket\//, (page) => {
+  await context.routeWebSocket(/\/api\/socket\//, (page) => {
     const server = page.connectToServer();
     const queue: Array<string | Buffer> = [];
 
@@ -944,6 +977,18 @@ test("reopening the look picker while a save is on its way starts from the look 
       }
     };
   });
+
+  return held;
+}
+
+test("reopening the look picker while a save is on its way starts from the look being saved", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const code = await createRoom(host.page, "Wren");
+  const guest = await newPlayer(browser);
+  const sent = countLookRequests(guest.page);
+  const held = await holdRepliesAfterLook(guest.context);
 
   await joinRoom(guest.page, code, "Ansel");
   const hostsView = tagOf(host.page, "Ansel");
@@ -974,4 +1019,49 @@ test("reopening the look picker while a save is on its way starts from the look 
   await expect(dialog).toHaveCount(0);
   expect(sent.sent, "Done without edits sends nothing").toBe(1);
   await expect(hostsView).toHaveAttribute("data-look", /\/wizard\//);
+});
+
+test("a look chosen while an earlier one is still saving is sent and kept", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const code = await createRoom(host.page, "Wren");
+  const guest = await newPlayer(browser);
+  const sent = countLookRequests(guest.page);
+  const held = await holdRepliesAfterLook(guest.context);
+
+  await joinRoom(guest.page, code, "Ansel");
+  const hostsView = tagOf(host.page, "Ansel");
+  const dialog = picker(guest.page);
+
+  await expect(hostsView).toHaveAttribute("data-look", /\//);
+  const first = (await hostsView.getAttribute("data-look")) ?? "";
+  const headwear = first.split("/")[3];
+
+  expect(headwear).not.toBe("wizard");
+  await openPicker(guest.page);
+  await pickLook(dialog, "headwear:wizard");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(hostsView).toHaveAttribute("data-look", /\/wizard\//);
+
+  await openPicker(guest.page);
+  await pickLook(dialog, `headwear:${headwear}`);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(sent.sent, "going back to the first look is a change").toBe(2);
+  await expect(tagOf(guest.page, "Ansel")).toHaveAttribute("data-look", first);
+  await expect(hostsView).toHaveAttribute("data-look", first);
+
+  held.release();
+  await expect
+    .poll(() =>
+      guest.page.evaluate(
+        (key) => window.localStorage.getItem(key),
+        SAVED_LOOK_KEY,
+      ),
+    )
+    .toMatch(new RegExp(`"headwear":"${headwear}"`));
+  await expect(tagOf(guest.page, "Ansel")).toHaveAttribute("data-look", first);
+  await expect(hostsView).toHaveAttribute("data-look", first);
 });

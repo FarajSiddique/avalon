@@ -15,9 +15,12 @@ function calm(): ScrollBehavior {
     : "smooth";
 }
 
+function padOf(track: HTMLElement): number {
+  return Number.parseFloat(getComputedStyle(track).scrollPaddingInline) || 0;
+}
+
 function span(track: HTMLElement, item: HTMLElement) {
-  const pad =
-    Number.parseFloat(getComputedStyle(track).scrollPaddingInline) || 0;
+  const pad = padOf(track);
 
   return {
     start: item.offsetLeft - pad,
@@ -26,9 +29,15 @@ function span(track: HTMLElement, item: HTMLElement) {
 }
 
 function shownAt(track: HTMLElement, item: HTMLElement, left: number) {
-  const { start, end } = span(track, item);
+  const pad = padOf(track);
+  const room = track.scrollWidth - track.clientWidth;
+  const startPad = left <= 1 ? 0 : pad;
+  const endPad = left >= room - 1 ? 0 : pad;
 
-  return start >= left - 1 && end <= left + 1;
+  return (
+    item.offsetLeft - startPad >= left - 1 &&
+    item.offsetLeft + item.offsetWidth + endPad <= left + track.clientWidth + 1
+  );
 }
 
 function reveal(

@@ -52,6 +52,7 @@ export function LobbyScreen({
   const [saving, setSaving] = useState<Avatar | null>(null);
   const picking = draft !== null;
   const closing = useRef(false);
+  const latestSave = useRef(0);
   const opener = useRef<HTMLButtonElement>(null);
 
   const openPicker = () => {
@@ -72,9 +73,13 @@ export function LobbyScreen({
     flushSync(() => setDraft(null));
     opener.current?.focus({ preventScroll: true });
 
-    if (saved && avatarKey(draft) === avatarKey(saved)) {
+    const submitted = saving ?? saved;
+
+    if (submitted && avatarKey(draft) === avatarKey(submitted)) {
       return;
     }
+
+    const request = ++latestSave.current;
 
     setSaving(draft);
     void client.setAvatar(draft).then((ok) => {
@@ -82,7 +87,9 @@ export function LobbyScreen({
         saveAvatar(draft);
       }
 
-      setSaving(null);
+      if (request === latestSave.current) {
+        setSaving(null);
+      }
     });
   };
 

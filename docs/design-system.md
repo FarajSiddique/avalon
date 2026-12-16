@@ -515,9 +515,10 @@ after joining adds a Reload button.
   swatches, headwear and emblems are line icons with their names, and body
   is two text buttons. On a phone it is a bottom sheet of fixed height with
   five tabs (Skin, Headwear, Cloak, Emblem, Body; it opens on Skin) showing
-  one part at a time. On a short landscape screen (640 to 1023px wide, at
-  most 30rem tall) the same tabbed sheet docks on the right, full height
-  below the sound switch, with the figure beside it. On a wide screen every
+  one part at a time. On a short landscape screen (under 1024px wide, at most 30rem tall) the
+  same tabbed sheet docks on the right, full height below the sound switch,
+  with the figure beside it; under 640px the sound switch is pinned to the
+  top corner while the sheet is open and Undo shows as its icon. On a wide screen every
   group sits in the right panel. A scroll arrow that would hide the focused
   headwear moves focus to one still in view.
   Headwear is one row that scrolls sideways when it does not fit, with faded

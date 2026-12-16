@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { z } from "zod";
 import { seatKey } from "../src/client/session";
+import { MAX_SCREEN_REQUESTS } from "../src/shared/constants";
 import { closePlayers, createRoom, joinRoom, newPlayer } from "./room-helpers";
 import { installRoomSocket } from "./room-socket";
 
@@ -249,11 +250,7 @@ test(
 
     const fourth = await open(screens, "fourth", code);
     const waiting = await watch(fourth);
-    const fifth = await open(screens, "fifth", code);
 
-    expect((await ask(fifth, "room:watch", {})).error?.code).toBe(
-      "SCREENS_FULL",
-    );
     await expect
       .poll(async () =>
         (await lastView(hostSeat))?.you?.screenRequests.toSorted(),
@@ -301,3 +298,118 @@ test(
     ).toBe("NOT_ALLOWED");
   },
 );
+
+async function hangUp(raw: Raw): Promise<void> {
+  await raw.page.evaluate((name) => {
+    window.rawSockets[name]?.socket.close();
+  }, raw.name);
+  await expect.poll(() => closedWith(raw)).not.toBeNull();
+}
+
+async function strangers(page: Page, code: string) {
+  const grants = [];
+
+  for (let i = 0; i < MAX_SCREEN_REQUESTS; i += 1) {
+    const raw = await open(page, `stranger-${i}`, code);
+
+    grants.push({ raw, grant: await watch(raw) });
+  }
+
+  return grants;
+}
+
+test("an admitted screen comes back and a new screen still asks while strangers hold every waiting place", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const code = await createRoom(host.page, "Wren");
+  const hostSeat = await seatSocket(host.context, code, "host");
+  const laptop = await newPlayer(browser);
+  const screens = await rawPage(laptop.context);
+  const real = await open(screens, "real", code);
+  const asked = await watch(real);
+
+  expect(
+    (
+      await ask(hostSeat, "screen:admit", {
+        screenId: asked.screenId,
+        allow: true,
+      })
+    ).ok,
+  ).toBe(true);
+  await hangUp(real);
+
+  const outsider = await newPlayer(browser);
+  const flood = await strangers(await rawPage(outsider.context), code);
+  const floodIds = flood.map((f) => f.grant.screenId);
+
+  await expect
+    .poll(async () =>
+      (await lastView(hostSeat))?.you?.screenRequests.toSorted(),
+    )
+    .toEqual(floodIds.toSorted());
+
+  const back = await open(screens, "back", code);
+
+  expect(await watch(back, asked.token)).toEqual({
+    ...asked,
+    admitted: true,
+  });
+  await expect.poll(async () => (await lastView(back))?.stage).toBe("watch");
+
+  const other = await newPlayer(browser);
+  const fresh = await open(await rawPage(other.context), "fresh", code);
+  const request = await watch(fresh);
+  const [oldest] = flood;
+
+  expect(request.admitted).toBe(false);
+  await expect
+    .poll(async () =>
+      (await lastView(hostSeat))?.you?.screenRequests.toSorted(),
+    )
+    .toEqual([...floodIds.slice(1), request.screenId].toSorted());
+  await expect.poll(() => (oldest ? closedWith(oldest.raw) : null)).toBe(1013);
+  expect(
+    (
+      await ask(hostSeat, "screen:admit", {
+        screenId: request.screenId,
+        allow: true,
+      })
+    ).ok,
+  ).toBe(true);
+  await expect.poll(async () => (await lastView(fresh))?.stage).toBe("watch");
+});
+
+test("a screen that asks and hangs up tells only the host", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const code = await createRoom(host.page, "Wren");
+  const guest = await newPlayer(browser);
+
+  await joinRoom(guest.page, code, "Ansel");
+  const hostSeat = await seatSocket(host.context, code, "host");
+  const guestSeat = await seatSocket(guest.context, code, "guest");
+  const guestStates = async () =>
+    (await frames(guestSeat)).filter((f) => f.type === "state").length;
+
+  await expect.poll(guestStates).toBeGreaterThan(0);
+  const guestBefore = await guestStates();
+  const outsider = await newPlayer(browser);
+  const page = await rawPage(outsider.context);
+
+  for (let i = 0; i < 3; i += 1) {
+    const raw = await open(page, `knock-${i}`, code);
+    const grant = await watch(raw);
+
+    await expect
+      .poll(async () => (await lastView(hostSeat))?.you?.screenRequests)
+      .toEqual([grant.screenId]);
+    await hangUp(raw);
+    await expect
+      .poll(async () => (await lastView(hostSeat))?.you?.screenRequests)
+      .toEqual([]);
+  }
+
+  expect(await guestStates()).toBe(guestBefore);
+});

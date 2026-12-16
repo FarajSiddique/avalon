@@ -478,16 +478,7 @@ test(
       `Time ran out: the Lady chose ${target.id === watcher.id ? "you" : target.name} at random.`,
     );
 
-    await expect(async () => {
-      if (!(await randomLine.isVisible())) {
-        await watcherPage
-          .getByRole("button", { name: "Continue" })
-          .first()
-          .click({ timeout: 2000 });
-      }
-
-      await expect(randomLine).toBeVisible({ timeout: 1000 });
-    }).toPass(STAGE_TIMEOUT);
+    await expect(randomLine).toBeVisible(STAGE_TIMEOUT);
 
     const held = await currentView(holderPage, t.code);
 

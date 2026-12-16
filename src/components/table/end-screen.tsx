@@ -375,7 +375,7 @@ export function EndScreen({
         state: card.moving
           ? "It turns over"
           : card.auto
-            ? "The team sets out"
+            ? "It closes by itself"
             : "Continue when you are ready",
         action: <RevealAction layer={card} />,
       },

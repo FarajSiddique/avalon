@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ROLES } from "../src/shared/roles";
-import { MAX_REJECTIONS } from "../src/shared/constants";
 import {
   closePlayers,
   confirmAll,
@@ -30,6 +29,22 @@ async function expectNoRoleName(page: Page): Promise<void> {
 
   await expect(page.locator(".sl-skycard__face")).toHaveCount(0);
   await expect(page.locator("[data-role-peek-card]")).toHaveCount(0);
+}
+
+async function seeFifthRejection(page: Page): Promise<void> {
+  const tally = page
+    .getByRole("region", { name: "The round" })
+    .locator("[data-tally]");
+
+  await expect(tally).toHaveText(
+    "Rejected 0 to 5.Five teams rejected in a row.",
+    STAGE_TIMEOUT,
+  );
+  await expect(page.locator("[data-vote-reveal]")).toHaveAttribute(
+    "data-vote-reveal",
+    "rejected",
+  );
+  await expect(page.getByRole("button", { name: "Continue" })).toHaveCount(0);
 }
 
 async function hiddenTitle(page: Page): Promise<string> {
@@ -152,6 +167,7 @@ test("the role card, confirming, the table shell and five rejections to game ove
   await expect(page.locator("[data-role-peek-card]")).toHaveCount(0);
   await expectNoRoleName(page);
 
+  const watched = Promise.all([page, back].map(seeFifthRejection));
   const over = await rejectFiveTeams({
     code: table.code,
     players: [wren, ansel, bram, cora, { ...dov, page: back }],
@@ -163,26 +179,9 @@ test("the role card, confirming, the table shell and five rejections to game ove
     await expect.poll(() => other.views.at(-1)?.phase?.name).toBe("game_over");
   }
 
+  await watched;
+
   for (const each of [page, back]) {
-    const holding = each.getByRole("region", { name: "The round" });
-
-    for (let count = 1; count < MAX_REJECTIONS; count++) {
-      await expect(holding.locator("[data-tally]")).toContainText(
-        `Rejected ${count} of ${MAX_REJECTIONS}.`,
-        STAGE_TIMEOUT,
-      );
-      await holding.getByRole("button", { name: "Continue" }).click();
-    }
-
-    await expect(holding.locator("[data-vote-reveal]")).toHaveAttribute(
-      "data-vote-reveal",
-      "rejected",
-      STAGE_TIMEOUT,
-    );
-    await expect(holding.locator("[data-tally]")).toHaveText(
-      "Rejected 0 to 5.Five teams rejected in a row.",
-    );
-    await holding.getByRole("button", { name: "Continue" }).click();
     const verdict = each.locator("[data-verdict]");
 
     await expect(verdict).toHaveAttribute(

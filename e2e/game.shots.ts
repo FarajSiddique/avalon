@@ -1,5 +1,4 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { MAX_REJECTIONS } from "../src/shared/constants";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import {
   closePlayers,
@@ -121,17 +120,15 @@ for (const viewport of VIEWPORTS) {
 
       await expect(round).toBeVisible(STAGE_TIMEOUT);
 
-      for (let count = 1; count <= MAX_REJECTIONS; count++) {
-        await expect(page.locator("[data-tally]")).toContainText(
-          count < MAX_REJECTIONS
-            ? `Rejected ${count} of ${MAX_REJECTIONS}.`
-            : "Five teams rejected in a row.",
-          STAGE_TIMEOUT,
-        );
-        await round.getByRole("button", { name: "Continue" }).click();
-      }
+      await expect(page.locator("[data-tally]")).toContainText(
+        "Five teams rejected in a row.",
+        STAGE_TIMEOUT,
+      );
 
-      await expect(page.locator("[data-vote-reveal]")).toHaveCount(0);
+      await expect(page.locator("[data-vote-reveal]")).toHaveCount(
+        0,
+        STAGE_TIMEOUT,
+      );
       await expect(page.locator("[data-verdict]")).toHaveAttribute(
         "data-reason",
         "five_rejections",

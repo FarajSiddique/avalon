@@ -17,13 +17,14 @@ export const field = (page: Page, name: string) =>
 
 export const STAGE_TIMEOUT = { timeout: 60_000 };
 
-const APPROVED = '[data-vote-reveal="approved"]';
+export const CLOSES_ITSELF =
+  "[data-vote-reveal], [data-quest-reveal], [data-lady-line]";
 
 export async function passReveal(page: Page): Promise<void> {
-  const approved = page.locator(APPROVED);
+  const closing = page.locator(CLOSES_ITSELF);
 
-  if ((await approved.count()) > 0) {
-    await expect(approved).toHaveCount(0, STAGE_TIMEOUT);
+  if ((await closing.count()) > 0) {
+    await expect(closing).toHaveCount(0, STAGE_TIMEOUT);
 
     return;
   }

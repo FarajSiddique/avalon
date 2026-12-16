@@ -291,14 +291,14 @@ test(
 
     await expectNoAnswer([goodPage, evilPage, targetPage]);
     await targetPage.close();
-    await expectTarget(goodPage, "[data-lady-line] button");
+    await expect(goodPage.locator("[data-lady-line] button")).toHaveCount(0);
     await expectSamePages(goodPage, evilPage, masked);
 
     await continueFrom(holderPage, "[data-lady-layer]");
     await expect(holderPage.locator("[data-lady-line]")).toContainText(
       `You examined ${target.name}.`,
     );
-    await expectTarget(holderPage, "[data-lady-line] button");
+    await expect(holderPage.locator("[data-lady-line] button")).toHaveCount(0);
     await expectNoAnswer([holderPage]);
     await continueFrom(holderPage, "[data-lady-line]");
 

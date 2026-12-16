@@ -12,6 +12,7 @@ import type {
   GameSettings,
   RoomCode,
   RoomView,
+  ScreenId,
   ServerView,
 } from "@/shared/views";
 import { RoomConnection } from "./connection";
@@ -150,6 +151,11 @@ export class RoomClient {
   readonly start = (): void => {
     void this.send("lobby:start", null);
   };
+
+  readonly admitScreen = (
+    screenId: ScreenId,
+    allow: boolean,
+  ): Promise<boolean> => this.send("screen:admit", { screenId, allow });
 
   readonly reset = (): void => {
     void this.send("room:reset", null);

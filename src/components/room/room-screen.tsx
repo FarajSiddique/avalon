@@ -17,6 +17,7 @@ import { normalizeName } from "@/shared/constants";
 import { ConnectionStatus } from "./connection-status";
 import { GameScreen } from "./game-screen";
 import { HostNotice } from "./host-notice";
+import { ScreenRequestSheet } from "./screen-request-sheet";
 import { closedMessage } from "@/shared/copy";
 import type { GameView, RoomCode } from "@/shared/views";
 
@@ -93,8 +94,20 @@ function RoomSession({ code }: { code: RoomCode }) {
     return <NoWebGLNotice onReload={() => window.location.reload()} />;
   }
 
+  const requests = seated ? (view?.you.screenRequests ?? []) : [];
+  const [asking] = requests;
   const notice = (
-    <HostNotice notice={room.notice} onDone={room.client.dismissNotice} />
+    <>
+      <HostNotice notice={room.notice} onDone={room.client.dismissNotice} />
+      {asking ? (
+        <ScreenRequestSheet
+          key={asking}
+          screenId={asking}
+          more={requests.length - 1}
+          onAnswer={(allow) => room.client.admitScreen(asking, allow)}
+        />
+      ) : null}
+    </>
   );
 
   if (seated && view?.stage === "game") {

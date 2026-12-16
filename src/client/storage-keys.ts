@@ -1,5 +1,7 @@
 export const SEAT_KEY_PREFIX = "avalon:seat:";
 
+export const SCREEN_KEY_PREFIX = "avalon:screen:";
+
 export const KICKED_ROOMS_KEY = "avalon:kicked-rooms";
 
 export const SAVED_LOOK_KEY = "avalon:starlit-avatar:v1";

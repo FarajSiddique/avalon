@@ -91,6 +91,13 @@ export const GROUPS = {
     "src/routes/_app/room.$code_.watch.tsx",
     "src/components/room/screen-request-sheet.tsx",
   ],
+  "@6f-controller": [
+    "e2e/controller.shots.ts",
+    "e2e/mock-room.ts",
+    "src/components/controller/**",
+    "src/components/room/game-layout.tsx",
+    "src/components/table/{table-shell,vote-choices,team-list,quest-hand-panel,lady-pick-list,lady-answer-card,candidate-list,hold-confirm-button}.tsx",
+  ],
   "@3a-role": [
     "e2e/game.shots.ts",
     "e2e/game-capture.ts",

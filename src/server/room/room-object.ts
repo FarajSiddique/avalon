@@ -11,6 +11,7 @@ import {
   type SeatGrant,
   type SettingsInput,
   type ServerMessage,
+  type WatchGrant,
 } from "@/shared/protocol";
 import type { Avatar } from "@/shared/avatar";
 import type { GameAction } from "@/shared/protocol";
@@ -23,14 +24,22 @@ import {
   kickSchema,
   readySchema,
   resumeSchema,
+  screenAdmitSchema,
   settingsSchema,
+  watchSchema,
 } from "@/shared/schemas";
-import type { PlayerId, RoomCode } from "@/shared/views";
+import type { PlayerId, RoomCode, ScreenId, WatchView } from "@/shared/views";
 import { rngFromSeed } from "../game/rng";
 import { fullBudget, readBudget, spend, type Budget } from "./budget";
-import { projectView } from "./project-view";
+import { secureRandomInt } from "./code";
+import {
+  projectView,
+  projectWatchView,
+  type LiveScreens,
+} from "./project-view";
 import {
   RoomError,
+  admitScreen,
   applyRoomAction,
   createRoom,
   findSeat,
@@ -39,7 +48,9 @@ import {
   leaveRoom,
   expireRoomTurn,
   nextDue,
+  openScreen,
   recordActivity,
+  refuseScreen,
   setAvatar,
   setReady,
   setSettings,
@@ -49,6 +60,7 @@ import {
   withPresence,
   type RoomDeps,
   type RoomState,
+  type ScreenTicket,
   type Seated,
 } from "./state";
 
@@ -56,6 +68,7 @@ const ROOM_KEY = "room";
 
 interface SocketAttachment extends Budget {
   playerId: PlayerId | null;
+  screen: ScreenTicket | null;
 }
 
 const RATE_LIMITED_MESSAGE = "Too fast. Wait a moment and try again.";
@@ -71,13 +84,35 @@ const deps: RoomDeps = {
       .replaceAll("/", "_")
       .replaceAll("=", "");
   },
+  randomInt: secureRandomInt,
 };
+
+function readScreen(screen: unknown): ScreenTicket | null {
+  if (
+    typeof screen === "object" &&
+    screen !== null &&
+    "id" in screen &&
+    typeof screen.id === "string" &&
+    "tokenHash" in screen &&
+    typeof screen.tokenHash === "string" &&
+    "admitted" in screen &&
+    typeof screen.admitted === "boolean"
+  ) {
+    return {
+      id: screen.id,
+      tokenHash: screen.tokenHash,
+      admitted: screen.admitted,
+    };
+  }
+
+  return null;
+}
 
 function readAttachment(socket: WebSocket, now: number): SocketAttachment {
   const value: unknown = socket.deserializeAttachment();
 
   if (typeof value !== "object" || value === null) {
-    return { playerId: null, ...fullBudget(now) };
+    return { playerId: null, screen: null, ...fullBudget(now) };
   }
 
   const playerId =
@@ -85,7 +120,9 @@ function readAttachment(socket: WebSocket, now: number): SocketAttachment {
       ? value.playerId
       : null;
 
-  return { playerId, ...readBudget(value, now) };
+  const screen = "screen" in value ? readScreen(value.screen) : null;
+
+  return { playerId, screen, ...readBudget(value, now) };
 }
 
 function writeAttachment(
@@ -101,6 +138,14 @@ function seatOf(socket: WebSocket): PlayerId | null {
 
 function bindSeat(socket: WebSocket, playerId: PlayerId | null): void {
   writeAttachment(socket, { ...readAttachment(socket, deps.now()), playerId });
+}
+
+function screenOf(socket: WebSocket): ScreenTicket | null {
+  return readAttachment(socket, deps.now()).screen;
+}
+
+function bindScreen(socket: WebSocket, screen: ScreenTicket | null): void {
+  writeAttachment(socket, { ...readAttachment(socket, deps.now()), screen });
 }
 
 function parseEnvelope(
@@ -201,7 +246,11 @@ export class RoomObject extends DurableObject<Env> {
     const server = pair[1];
 
     this.ctx.acceptWebSocket(server);
-    writeAttachment(server, { playerId: null, ...fullBudget(deps.now()) });
+    writeAttachment(server, {
+      playerId: null,
+      screen: null,
+      ...fullBudget(deps.now()),
+    });
 
     if (!(await this.load())) {
       this.closeSocket(server, "not_found");
@@ -299,8 +348,20 @@ export class RoomObject extends DurableObject<Env> {
     event: string,
     payload: unknown,
   ): Promise<Result<unknown>> {
+    if (event !== "screen:admit" && screenOf(socket)) {
+      return fail("NOT_ALLOWED", "A big screen only shows the table.");
+    }
+
     try {
       switch (event) {
+        case "room:watch":
+          return await this.run(watchSchema, payload, (input) =>
+            this.watch(socket, input.token),
+          );
+        case "screen:admit":
+          return await this.run(screenAdmitSchema, payload, (input) =>
+            this.admit(socket, input.screenId, input.allow),
+          );
         case "room:join":
           return await this.run(joinRoomSchema, payload, (input) =>
             this.join(socket, input.name, input.avatar),
@@ -465,6 +526,75 @@ export class RoomObject extends DurableObject<Env> {
     return null;
   }
 
+  private async watch(
+    socket: WebSocket,
+    token: string | undefined,
+  ): Promise<WatchGrant> {
+    if (seatOf(socket)) {
+      throw new RoomError("NOT_ALLOWED", "A seat cannot be a big screen.");
+    }
+
+    const state = await this.requireRoom();
+    const opened = openScreen(state, token, this.screenTickets(), deps);
+
+    bindScreen(socket, opened.ticket);
+    this.publish(state);
+
+    return {
+      screenId: opened.ticket.id,
+      token: opened.token,
+      admitted: opened.ticket.admitted,
+    };
+  }
+
+  private async admit(
+    socket: WebSocket,
+    screenId: ScreenId,
+    allow: boolean,
+  ): Promise<null> {
+    const hostId = this.requireSeated(socket);
+    const loaded = await this.requireRoom();
+    const open = this.screenTickets();
+
+    if (allow) {
+      const state = admitScreen(loaded, hostId, screenId, open, deps.now());
+
+      for (const screenSocket of this.screenSocketsOf(screenId)) {
+        const screen = screenOf(screenSocket);
+
+        if (screen) {
+          bindScreen(screenSocket, { ...screen, admitted: true });
+        }
+      }
+
+      await this.commitScreens(loaded, state);
+
+      return null;
+    }
+
+    const state = refuseScreen(loaded, hostId, screenId, open);
+
+    for (const screenSocket of this.screenSocketsOf(screenId)) {
+      bindScreen(screenSocket, null);
+      this.closeSocket(screenSocket, "refused");
+    }
+
+    await this.commitScreens(loaded, state);
+
+    return null;
+  }
+
+  private async commitScreens(
+    loaded: RoomState,
+    state: RoomState,
+  ): Promise<void> {
+    if (state === loaded) {
+      this.publish(state);
+    } else {
+      await this.commit(state);
+    }
+  }
+
   private async seat(socket: WebSocket, seated: Seated): Promise<SeatGrant> {
     bindSeat(socket, seated.player.id);
     const state = withPresence(seated.state, this.connectedIds(), deps.now());
@@ -540,6 +670,29 @@ export class RoomObject extends DurableObject<Env> {
     return playerId;
   }
 
+  private screenTickets(except?: WebSocket): Array<ScreenTicket> {
+    return this.ctx.getWebSockets().flatMap((socket) => {
+      const screen = socket === except ? null : screenOf(socket);
+
+      return screen ? [screen] : [];
+    });
+  }
+
+  private screenSocketsOf(screenId: ScreenId): Array<WebSocket> {
+    return this.ctx
+      .getWebSockets()
+      .filter((socket) => screenOf(socket)?.id === screenId);
+  }
+
+  private liveScreens(except?: WebSocket): LiveScreens {
+    const tickets = this.screenTickets(except);
+
+    return {
+      bigScreen: tickets.some((s) => s.admitted),
+      screenRequests: tickets.filter((s) => !s.admitted).map((s) => s.id),
+    };
+  }
+
   private socketsOf(playerId: PlayerId): Array<WebSocket> {
     return this.ctx
       .getWebSockets()
@@ -566,23 +719,26 @@ export class RoomObject extends DurableObject<Env> {
 
   private publish(state: RoomState, except?: WebSocket): void {
     const connected = this.connectedIds(except);
+    const live = this.liveScreens(except);
     const now = deps.now();
+    let watchView: WatchView | null = null;
 
     for (const socket of this.ctx.getWebSockets()) {
       if (socket === except) {
         continue;
       }
 
-      const playerId = seatOf(socket);
+      const { playerId, screen } = readAttachment(socket, now);
 
-      if (!playerId) {
-        continue;
+      if (playerId) {
+        send(socket, {
+          type: "state",
+          view: projectView(state, playerId, connected, now, live),
+        });
+      } else if (screen?.admitted) {
+        watchView ??= projectWatchView(state, connected, now);
+        send(socket, { type: "state", view: watchView });
       }
-
-      send(socket, {
-        type: "state",
-        view: projectView(state, playerId, connected, now),
-      });
     }
   }
 
@@ -591,13 +747,21 @@ export class RoomObject extends DurableObject<Env> {
       socket.close();
     } catch {}
 
-    if (!seatOf(socket)) {
+    const { playerId, screen } = readAttachment(socket, deps.now());
+
+    if (!playerId && !screen) {
       return;
     }
 
     const loaded = await this.load();
 
     if (!loaded) {
+      return;
+    }
+
+    if (!playerId) {
+      this.publish(loaded, socket);
+
       return;
     }
 

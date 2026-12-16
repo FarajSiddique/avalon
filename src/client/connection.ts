@@ -10,12 +10,12 @@ import {
   type RoomRequests,
   type ServerMessage,
 } from "@/shared/protocol";
-import type { RoomCode, RoomView } from "@/shared/views";
+import type { RoomCode, ServerView } from "@/shared/views";
 
 export interface ConnectionEvents {
   onOpen: () => void;
   onDrop: () => void;
-  onState: (view: RoomView) => void;
+  onState: (view: ServerView) => void;
   onClosed: (reason: RoomClosedReason) => void;
 }
 

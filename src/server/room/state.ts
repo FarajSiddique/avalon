@@ -5,6 +5,7 @@ import {
   HOST_AWAY_MS,
   LOBBY_IDLE_TTL_MS,
   MAX_PLAYERS,
+  MAX_SCREENS,
   MIN_PLAYERS,
   ROOM_MAX_AGE_MS,
 } from "@/shared/constants";
@@ -14,6 +15,7 @@ import type {
   GameSettings,
   PlayerId,
   RoomCode,
+  ScreenId,
   StartBlocker,
 } from "@/shared/views";
 import {
@@ -35,6 +37,18 @@ export interface PlayerRecord {
   avatar: Avatar;
 }
 
+export interface ScreenRecord {
+  id: ScreenId;
+  tokenHash: string;
+  admittedAt: number;
+}
+
+export interface ScreenTicket {
+  id: ScreenId;
+  tokenHash: string;
+  admitted: boolean;
+}
+
 export interface RoomState {
   code: RoomCode;
   hostId: PlayerId;
@@ -45,6 +59,7 @@ export interface RoomState {
   hostAwaySince: number | null;
   lastActivityAt: number;
   game: GameState | null;
+  screens: Array<ScreenRecord>;
 }
 
 export class RoomError extends Error {
@@ -61,6 +76,7 @@ export interface RoomDeps {
   now: () => number;
   newId: () => string;
   newSecret: () => string;
+  randomInt: (max: number) => number;
 }
 
 export interface Seated {
@@ -130,6 +146,7 @@ export function createRoom(
       hostAwaySince: null,
       lastActivityAt: now,
       game: null,
+      screens: [],
     },
     player,
     token,
@@ -260,18 +277,27 @@ export function setSettings(
   };
 }
 
-export function findSeat(state: RoomState, token: string): PlayerRecord {
+function tokenMatcher(
+  state: RoomState,
+  token: string,
+): (tokenHash: string) => boolean {
   const dot = token.indexOf(".");
 
-  if (dot !== -1 && token.slice(0, dot) === state.code) {
-    const hash = Buffer.from(hashSecret(token.slice(dot + 1)), "hex");
-    const player = state.players.find((p) =>
-      timingSafeEqual(Buffer.from(p.tokenHash, "hex"), hash),
-    );
+  if (dot === -1 || token.slice(0, dot) !== state.code) {
+    return () => false;
+  }
 
-    if (player) {
-      return player;
-    }
+  const hash = Buffer.from(hashSecret(token.slice(dot + 1)), "hex");
+
+  return (tokenHash) => timingSafeEqual(Buffer.from(tokenHash, "hex"), hash);
+}
+
+export function findSeat(state: RoomState, token: string): PlayerRecord {
+  const matches = tokenMatcher(state, token);
+  const player = state.players.find((p) => matches(p.tokenHash));
+
+  if (player) {
+    return player;
   }
 
   throw new RoomError(
@@ -294,6 +320,10 @@ export function upgradeRoom(stored: RoomState, now: number): RoomState {
 
   if (saved.lastActivityAt === undefined) {
     room = { ...room, lastActivityAt: now };
+  }
+
+  if (saved.screens === undefined) {
+    room = { ...room, screens: [] };
   }
 
   const game: (Partial<GameState> & { settings?: GameSettings }) | null =
@@ -642,4 +672,137 @@ export function resetRoom(state: RoomState, byId: PlayerId): RoomState {
     players: state.players.map((p) => ({ ...p, ready: false })),
     game: null,
   };
+}
+
+const SCREENS_FULL = "This room has all the big screens it can take.";
+
+const SCREEN_IDS: ReadonlyArray<ScreenId> = Array.from({ length: 90 }, (_, i) =>
+  String(10 + i),
+);
+
+export interface OpenedScreen {
+  ticket: ScreenTicket;
+  token: string;
+}
+
+export function openScreen(
+  state: RoomState,
+  token: string | undefined,
+  open: ReadonlyArray<ScreenTicket>,
+  deps: RoomDeps,
+): OpenedScreen {
+  if (open.length >= MAX_SCREENS) {
+    throw new RoomError("SCREENS_FULL", SCREENS_FULL);
+  }
+
+  const matches = token === undefined ? null : tokenMatcher(state, token);
+  const record = matches
+    ? state.screens.find((s) => matches(s.tokenHash))
+    : undefined;
+
+  if (record && token !== undefined) {
+    return {
+      ticket: { id: record.id, tokenHash: record.tokenHash, admitted: true },
+      token,
+    };
+  }
+
+  const taken = new Set([
+    ...state.screens.map((s) => s.id),
+    ...open.map((s) => s.id),
+  ]);
+  const free = SCREEN_IDS.filter((id) => !taken.has(id));
+  const id = free[deps.randomInt(free.length)];
+
+  if (id === undefined) {
+    throw new RoomError("SCREENS_FULL", SCREENS_FULL);
+  }
+
+  const secret = deps.newSecret();
+
+  return {
+    ticket: { id, tokenHash: hashSecret(secret), admitted: false },
+    token: `${state.code}.${secret}`,
+  };
+}
+
+function requireHost(state: RoomState, byId: PlayerId, what: string): void {
+  requireSeat(state, byId);
+
+  if (byId !== state.hostId) {
+    throw new RoomError("NOT_HOST", `Only the host ${what}.`);
+  }
+}
+
+function withoutOldestClosed(
+  screens: ReadonlyArray<ScreenRecord>,
+  open: ReadonlyArray<ScreenTicket>,
+): Array<ScreenRecord> {
+  const live = new Set(open.flatMap((s) => (s.admitted ? [s.id] : [])));
+  const oldest = screens
+    .filter((s) => !live.has(s.id))
+    .toSorted((a, b) => a.admittedAt - b.admittedAt)[0];
+
+  if (!oldest) {
+    throw new RoomError("SCREENS_FULL", SCREENS_FULL);
+  }
+
+  return screens.filter((s) => s !== oldest);
+}
+
+const SCREEN_GONE = "That big screen is no longer waiting.";
+
+export function admitScreen(
+  state: RoomState,
+  byId: PlayerId,
+  screenId: ScreenId,
+  open: ReadonlyArray<ScreenTicket>,
+  now: number,
+): RoomState {
+  requireHost(state, byId, "lets a big screen in");
+
+  if (state.screens.some((s) => s.id === screenId)) {
+    return state;
+  }
+
+  const waiting = open.find((s) => s.id === screenId && !s.admitted);
+
+  if (!waiting) {
+    throw new RoomError("NOT_ALLOWED", SCREEN_GONE);
+  }
+
+  const kept =
+    state.screens.length < MAX_SCREENS
+      ? state.screens
+      : withoutOldestClosed(state.screens, open);
+
+  return {
+    ...state,
+    screens: [
+      ...kept,
+      { id: waiting.id, tokenHash: waiting.tokenHash, admittedAt: now },
+    ],
+  };
+}
+
+export function refuseScreen(
+  state: RoomState,
+  byId: PlayerId,
+  screenId: ScreenId,
+  open: ReadonlyArray<ScreenTicket>,
+): RoomState {
+  requireHost(state, byId, "turns a big screen away");
+
+  if (state.screens.some((s) => s.id === screenId)) {
+    return {
+      ...state,
+      screens: state.screens.filter((s) => s.id !== screenId),
+    };
+  }
+
+  if (!open.some((s) => s.id === screenId)) {
+    throw new RoomError("NOT_ALLOWED", SCREEN_GONE);
+  }
+
+  return state;
 }

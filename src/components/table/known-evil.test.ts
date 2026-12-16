@@ -7,6 +7,7 @@ function you(over: Partial<GameView["you"]>): GameView["you"] {
   return {
     id: "me",
     isHost: false,
+    screenRequests: [],
     role: "servant",
     alignment: ROLES.servant.alignment,
     knowledge: { kind: "none" },

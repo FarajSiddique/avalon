@@ -4,6 +4,7 @@ import type { Alignment, OptionalRole, Role } from "./roles";
 
 export type PlayerId = string;
 export type RoomCode = string;
+export type ScreenId = string;
 
 export interface GameSettings {
   optionalRoles: Array<OptionalRole>;
@@ -31,7 +32,8 @@ export interface LobbyView {
   code: RoomCode;
   players: Array<SeatView>;
   settings: GameSettings;
-  you: { id: PlayerId; isHost: boolean };
+  bigScreen: boolean;
+  you: { id: PlayerId; isHost: boolean; screenRequests: Array<ScreenId> };
   startBlockers: Array<StartBlocker>;
 }
 
@@ -71,33 +73,16 @@ export type WinReason =
   | "merlin_assassinated"
   | "merlin_survived";
 
-export type PhaseView =
-  | {
-      name: "role_reveal";
-      confirmedIds: Array<PlayerId>;
-      youConfirmed: boolean;
-    }
+export type PublicPhaseView =
+  | { name: "role_reveal"; confirmedIds: Array<PlayerId> }
   | { name: "team_building"; teamSize: number; draftIds: Array<PlayerId> }
   | {
       name: "team_vote";
       teamIds: Array<PlayerId>;
       votedIds: Array<PlayerId>;
-      yourVote: Vote | null;
     }
-  | {
-      name: "quest";
-      teamIds: Array<PlayerId>;
-      playedCount: number;
-      playedIds?: Array<PlayerId>;
-      onTeam: boolean;
-      yourCard: QuestCard | null;
-    }
+  | { name: "quest"; teamIds: Array<PlayerId>; playedCount: number }
   | { name: "lady"; holderId: PlayerId; eligibleIds: Array<PlayerId> }
-  | {
-      name: "assassination";
-      assassinId: PlayerId;
-      candidateIds: Array<PlayerId>;
-    }
   | { name: "assassination" }
   | {
       name: "game_over";
@@ -107,25 +92,35 @@ export type PhaseView =
       assassinTargetId: PlayerId | null;
     };
 
-export interface GameView {
-  stage: "game";
-  code: RoomCode;
-  players: Array<SeatView>;
-  settings: GameSettings;
-  you: {
-    id: PlayerId;
-    isHost: boolean;
-    role: Role;
-    alignment: Alignment;
-    knowledge: Knowledge;
-    ladyResults: Array<{ playerId: PlayerId; alignment: Alignment }>;
-  };
+export type PublicPhase<N extends PublicPhaseView["name"]> = Extract<
+  PublicPhaseView,
+  { name: N }
+>;
+
+export type PhaseView =
+  | (PublicPhase<"role_reveal"> & { youConfirmed: boolean })
+  | PublicPhase<"team_building">
+  | (PublicPhase<"team_vote"> & { yourVote: Vote | null })
+  | (PublicPhase<"quest"> & {
+      playedIds?: Array<PlayerId>;
+      onTeam: boolean;
+      yourCard: QuestCard | null;
+    })
+  | PublicPhase<"lady">
+  | {
+      name: "assassination";
+      assassinId: PlayerId;
+      candidateIds: Array<PlayerId>;
+    }
+  | PublicPhase<"assassination">
+  | PublicPhase<"game_over">;
+
+export interface PublicGameView {
   quests: Array<QuestView>;
   questIndex: number;
   leaderId: PlayerId;
   rejections: number;
   score: { good: number; evil: number };
-  phase: PhaseView;
   proposals: Array<ProposalRecord>;
   ladyHolderId: PlayerId | null;
   ladyLog: Array<{ holderId: PlayerId; targetId: PlayerId }>;
@@ -133,4 +128,46 @@ export interface GameView {
   timeouts: Array<TurnTimeout>;
 }
 
+export interface GameView extends PublicGameView {
+  stage: "game";
+  code: RoomCode;
+  players: Array<SeatView>;
+  settings: GameSettings;
+  bigScreen: boolean;
+  you: {
+    id: PlayerId;
+    isHost: boolean;
+    screenRequests: Array<ScreenId>;
+    role: Role;
+    alignment: Alignment;
+    knowledge: Knowledge;
+    ladyResults: Array<{ playerId: PlayerId; alignment: Alignment }>;
+  };
+  phase: PhaseView;
+}
+
+export interface WatchGameView extends PublicGameView {
+  phase: PublicPhaseView;
+}
+
+interface WatchBase {
+  stage: "watch";
+  code: RoomCode;
+  players: Array<SeatView>;
+  settings: GameSettings;
+}
+
+export interface WatchLobbyView extends WatchBase {
+  startBlockers: Array<StartBlocker>;
+  game: null;
+}
+
+export interface WatchTableView extends WatchBase {
+  game: WatchGameView;
+}
+
+export type WatchView = WatchLobbyView | WatchTableView;
+
 export type RoomView = LobbyView | GameView;
+
+export type ServerView = RoomView | WatchView;

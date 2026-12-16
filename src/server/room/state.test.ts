@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_ROOM_TTL_MS,
   HOST_AWAY_MS,
   LOBBY_IDLE_TTL_MS,
   MAX_PLAYERS,
+  MAX_SCREENS,
   ROOM_MAX_AGE_MS,
 } from "@/shared/constants";
 import { DEFAULT_AVATAR, avatarFor, type Avatar } from "@/shared/avatar";
@@ -12,15 +14,18 @@ import { seededRng } from "../game/rng";
 import { randomRoomCode } from "./code";
 import {
   RoomError,
+  admitScreen,
   createRoom,
   findSeat,
   joinRoom,
   kickSeat,
   leaveRoom,
   nextDue,
+  openScreen,
   pickConnectedHost,
   pickNextHost,
   recordActivity,
+  refuseScreen,
   setAvatar,
   setReady,
   setSettings,
@@ -33,6 +38,7 @@ import {
   withPresence,
   type RoomDeps,
   type RoomState,
+  type ScreenTicket,
 } from "./state";
 
 function fixedDeps(start = 1000) {
@@ -42,6 +48,7 @@ function fixedDeps(start = 1000) {
     now: () => clock.now,
     newId: () => `p${(n += 1)}`,
     newSecret: () => `secret-${n + 1}`,
+    randomInt: () => 0,
   };
 
   return { deps, clock };
@@ -1316,5 +1323,237 @@ describe("the idle-lobby cap (issue 152)", () => {
     expect(upgraded.lastActivityAt).toBe(loadedAt);
     expect(nextDue(upgraded, loadedAt)).toBe(loadedAt + LOBBY_IDLE_TTL_MS);
     expect(nextDue(upgraded, loadedAt + LOBBY_IDLE_TTL_MS)).toBe("expired");
+  });
+});
+
+const sha = (secret: string) =>
+  createHash("sha256").update(secret).digest("hex");
+
+function screenRoom() {
+  const t = readyTable();
+  const { deps } = fixedDeps(NOW);
+  let secrets = 0;
+  const screenDeps: RoomDeps = {
+    ...deps,
+    newSecret: () => `screen-secret-${(secrets += 1)}`,
+  };
+
+  return { t, deps: screenDeps };
+}
+
+function admitted() {
+  const { t, deps } = screenRoom();
+  const asked = openScreen(t.state, undefined, [], deps);
+  const state = admitScreen(
+    t.state,
+    t.id("Wren"),
+    asked.ticket.id,
+    [asked.ticket],
+    NOW,
+  );
+
+  return { t, deps, asked, state };
+}
+
+describe("big screens (Phase 6)", () => {
+  it("starts every room with no big screens @6-check-2", () => {
+    expect(lobby(["Wren"]).state.screens).toEqual([]);
+  });
+
+  it("gives a screen with no token a waiting ticket and a fresh token, and stores nothing @6-check-2", () => {
+    const { t, deps } = screenRoom();
+    const before = structuredClone(t.state);
+    const asked = openScreen(t.state, undefined, [], deps);
+
+    expect(asked).toEqual({
+      ticket: { id: "10", tokenHash: sha("screen-secret-1"), admitted: false },
+      token: "BCDF.screen-secret-1",
+    });
+    expect(t.state).toEqual(before);
+  });
+
+  it("picks a screen id no waiting or admitted screen holds @6-check-2", () => {
+    const { t, deps, state } = admitted();
+    const waiting: ScreenTicket = {
+      id: "11",
+      tokenHash: "x",
+      admitted: false,
+    };
+
+    expect(state.screens.map((s) => s.id)).toEqual(["10"]);
+    expect(openScreen(state, undefined, [waiting], deps).ticket.id).toBe("12");
+    expect(openScreen(t.state, undefined, [waiting], deps).ticket.id).toBe(
+      "10",
+    );
+  });
+
+  it("picks the id with the injected randomness, as two digits", () => {
+    const { t, deps } = screenRoom();
+    const last = { ...deps, randomInt: (max: number) => max - 1 };
+
+    expect(openScreen(t.state, undefined, [], last).ticket.id).toBe("99");
+  });
+
+  it("is full at four screen sockets, waiting and admitted together @6-check-2", () => {
+    const { deps, asked, state } = admitted();
+    const open = Array.from({ length: MAX_SCREENS }, (_, i): ScreenTicket => ({
+      id: String(20 + i),
+      tokenHash: "x",
+      admitted: i % 2 === 0,
+    }));
+
+    expect(MAX_SCREENS).toBe(4);
+    expect(errorCode(() => openScreen(state, undefined, open, deps))).toBe(
+      "SCREENS_FULL",
+    );
+    expect(errorCode(() => openScreen(state, asked.token, open, deps))).toBe(
+      "SCREENS_FULL",
+    );
+    expect(
+      openScreen(state, undefined, open.slice(1), deps).ticket.admitted,
+    ).toBe(false);
+  });
+
+  it("lets the host admit a waiting screen, keeping only its token's hash @6-check-2", () => {
+    const { asked, state } = admitted();
+
+    expect(state.screens).toEqual([
+      {
+        id: asked.ticket.id,
+        tokenHash: sha("screen-secret-1"),
+        admittedAt: NOW,
+      },
+    ]);
+    expect(JSON.stringify(state)).not.toContain("screen-secret-1");
+  });
+
+  it("admits a screen that is already admitted as a no-op @6-check-2", () => {
+    const { t, asked, state } = admitted();
+
+    expect(admitScreen(state, t.id("Wren"), asked.ticket.id, [], NOW + 1)).toBe(
+      state,
+    );
+  });
+
+  it("refuses admission to anyone but the host, and to an unknown screen @6-check-2", () => {
+    const { t, deps } = screenRoom();
+    const asked = openScreen(t.state, undefined, [], deps);
+    const open = [asked.ticket];
+
+    expect(
+      errorCode(() =>
+        admitScreen(t.state, t.id("Ansel"), asked.ticket.id, open, NOW),
+      ),
+    ).toBe("NOT_HOST");
+    expect(
+      errorCode(() =>
+        admitScreen(t.state, "stranger", asked.ticket.id, open, NOW),
+      ),
+    ).toBe("NOT_IN_ROOM");
+    expect(
+      errorCode(() => admitScreen(t.state, t.id("Wren"), "55", open, NOW)),
+    ).toBe("NOT_ALLOWED");
+    expect(
+      errorCode(() =>
+        refuseScreen(t.state, t.id("Ansel"), asked.ticket.id, open),
+      ),
+    ).toBe("NOT_HOST");
+    expect(
+      errorCode(() => refuseScreen(t.state, t.id("Wren"), "55", open)),
+    ).toBe("NOT_ALLOWED");
+  });
+
+  it("resumes an admitted screen from its token without asking again @6-check-2", () => {
+    const { deps, asked, state } = admitted();
+
+    expect(openScreen(state, asked.token, [], deps)).toEqual({
+      ticket: { ...asked.ticket, admitted: true },
+      token: asked.token,
+    });
+  });
+
+  it("makes a screen with a wrong token wait again, under a new id @6-check-2", () => {
+    const { deps, asked, state } = admitted();
+    const secret = asked.token.slice(asked.token.indexOf(".") + 1);
+
+    for (const token of ["BCDF.wrong", `GHJK.${secret}`, secret]) {
+      const again = openScreen(state, token, [], deps);
+
+      expect(again.ticket.admitted).toBe(false);
+      expect(again.ticket.id).not.toBe(asked.ticket.id);
+      expect(again.token).not.toBe(asked.token);
+    }
+  });
+
+  it("lets the host refuse a waiting screen, storing nothing @6-check-2", () => {
+    const { t, deps } = screenRoom();
+    const asked = openScreen(t.state, undefined, [], deps);
+
+    expect(
+      refuseScreen(t.state, t.id("Wren"), asked.ticket.id, [asked.ticket]),
+    ).toBe(t.state);
+  });
+
+  it("lets the host remove an admitted screen, so its token no longer resumes @6-check-2", () => {
+    const { t, deps, asked, state } = admitted();
+    const removed = refuseScreen(state, t.id("Wren"), asked.ticket.id, []);
+
+    expect(removed.screens).toEqual([]);
+    expect(openScreen(removed, asked.token, [], deps).ticket.admitted).toBe(
+      false,
+    );
+  });
+
+  it("makes room for a fifth record by forgetting the oldest screen that is not open @6-check-2", () => {
+    const { t, deps } = screenRoom();
+    let state = t.state;
+    const tickets: Array<ScreenTicket> = [];
+
+    for (let i = 0; i < MAX_SCREENS; i += 1) {
+      const asked = openScreen(state, undefined, tickets, deps);
+
+      state = admitScreen(
+        state,
+        t.id("Wren"),
+        asked.ticket.id,
+        [asked.ticket],
+        NOW + i,
+      );
+      tickets.push({ ...asked.ticket, admitted: true });
+    }
+
+    const fifth = openScreen(state, undefined, [], deps).ticket;
+    const open = [...tickets.slice(0, 1), ...tickets.slice(2), fifth];
+
+    expect(
+      admitScreen(state, t.id("Wren"), fifth.id, open, NOW + 9).screens.map(
+        (s) => s.id,
+      ),
+    ).toEqual(
+      [...tickets.slice(0, 1), ...tickets.slice(2), fifth].map((s) => s.id),
+    );
+    expect(
+      errorCode(() =>
+        admitScreen(state, t.id("Wren"), fifth.id, [...tickets, fifth], NOW),
+      ),
+    ).toBe("SCREENS_FULL");
+  });
+
+  it("keeps the big screens when the host goes back to the lobby @6-check-2", () => {
+    const { t, state } = admitted();
+    const over = playToEnd(startAs(t, "Wren", state));
+
+    expect(resetRoom(over, t.id("Wren")).screens).toEqual(over.screens);
+    expect(over.screens).toHaveLength(1);
+  });
+
+  it("loads a room saved before big screens with none @6-check-2", () => {
+    const { state } = lobby(["A", "B"]);
+    const { screens: _, ...old } = state;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
+    const upgraded = upgradeRoom(old as RoomState, 0);
+
+    expect(upgraded).toEqual({ ...state, screens: [] });
+    expect(upgradeRoom(upgraded, 0)).toBe(upgraded);
   });
 });

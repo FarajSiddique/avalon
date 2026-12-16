@@ -22,7 +22,12 @@ function lobby(host: string, viewer: string): LobbyView {
     code: "BCDF",
     players: seats(host),
     settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
-    you: { id: viewer.toLowerCase(), isHost: host === viewer },
+    bigScreen: false,
+    you: {
+      id: viewer.toLowerCase(),
+      isHost: host === viewer,
+      screenRequests: [],
+    },
     startBlockers: [],
   };
 }
@@ -33,9 +38,11 @@ function game(host: string, viewer: string): GameView {
     code: "BCDF",
     players: seats(host),
     settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
+    bigScreen: false,
     you: {
       id: viewer.toLowerCase(),
       isHost: host === viewer,
+      screenRequests: [],
       role: "servant",
       alignment: "good",
       knowledge: { kind: "none" },

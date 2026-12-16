@@ -8,7 +8,12 @@ import type {
   RoomEvent,
   RoomRequests,
 } from "@/shared/protocol";
-import type { GameSettings, RoomCode, RoomView } from "@/shared/views";
+import type {
+  GameSettings,
+  RoomCode,
+  RoomView,
+  ServerView,
+} from "@/shared/views";
 import { RoomConnection } from "./connection";
 import { hostChangeNotice } from "@/shared/copy";
 import { createDevStore } from "./dev-store";
@@ -197,7 +202,11 @@ export class RoomClient {
     });
   }
 
-  private readonly onState = (view: RoomView): void => {
+  private readonly onState = (view: ServerView): void => {
+    if (view.stage === "watch") {
+      return;
+    }
+
     const { view: before, notice, link } = this.store.getState();
     const text = hostChangeNotice(before, view);
     const tookSeat = takeNewSeat(this.code) || this.tookSeat;

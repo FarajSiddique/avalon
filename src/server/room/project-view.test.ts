@@ -8,7 +8,11 @@ import { knowledgeFor } from "../game/knowledge";
 import { legalMove, randomSettings } from "../game/random-play";
 import { seededRng } from "../game/rng";
 import type { GameState, Phase } from "../game/state";
-import { projectView } from "./project-view";
+import {
+  projectView,
+  projectWatchView,
+  type LiveScreens,
+} from "./project-view";
 import {
   createRoom,
   joinRoom,
@@ -25,7 +29,9 @@ const deps: RoomDeps = {
   now: () => NOW,
   newId: () => `p${(n += 1)}`,
   newSecret: () => `secret-${n + 1}`,
+  randomInt: () => 0,
 };
+const NO_SCREENS: LiveScreens = { bigScreen: false, screenRequests: [] };
 
 describe("projectView (lobby)", () => {
   it("gives every viewer every seat's look, as a copy", () => {
@@ -45,7 +51,7 @@ describe("projectView (lobby)", () => {
     const connected = new Set([host.player.id, guest.player.id]);
 
     for (const viewer of [host.player.id, guest.player.id]) {
-      const view = projectView(state, viewer, connected, NOW);
+      const view = projectView(state, viewer, connected, NOW, NO_SCREENS);
 
       expect(view.players.map((p) => p.avatar)).toEqual([
         { ...look, cloak: "plum" },
@@ -60,11 +66,31 @@ describe("projectView (lobby)", () => {
     const guest = joinRoom(host.state, "Ansel", undefined, deps);
     const connected = new Set([host.player.id]);
 
-    const hostView = projectView(guest.state, host.player.id, connected, NOW);
-    const guestView = projectView(guest.state, guest.player.id, connected, NOW);
+    const hostView = projectView(
+      guest.state,
+      host.player.id,
+      connected,
+      NOW,
+      NO_SCREENS,
+    );
+    const guestView = projectView(
+      guest.state,
+      guest.player.id,
+      connected,
+      NOW,
+      NO_SCREENS,
+    );
 
-    expect(hostView.you).toEqual({ id: host.player.id, isHost: true });
-    expect(guestView.you).toEqual({ id: guest.player.id, isHost: false });
+    expect(hostView.you).toEqual({
+      id: host.player.id,
+      isHost: true,
+      screenRequests: [],
+    });
+    expect(guestView.you).toEqual({
+      id: guest.player.id,
+      isHost: false,
+      screenRequests: [],
+    });
     expect(hostView.players).toEqual([
       {
         id: host.player.id,
@@ -102,6 +128,7 @@ describe("projectView (lobby)", () => {
       host.player.id,
       new Set([host.player.id]),
       NOW,
+      NO_SCREENS,
     );
 
     expect(view.stage).toBe("lobby");
@@ -128,7 +155,13 @@ describe("projectView (lobby)", () => {
     const everyone = new Set([host.player.id, ...guests]);
 
     const blockers = () => {
-      const view = projectView(state, host.player.id, everyone, NOW);
+      const view = projectView(
+        state,
+        host.player.id,
+        everyone,
+        NOW,
+        NO_SCREENS,
+      );
 
       return view.stage === "lobby" ? view.startBlockers : [];
     };
@@ -142,7 +175,13 @@ describe("projectView (lobby)", () => {
     expect(state.players[0]?.ready).toBe(false);
     expect(blockers()).toEqual([]);
 
-    const view = projectView(state, host.player.id, new Set(guests), NOW);
+    const view = projectView(
+      state,
+      host.player.id,
+      new Set(guests),
+      NOW,
+      NO_SCREENS,
+    );
 
     expect(view.stage === "lobby" && view.startBlockers).toEqual([
       { kind: "disconnected", playerIds: [host.player.id] },
@@ -159,7 +198,13 @@ describe("projectView (lobby)", () => {
 
     const blockers = () => {
       const everyone = new Set(state.players.map((p) => p.id));
-      const view = projectView(state, host.player.id, everyone, NOW);
+      const view = projectView(
+        state,
+        host.player.id,
+        everyone,
+        NOW,
+        NO_SCREENS,
+      );
 
       return view.stage === "lobby" ? view.startBlockers : [];
     };
@@ -228,6 +273,7 @@ function gameViewOf(state: RoomState, viewer: PlayerId): GameView {
     viewer,
     new Set(state.players.map((p) => p.id)),
     NOW,
+    NO_SCREENS,
   );
 
   if (view.stage !== "game") {
@@ -266,6 +312,7 @@ describe("projectView (game)", () => {
     expect(merlin.you).toEqual({
       id: at(ids, 0),
       isHost: true,
+      screenRequests: [],
       role: "merlin",
       alignment: "good",
       knowledge: { kind: "merlin", evilIds: [at(ids, 3), at(ids, 4)] },
@@ -530,7 +577,9 @@ describe("projectView (game)", () => {
       phase: { name: "role_reveal", confirmedIds: [] },
     }));
 
-    expect(() => projectView(state, "stranger", new Set(), NOW)).toThrow();
+    expect(() =>
+      projectView(state, "stranger", new Set(), NOW, NO_SCREENS),
+    ).toThrow();
   });
 });
 
@@ -743,6 +792,7 @@ describe("leak test", () => {
                 viewer,
                 connected,
                 NOW,
+                NO_SCREENS,
               );
 
               views += 1;
@@ -821,7 +871,9 @@ describe("a view depends only on what its viewer knows", () => {
       const { state, ids } = room(count);
       const connected = new Set(ids);
       const bytes = (game: GameState, viewer: PlayerId) =>
-        JSON.stringify(projectView({ ...state, game }, viewer, connected, NOW));
+        JSON.stringify(
+          projectView({ ...state, game }, viewer, connected, NOW, NO_SCREENS),
+        );
       let compared = 0;
       let assassinations = 0;
       let flipped = 0;
@@ -991,5 +1043,481 @@ describe("projectView (turn timer, issue 143)", () => {
       expect(log).not.toBe(state.game?.timeouts);
       expect(log[1]).toEqual({ kind: "quest", questIndex: 0 });
     }
+  });
+});
+
+const WATCH_NEVER = [
+  "you",
+  "role",
+  "alignment",
+  "knowledge",
+  "ladyResults",
+  "youConfirmed",
+  "yourVote",
+  "onTeam",
+  "yourCard",
+  "playedIds",
+  "assassinId",
+  "candidateIds",
+  "token",
+  "tokenHash",
+  "screenRequests",
+  "screens",
+];
+
+function watchLeaks(view: unknown, game: GameState | null): Array<string> {
+  const json = JSON.stringify(view);
+  const over = game?.phase.name === "game_over";
+  const found = WATCH_NEVER.flatMap((key) =>
+    json.includes(`"${key}":`) ? [`field "${key}"`] : [],
+  );
+
+  for (const [path, value] of strings(JSON.parse(json))) {
+    const finalRoles = over && path.startsWith("game.phase.roles.");
+
+    if (ALIGNMENTS.has(value) && !(over && path === "game.phase.winner")) {
+      found.push(`alignment "${value}" at ${path}`);
+    }
+
+    if (
+      ROLE_NAMES.has(value) &&
+      !finalRoles &&
+      !/^settings\.optionalRoles\.\d$/.test(path)
+    ) {
+      found.push(`role "${value}" at ${path}`);
+    }
+
+    if (VOTES.has(value) && !/^game\.proposals\.\d+\.votes\./.test(path)) {
+      found.push(`vote "${value}" at ${path}`);
+    }
+
+    if (CARDS.has(value) && !/^game\.quests\.\d\.status$/.test(path)) {
+      found.push(`card "${value}" at ${path}`);
+    }
+  }
+
+  return found;
+}
+
+function scramble(game: GameState): GameState {
+  const roles = game.playerIds.map((id) => game.roles[id] ?? "servant");
+  const { phase } = game;
+  const flipped: Phase =
+    phase.name === "team_vote"
+      ? {
+          ...phase,
+          votes: Object.fromEntries(
+            Object.entries(phase.votes).map(([id, v]) => [
+              id,
+              v === "approve" ? "reject" : "approve",
+            ]),
+          ),
+        }
+      : phase.name === "quest"
+        ? {
+            ...phase,
+            cards: Object.fromEntries(
+              Object.entries(phase.cards).map(([id, c]) => [
+                id,
+                c === "fail" ? "success" : "fail",
+              ]),
+            ),
+          }
+        : phase;
+
+  return {
+    ...game,
+    roles: Object.fromEntries(
+      game.playerIds.map((id, i) => [id, at(roles, (i + 1) % roles.length)]),
+    ),
+    ladyResults: Object.fromEntries(
+      Object.entries(game.ladyResults).map(([holder, results]) => [
+        holder,
+        results.map((r) => ({
+          ...r,
+          alignment: r.alignment === "good" ? "evil" : "good",
+        })),
+      ]),
+    ),
+    phase: flipped,
+  };
+}
+
+describe("projectWatchView (Phase 6)", () => {
+  const TIMERS: Array<GameSettings["turnTimer"]> = [null, 30];
+  const SCREEN = { id: "47", tokenHash: "f".repeat(64), admittedAt: NOW };
+
+  function phases(
+    timer: GameSettings["turnTimer"],
+  ): Array<(seats: Array<PlayerId>) => { phase: Phase } & Partial<GameState>> {
+    const deadline = timer === null ? null : NOW + timer * 1000;
+    const settings: GameSettings = {
+      optionalRoles: ["percival", "morgana"],
+      ladyOfTheLake: true,
+      turnTimer: timer,
+    };
+    const lady = (seats: Array<PlayerId>) => ({
+      settings,
+      lady: { holderId: at(seats, 2), pastHolderIds: [at(seats, 4)] },
+      ladyResults: {
+        [at(seats, 4)]: [
+          { playerId: at(seats, 2), alignment: "good" as const },
+        ],
+      },
+      proposals: [
+        {
+          questIndex: 0,
+          leaderId: at(seats, 0),
+          team: [at(seats, 0), at(seats, 1)],
+          votes: Object.fromEntries(
+            seats.map((id, i) => [id, i < 3 ? "approve" : "reject"] as const),
+          ),
+          approved: true,
+        },
+      ],
+      quests: [
+        {
+          team: [at(seats, 0), at(seats, 1)],
+          failCount: 1,
+          outcome: "fail" as const,
+        },
+      ],
+      questIndex: 1,
+    });
+
+    return [
+      (seats) => ({
+        settings,
+        phase: { name: "role_reveal", confirmedIds: [at(seats, 3)] },
+      }),
+      (seats) => ({
+        ...lady(seats),
+        phase: { name: "team_building", draftIds: [at(seats, 3)], deadline },
+      }),
+      (seats) => ({
+        ...lady(seats),
+        phase: {
+          name: "team_vote",
+          teamIds: [at(seats, 0), at(seats, 3), at(seats, 4)],
+          votes: { [at(seats, 3)]: "reject", [at(seats, 1)]: "approve" },
+          deadline,
+        },
+      }),
+      (seats) => ({
+        ...lady(seats),
+        phase: {
+          name: "quest",
+          teamIds: [at(seats, 0), at(seats, 3), at(seats, 4)],
+          cards: { [at(seats, 3)]: "fail", [at(seats, 0)]: "success" },
+          deadline,
+        },
+      }),
+      (seats) => ({ ...lady(seats), phase: { name: "lady" } }),
+      (seats) => ({ ...lady(seats), phase: { name: "assassination" } }),
+      (seats) => ({
+        ...lady(seats),
+        phase: {
+          name: "game_over",
+          winner: "good",
+          reason: "merlin_survived",
+          assassinTargetId: at(seats, 1),
+        },
+      }),
+    ];
+  }
+
+  it("shows the lobby's public facts and nothing about any seat's viewer @6-check-1", () => {
+    const { state, ids } = room(5);
+    const connected = new Set(ids.slice(0, 4));
+    const view = projectWatchView(
+      { ...state, screens: [SCREEN] },
+      connected,
+      NOW,
+    );
+    const seatView = projectView(state, at(ids, 0), connected, NOW, NO_SCREENS);
+
+    if (seatView.stage !== "lobby") {
+      throw new Error("expected a lobby view");
+    }
+
+    expect(view).toEqual({
+      stage: "watch",
+      code: "BCDF",
+      players: seatView.players,
+      settings: seatView.settings,
+      startBlockers: seatView.startBlockers,
+      game: null,
+    });
+    expect(watchLeaks(view, null)).toEqual([]);
+  });
+
+  for (const timer of TIMERS) {
+    it(`leaks nothing in any phase with the timer ${timer === null ? "off" : "on"} @6-check-1`, () => {
+      const names = new Set<string>();
+
+      for (const setup of phases(timer)) {
+        const { state, ids } = inGame(
+          ["merlin", "percival", "morgana", "assassin", "servant"],
+          setup,
+        );
+        const game = state.game;
+
+        if (!game) {
+          throw new Error("no game");
+        }
+
+        const withScreen = { ...state, screens: [SCREEN] };
+        const view = projectWatchView(withScreen, new Set(ids), NOW);
+
+        names.add(game.phase.name);
+        expect(watchLeaks(view, game)).toEqual([]);
+        expect(JSON.stringify(view)).not.toContain(SCREEN.tokenHash);
+
+        if (game.phase.name !== "game_over") {
+          expect(
+            JSON.stringify(
+              projectWatchView(
+                { ...withScreen, game: scramble(game) },
+                new Set(ids),
+                NOW,
+              ),
+            ),
+          ).toBe(JSON.stringify(view));
+        }
+      }
+
+      expect([...names]).toEqual([
+        "role_reveal",
+        "team_building",
+        "team_vote",
+        "quest",
+        "lady",
+        "assassination",
+        "game_over",
+      ]);
+    });
+  }
+
+  it("carries the public game part: who has voted, how many cards are in, the Lady's log and the turn @6-check-1", () => {
+    const all = phases(30);
+    const [vote, quest, assassination, over] = [2, 3, 5, 6].map((i) =>
+      at(all, i),
+    );
+
+    if (!vote || !quest || !assassination || !over) {
+      throw new Error("missing phase");
+    }
+
+    const voting = inGame(BASIC, vote);
+    const questing = inGame(BASIC, quest);
+    const seats = voting.ids;
+
+    const gameOf = (t: Table) => {
+      const view = projectWatchView(t.state, new Set(t.ids), NOW);
+
+      if (!view.game) {
+        throw new Error("expected a game");
+      }
+
+      return view.game;
+    };
+
+    expect(gameOf(voting).phase).toEqual({
+      name: "team_vote",
+      teamIds: [at(seats, 0), at(seats, 3), at(seats, 4)],
+      votedIds: [at(seats, 1), at(seats, 3)],
+    });
+    expect(gameOf(questing).phase).toEqual({
+      name: "quest",
+      teamIds: [0, 3, 4].map((i) => at(questing.ids, i)),
+      playedCount: 2,
+    });
+    expect(gameOf(voting)).toMatchObject({
+      questIndex: 1,
+      ladyHolderId: at(seats, 2),
+      ladyLog: [{ holderId: at(seats, 4), targetId: at(seats, 2) }],
+      score: { good: 0, evil: 1 },
+      turn: { endsAt: NOW + 30_000, serverNow: NOW },
+      timeouts: [],
+    });
+    expect(gameOf(inGame(BASIC, assassination)).phase).toEqual({
+      name: "assassination",
+    });
+
+    const ended = inGame(BASIC, over);
+
+    expect(gameOf(ended).phase).toEqual({
+      name: "game_over",
+      winner: "good",
+      reason: "merlin_survived",
+      roles: ended.state.game?.roles,
+      assassinTargetId: at(ended.ids, 1),
+    });
+  });
+
+  it("has the same public game part as every seat's view @6-check-1", () => {
+    for (const setup of phases(null)) {
+      const { state, ids } = inGame(BASIC, setup);
+      const watch = projectWatchView(state, new Set(ids), NOW);
+      const seat = gameViewOf(state, at(ids, 1));
+      const {
+        stage: _s,
+        you: _y,
+        bigScreen: _b,
+        phase: _p,
+        code,
+        players,
+        settings,
+        ...shared
+      } = seat;
+
+      expect(watch).toMatchObject({ stage: "watch", code, players, settings });
+      expect(watch.game).toMatchObject(shared);
+    }
+  });
+
+  it("catches a planted leak of each kind", () => {
+    const { state, ids } = inGame(BASIC, at(phases(null), 2));
+    const game = state.game;
+    const view = projectWatchView(state, new Set(ids), NOW);
+
+    if (!game || !view.game) {
+      throw new Error("no game");
+    }
+
+    const planted = (
+      leak: Record<string, string | Array<string> | Record<string, string>>,
+    ) => watchLeaks({ ...view, game: { ...view.game, ...leak } }, game);
+
+    expect(watchLeaks(view, game)).toEqual([]);
+    expect(
+      planted({ phase: { name: "team_vote", yourVote: "approve" } }),
+    ).toHaveLength(2);
+    expect(planted({ extra: { [at(ids, 3)]: "assassin" } })).toHaveLength(1);
+    expect(planted({ extra: { [at(ids, 3)]: "fail" } })).toHaveLength(1);
+    expect(planted({ extra: "evil" })).toHaveLength(1);
+    expect(planted({ playedIds: [] })).toHaveLength(1);
+  });
+
+  const GAMES = 20;
+
+  for (let count = MIN_PLAYERS; count <= MAX_PLAYERS; count += 1) {
+    it(`${GAMES} seeded ${count}-player games leak nothing to a big screen at any step @6-check-1`, () => {
+      const { state, ids } = room(count);
+      const connected = new Set(ids);
+      let views = 0;
+
+      for (let seed = 0; seed < GAMES; seed += 1) {
+        const rng = seededRng(count * 3571 + seed);
+        let game = startGame(
+          {
+            playerIds: ids,
+            settings: randomSettings(count, rng, seed % 2 === 1),
+          },
+          rng,
+        );
+
+        for (;;) {
+          const view = projectWatchView({ ...state, game }, connected, NOW);
+
+          views += 1;
+          expect(watchLeaks(view, game)).toEqual([]);
+
+          if (game.phase.name === "game_over") {
+            break;
+          }
+
+          expect(
+            JSON.stringify(
+              projectWatchView(
+                { ...state, game: scramble(game) },
+                connected,
+                NOW,
+              ),
+            ),
+          ).toBe(JSON.stringify(view));
+
+          const { actor, action } = legalMove(game, rng);
+          const next = applyAction(game, actor, action, NOW);
+
+          if (!next.ok) {
+            throw new Error(next.error.message);
+          }
+
+          game = next.state;
+        }
+      }
+
+      expect(views).toBeGreaterThan(GAMES * 10);
+    }, 30_000);
+  }
+});
+
+describe("projectView (big screens, Phase 6)", () => {
+  const live: LiveScreens = { bigScreen: true, screenRequests: ["47", "12"] };
+
+  it("tells every seat whether a big screen is attached @6-check-1", () => {
+    const { state, ids } = room(5);
+    const connected = new Set(ids);
+
+    for (const viewer of ids) {
+      expect(projectView(state, viewer, connected, NOW, live).bigScreen).toBe(
+        true,
+      );
+      expect(
+        projectView(state, viewer, connected, NOW, NO_SCREENS).bigScreen,
+      ).toBe(false);
+    }
+
+    const { state: playing, ids: seats } = inGame(BASIC, () => ({
+      phase: { name: "role_reveal", confirmedIds: [] },
+    }));
+
+    expect(
+      projectView(playing, at(seats, 2), new Set(seats), NOW, live).bigScreen,
+    ).toBe(true);
+  });
+
+  it("lists the waiting big screens to the host only @6-check-1", () => {
+    const { state, ids } = room(5);
+    const { state: playing, ids: seats } = inGame(BASIC, () => ({
+      phase: { name: "team_building", draftIds: [], deadline: null },
+    }));
+
+    expect(
+      projectView(state, at(ids, 0), new Set(ids), NOW, live).you,
+    ).toMatchObject({
+      isHost: true,
+      screenRequests: ["47", "12"],
+    });
+    expect(
+      projectView(playing, at(seats, 0), new Set(seats), NOW, live).you
+        .screenRequests,
+    ).toEqual(["47", "12"]);
+
+    for (const [i, viewer] of ids.entries()) {
+      const lobbyView = projectView(state, viewer, new Set(ids), NOW, live);
+      const gameView = projectView(
+        playing,
+        at(seats, i),
+        new Set(seats),
+        NOW,
+        live,
+      );
+
+      if (i > 0) {
+        expect(lobbyView.you.screenRequests).toEqual([]);
+        expect(gameView.you.screenRequests).toEqual([]);
+        expect(JSON.stringify(lobbyView)).not.toContain('"47"');
+        expect(JSON.stringify(gameView)).not.toContain('"47"');
+      }
+    }
+  });
+
+  it("copies the live list instead of passing it through", () => {
+    const { state, ids } = room(5);
+    const view = projectView(state, at(ids, 0), new Set(ids), NOW, live);
+
+    expect(view.you.screenRequests).not.toBe(live.screenRequests);
   });
 });

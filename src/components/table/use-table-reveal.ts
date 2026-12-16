@@ -17,6 +17,7 @@ import {
   cardTurns,
   endingFrame,
   endingScript,
+  LADY_LINE_REST,
   LATE_CUE,
   RESULT_TIMELINE,
   REVEAL_TIMELINE,
@@ -222,7 +223,6 @@ type Opened =
       kind: "vote";
       record: ProposalRecord;
       timedOut: ReadonlyArray<PlayerId>;
-      rest: Clock;
     }
   | {
       kind: "quest";
@@ -247,9 +247,15 @@ type Opened =
       draft: string;
     };
 
+interface Rest {
+  clock: Clock;
+  at: number;
+}
+
 type Open = Opened & {
   before: Before;
   clock: Clock;
+  rest: Rest | null;
   skipped: boolean;
 };
 
@@ -263,8 +269,18 @@ interface Held {
 
 const QUIET = new RevealClock([], []);
 
-function closesItself(open: Open): boolean {
-  return open.kind === "vote" && open.record.approved;
+export const REST_AT: Record<Opened["kind"], number | null> = {
+  vote: REVEAL_TIMELINE.rest,
+  quest: RESULT_TIMELINE.rest,
+  lady: LADY_LINE_REST,
+  answer: null,
+  ending: null,
+};
+
+function rest(kind: Opened["kind"]): Rest | null {
+  const at = REST_AT[kind];
+
+  return at === null ? null : { clock: new RevealClock([at], []), at };
 }
 
 export function closed<H extends Pick<Held, "open" | "queue">>(held: H): H {
@@ -344,6 +360,7 @@ function answerIn(seen: GameView, view: GameView): Array<Open> {
           alignment: result.alignment,
           before: seen,
           clock: QUIET,
+          rest: null,
           skipped: false,
         },
       ]
@@ -361,6 +378,7 @@ function endingOpen(phase: GameOverPhase, view: GameView): Open {
     elapsed: clock.elapsed,
     before: view,
     clock,
+    rest: null,
     skipped: false,
   };
 }
@@ -389,6 +407,7 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
       timedOut: fresh.some((t) => t.kind === "quest"),
       before,
       clock: questClock(cards, turns, quest.status === "fail"),
+      rest: rest("quest"),
       skipped: false,
     });
   } else if (view.proposals.length > seen.proposals.length && record) {
@@ -396,11 +415,9 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
       kind: "vote",
       record,
       timedOut: fresh.flatMap((t) => (t.kind === "vote" ? t.playerIds : [])),
-      rest: record.approved
-        ? new RevealClock([REVEAL_TIMELINE.rest], [])
-        : QUIET,
       before,
       clock: voteClock(record.approved),
+      rest: rest("vote"),
       skipped: false,
     });
   }
@@ -417,6 +434,7 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
       draft: draftKey(view),
       before,
       clock: QUIET,
+      rest: rest("lady"),
       skipped: false,
     });
   }
@@ -570,14 +588,14 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
     setHeld(calm);
   }
 
-  const resting = current.open?.kind === "vote" ? current.open.rest : QUIET;
+  const resting = current.open?.rest ?? null;
   const rested = useSyncExternalStore(
-    resting.subscribe,
-    resting.read,
+    resting ? resting.clock.subscribe : noSubscription,
+    resting ? resting.clock.read : () => -1,
     () => -1,
   );
 
-  if (rested >= REVEAL_TIMELINE.rest) {
+  if (resting && rested >= resting.at) {
     current = closed(current);
     setHeld(current);
   }
@@ -647,7 +665,7 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
     after: queue[0]?.before ?? view,
     skipped: open.skipped,
     moving: false,
-    auto: closesItself(open),
+    auto: open.rest !== null,
     skip,
     close,
   };

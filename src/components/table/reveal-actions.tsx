@@ -11,6 +11,7 @@ function SkipButton({ layer }: { layer: Layer }) {
     <button
       type="button"
       className="sl-btn sl-btn--ghost w-full"
+      onPointerDown={(event) => event.stopPropagation()}
       onClick={layer.moving ? layer.skip : layer.close}
     >
       Skip

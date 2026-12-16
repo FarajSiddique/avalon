@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { IconHourglassFilled } from "@/components/ui/icons";
 import "./turn-timer.css";
 
@@ -6,12 +5,10 @@ export function TimeoutNotice({
   kind,
   line,
   detail,
-  children,
 }: {
   kind: "vote" | "quest" | "lead";
   line: string;
   detail?: string;
-  children?: ReactNode;
 }) {
   return (
     <div className="sl-timeout-notice" data-timeout-notice={kind}>
@@ -23,7 +20,6 @@ export function TimeoutNotice({
             {detail}
           </p>
         ) : null}
-        {children}
       </div>
     </div>
   );

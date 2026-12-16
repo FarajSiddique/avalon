@@ -619,15 +619,7 @@ export function TableScreen({
         kind="lead"
         line={leadWords.line}
         detail={leadWords.rejection}
-      >
-        <button
-          type="button"
-          className="sl-btn sl-btn--ghost mt-2 min-h-11 w-full"
-          onClick={() => setNotice(null)}
-        >
-          Continue
-        </button>
-      </TimeoutNotice>
+      />
     </div>
   ) : null;
 
@@ -688,7 +680,7 @@ export function TableScreen({
     phase.name === "quest" && hand.toPlay
       ? "Pull up to play yours"
       : status || words.body;
-  const foldable = !wide && !layer && !leadShown && !line;
+  const foldable = !wide && !layer && !line;
   const bar = foldable ? (
     <PanelFoldBar
       view={view}

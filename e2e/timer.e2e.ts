@@ -210,13 +210,7 @@ test(
     ).toContainText(
       `${nameOf(leaderId)} ran out of time · counted as rejected`,
     );
-    const dismiss = leadNotice.getByRole("button", { name: "Continue" });
-    const dismissBox = await dismiss.boundingBox();
-
-    expect(dismissBox?.width).toBeGreaterThanOrEqual(44);
-    expect(dismissBox?.height).toBeGreaterThanOrEqual(44);
-    await dismiss.click();
-    await expect(leadNotice).toHaveCount(0);
+    await expect(leadNotice.getByRole("button")).toHaveCount(0);
 
     const afterLead = await currentView(next.held, code);
 
@@ -233,6 +227,9 @@ test(
     expect(proposed.result?.ok).toBe(true);
     await expect(watch.locator("main[data-step='team_vote']")).toBeVisible(
       STAGE_TIMEOUT,
+    );
+    await expect(leadPage.locator("[data-timeout-notice='lead']")).toHaveCount(
+      0,
     );
     await expect(
       watch.getByRole("timer").locator("[data-timer-label]"),

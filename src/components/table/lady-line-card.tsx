@@ -22,13 +22,6 @@ export function LadyLineCard({
           </p>
         ) : null}
       </div>
-      <button
-        type="button"
-        className="sl-btn sl-btn--ghost mt-2 w-full"
-        onClick={reveal.close}
-      >
-        Continue
-      </button>
     </div>
   );
 }

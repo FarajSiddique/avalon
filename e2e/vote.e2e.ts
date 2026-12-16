@@ -374,7 +374,7 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
     "Rejected 0 to 5.",
   );
   await expect(skipper.page.getByRole("button", { name: "Skip" })).toHaveCount(
-    0,
+    1,
   );
   await expect(skipper.page.locator("html")).toHaveAttribute(
     "data-sent",

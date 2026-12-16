@@ -4,7 +4,9 @@ import {
   CLOAKS,
   DEFAULT_AVATAR,
   EMBLEMS,
+  FANTASY_SKINS,
   HEADWEAR,
+  NATURAL_SKINS,
   SKINS,
   avatarFor,
   avatarKey,
@@ -140,5 +142,14 @@ describe("avatarKey", () => {
     const ghost: Avatar = { ...DEFAULT_AVATAR, skin: "ghost" };
 
     expect(avatarKey(honey)).not.toBe(avatarKey(ghost));
+  });
+});
+
+describe("SKINS", () => {
+  it("lists the six natural skins, then the six fantasy ones, each once", () => {
+    expect(SKINS).toEqual([...NATURAL_SKINS, ...FANTASY_SKINS]);
+    expect(NATURAL_SKINS).toHaveLength(6);
+    expect(FANTASY_SKINS).toHaveLength(6);
+    expect(new Set(SKINS).size).toBe(SKINS.length);
   });
 });

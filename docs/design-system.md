@@ -510,11 +510,22 @@ after joining adds a Reload button.
   fantastical ones, picked on purpose for fun (bog troll, frost giant, fae
   lilac, ghostly, gilded, starborn). Each is an `--art-skin-*` token, and
   none sits near `--good` (teal) or `--evil` (coral), so a skin never hints
-  at a side. The picker shows every option of the five groups as a labelled
-  card. Body, skin, headwear and cloak cards carry a small drawing of your own
-  look wearing that option; emblem cards carry the emblem's icon. The chosen card has
-  a tick on a firelight disc ringed in the page colour, a firelight border
-  and its name beside the group title, so the choice never rests on colour. Nothing in a look may
+  at a side. The picker ("Your look") keeps the live figure as the only preview:
+  skins are round swatches in two rows (natural and fantasy), cloaks are
+  swatches, headwear and emblems are line icons with their names, and body
+  is two text buttons. On a phone it is a bottom sheet of fixed height with
+  five tabs (Skin, Headwear, Cloak, Emblem, Body; it opens on Skin) showing
+  one part at a time. On a short landscape screen (under 1024px wide, at most 30rem tall) the
+  same tabbed sheet docks on the right, full height below the sound switch,
+  with the figure beside it; under 640px the sound switch is pinned to the
+  top corner while the sheet is open and Undo shows as its icon. On a wide screen every
+  group sits in the right panel. A scroll arrow that would hide the focused
+  headwear moves focus to one still in view.
+  Headwear is one row that scrolls sideways when it does not fit, with faded
+  edges and, for a mouse, edge arrows. Undo (one change per press, for the
+  open session) and Done sit in the header. A chosen swatch has a tick and a
+  firelight ring, a chosen button a tick and a firelight border, and the
+  chosen name sits beside the group title, so the choice never rests on colour. Nothing in a look may
   hint at a role. Players rise out of a column of light as they arrive (one
   by one when the lobby opens), sink away when they leave, and idle with a
   gentle sway; away players are greyed. A gold ring at their feet and their

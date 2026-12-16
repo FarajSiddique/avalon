@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { pickLook } from "./look-helpers";
 import { SEAT_KEY_PREFIX } from "../src/client/storage-keys";
 import { withoutWebGL } from "./no-webgl";
 
@@ -353,12 +354,7 @@ for (const viewport of VIEWPORTS) {
       );
       await capture(page, "10-lobby-look-open", viewport.width);
 
-      const choose = async (look: string) => {
-        const option = picker.locator(`[data-look="${look}"]`);
-
-        await option.click();
-        await expect(option).toHaveAttribute("aria-pressed", "true");
-      };
+      const choose = (look: string) => pickLook(picker, look);
 
       await choose("headwear:wizard");
       await capture(page, "10-lobby-look-wizard", viewport.width);

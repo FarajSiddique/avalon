@@ -285,6 +285,7 @@ export class RoomObject extends DurableObject<Env> {
     const next = expireRoomTurn(
       withPresence(state, this.connectedIds(), now),
       now,
+      rngFromSeed(this.env.AVALON_SEED),
     );
 
     if (next === state) {

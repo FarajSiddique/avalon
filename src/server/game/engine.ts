@@ -313,33 +313,7 @@ export function applyAction(
         return refuse("INVALID_PAYLOAD", "You cannot examine that player.");
       }
 
-      const role = state.roles[action.targetId];
-
-      if (!role) {
-        throw new Error(`no role for ${action.targetId}`);
-      }
-
-      const result = {
-        playerId: action.targetId,
-        alignment: ROLES[role].alignment,
-      };
-
-      const examined: GameState = {
-        ...state,
-        lady: {
-          holderId: action.targetId,
-          pastHolderIds: [...lady.pastHolderIds, lady.holderId],
-        },
-        ladyResults: {
-          ...state.ladyResults,
-          [lady.holderId]: [
-            ...(state.ladyResults[lady.holderId] ?? []),
-            result,
-          ],
-        },
-      };
-
-      return moveTo(examined, teamBuilding(examined, now));
+      return { ok: true, state: examine(state, lady, action.targetId, now) };
     }
 
     case "assassinate": {
@@ -367,13 +341,41 @@ export function applyAction(
   }
 }
 
+function examine(
+  state: GameState,
+  lady: NonNullable<GameState["lady"]>,
+  targetId: PlayerId,
+  now: number,
+): GameState {
+  const role = state.roles[targetId];
+
+  if (!role) {
+    throw new Error(`no role for ${targetId}`);
+  }
+
+  const result = { playerId: targetId, alignment: ROLES[role].alignment };
+  const examined: GameState = {
+    ...state,
+    lady: {
+      holderId: targetId,
+      pastHolderIds: [...lady.pastHolderIds, lady.holderId],
+    },
+    ladyResults: {
+      ...state.ladyResults,
+      [lady.holderId]: [...(state.ladyResults[lady.holderId] ?? []), result],
+    },
+  };
+
+  return enter(examined, teamBuilding(examined, now));
+}
+
 export function turnDeadline(state: GameState): number | null {
   const { phase } = state;
 
   return "deadline" in phase ? phase.deadline : null;
 }
 
-export function expireTurn(state: GameState, now: number): GameState {
+export function expireTurn(state: GameState, now: number, rng: Rng): GameState {
   const deadline = turnDeadline(state);
 
   if (deadline === null || now < deadline) {
@@ -439,6 +441,29 @@ export function expireTurn(state: GameState, now: number): GameState {
         },
         phase.teamIds,
         failCount,
+        now,
+      );
+    }
+
+    case "lady": {
+      const { lady } = state;
+      const eligible = ladyEligible(state);
+      const targetId = eligible[rng.int(eligible.length)];
+
+      if (!lady || targetId === undefined) {
+        return state;
+      }
+
+      return examine(
+        {
+          ...state,
+          timeouts: [
+            ...state.timeouts,
+            { kind: "lady", questIndex, fromId: lady.holderId, toId: targetId },
+          ],
+        },
+        lady,
+        targetId,
         now,
       );
     }
@@ -530,7 +555,9 @@ function finishQuest(
 
   return enter(
     moved,
-    ladyNow ? { name: "lady" } : teamBuilding(moved, now + REVEAL_GRACE_MS),
+    ladyNow
+      ? { name: "lady", deadline: deadlineFrom(moved, now + REVEAL_GRACE_MS) }
+      : teamBuilding(moved, now + REVEAL_GRACE_MS),
   );
 }
 

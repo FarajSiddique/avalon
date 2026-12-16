@@ -34,7 +34,7 @@ export type Phase =
       cards: Partial<Record<PlayerId, QuestCard>>;
       deadline: number | null;
     }
-  | { name: "lady" }
+  | { name: "lady"; deadline: number | null }
   | { name: "assassination" }
   | {
       name: "game_over";

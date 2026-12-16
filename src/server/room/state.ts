@@ -5,6 +5,7 @@ import {
   HOST_AWAY_MS,
   LOBBY_IDLE_TTL_MS,
   MAX_PLAYERS,
+  MAX_SCREEN_REQUESTS,
   MAX_SCREENS,
   MIN_PLAYERS,
   ROOM_MAX_AGE_MS,
@@ -683,18 +684,15 @@ const SCREEN_IDS: ReadonlyArray<ScreenId> = Array.from({ length: 90 }, (_, i) =>
 export interface OpenedScreen {
   ticket: ScreenTicket;
   token: string;
+  replaced: ScreenId | null;
 }
 
 export function openScreen(
   state: RoomState,
   token: string | undefined,
-  open: ReadonlyArray<ScreenTicket>,
+  openOldestFirst: ReadonlyArray<ScreenTicket>,
   deps: RoomDeps,
 ): OpenedScreen {
-  if (open.length >= MAX_SCREENS) {
-    throw new RoomError("SCREENS_FULL", SCREENS_FULL);
-  }
-
   const matches = token === undefined ? null : tokenMatcher(state, token);
   const record = matches
     ? state.screens.find((s) => matches(s.tokenHash))
@@ -704,12 +702,16 @@ export function openScreen(
     return {
       ticket: { id: record.id, tokenHash: record.tokenHash, admitted: true },
       token,
+      replaced: null,
     };
   }
 
+  const waiting = openOldestFirst.filter((s) => !s.admitted);
+  const replaced =
+    waiting.length >= MAX_SCREEN_REQUESTS ? (waiting[0]?.id ?? null) : null;
   const taken = new Set([
     ...state.screens.map((s) => s.id),
-    ...open.map((s) => s.id),
+    ...openOldestFirst.map((s) => s.id),
   ]);
   const free = SCREEN_IDS.filter((id) => !taken.has(id));
   const id = free[deps.randomInt(free.length)];
@@ -723,6 +725,7 @@ export function openScreen(
   return {
     ticket: { id, tokenHash: hashSecret(secret), admitted: false },
     token: `${state.code}.${secret}`,
+    replaced,
   };
 }
 

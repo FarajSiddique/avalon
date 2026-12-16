@@ -430,6 +430,7 @@ for (const viewport of VIEWPORTS) {
       const picker = page.getByRole("dialog", { name: "Your look" });
       const sound = page.getByRole("button", { name: "Sound", exact: true });
       const soundSwitch = page.getByRole("switch", { name: "Sound" });
+      const volume = page.getByRole("slider", { name: "Volume" });
       const panelState = () =>
         panel.evaluate((el) => ({
           opacity: getComputedStyle(el).opacity,
@@ -453,8 +454,12 @@ for (const viewport of VIEWPORTS) {
       await sound.click();
       await soundSwitch.click();
       await expect(soundSwitch).toHaveAttribute("aria-checked", "true");
-      await sound.click();
       await settleOn("portrait");
+      await page.keyboard.press("Tab");
+      await expect(volume).toBeFocused();
+      await capture(page, "11-lobby-look-sound-open", viewport.width);
+      await page.keyboard.press("Escape");
+      await expect(sound).toBeFocused();
       await capture(page, "11-lobby-look-sound", viewport.width);
       await page.keyboard.press("Escape");
       await expect(picker).toHaveCount(0);

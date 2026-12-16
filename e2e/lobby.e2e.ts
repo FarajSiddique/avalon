@@ -859,7 +859,7 @@ test("the look picker works from the keyboard and hands focus back", async ({
   await expect(opener).toBeFocused();
 });
 
-test("the sound switch never leads focus out of the look picker", async ({
+test("sound controls work with the keyboard while the look picker keeps focus", async ({
   browser,
 }) => {
   const { page } = await newPlayer(browser, {
@@ -869,6 +869,8 @@ test("the sound switch never leads focus out of the look picker", async ({
   await createRoom(page, "Wren");
   const opener = page.getByRole("button", { name: /^Your look/ });
   const sound = page.getByRole("button", { name: "Sound", exact: true });
+  const soundSwitch = page.getByRole("switch", { name: "Sound" });
+  const volume = page.getByRole("slider", { name: "Volume" });
   const first = picker(page).getByRole("button", { name: "Undo" });
   const last = picker(page).locator(`[data-look="body:${BODIES.at(-1)}"]`);
 
@@ -877,7 +879,22 @@ test("the sound switch never leads focus out of the look picker", async ({
   await sound.click();
   await expect(sound).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(soundSwitch).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(volume).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(volume).toHaveValue("95");
+  await expect(soundSwitch).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await expect(sound).toBeFocused();
+  await expect(sound).toHaveAttribute("aria-expanded", "false");
+  await expect(picker(page)).toBeVisible();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
   await expect(first).toBeFocused();
+  await expect(sound).toHaveAttribute("aria-expanded", "false");
   await sound.click();
   await page.keyboard.press("Shift+Tab");
   await expect(last).toBeFocused();

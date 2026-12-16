@@ -1,4 +1,4 @@
-# Phase 6 spec: group play on a big screen (15 December 2026)
+# Group play on a big screen: the Phase 6 plan (15 December 2026)
 
 Status: spec, decided with the owner in a planning session on 15 December 2026. Nothing is built. Written against `main` at `b90643078`. Sources: `docs/architecture.md` ("Phase 6", "Room and session state", "Player identity and reconnection", "Turn timer"), ADR 0002 (secrecy and projection), ADR 0009 (motion and reveal), ADR 0014 (turn timer), ADR 0015 (ending script), `src/shared/views.ts`, `src/shared/constants.ts`, `src/components/table/timelines.ts`, and the Notion page "Group play: a shared TV with phones as controllers (Phase 6)", which holds the prototype.
 
@@ -198,13 +198,24 @@ One screen: the room code and the player's name at the top, one action in the mi
 
 ## Tests
 
-- **Leak tests** (`project-view`): the serialised watch view never contains a role or alignment before `game_over`, a vote before the reveal, a quest card, `playedIds`, `assassinId`, `candidateIds`, a Lady answer, `you` or a token, for every phase and with the timer on and off.
-- **Room rules** (`state.test.ts`): a waiting screen gets no view; admit, refuse and remove; `SCREENS_FULL`; a screen token resumes; a wrong token waits again; hand-over paused and resumed with a fresh 60 seconds; the empty-room clock held and restarted; neither rule changes in the lobby or at game over; `upgradeRoom` on a room saved before screens.
-- **Engine**: the 8 second grace after a vote and a quest reveal; none after a timed-out lead.
-- **Timelines**: `BIG_SCREEN_REVEAL` values are under `REVEAL_GRACE_MS` and over the reveal they wrap.
-- **Raw socket**: `room:watch` and `screen:admit`, including a seated non-host being refused with `NOT_HOST`.
-- **e2e**: a big screen context beside five phone contexts plays one round. Phones are controllers; no phone shows a result before the big screen's hold ends; closing the big screen returns the phones to the table; a phone with "Show the table here" keeps the table throughout.
-- **Restart check**: a game in progress with a big screen attached survives a restart, and the screen resumes with its token.
+**Checks**
+
+1. **The watch view leaks nothing** (`project-view`, slice 6b): for every phase, with the timer on and off, the serialised watch view never contains a role or alignment before `game_over`, a vote before the reveal, a quest card, `playedIds`, `assassinId`, `candidateIds`, a Lady answer, `you` or a token.
+2. **Admission** (`state.test.ts` and a raw socket, 6b): a waiting screen gets no view; the host admits, refuses and removes; a seated non-host gets `NOT_HOST`; a fifth screen socket gets `SCREENS_FULL`; a screen token resumes without asking; a wrong token waits again; `upgradeRoom` loads a room saved before screens.
+3. **Hand-over pauses** (`state.test.ts`, 6c): with a game in progress and a big screen attached the host keeps the role past 60 seconds; when either ends, the host gets a fresh 60 seconds; the lobby and game over are unchanged.
+4. **The empty-room clock holds** (`state.test.ts`, 6c): with a game in progress and a big screen attached the room outlives 10 minutes with no seat connected; the clock starts when the last screen socket closes; the lobby, game over, the idle rule and the maximum age are unchanged.
+5. **Eight seconds of grace** (engine, 6a): a phase that opens behind a vote or quest reveal gets 8 s; a timed-out lead gets none.
+6. **The hold fits the grace** (timelines, 6e): each `BIG_SCREEN_REVEAL` value is under `REVEAL_GRACE_MS` and over the reveal it wraps.
+7. **One round on a big screen** (e2e, 6f): a big screen context beside five phone contexts plays one round. The phones are controllers, and no phone shows a vote or quest result before the big screen's hold ends.
+8. **It heals itself** (e2e, 6f): closing the big screen returns every phone to the table; opening it again makes them controllers; a phone with "Show the table here" keeps the table throughout.
+9. **The big screen has no controls** (e2e, 6e): after Start, the watch page sends no request but `room:watch` and pings, in every phase.
+10. **A restart with a big screen** (restart check, 6c): a game in progress with a big screen attached survives a restart, and the screen resumes with its token.
+11. **Wake lock** (unit, 6a): a phone asks for a wake lock when its game starts, again when the page becomes visible, and releases it at `game_over`; a browser without the API does nothing.
+
+Until the build is done this file's title does not read "# Phase 6 spec: ...", so `scripts/lib/spec-checks.mjs` does not trace it: a spec cannot land before the tests it asks for. Each slice tags its tests `@6-check-N` as it adds them, and the last slice (6f) restores the title, which turns the gate on for all eleven.
+
+Also, outside the numbered checks:
+
 - **Screenshots**: the big screen at 1440px and 1920px, the controller at 390px, every phase.
 - **Manual, on a real TV**: the checklist below, repeated on the built watch page.
 

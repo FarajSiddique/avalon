@@ -1,4 +1,10 @@
-import { useCallback, useRef, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useRef,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { LookIcon } from "./look-icon";
 
 const OPTION = "[data-look]";
@@ -31,6 +37,10 @@ function markOverflow(frame: HTMLElement, track: HTMLElement) {
 
   frame.toggleAttribute("data-more-start", track.scrollLeft > 1);
   frame.toggleAttribute("data-more-end", track.scrollLeft < room - 1);
+}
+
+function keepFocus(event: MouseEvent) {
+  event.preventDefault();
 }
 
 function step(event: KeyboardEvent<HTMLDivElement>) {
@@ -117,6 +127,7 @@ export function LookScroller({
         type="button"
         tabIndex={-1}
         aria-hidden="true"
+        onMouseDown={keepFocus}
         className="sl-look-scroll__nudge sl-look-scroll__nudge--start"
         onClick={() => nudge(-1)}
       >
@@ -126,6 +137,7 @@ export function LookScroller({
         type="button"
         tabIndex={-1}
         aria-hidden="true"
+        onMouseDown={keepFocus}
         className="sl-look-scroll__nudge sl-look-scroll__nudge--end"
         onClick={() => nudge(1)}
       >

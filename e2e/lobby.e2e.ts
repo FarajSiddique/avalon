@@ -580,6 +580,10 @@ test("on a wide screen the headwear row scrolls with its arrows and keeps Wizard
   await expect(row).not.toHaveAttribute("data-more-start", "");
   await row.locator(".sl-look-scroll__nudge--end").click();
   await expect.poll(left).toBeGreaterThan(0);
+  await expect(
+    row.locator(".sl-look-scroll__nudge--end"),
+    "a scroll arrow never takes focus, so Tab cannot leave the dialog from it",
+  ).not.toBeFocused();
   await expect(row).toHaveAttribute("data-more-start", "");
   await wizard.click();
   await expect(wizard).toHaveAttribute("aria-pressed", "true");

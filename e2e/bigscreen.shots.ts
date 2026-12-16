@@ -1,0 +1,251 @@
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { closePlayers, holdSeat, STAGE_TIMEOUT } from "./room-helpers";
+import { expectSceneBudget } from "./scene-budget";
+import { expectStep, watchGameTable, watchRoot } from "./watch-game-table";
+
+test.afterEach(closePlayers);
+
+const OUT = path.join(
+  import.meta.dirname,
+  "..",
+  "docs",
+  "design",
+  "screenshots",
+  "bigscreen",
+);
+
+const SCREENS = [
+  { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },
+] as const;
+
+const SETTLE_FRAMES = 60;
+const QUICK_FRAMES = 8;
+const LEAD_TIMEOUT = { timeout: 120_000 };
+
+async function drawFrames(page: Page, count: number): Promise<void> {
+  await page.evaluate(
+    (frames) =>
+      new Promise<void>((done) => {
+        let drawn = 0;
+
+        const tick = () => {
+          drawn += 1;
+
+          if (drawn >= frames) {
+            done();
+          } else {
+            requestAnimationFrame(tick);
+          }
+        };
+
+        requestAnimationFrame(tick);
+      }),
+    count,
+  );
+}
+
+async function capture(
+  page: Page,
+  name: string,
+  width: number,
+  frames = SETTLE_FRAMES,
+) {
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+
+  expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
+
+  if (frames === SETTLE_FRAMES) {
+    await expectSceneBudget(page);
+  }
+
+  await page.evaluate(() => document.fonts.ready);
+  await drawFrames(page, frames);
+  mkdirSync(OUT, { recursive: true });
+  await page.screenshot({
+    path: path.join(OUT, `${name}-${width}.jpg`),
+    type: "jpeg",
+    quality: 82,
+    timeout: 60_000,
+  });
+}
+
+async function captureHeld(
+  page: Page,
+  kind: "vote" | "quest",
+  name: string,
+  width: number,
+) {
+  const root = watchRoot(page);
+
+  await expect(root).toHaveAttribute(
+    "data-big-screen-reveal",
+    kind,
+    STAGE_TIMEOUT,
+  );
+  await capture(page, name, width, QUICK_FRAMES);
+  await expect(root).toHaveAttribute("data-big-screen-reveal", kind, {
+    timeout: 100,
+  });
+}
+
+async function through(page: Page, kind: "vote" | "quest" | "ending") {
+  await expect(watchRoot(page)).toHaveAttribute(
+    "data-big-screen-reveal",
+    kind,
+    STAGE_TIMEOUT,
+  );
+  await moveOn(page);
+}
+
+async function moveOn(page: Page) {
+  await expect(watchRoot(page)).not.toHaveAttribute("data-big-screen-reveal", {
+    timeout: 20_000,
+  });
+}
+
+for (const size of SCREENS) {
+  test.describe(`game ${size.width}`, { tag: "@6e-watch-game" }, () => {
+    test("every phase", async ({ browser }) => {
+      test.setTimeout(900_000);
+      const table = await watchGameTable(
+        browser,
+        { viewport: size, reducedMotion: "reduce" },
+        { ladyOfTheLake: true, turnTimer: 60 },
+      );
+      const { screen, seats } = table;
+      const width = size.width;
+
+      await table.start();
+      await table.confirm(seats.slice(0, 3));
+      await expect(
+        screen.locator("[data-tag][data-status='ready']"),
+      ).toHaveCount(3);
+      await capture(screen, "01-role-reveal", width);
+      await table.confirm(seats.slice(3));
+
+      await expectStep(screen, "team_building");
+      const first = await table.now();
+      const leader = table.seatOf(first.leaderId);
+      const pick = seats.find((s) => s.id !== leader.id);
+
+      await table.draft([leader.id, pick?.id ?? ""]);
+      await expect(screen.locator("[data-watch-line='count']")).toHaveText(
+        "2 of 2 chosen",
+      );
+      await expect(screen.locator("[data-turn-timer]")).toBeVisible();
+      await capture(screen, "02-team-building-countdown", width);
+
+      await leader.page.close();
+      await expect(screen.locator("[data-watch-line='waiting']")).toHaveText(
+        `Waiting for ${leader.name} (away).`,
+      );
+      await expect(
+        screen.locator(`[data-tag][data-status='away']`),
+      ).toHaveCount(1);
+      await capture(screen, "03-away-seat", width);
+
+      await expect(screen.locator("[data-timeout-notice='lead']")).toBeVisible(
+        LEAD_TIMEOUT,
+      );
+      await capture(screen, "04-lead-timed-out", width);
+
+      const back = await holdSeat(leader.context, table.code);
+
+      leader.page = back.page;
+      const team = await table.propose();
+
+      await expectStep(screen, "team_vote");
+      await table.vote("approve", seats.slice(0, 3));
+      await expect(screen.locator("[data-watch-line='count']")).toHaveText(
+        "3 of 5 have voted.",
+      );
+      await capture(screen, "05-team-vote", width);
+      await table.vote("approve", seats.slice(3));
+      await captureHeld(screen, "vote", "06-vote-reveal", width);
+      await moveOn(screen);
+
+      await expectStep(screen, "quest");
+      await table.play(team, 1);
+      await expect(screen.locator("[data-watch-line='count']")).toHaveText(
+        `1 of ${team.length} cards played`,
+      );
+      await capture(screen, "07-quest", width);
+      await table.play(team.slice(1));
+      await captureHeld(screen, "quest", "08-quest-reveal", width);
+      await moveOn(screen);
+
+      const second = await table.propose();
+
+      await table.vote("approve");
+      await through(screen, "vote");
+      await table.play(second);
+      await through(screen, "quest");
+
+      await expectStep(screen, "lady");
+      await capture(screen, "09-lady", width);
+      await table.examine();
+      await expect(screen.locator("[data-lady-line]")).toBeVisible(
+        STAGE_TIMEOUT,
+      );
+      await capture(screen, "10-lady-line", width);
+
+      const third = await table.propose();
+
+      await table.vote("approve");
+      await through(screen, "vote");
+      await table.play(third);
+      await through(screen, "quest");
+
+      await expectStep(screen, "assassination");
+      await capture(screen, "11-assassination", width);
+      await table.assassinate();
+      await expectStep(screen, "game_over");
+      await through(screen, "ending");
+      await expect(screen.locator("[data-roles]")).toBeVisible();
+      await capture(screen, "12-game-over-roles", width);
+    });
+  });
+}
+
+test.describe("game 1440", { tag: "@6e-watch-game" }, () => {
+  test("reveals move on by themselves", async ({ browser }, info) => {
+    test.setTimeout(600_000);
+    const table = await watchGameTable(
+      browser,
+      {
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: "no-preference",
+      },
+      { ladyOfTheLake: false },
+    );
+    const { screen, seats } = table;
+
+    await table.start();
+    await table.confirm(seats);
+    await expectStep(screen, "team_building");
+    const team = await table.propose();
+
+    await table.vote("approve");
+    await through(screen, "vote");
+    await expectStep(screen, "quest");
+    await table.play(team);
+    await through(screen, "quest");
+    await expectStep(screen, "team_building");
+    await expect(screen.getByTestId("watch-title")).toHaveText(
+      /is choosing a team of 3\.$/,
+    );
+
+    const video = screen.video();
+
+    await screen.context().close();
+    await video?.saveAs(path.join(info.outputDir, "video.webm"));
+    await video?.delete();
+  });
+});

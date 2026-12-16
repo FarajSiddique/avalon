@@ -506,16 +506,9 @@ export function relinked(held: Held, view: GameView, link: number): Held {
     };
   }
 
-  const playing =
-    held.open?.kind === "ending" && held.seen.phase.name === "game_over";
-
-  return {
-    seen: view,
-    link,
-    open: playing ? held.open : null,
-    queue: [],
-    missed: [],
-  };
+  return held.seen.phase.name === "game_over"
+    ? { ...held, seen: view, link }
+    : { seen: view, link, open: null, queue: [], missed: [] };
 }
 
 export function useTableReveal(view: GameView, link: number): Reveal | null {

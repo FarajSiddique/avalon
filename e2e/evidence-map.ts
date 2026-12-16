@@ -147,6 +147,12 @@ export const GROUPS = {
     "src/components/lobby/{look-picker.css,look-parts.ts}",
     "e2e/look-helpers.ts",
   ],
+  "@look-menu": [
+    "e2e/look-menu.shots.ts",
+    "e2e/look-helpers.ts",
+    "src/components/lobby/{look-picker,avatar-maker,look-scroller,look-icon}.tsx",
+    "src/components/lobby/{look-picker.css,look-parts.ts}",
+  ],
   "@vale": ["e2e/vale.shots.ts"],
   "@stats": [
     "e2e/stats.shots.ts",

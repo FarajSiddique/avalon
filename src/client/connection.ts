@@ -20,8 +20,9 @@ export interface ConnectionEvents {
 }
 
 const REQUEST_TIMEOUT_MS = 8000;
-const HEARTBEAT_EVERY_MS = 20_000;
-const HEARTBEAT_GRACE_MS = 8000;
+
+export const HEARTBEAT_EVERY_MS = 20_000;
+export const HEARTBEAT_GRACE_MS = 8000;
 const RETRY_MIN_MS = 400;
 const RETRY_MAX_MS = 8000;
 
@@ -55,7 +56,7 @@ export class RoomConnection {
   private retryMs = RETRY_MIN_MS;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
-  private lastPong = 0;
+  private pingSentAt: number | null = null;
   private readonly pending = new Map<number, Pending>();
 
   constructor(
@@ -136,7 +137,7 @@ export class RoomConnection {
       }
 
       this.retryMs = RETRY_MIN_MS;
-      this.lastPong = Date.now();
+      this.pingSentAt = null;
       this.heartbeat = setInterval(this.beat, HEARTBEAT_EVERY_MS);
       this.events.onOpen();
     });
@@ -147,7 +148,7 @@ export class RoomConnection {
       }
 
       if (event.data === PONG) {
-        this.lastPong = Date.now();
+        this.pingSentAt = null;
 
         return;
       }
@@ -250,13 +251,18 @@ export class RoomConnection {
       return;
     }
 
-    if (Date.now() - this.lastPong > HEARTBEAT_EVERY_MS + HEARTBEAT_GRACE_MS) {
-      socket.close();
+    const now = Date.now();
+
+    if (this.pingSentAt === null) {
+      this.pingSentAt = now;
+      socket.send(PING);
 
       return;
     }
 
-    socket.send(PING);
+    if (now - this.pingSentAt >= HEARTBEAT_GRACE_MS) {
+      socket.close();
+    }
   };
 
   private readonly onVisible = (): void => {

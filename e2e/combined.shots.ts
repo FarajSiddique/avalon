@@ -7,6 +7,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
+import { pickLook } from "./look-helpers";
 import { SCENE_SETTINGS_KEY } from "../src/client/storage-keys";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import { isEvil } from "./lady-table";
@@ -413,12 +414,7 @@ for (const viewport of VIEWPORTS) {
         await capture(host.page, "203-look-before");
 
         await guest.page.getByRole("button", { name: /^Your look/ }).click();
-        await picker(guest.page)
-          .locator('[data-look="headwear:wizard"]')
-          .click();
-        await expect(
-          picker(guest.page).locator('[data-look="headwear:wizard"]'),
-        ).toHaveAttribute("aria-pressed", "true");
+        await pickLook(picker(guest.page), "headwear:wizard");
         await picker(guest.page).getByRole("button", { name: "Done" }).click();
         await expect(picker(guest.page)).toHaveCount(0);
 

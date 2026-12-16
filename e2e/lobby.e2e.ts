@@ -19,6 +19,8 @@ import {
   watchViews,
   type SentView,
 } from "./room-helpers";
+import { lookOption, pickLook, showLookPart } from "./look-helpers";
+import type { LookPart } from "../src/components/lobby/look-parts";
 
 test.afterEach(closePlayers);
 
@@ -74,7 +76,7 @@ test("a picked look reaches the table once, on Done", async ({ browser }) => {
     "data-shot",
     "portrait",
   );
-  await picker(guest.page).locator(`[data-look="cloak:${chosen}"]`).click();
+  await pickLook(picker(guest.page), `cloak:${chosen}`);
   await expect(hostsView).toHaveAttribute(
     "data-look",
     new RegExp(`/${before}/`),
@@ -99,7 +101,7 @@ test("a picked look reaches the table once, on Done", async ({ browser }) => {
   const third = otherCloak(chosen);
 
   await openPicker(guest.page);
-  await picker(guest.page).locator(`[data-look="cloak:${third}"]`).click();
+  await pickLook(picker(guest.page), `cloak:${third}`);
   await guest.page.keyboard.press("Escape");
   await expect(picker(guest.page)).toHaveCount(0);
   await expect(hostsView).toHaveAttribute(
@@ -121,7 +123,7 @@ test("a look is kept on reload and carried to the next room", async ({
   const chosen = otherCloak(before);
 
   await openPicker(guest.page);
-  await picker(guest.page).locator(`[data-look="cloak:${chosen}"]`).click();
+  await pickLook(picker(guest.page), `cloak:${chosen}`);
   await guest.page
     .getByRole("button", { name: "Close your look" })
     .click({ position: { x: 10, y: 300 } });
@@ -310,8 +312,11 @@ function labelled<T extends string>(
   return items.map((item) => [item, labels[item]] as const);
 }
 
-const LOOK_GROUPS = [
-  { name: "Body", part: "body", options: labelled(BODIES, BODY_LABELS) },
+const LOOK_GROUPS: ReadonlyArray<{
+  name: string;
+  part: LookPart;
+  options: ReadonlyArray<readonly [string, string]>;
+}> = [
   { name: "Skin", part: "skin", options: labelled(SKINS, SKIN_LABELS) },
   {
     name: "Headwear",
@@ -320,24 +325,11 @@ const LOOK_GROUPS = [
   },
   { name: "Cloak", part: "cloak", options: labelled(CLOAKS, CLOAK_LABELS) },
   { name: "Emblem", part: "emblem", options: labelled(EMBLEMS, EMBLEM_LABELS) },
+  { name: "Body", part: "body", options: labelled(BODIES, BODY_LABELS) },
 ];
 
-async function expectEveryOption(page: Page) {
-  const sheet = picker(page);
-
-  for (const { name, part, options } of LOOK_GROUPS) {
-    const group = sheet.getByRole("group", { name, exact: true });
-
-    await expect(group.getByRole("button")).toHaveCount(options.length);
-
-    for (const [item, label] of options) {
-      await expect(group.locator(`[data-look="${part}:${item}"]`)).toHaveText(
-        label,
-      );
-    }
-  }
-
-  const fit = await page.evaluate(() => {
+function fitOf(page: Page) {
+  return page.evaluate(() => {
     const options = [
       ...document.querySelectorAll<HTMLElement>("[data-picker] [data-look]"),
     ];
@@ -346,13 +338,14 @@ async function expectEveryOption(page: Page) {
       ["page", document.documentElement],
       ["sheet", document.querySelector("[data-picker]")],
       ["body", document.querySelector(".sl-look-sheet__body")],
+      ["panel", document.querySelector(".sl-look-panel")],
     ] as const;
 
     return {
       overflow: Object.fromEntries(
         boxes.map(([name, el]) => [
           name,
-          el ? el.scrollWidth - el.clientWidth : -1,
+          el ? el.scrollWidth - el.clientWidth : 0,
         ]),
       ),
       small: options.flatMap((el) => {
@@ -363,23 +356,47 @@ async function expectEveryOption(page: Page) {
       clipped: options.flatMap((el) =>
         [...el.querySelectorAll<HTMLElement>("span")].some(
           (span) =>
-            span.scrollWidth > span.clientWidth + 1 ||
-            span.scrollHeight > span.clientHeight + 1,
+            span.getBoundingClientRect().width > 1 &&
+            (span.scrollWidth > span.clientWidth + 1 ||
+              span.scrollHeight > span.clientHeight + 1),
         )
           ? [el.dataset.look]
           : [],
       ),
     };
   });
+}
 
-  expect(fit).toEqual({
-    overflow: { page: 0, sheet: 0, body: 0 },
-    small: [],
-    clipped: [],
-  });
+async function expectEveryOption(page: Page) {
+  const sheet = picker(page);
+  const heights = new Set<number>();
+
+  for (const { name, part, options } of LOOK_GROUPS) {
+    await showLookPart(sheet, part);
+    const group = sheet.getByRole("group", { name, exact: true });
+
+    await expect(group.getByRole("button")).toHaveCount(options.length);
+
+    for (const [item, label] of options) {
+      const option = group.locator(`[data-look="${part}:${item}"]`);
+
+      await expect(option).toHaveText(label);
+      await expect(option).toHaveAccessibleName(label);
+    }
+
+    expect(await fitOf(page), `${name} fits`).toEqual({
+      overflow: { page: 0, sheet: 0, body: 0, panel: 0 },
+      small: [],
+      clipped: [],
+    });
+    heights.add(Math.round((await sheet.boundingBox())?.height ?? 0));
+  }
+
+  expect(heights.size, "the sheet keeps its size between parts").toBe(1);
 }
 
 for (const viewport of [
+  { width: 320, height: 568 },
   { width: 390, height: 844 },
   { width: 1440, height: 900 },
 ]) {
@@ -397,8 +414,10 @@ for (const viewport of [
       await expect(picker(page)).toBeVisible();
       await expectEveryOption(page);
       const done = picker(page).getByRole("button", { name: "Done" });
+      const undo = picker(page).getByRole("button", { name: "Undo" });
 
       await expect(done).toBeInViewport({ ratio: 1 });
+      await expect(undo).toBeInViewport({ ratio: 1 });
 
       if (viewport.width >= 1024) {
         const unseen = await page.evaluate(() => {
@@ -415,7 +434,7 @@ for (const viewport of [
         .boundingBox();
       const sheet = await picker(page).boundingBox();
 
-      expect(portrait?.height ?? 0).toBeGreaterThan(200);
+      expect(portrait?.height ?? 0).toBeGreaterThan(viewport.height / 4);
 
       if (viewport.width < 1024) {
         expect(
@@ -433,6 +452,149 @@ for (const viewport of [
   });
 }
 
+test("on a phone the look sheet shows one part at a time, scrolls to Wizard and undoes one change per press", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    viewport: { width: 390, height: 844 },
+  });
+
+  await createRoom(page, "Wren");
+  const sheet = picker(page);
+  const shot = page.locator("[data-stage-host]");
+  const tag = tagOf(page, "Wren");
+  const tab = (name: string) => sheet.getByRole("tab", { name, exact: true });
+
+  await expect(tag).toHaveAttribute("data-look", /\//);
+  const [body, skin, cloak, headwear, emblem] = (
+    (await tag.getAttribute("data-look")) ?? ""
+  ).split("/");
+  const lookIs = (parts: ReadonlyArray<string | undefined>) =>
+    expect(tag).toHaveAttribute("data-look", parts.join("/"));
+
+  await openPicker(page);
+  await expect(sheet.getByRole("tab")).toHaveText([
+    "Skin",
+    "Headwear",
+    "Cloak",
+    "Emblem",
+    "Body",
+  ]);
+  await expect(tab("Skin")).toHaveAttribute("aria-selected", "true");
+  await expect(sheet.getByRole("tabpanel")).toHaveAccessibleName("Skin");
+  await expect(shot).toHaveAttribute("data-shot", "portrait");
+  const height = (await sheet.boundingBox())?.height;
+
+  await tab("Skin").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tab("Headwear")).toBeFocused();
+  await expect(tab("Headwear")).toHaveAttribute("aria-selected", "true");
+  const track = sheet.locator(
+    '[data-scroller="headwear"] .sl-look-scroll__track',
+  );
+
+  expect(
+    await track.evaluate((el) => el.scrollWidth > el.clientWidth),
+    "the headwear row is wider than the phone, so it scrolls",
+  ).toBe(true);
+  await page.keyboard.press("Tab");
+  await expect(
+    sheet.locator(`[data-look="headwear:${HEADWEAR[0]}"]`),
+  ).toBeFocused();
+  await page.keyboard.press("End");
+  const wizard = sheet.locator('[data-look="headwear:wizard"]');
+
+  await expect(wizard).toBeFocused();
+  await expect(wizard).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Enter");
+  await expect(wizard).toHaveAttribute("aria-pressed", "true");
+  await lookIs([body, skin, cloak, "wizard", emblem]);
+
+  const newCloak = otherCloak(cloak ?? "");
+  const newSkin = SKINS.find((s) => s !== skin) ?? "";
+
+  await pickLook(sheet, `cloak:${newCloak}`);
+  await pickLook(sheet, `skin:${newSkin}`);
+  await lookIs([body, newSkin, newCloak, "wizard", emblem]);
+  expect((await sheet.boundingBox())?.height).toBe(height);
+  await expect(shot).toHaveAttribute("data-shot", "portrait");
+  expect(
+    await page.evaluate(() => ({
+      x: window.scrollX,
+      wide:
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    })),
+  ).toEqual({ x: 0, wide: 0 });
+
+  const undo = sheet.getByRole("button", { name: "Undo" });
+
+  await undo.click();
+  await lookIs([body, skin, newCloak, "wizard", emblem]);
+  await expect(tab("Skin")).toHaveAttribute("aria-selected", "true");
+  await undo.click();
+  await lookIs([body, skin, cloak, "wizard", emblem]);
+  await expect(tab("Cloak")).toHaveAttribute("aria-selected", "true");
+  await undo.click();
+  await lookIs([body, skin, cloak, headwear, emblem]);
+  await expect(tab("Headwear")).toHaveAttribute("aria-selected", "true");
+  await expect(
+    sheet.locator(`[data-look="headwear:${headwear}"]`),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(undo).toHaveAttribute("aria-disabled", "true");
+  await expect(undo).toBeFocused();
+  await page.keyboard.press("Enter");
+  await lookIs([body, skin, cloak, headwear, emblem]);
+
+  await pickLook(sheet, "headwear:wizard");
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(shot).toHaveAttribute("data-shot", "lobby");
+  await lookIs([body, skin, cloak, "wizard", emblem]);
+
+  await openPicker(page);
+  await expect(tab("Skin")).toHaveAttribute("aria-selected", "true");
+  await expect(undo).toHaveAttribute("aria-disabled", "true");
+  await showLookPart(sheet, "headwear");
+  await expect(wizard).toHaveAttribute("aria-pressed", "true");
+  await expect(wizard).toBeInViewport({ ratio: 1 });
+});
+
+test("on a wide screen the headwear row scrolls with its arrows and keeps Wizard in view", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    viewport: { width: 1440, height: 900 },
+  });
+
+  await createRoom(page, "Wren");
+  await openPicker(page);
+  const sheet = picker(page);
+  const row = sheet.locator('[data-scroller="headwear"]');
+  const track = row.locator(".sl-look-scroll__track");
+  const left = () => track.evaluate((el) => el.scrollLeft);
+  const wizard = sheet.locator('[data-look="headwear:wizard"]');
+
+  await track.evaluate((el) => el.scrollTo({ left: 0, behavior: "instant" }));
+  await expect(row).toHaveAttribute("data-more-end", "");
+  await expect(row).not.toHaveAttribute("data-more-start", "");
+  await row.locator(".sl-look-scroll__nudge--end").click();
+  await expect.poll(left).toBeGreaterThan(0);
+  await expect(row).toHaveAttribute("data-more-start", "");
+  await wizard.click();
+  await expect(wizard).toHaveAttribute("aria-pressed", "true");
+  await expect(wizard).toBeInViewport({ ratio: 1 });
+  await row.locator(".sl-look-scroll__nudge--start").click();
+  await expect.poll(left).toBe(0);
+  await expect(wizard).not.toBeInViewport({ ratio: 1 });
+  await sheet.locator('[data-look="headwear:helm"]').click();
+  await expect(wizard).toHaveAttribute("aria-pressed", "false");
+  await sheet.getByRole("button", { name: "Undo" }).click();
+  await expect(wizard).toHaveAttribute("aria-pressed", "true");
+  await expect(wizard).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollX)).toBe(0);
+});
+
 test("the look picker works from the keyboard and hands focus back", async ({
   browser,
 }) => {
@@ -441,29 +603,32 @@ test("the look picker works from the keyboard and hands focus back", async ({
 
   await createRoom(page, "Wren");
   const opener = page.getByRole("button", { name: /^Your look/ });
+  const undo = picker(page).getByRole("button", { name: "Undo" });
+  const last = picker(page).locator(`[data-look="body:${BODIES.at(-1)}"]`);
 
   await opener.focus();
   await page.keyboard.press("Enter");
   await expect(picker(page)).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(picker(page).locator('[data-look="body:male"]')).toBeFocused();
+  await expect(undo).toBeFocused();
+  await expect(undo).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Shift+Tab");
-  await expect(
-    picker(page).getByRole("button", { name: "Done" }),
-  ).toBeFocused();
+  await expect(last).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(picker(page).locator('[data-look="body:male"]')).toBeFocused();
+  await expect(undo).toBeFocused();
 
-  const white = picker(page).locator('[data-look="cloak:white"]');
+  const white = await lookOption(picker(page), "cloak:white");
 
   await white.focus();
   await page.keyboard.press("Space");
   await expect(white).toHaveAttribute("aria-pressed", "true");
-  const wizard = picker(page).locator('[data-look="headwear:wizard"]');
+  const wizard = await lookOption(picker(page), "headwear:wizard");
 
   await wizard.focus();
+  await expect(wizard).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Enter");
   await expect(wizard).toHaveAttribute("aria-pressed", "true");
+  await expect(undo).toHaveAttribute("aria-disabled", "false");
   await page.keyboard.press("Escape");
   await expect(picker(page)).toHaveCount(0);
   await expect(opener).toBeFocused();
@@ -490,8 +655,8 @@ test("the sound switch never leads focus out of the look picker", async ({
   await createRoom(page, "Wren");
   const opener = page.getByRole("button", { name: /^Your look/ });
   const sound = page.getByRole("button", { name: "Sound", exact: true });
-  const first = picker(page).locator('[data-look="body:male"]');
-  const done = picker(page).getByRole("button", { name: "Done" });
+  const first = picker(page).getByRole("button", { name: "Undo" });
+  const last = picker(page).locator(`[data-look="body:${BODIES.at(-1)}"]`);
 
   await opener.click();
   await expect(picker(page)).toBeFocused();
@@ -501,7 +666,7 @@ test("the sound switch never leads focus out of the look picker", async ({
   await expect(first).toBeFocused();
   await sound.click();
   await page.keyboard.press("Shift+Tab");
-  await expect(done).toBeFocused();
+  await expect(last).toBeFocused();
   await sound.focus();
   await page.keyboard.press("Escape");
   await expect(picker(page)).toHaveCount(0);
@@ -547,7 +712,7 @@ test("white and wizard reach the other player once, on Done, and stay after relo
   await openPicker(guest.page);
 
   for (const look of ["cloak:white", "headwear:wizard"]) {
-    await picker(guest.page).locator(`[data-look="${look}"]`).click();
+    await pickLook(picker(guest.page), look);
   }
 
   await expect(tagOf(guest.page, "Ansel")).toHaveAttribute(
@@ -618,7 +783,7 @@ test("a refused look is not shown to others or saved on the device", async ({
   const before = await hostsView.getAttribute("data-look");
 
   await openPicker(guest.page);
-  await picker(guest.page).locator('[data-look="cloak:white"]').click();
+  await pickLook(picker(guest.page), "cloak:white");
   await picker(guest.page).getByRole("button", { name: "Done" }).click();
   await expect(tagOf(guest.page, "Ansel")).toHaveAttribute(
     "data-look",

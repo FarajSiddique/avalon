@@ -27,7 +27,7 @@ const EARLY = 300;
 const controller = (page: Page) => page.getByTestId("controller");
 const resultLine = (page: Page) => page.locator("[data-result-line]");
 const bigScreenReveal = (page: Page, kind: string) =>
-  page.locator(`[data-big-screen-reveal='${kind}']`);
+  page.locator(`main[data-watch-root][data-big-screen-reveal='${kind}']`);
 
 function code(host: Page): string {
   const match = /\/room\/([A-Z]{4})/.exec(host.url());

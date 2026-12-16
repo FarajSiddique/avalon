@@ -66,7 +66,7 @@ const VOTE_MARKS = [
   REVEAL_TIMELINE.end,
 ];
 
-function voteClock(approved: boolean): RevealClock {
+export function voteClock(approved: boolean): RevealClock {
   const opening: Array<TimedCue> = [
     { cue: "suspense", at: 0 },
     { cue: "votes-turn", at: REVEAL_TIMELINE.turn },
@@ -85,7 +85,7 @@ function voteClock(approved: boolean): RevealClock {
   );
 }
 
-function questClock(
+export function questClock(
   cards: ReadonlyArray<QuestCard>,
   turns: ReadonlyArray<number>,
   failed: boolean,

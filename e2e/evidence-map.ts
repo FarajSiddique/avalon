@@ -98,6 +98,14 @@ export const GROUPS = {
     "src/components/room/game-layout.tsx",
     "src/components/table/{table-shell,vote-choices,team-list,quest-hand-panel,lady-pick-list,lady-answer-card,candidate-list,hold-confirm-button}.tsx",
   ],
+  "@6e-watch-game": [
+    "e2e/bigscreen.shots.ts",
+    "e2e/watch-game-table.ts",
+    "src/components/watch/**",
+    "src/components/stage/stage-tags.tsx",
+    "src/components/table/{end-words,timelines,use-table-reveal,quest-cards,timer-words,track-play,turn-timer,vote-history}.{ts,tsx}",
+    "src/components/table/turn-timer.css",
+  ],
   "@3a-role": [
     "e2e/game.shots.ts",
     "e2e/game-capture.ts",

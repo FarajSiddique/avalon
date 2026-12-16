@@ -138,7 +138,7 @@ for (const viewport of VIEWPORTS) {
 
       await expect(stage).toHaveAttribute("data-stage", "hero", STAGE_TIMEOUT);
       await page.getByRole("button", { name: "Show", exact: true }).click();
-      await expect(page.getByText("A room code is 4 letters.")).toHaveCount(2);
+      await expect(page.getByText("A room code is 4 letters.")).toBeVisible();
       await capture(page, "01-landing-big-screen-code-missing", viewport.width);
       expect(errors, "console errors").toEqual([]);
     });

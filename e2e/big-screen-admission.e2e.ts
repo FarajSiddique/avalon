@@ -1,0 +1,301 @@
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { z } from "zod";
+import { seatKey } from "../src/client/session";
+import { closePlayers, createRoom, joinRoom, newPlayer } from "./room-helpers";
+import { installRoomSocket } from "./room-socket";
+
+declare global {
+  interface Window {
+    rawSockets: Record<
+      string,
+      { socket: WebSocket; frames: Array<string>; closedWith: number | null }
+    >;
+  }
+}
+
+test.afterEach(closePlayers);
+
+const viewSchema = z.object({
+  stage: z.string(),
+  bigScreen: z.boolean().optional(),
+  you: z.object({ screenRequests: z.array(z.string()) }).optional(),
+  game: z.null().optional(),
+});
+
+const frameSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("ack"),
+    id: z.number(),
+    result: z.object({
+      ok: z.boolean(),
+      data: z.unknown().optional(),
+      error: z.object({ code: z.string() }).optional(),
+    }),
+  }),
+  z.object({ type: z.literal("state"), view: viewSchema }),
+  z.object({ type: z.literal("closed"), reason: z.string() }),
+]);
+
+const grantSchema = z.object({
+  screenId: z.string(),
+  token: z.string(),
+  admitted: z.boolean(),
+});
+
+type Frame = z.infer<typeof frameSchema>;
+
+interface Raw {
+  page: Page;
+  name: string;
+  nextId: number;
+}
+
+async function rawPage(context: BrowserContext): Promise<Page> {
+  const page = await context.newPage();
+
+  await page.goto("/api/health");
+  await installRoomSocket(page);
+  await page.evaluate(() => {
+    window.rawSockets = {};
+  });
+
+  return page;
+}
+
+async function open(page: Page, name: string, code: string): Promise<Raw> {
+  await page.evaluate(
+    async ({ name, code }) => {
+      const socket = window.openAvalonRoomSocket(code);
+      const entry = { socket, frames: new Array<string>(), closedWith: null };
+
+      window.rawSockets[name] = entry;
+      socket.addEventListener("message", (message) => {
+        if (typeof message.data === "string" && message.data !== "pong") {
+          entry.frames.push(message.data);
+        }
+      });
+      socket.addEventListener("close", (event) => {
+        window.rawSockets[name] = { ...entry, closedWith: event.code };
+      });
+      await new Promise((resolve) => {
+        socket.addEventListener("open", resolve);
+      });
+    },
+    { name, code },
+  );
+
+  return { page, name, nextId: 1 };
+}
+
+async function rawFrames(raw: Raw): Promise<Array<string>> {
+  return raw.page.evaluate(
+    (name) => window.rawSockets[name]?.frames ?? [],
+    raw.name,
+  );
+}
+
+async function frames(raw: Raw): Promise<Array<Frame>> {
+  return (await rawFrames(raw)).map((f) => frameSchema.parse(JSON.parse(f)));
+}
+
+async function closedWith(raw: Raw): Promise<number | null> {
+  return raw.page.evaluate(
+    (name) => window.rawSockets[name]?.closedWith ?? null,
+    raw.name,
+  );
+}
+
+async function ask(raw: Raw, event: string, payload: unknown) {
+  const id = raw.nextId;
+
+  raw.nextId += 1;
+  await raw.page.evaluate(
+    ({ name, message }) => {
+      window.rawSockets[name]?.socket.send(message);
+    },
+    { name: raw.name, message: JSON.stringify({ id, event, payload }) },
+  );
+
+  const ackOf = async () =>
+    (await frames(raw)).find((f) => f.type === "ack" && f.id === id) ?? null;
+
+  await expect.poll(ackOf).not.toBeNull();
+  const ack = await ackOf();
+
+  if (ack?.type !== "ack") {
+    throw new Error(`No ack for ${event}`);
+  }
+
+  return ack.result;
+}
+
+async function watch(raw: Raw, token?: string) {
+  const result = await ask(raw, "room:watch", token ? { token } : {});
+
+  if (!result.ok) {
+    throw new Error(`room:watch refused: ${result.error?.code ?? "?"}`);
+  }
+
+  return grantSchema.parse(result.data);
+}
+
+async function lastView(raw: Raw) {
+  const state = (await frames(raw)).findLast((f) => f.type === "state");
+
+  return state?.type === "state" ? state.view : null;
+}
+
+async function seatSocket(context: BrowserContext, code: string, name: string) {
+  const page = await rawPage(context);
+  const raw = await open(page, name, code);
+  const token = await page.evaluate(
+    (key) => window.localStorage.getItem(key),
+    seatKey(code),
+  );
+  const resumed = await ask(raw, "room:resume", { token });
+
+  expect(resumed.ok).toBe(true);
+
+  return raw;
+}
+
+test(
+  "the host admits, refuses and removes big screens on the room socket",
+  { tag: ["@6-check-2"] },
+  async ({ browser }) => {
+    const host = await newPlayer(browser);
+    const code = await createRoom(host.page, "Wren");
+    const guest = await newPlayer(browser);
+
+    await joinRoom(guest.page, code, "Ansel");
+    const hostSeat = await seatSocket(host.context, code, "host");
+    const guestSeat = await seatSocket(guest.context, code, "guest");
+    const laptop = await newPlayer(browser);
+    const screens = await rawPage(laptop.context);
+    const first = await open(screens, "first", code);
+
+    const asked = await watch(first);
+
+    expect(asked.screenId).toMatch(/^[1-9]\d$/);
+    expect(asked.token.startsWith(`${code}.`)).toBe(true);
+    expect(asked.admitted).toBe(false);
+    expect((await frames(first)).map((f) => f.type)).toEqual(["ack"]);
+    await expect
+      .poll(async () => (await lastView(hostSeat))?.you?.screenRequests)
+      .toEqual([asked.screenId]);
+    expect((await lastView(guestSeat))?.you?.screenRequests).toEqual([]);
+    expect(
+      (await rawFrames(guestSeat)).some((f) => f.includes(asked.screenId)),
+    ).toBe(false);
+
+    const byGuest = await ask(guestSeat, "screen:admit", {
+      screenId: asked.screenId,
+      allow: true,
+    });
+
+    expect(byGuest.error?.code).toBe("NOT_HOST");
+    expect((await ask(guestSeat, "room:watch", {})).error?.code).toBe(
+      "NOT_ALLOWED",
+    );
+    expect(
+      (await ask(first, "room:join", { name: "Sneaky" })).error?.code,
+    ).toBe("NOT_ALLOWED");
+    expect(
+      (
+        await ask(first, "screen:admit", {
+          screenId: asked.screenId,
+          allow: true,
+        })
+      ).error?.code,
+    ).toBe("NOT_IN_ROOM");
+    expect((await frames(first)).some((f) => f.type === "state")).toBe(false);
+
+    const allowed = await ask(hostSeat, "screen:admit", {
+      screenId: asked.screenId,
+      allow: true,
+    });
+
+    expect(allowed.ok).toBe(true);
+    await expect.poll(async () => (await lastView(first))?.stage).toBe("watch");
+    const watchFrame = (await rawFrames(first)).find((f) =>
+      f.includes('"type":"state"'),
+    );
+
+    expect(watchFrame).not.toContain('"you"');
+    expect(watchFrame).not.toContain(asked.token.slice(code.length + 1));
+    expect(await lastView(first)).toMatchObject({ game: null });
+    await expect
+      .poll(async () => (await lastView(hostSeat))?.bigScreen)
+      .toBe(true);
+    await expect
+      .poll(async () => (await lastView(guestSeat))?.bigScreen)
+      .toBe(true);
+    expect((await lastView(hostSeat))?.you?.screenRequests).toEqual([]);
+
+    const second = await open(screens, "second", code);
+    const resumed = await watch(second, asked.token);
+
+    expect(resumed).toEqual({ ...asked, admitted: true });
+    expect((await lastView(second))?.stage).toBe("watch");
+
+    const third = await open(screens, "third", code);
+    const wrong = await watch(third, `${code}.not-the-secret`);
+
+    expect(wrong.admitted).toBe(false);
+    expect(wrong.screenId).not.toBe(asked.screenId);
+    expect((await frames(third)).some((f) => f.type === "state")).toBe(false);
+
+    const fourth = await open(screens, "fourth", code);
+    const waiting = await watch(fourth);
+    const fifth = await open(screens, "fifth", code);
+
+    expect((await ask(fifth, "room:watch", {})).error?.code).toBe(
+      "SCREENS_FULL",
+    );
+    await expect
+      .poll(async () =>
+        (await lastView(hostSeat))?.you?.screenRequests.toSorted(),
+      )
+      .toEqual([wrong.screenId, waiting.screenId].toSorted());
+
+    const refused = await ask(hostSeat, "screen:admit", {
+      screenId: wrong.screenId,
+      allow: false,
+    });
+
+    expect(refused.ok).toBe(true);
+    await expect.poll(() => closedWith(third)).toBe(4004);
+    expect((await frames(third)).at(-1)).toEqual({
+      type: "closed",
+      reason: "refused",
+    });
+    await expect
+      .poll(async () => (await lastView(hostSeat))?.you?.screenRequests)
+      .toEqual([waiting.screenId]);
+
+    const removed = await ask(hostSeat, "screen:admit", {
+      screenId: asked.screenId,
+      allow: false,
+    });
+
+    expect(removed.ok).toBe(true);
+    await expect.poll(() => closedWith(first)).toBe(4004);
+    await expect.poll(() => closedWith(second)).toBe(4004);
+    await expect
+      .poll(async () => (await lastView(guestSeat))?.bigScreen)
+      .toBe(false);
+
+    const later = await open(screens, "later", code);
+    const again = await watch(later, asked.token);
+    const used = new Set([asked, wrong, waiting, again].map((g) => g.screenId));
+    const unknown = Array.from({ length: 90 }, (_, i) => String(10 + i)).find(
+      (id) => !used.has(id),
+    );
+
+    expect(again.admitted).toBe(false);
+    expect(
+      (await ask(hostSeat, "screen:admit", { screenId: unknown, allow: true }))
+        .error?.code,
+    ).toBe("NOT_ALLOWED");
+  },
+);

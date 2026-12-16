@@ -218,7 +218,12 @@ export type Before = Pick<
 >;
 
 type Opened =
-  | { kind: "vote"; record: ProposalRecord; timedOut: ReadonlyArray<PlayerId> }
+  | {
+      kind: "vote";
+      record: ProposalRecord;
+      timedOut: ReadonlyArray<PlayerId>;
+      rest: Clock;
+    }
   | {
       kind: "quest";
       index: number;
@@ -257,6 +262,14 @@ interface Held {
 }
 
 const QUIET = new RevealClock([], []);
+
+function closesItself(open: Open): boolean {
+  return open.kind === "vote" && open.record.approved;
+}
+
+export function closed<H extends Pick<Held, "open" | "queue">>(held: H): H {
+  return { ...held, open: held.queue[0] ?? null, queue: held.queue.slice(1) };
+}
 
 function isLady(open: Open | null): boolean {
   return open?.kind === "answer" || open?.kind === "lady";
@@ -383,6 +396,9 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
       kind: "vote",
       record,
       timedOut: fresh.flatMap((t) => (t.kind === "vote" ? t.playerIds : [])),
+      rest: record.approved
+        ? new RevealClock([REVEAL_TIMELINE.rest], [])
+        : QUIET,
       before,
       clock: voteClock(record.approved),
       skipped: false,
@@ -419,6 +435,7 @@ interface RevealBase {
   after: Before;
   moving: boolean;
   skipped: boolean;
+  auto: boolean;
   skip: () => void;
   close: () => void;
 }
@@ -553,6 +570,18 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
     setHeld(calm);
   }
 
+  const resting = current.open?.kind === "vote" ? current.open.rest : QUIET;
+  const rested = useSyncExternalStore(
+    resting.subscribe,
+    resting.read,
+    () => -1,
+  );
+
+  if (rested >= REVEAL_TIMELINE.rest) {
+    current = closed(current);
+    setHeld(current);
+  }
+
   const { open, queue } = current;
   const reached = useSyncExternalStore(
     open && !open.skipped ? open.clock.subscribe : noSubscription,
@@ -566,15 +595,7 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
       ),
     [],
   );
-  const close = useCallback(
-    () =>
-      setHeld((h) => ({
-        ...h,
-        open: h.queue[0] ?? null,
-        queue: h.queue.slice(1),
-      })),
-    [],
-  );
+  const close = useCallback(() => setHeld(closed), []);
   const playing =
     open?.kind === "ending" &&
     !open.skipped &&
@@ -602,6 +623,7 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
           after: view,
           moving: false,
           skipped: false,
+          auto: false,
           skip: noop,
           close: noop,
           kind: "ending",
@@ -625,6 +647,7 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
     after: queue[0]?.before ?? view,
     skipped: open.skipped,
     moving: false,
+    auto: closesItself(open),
     skip,
     close,
   };

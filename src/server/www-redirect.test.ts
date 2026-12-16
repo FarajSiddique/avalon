@@ -26,6 +26,25 @@ describe("wwwRedirect", () => {
       "https://avalononline.app/api/socket/ABCD",
     );
   });
+  it("www redirect always lands on the apex", () => {
+    for (const path of [
+      "//example.com/x?y=1",
+      String.raw`/\example.com/x`,
+      "///example.com/",
+      "/%2F%2Fexample.com/x",
+      "/room/ABCD?seat=2",
+    ]) {
+      const location = locationFor(`https://www.avalononline.app${path}`);
+
+      expect(location).toBeDefined();
+      expect(new URL(location ?? "").host).toBe("avalononline.app");
+    }
+  });
+  it("keeps the port off the apex", () => {
+    expect(locationFor("http://www.avalononline.app:8080/room/ABCD")).toBe(
+      "https://avalononline.app/room/ABCD",
+    );
+  });
   it("leaves the apex, workers.dev, previews and local dev alone", () => {
     for (const url of [
       "https://avalononline.app/",

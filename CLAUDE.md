@@ -85,9 +85,11 @@ Object. Clients send intents and render what they are sent.
 - Never trust the client for role assignment, votes or quest cards. Validate every
   action in the reducer against the full state.
 - The only code that may turn room state into something sent to a client is
-  `projectView` in `src/server/room/project-view.ts`. It builds one `RoomView` per
-  player. Never send the same message to every socket, and never send a
-  `RoomState` or `GameState`.
+  `projectView` and `projectWatchView` in `src/server/room/project-view.ts`.
+  `projectView` builds one `RoomView` per player. `projectWatchView` builds the
+  one `WatchView` sent to every admitted big screen: it is the only view sent to
+  more than one socket, because it carries nothing private (ADR 0016). Never send
+  any other message to every socket, and never send a `RoomState` or `GameState`.
 - A client must never receive: another player's role before the game ends, a vote
   before every vote is in, or which player played which quest card.
 - Simultaneous reveals: collect every vote and every quest card in the room, then

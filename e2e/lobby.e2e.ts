@@ -20,7 +20,7 @@ import {
   type SentView,
 } from "./room-helpers";
 import { lookOption, pickLook, showLookPart } from "./look-helpers";
-import type { LookPart } from "../src/components/lobby/look-parts";
+import { LOOK_PARTS, type LookPart } from "../src/components/lobby/look-parts";
 
 test.afterEach(closePlayers);
 
@@ -599,6 +599,110 @@ test("on a wide screen the headwear row scrolls with its arrows and keeps Wizard
   expect(await page.evaluate(() => window.scrollX)).toBe(0);
 });
 
+test("a scroll arrow moves keyboard focus to a tile it leaves in view", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    viewport: { width: 390, height: 844 },
+  });
+
+  await createRoom(page, "Wren");
+  await openPicker(page);
+  const sheet = picker(page);
+
+  await showLookPart(sheet, "headwear");
+  const row = sheet.locator('[data-scroller="headwear"]');
+  const last = sheet.locator(`[data-look="headwear:${HEADWEAR.at(-1)}"]`);
+  const focused = sheet.locator('[data-look^="headwear:"]:focus');
+
+  await sheet.locator(`[data-look="headwear:${HEADWEAR[0]}"]`).focus();
+  await page.keyboard.press("End");
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await row.locator(".sl-look-scroll__nudge--start").click();
+  await expect(last).not.toBeInViewport({ ratio: 1 });
+  await expect(focused).toHaveCount(1);
+  await expect(focused).toBeInViewport({ ratio: 1 });
+  await expect(last).not.toBeFocused();
+});
+
+for (const viewport of [
+  { width: 667, height: 256 },
+  { width: 844, height: 390 },
+]) {
+  test(`on a short landscape screen at ${viewport.width}x${viewport.height} the look sheet docks beside the character and every option stays tappable`, async ({
+    browser,
+  }) => {
+    const { page } = await newPlayer(browser, { viewport });
+
+    await createRoom(page, "Wren");
+    await openPicker(page);
+    const sheet = picker(page);
+
+    const done = sheet.getByRole("button", { name: "Done" });
+
+    await expect(done).toBeInViewport({ ratio: 1 });
+    await done.click({ trial: true, timeout: 5000 });
+    const box = await sheet.boundingBox();
+    const portrait = await page
+      .locator('[data-stage-slot="lobby"]')
+      .boundingBox();
+
+    expect(box?.height ?? 0).toBeGreaterThan(viewport.height * 0.75);
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThanOrEqual(
+      viewport.height - 1,
+    );
+    expect((portrait?.x ?? 0) + (portrait?.width ?? 0)).toBeLessThanOrEqual(
+      (box?.x ?? 0) + 1,
+    );
+    expect(portrait?.height ?? 0).toBeGreaterThan(viewport.height / 2);
+
+    for (const part of LOOK_PARTS) {
+      await showLookPart(sheet, part);
+      const options = sheet.locator(`[data-look^="${part}:"]`);
+
+      for (const option of await options.all()) {
+        await option.scrollIntoViewIfNeeded();
+        const shown = await option.evaluate((el) => {
+          const own = el.getBoundingClientRect();
+          let top = Math.max(own.top, 0);
+          let bottom = Math.min(own.bottom, window.innerHeight);
+          let left = Math.max(own.left, 0);
+          let right = Math.min(own.right, window.innerWidth);
+
+          for (let at = el.parentElement; at; at = at.parentElement) {
+            const style = getComputedStyle(at);
+
+            if (
+              style.overflowX !== "visible" ||
+              style.overflowY !== "visible"
+            ) {
+              const clip = at.getBoundingClientRect();
+
+              top = Math.max(top, clip.top);
+              bottom = Math.min(bottom, clip.bottom);
+              left = Math.max(left, clip.left);
+              right = Math.min(right, clip.right);
+            }
+          }
+
+          return { width: right - left, height: bottom - top };
+        });
+        const name = await option.getAttribute("data-look");
+
+        expect(
+          shown.width,
+          `${name} is wide enough to tap`,
+        ).toBeGreaterThanOrEqual(43.5);
+        expect(
+          shown.height,
+          `${name} is tall enough to tap`,
+        ).toBeGreaterThanOrEqual(43.5);
+      }
+    }
+  });
+}
+
 test("the look picker works from the keyboard and hands focus back", async ({
   browser,
 }) => {
@@ -800,4 +904,74 @@ test("a refused look is not shown to others or saved on the device", async ({
   );
 
   expect(stored ?? "").not.toContain('"cloak":"white"');
+});
+
+test("reopening the look picker while a save is on its way starts from the look being saved", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const code = await createRoom(host.page, "Wren");
+  const guest = await newPlayer(browser);
+  const sent = countLookRequests(guest.page);
+  const held = { on: false, release: () => {} };
+
+  await guest.context.routeWebSocket(/\/api\/socket\//, (page) => {
+    const server = page.connectToServer();
+    const queue: Array<string | Buffer> = [];
+
+    page.onMessage((message) => {
+      if (String(message).includes('"event":"lobby:avatar"')) {
+        held.on = true;
+      }
+
+      server.send(message);
+    });
+    server.onMessage((message) => {
+      if (held.on) {
+        queue.push(message);
+
+        return;
+      }
+
+      page.send(message);
+    });
+
+    held.release = () => {
+      held.on = false;
+
+      for (const message of queue.splice(0)) {
+        page.send(message);
+      }
+    };
+  });
+
+  await joinRoom(guest.page, code, "Ansel");
+  const hostsView = tagOf(host.page, "Ansel");
+  const dialog = picker(guest.page);
+
+  await expect(hostsView).toHaveAttribute("data-look", /\//);
+  await openPicker(guest.page);
+  await pickLook(dialog, "headwear:wizard");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(hostsView).toHaveAttribute("data-look", /\/wizard\//);
+  expect(sent.sent).toBe(1);
+
+  await openPicker(guest.page);
+  const wizard = await lookOption(dialog, "headwear:wizard");
+
+  await expect(wizard).toHaveAttribute("aria-pressed", "true");
+  held.release();
+  await expect
+    .poll(() =>
+      guest.page.evaluate(
+        (key) => window.localStorage.getItem(key),
+        SAVED_LOOK_KEY,
+      ),
+    )
+    .toMatch(/"headwear":"wizard"/);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(sent.sent, "Done without edits sends nothing").toBe(1);
+  await expect(hostsView).toHaveAttribute("data-look", /\/wizard\//);
 });

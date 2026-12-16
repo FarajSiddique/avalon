@@ -19,6 +19,7 @@ async function settled(page: Page): Promise<void> {
 for (const viewport of [
   { width: 320, height: 568 },
   { width: 390, height: 844 },
+  { width: 844, height: 390 },
   { width: 1440, height: 900 },
 ]) {
   test.describe(`look menu ${viewport.width}`, { tag: "@look-menu" }, () => {

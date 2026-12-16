@@ -15,15 +15,28 @@ function calm(): ScrollBehavior {
     : "smooth";
 }
 
+function span(track: HTMLElement, item: HTMLElement) {
+  const pad =
+    Number.parseFloat(getComputedStyle(track).scrollPaddingInline) || 0;
+
+  return {
+    start: item.offsetLeft - pad,
+    end: item.offsetLeft + item.offsetWidth + pad - track.clientWidth,
+  };
+}
+
+function shownAt(track: HTMLElement, item: HTMLElement, left: number) {
+  const { start, end } = span(track, item);
+
+  return start >= left - 1 && end <= left + 1;
+}
+
 function reveal(
   track: HTMLElement,
   item: HTMLElement,
   behavior: ScrollBehavior,
 ) {
-  const pad =
-    Number.parseFloat(getComputedStyle(track).scrollPaddingInline) || 0;
-  const start = item.offsetLeft - pad;
-  const end = item.offsetLeft + item.offsetWidth + pad - track.clientWidth;
+  const { start, end } = span(track, item);
 
   if (start < track.scrollLeft) {
     track.scrollTo({ left: start, behavior });
@@ -115,7 +128,28 @@ export function LookScroller({
   const nudge = (direction: 1 | -1) => {
     const el = track.current;
 
-    el?.scrollBy({ left: direction * el.clientWidth * 0.75, behavior: calm() });
+    if (!el) {
+      return;
+    }
+
+    const room = el.scrollWidth - el.clientWidth;
+    const left = Math.min(
+      room,
+      Math.max(0, el.scrollLeft + direction * el.clientWidth * 0.75),
+    );
+    const focused = el.querySelector<HTMLElement>(`${OPTION}:focus`);
+
+    el.scrollTo({ left, behavior: calm() });
+
+    if (focused && !shownAt(el, focused, left)) {
+      const visible = [...el.querySelectorAll<HTMLElement>(OPTION)].filter(
+        (item) => shownAt(el, item, left),
+      );
+
+      (direction === 1 ? visible[0] : visible.at(-1))?.focus({
+        preventScroll: true,
+      });
+    }
   };
 
   return (

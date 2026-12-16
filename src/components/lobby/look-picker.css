@@ -1,6 +1,16 @@
 :root {
   --look-sheet-w: 28rem;
   --look-sheet-h: min(58dvh, calc(22.5rem + env(safe-area-inset-bottom)));
+  --look-side-w: min(24rem, 58vw);
+  --look-slot-right: 0px;
+  --look-slot-bottom: var(--look-sheet-h);
+}
+
+@media (min-width: 640px) and (max-width: 1023px) and (max-height: 30rem) {
+  :root {
+    --look-slot-right: calc(var(--look-side-w) + env(safe-area-inset-right));
+    --look-slot-bottom: 0px;
+  }
 }
 
 @layer components {
@@ -406,6 +416,17 @@
 
     .sl-look-done {
       padding-inline: 1rem;
+    }
+  }
+
+  @media (min-width: 640px) and (max-width: 1023px) and (max-height: 30rem) {
+    .sl-look-sheet {
+      inset: 3.25rem 0 0 auto;
+      width: calc(var(--look-side-w) + env(safe-area-inset-right));
+      height: auto;
+      padding-right: env(safe-area-inset-right);
+      border-right-width: 0;
+      border-radius: var(--corner-lg) 0 0 0;
     }
   }
 

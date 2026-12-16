@@ -55,9 +55,11 @@ export function LobbyScreen({
   const opener = useRef<HTMLButtonElement>(null);
 
   const openPicker = () => {
-    if (saved) {
+    const current = saving ?? saved;
+
+    if (current) {
       closing.current = false;
-      setDraft(saved);
+      setDraft(current);
     }
   };
 
@@ -179,7 +181,7 @@ export function LobbyScreen({
         data-stage-slot="lobby"
         className={
           picking
-            ? "pointer-events-none absolute inset-x-0 top-[4.5rem] bottom-[var(--look-sheet-h)] lg:top-28 lg:right-[calc(var(--look-sheet-w)+1.5rem)] lg:bottom-0"
+            ? "pointer-events-none absolute top-[4.5rem] right-[var(--look-slot-right)] bottom-[var(--look-slot-bottom)] left-0 lg:top-28 lg:right-[calc(var(--look-sheet-w)+1.5rem)] lg:bottom-0"
             : "pointer-events-none absolute inset-x-0 top-[4.5rem] bottom-[24rem] lg:top-28 lg:right-[28rem] lg:bottom-0"
         }
       />

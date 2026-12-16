@@ -212,7 +212,9 @@ test("a room that does not exist gets the phone's closed page", async ({
   ).toBeVisible();
 });
 
-test("a fifth big screen is told the room has enough", async ({ browser }) => {
+test("a big screen still asks the host while other screens wait", async ({
+  browser,
+}) => {
   const { code } = await phoneHost(browser);
   const filler = await newPlayer(browser, BIG);
 
@@ -242,13 +244,14 @@ test("a fifth big screen is told the room has enough", async ({ browser }) => {
 
   const screen = await bigScreen(browser, code);
 
-  await screen.page
-    .getByRole("button", { name: "Start the big screen" })
-    .click();
-  await expect(screen.page.getByTestId("watch-title")).toHaveText(
-    "This room has enough big screens",
-  );
-  await expect(
-    screen.page.getByText("This room has all the big screens it can take."),
-  ).toBeVisible();
+  await start(screen.page);
+  await expect
+    .poll(() =>
+      filler.page.evaluate(
+        () =>
+          window.rawScreens.filter((s) => s.readyState === WebSocket.CLOSED)
+            .length,
+      ),
+    )
+    .toBe(1);
 });

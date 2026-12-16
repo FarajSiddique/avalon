@@ -22,8 +22,8 @@ for (const viewport of [
   { width: 844, height: 390 },
   { width: 1440, height: 900 },
 ]) {
-  test.describe(`look menu ${viewport.width}`, { tag: "@look-menu" }, () => {
-    test("swatches, scrolling headwear and undo", async ({ browser }) => {
+  test.describe(`wardrobe ${viewport.width}`, { tag: "@look-menu" }, () => {
+    test("the look menu", async ({ browser }) => {
       test.setTimeout(300_000);
       const still = capturer(viewport.width, false);
 

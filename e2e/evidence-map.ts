@@ -148,7 +148,7 @@ export const GROUPS = {
     "e2e/look-helpers.ts",
   ],
   "@look-menu": [
-    "e2e/look-menu.shots.ts",
+    "e2e/wardrobe.shots.ts",
     "e2e/look-helpers.ts",
     "src/components/lobby/{look-picker,avatar-maker,look-scroller,look-icon}.tsx",
     "src/components/lobby/{look-picker.css,look-parts.ts}",
@@ -209,6 +209,7 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@203-combined",
   "@203-combined-scene",
   "@203-combined-motion",
+  "@look-menu",
 ];
 
 export const WIDTHS = [390, 1440] as const;

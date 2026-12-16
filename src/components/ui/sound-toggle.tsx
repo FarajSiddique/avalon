@@ -46,6 +46,7 @@ export function SoundToggle() {
       }
 
       event.preventDefault();
+      event.stopPropagation();
       trigger.current?.focus({ preventScroll: true });
       setOpen(false);
     };

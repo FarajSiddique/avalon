@@ -55,7 +55,8 @@ export interface QuestView {
 export type TurnTimeout =
   | { kind: "vote"; questIndex: number; playerIds: Array<PlayerId> }
   | { kind: "quest"; questIndex: number }
-  | { kind: "lead"; questIndex: number; fromId: PlayerId; toId: PlayerId };
+  | { kind: "lead"; questIndex: number; fromId: PlayerId; toId: PlayerId }
+  | { kind: "lady"; questIndex: number; fromId: PlayerId; toId: PlayerId };
 
 export interface ProposalRecord {
   questIndex: number;

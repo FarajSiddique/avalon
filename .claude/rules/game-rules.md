@@ -88,13 +88,16 @@ turn timer below, a stored deadline run by the room's alarm.
 
 - The host picks Off (default), 30, 60, 90 or 120 seconds (`settings.turnTimer`,
   `TURN_TIMER_SECONDS`).
-- Timed: the leader's pick (`team_building`), the vote (`team_vote`) and the quest
-  cards (`quest`). Untimed: role reveal, the Lady and the assassination.
+- Timed: the leader's pick (`team_building`), the vote (`team_vote`), the quest
+  cards (`quest`) and the Lady's pick (`lady`). Untimed: role reveal and the
+  assassination.
 - Each timed phase stores an absolute deadline when it opens. A draft keeps it. A
   phase that opens behind a vote or quest reveal gets 5 s more (`REVEAL_GRACE_MS`).
 - On timeout: a missing vote counts as Approve; a missing quest card counts as
   Success; a slow leader's lead passes to the next seat and counts as one
-  rejection (the 5th in a row means Evil wins).
+  rejection (the 5th in a row means Evil wins); a slow Lady's holder has a random
+  eligible player examined for them (from the injected `Rng`), sees the answer
+  as usual, and the token passes.
 - Every timeout goes in the public `timeouts` log. A quest timeout records only the
   quest, never who or how many.
 - With the timer on, quest progress is sent as a count only (`playedCount`), never

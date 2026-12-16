@@ -2,6 +2,7 @@ import { noSnapshot } from "./no-subscription";
 import { useCallback, useSyncExternalStore } from "react";
 
 interface Sentinel {
+  readonly released: boolean;
   release: () => Promise<void>;
 }
 
@@ -32,7 +33,7 @@ export function holdWakeLock(): () => void {
     if (
       !held ||
       requesting ||
-      sentinel ||
+      (sentinel && !sentinel.released) ||
       document.visibilityState !== "visible"
     ) {
       return;

@@ -82,6 +82,19 @@ describe("holdWakeLock", () => {
     expect(browser.sentinels[1]?.released).toBe(false);
   });
 
+  it("asks again after the browser released a lock granted as the page hid @6-check-11", async () => {
+    const browser = fakeBrowser();
+
+    holdWakeLock();
+    browser.hide();
+    await settle();
+    browser.sentinels.forEach((s) => (s.released = true));
+    browser.show();
+    await settle();
+
+    expect(browser.request).toHaveBeenCalledTimes(2);
+  });
+
   it("does not ask while the page is hidden @6-check-11", async () => {
     const browser = fakeBrowser("hidden");
 

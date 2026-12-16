@@ -68,6 +68,18 @@ _Avoid_: Avatar (for the domain term; `Avatar` is only its type), skin, characte
 The landing page and the room link refusing to create or join a room in a browser that cannot draw the Star Table (no WebGL2). The player is told how to turn 3D on; there is no flat version.
 _Avoid_: Fallback, compatibility mode
 
+**Big screen**:
+A laptop or TV the host has admitted to show the table to everyone in the room. It has no seat, takes no part in the game and shows nothing secret.
+_Avoid_: TV, watcher, spectator, shared table screen
+
+**Controller**:
+What a phone shows while a big screen is attached: the player's own action and nothing of the table. A player who cannot see the big screen switches their phone back to the table.
+_Avoid_: Remote, gamepad
+
+**Group play**:
+A game played by people in one room around a big screen, each with a phone as a controller. It is a way of playing, not a kind of room or a setting: any room becomes one when the host admits a big screen.
+_Avoid_: TV mode, party mode, in-person mode
+
 ## Game
 
 **Quest**:

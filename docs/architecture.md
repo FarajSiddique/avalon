@@ -872,7 +872,8 @@ Defined in `src/shared/protocol.ts`, validated by `src/shared/schemas.ts`.
 | `createRoom`     | `{ name, avatar? }`                            | anyone           | Implemented (server function) |
 | `room:join`      | `{ name, avatar? }`                            | anyone           | Implemented                   |
 | `room:resume`    | `{ token }`                                    | seat holder      | Implemented                   |
-| `room:watch`     | none                                           | anyone, no seat  | After launch (Phase 6)        |
+| `room:watch`     | `{ token? }`                                   | anyone, no seat  | Planned (Phase 6)             |
+| `screen:admit`   | `{ screenId, allow }`                          | host             | Planned (Phase 6)             |
 | `room:leave`     | none                                           | seated, lobby    | Implemented                   |
 | `lobby:ready`    | `{ ready }`                                    | seated, not host | Implemented                   |
 | `lobby:settings` | `{ optionalRoles, ladyOfTheLake, turnTimer? }` | host             | Implemented                   |
@@ -1438,34 +1439,64 @@ What is left is the live CPU check, which runs after the merge (below).
   that no other viewer's view contains the result, and one e2e game with the
   rule on.
 
-### Phase 6: the shared table screen (after launch, optional)
+### Phase 6: group play on a big screen (before launch)
 
-A laptop or TV that shows the table to the whole room. It has no seat and
-sees nothing secret. It comes after launch because remote players each see
-the table on their own device.
+Friends in one room play around a laptop or TV, the **big screen**. It has no
+seat and sees nothing secret; it shows the table, plays every reveal and all
+the sound. While one is attached, each phone is a **controller**: the
+player's own action and nothing of the table. The full spec, with the owner's
+decisions of 15 December 2026, is `docs/plans/08-phase-6-group-play.md`.
+Issues 212 and 213 are fixed first.
 
-- Protocol: the `room:watch` request. The socket's attachment becomes
-  `{ playerId: null, watching: true }`. At most four watchers per room.
+- Admission: a room is still created on a phone. `room:watch` from a browser
+  with no screen token puts its socket in a waiting state with no view. The
+  host allows or refuses it with `screen:admit`. An admitted screen is a
+  `ScreenRecord` in `RoomState.screens` (at most four) holding the hash of a
+  screen token, so a laptop that sleeps or reloads resumes without asking
+  again. A waiting screen lives only in its socket's attachment.
 - View: a new `WatchView` (`stage: "watch"`) in `src/shared/views.ts`, built
-  by a new `projectWatchView(state, connected)` next to `projectView`. It
-  carries only public facts: players, settings, quests, score, leader,
-  rejected-team count, finished votes, who has voted or played so far, the
-  Lady's holder, and at the end the roles. It has no `you`, no knowledge, no
-  unrevealed vote and no quest card. To keep the two views honest,
+  by a new `projectWatchView(state, connected, now)` next to `projectView`.
+  It carries only public facts: players, settings, start blockers, quests,
+  score, leader, rejected-team count, finished votes, who has confirmed
+  their role, who has voted, how many quest cards are played, the Lady's
+  holder and log, `turn` and `timeouts`, and at the end the roles. It has no
+  `you`, no knowledge, no unrevealed vote and no quest card. It never
+  carries `playedIds`, with the turn timer on or off, so it cannot break the
+  count-only rule in [ADR 0014](adr/0014-turn-timer.md). Its `assassination`
+  phase is the bare one, with no `assassinId`. To keep the two views honest,
   `PhaseView` is split into a public part that both use and the private
   fields that only `GameView` adds (`youConfirmed`, `yourVote`, `onTeam`,
-  `yourCard`).
-- Delivery: `publish` also sends the one watch view to every watching socket.
-  This is the only view sent to more than one socket, and it is safe to do so
-  because it contains nothing private. Update the rule in `CLAUDE.md` to say:
-  only the output of `projectView` and `projectWatchView` may be sent.
-- Route: `/room/$code/watch`, linked from the lobby ("Show the table on a big
-  screen"). Desktop-first layout from the 1440px table. No
-  controls. This is where the full reveal animations, ambience and sound
-  play; phones stay quieter.
+  `yourCard`, `playedIds`, `assassinId`, `candidateIds`).
+- Delivery: `publish` also sends the one watch view to every attached screen
+  socket. This is the only view sent to more than one socket, and it is safe
+  to do so because it contains nothing private. Update the rule in
+  `CLAUDE.md` to say: only the output of `projectView` and
+  `projectWatchView` may be sent. Every seat's view gets `bigScreen`, true
+  while an admitted screen socket is open, read from the live sockets.
+- Room rules: while a game is in progress and a big screen is attached, the
+  60 second host hand-over and the 10 minute empty-room rule do not run;
+  each clock restarts from the moment that stops being true. The lobby,
+  game over, the 30 minute idle rule and the 12 hour maximum are unchanged.
+  `REVEAL_GRACE_MS` grows from 5 s to 8 s in every room, so the big screen's
+  reveal and its hold fit inside it and the engine never learns that a big
+  screen exists.
+- Route: `/room/$code/watch`, reached from "Show a room on a big screen" on
+  the landing page. One "Start the big screen" press switches sound on,
+  takes a wake lock and sends `room:watch`. The lobby leads with the room
+  code and a QR code of the join link. Desktop-first layout from the 1440px
+  table, no game controls, reveals that advance by themselves on a fixed
+  timeline shared with the phones. A laptop on HDMI or a cast tab is the
+  supported path; smart TV browsers are best effort.
+- Phones: a controller layout for each phase while `bigScreen` is true, with
+  no 3D scene, no reveal and no cues; today's table again if the big screen
+  drops, or always with the per-phone "Show the table here" switch (for a
+  player who is not in the room). Every phone holds a screen wake lock
+  during a game, in every room.
 - Tests: a leak test that the serialized watch view never contains a role
-  before `game_over`, a vote before the reveal, or any card; an e2e with a
-  watcher context beside the player contexts.
+  before `game_over`, a vote before the reveal, any card, `playedIds` or
+  `assassinId`; room-rule tests for admission and the two paused clocks; an
+  e2e with a big screen context beside the player contexts; the restart
+  check with a big screen attached.
 
 ### Phase 7: resilience and polish
 
@@ -1489,16 +1520,16 @@ the table on their own device.
 
 Answered on 15 and 16 November 2026:
 
-| Question                                                                 | Answer                                             |
-| ------------------------------------------------------------------------ | -------------------------------------------------- |
-| Host                                                                     | Cloudflare (Workers and Durable Objects).          |
-| Framework                                                                | TanStack Start, with one Durable Object per room.  |
-| Room codes of 4 letters instead of 6 characters                          | Confirmed.                                         |
-| The room survives the host leaving; host role passes on after 60 seconds | Confirmed.                                         |
-| Lady of the Lake                                                         | Required in the next run (Phase 5).                |
-| Shared table screen                                                      | After launch, optional (Phase 6). 6 December 2026. |
-| Design direction                                                         | Starlit Vale, with its motion and sound. Final.    |
-| First deploy to Cloudflare                                               | Approved and done. Later deploys: ask first.       |
+| Question                                                                 | Answer                                                                                      |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Host                                                                     | Cloudflare (Workers and Durable Objects).                                                   |
+| Framework                                                                | TanStack Start, with one Durable Object per room.                                           |
+| Room codes of 4 letters instead of 6 characters                          | Confirmed.                                                                                  |
+| The room survives the host leaving; host role passes on after 60 seconds | Confirmed.                                                                                  |
+| Lady of the Lake                                                         | Required in the next run (Phase 5).                                                         |
+| Shared table screen                                                      | After launch, optional (Phase 6). 6 December 2026. Replaced on 15 December 2026, see below. |
+| Design direction                                                         | Starlit Vale, with its motion and sound. Final.                                             |
+| First deploy to Cloudflare                                               | Approved and done. Later deploys: ask first.                                                |
 
 Also answered on 16 November 2026:
 
@@ -1525,5 +1556,20 @@ Answered on 24 November 2026:
 | Avatar picker (issue 21) | Lobby only, camera close on your seat, one `lobby:avatar` when the picker closes.      |
 | Back to lobby (issue 22) | Game over only; keeps seats, looks, host and settings; clears ready and the game.      |
 | Phase 1 slicing (23)     | Three pull requests: 1a server rules, 1b avatars, 1c the lobby screen.                 |
+
+Answered on 15 December 2026 (group play, `docs/plans/08-phase-6-group-play.md`):
+
+| Question                | Answer                                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------------------------- |
+| Who creates the room    | A phone, as before. The big screen attaches to it.                                                  |
+| Turn timer and sleep    | The timer stays off by default. Phones hold a screen wake lock during a game.                       |
+| Host hand-over          | Paused mid-game while a big screen is attached.                                                     |
+| Reveal pacing           | A fixed timeline shared by the big screen and the phones. Reveal grace grows to 8 s everywhere.     |
+| The phone               | A controller while a big screen is attached, with a per-phone "Show the table here" switch.         |
+| Empty-room rule         | An attached big screen holds off the 10 minute rule mid-game.                                       |
+| Getting onto the TV     | A laptop on HDMI or a cast tab. Smart TV browsers best effort. A QR code in the big screen's lobby. |
+| Who may attach a screen | The host admits each big screen, in Phase 6.                                                        |
+| Order                   | Issues 212 and 213, then Phase 6, then Phase 7, then the Phase 8 launch.                            |
+| First playtest          | Adds a laptop on the TV.                                                                            |
 
 Nothing is open.

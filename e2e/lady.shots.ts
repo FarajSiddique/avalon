@@ -14,6 +14,7 @@ import { continueFrom, round, type Seat } from "./quest-table";
 import {
   closePlayers,
   currentView,
+  holdClock,
   openGamePage,
   STAGE_TIMEOUT,
 } from "./room-helpers";
@@ -189,6 +190,8 @@ for (const viewport of VIEWPORTS) {
 
       const targetPage = await t.open(target, "lady");
 
+      await holdClock(goodPage);
+      await holdClock(targetPage);
       await examineOnPage(holderPage, target);
       await both(holderPage, "52-lady-answer-covered");
       await t.answer(holderPage, target);
@@ -202,6 +205,8 @@ for (const viewport of VIEWPORTS) {
         STAGE_TIMEOUT,
       );
       await both(targetPage, "56-lady-public-line-new-holder");
+      await goodPage.clock.resume();
+      await targetPage.clock.resume();
     });
 
     test("5c a Good answer, the holder away, the record and findings", async ({
@@ -267,9 +272,17 @@ for (const viewport of VIEWPORTS) {
       await expect(thirdPage.locator("main[data-step='lady']")).toBeVisible(
         STAGE_TIMEOUT,
       );
+      await holdClock(watcherPage);
       await examineOnPage(thirdPage, thirdTarget);
       await finishAnswer(thirdPage);
-      await continueFrom(watcherPage, "[data-lady-line]");
+      await expect(watcherPage.locator("[data-lady-line]")).toBeVisible(
+        STAGE_TIMEOUT,
+      );
+      await watcherPage.clock.resume();
+      await expect(watcherPage.locator("[data-lady-line]")).toHaveCount(
+        0,
+        STAGE_TIMEOUT,
+      );
 
       await expect
         .poll(async () => (await currentView(watcher.held, code))?.ladyLog)

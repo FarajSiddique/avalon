@@ -1,8 +1,12 @@
 import { renameSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { capturer, VIEWPORTS } from "./game-capture";
-import { continueFrom, questTable, round } from "./quest-table";
-import { closePlayers, STAGE_TIMEOUT } from "./room-helpers";
+import {
+  REVEAL_TIMELINE,
+  RESULT_TIMELINE,
+} from "../src/components/table/timelines";
+import { questTable, round } from "./quest-table";
+import { closePlayers, holdClock, STAGE_TIMEOUT } from "./room-helpers";
 
 test.afterEach(closePlayers);
 
@@ -42,11 +46,22 @@ for (const viewport of VIEWPORTS) {
       const goodHand = round(page).locator("[data-hand]");
       const evilHand = round(evil.scene).locator("[data-hand]");
 
+      const shown = async (card: string, at: number) => {
+        await expect(page.locator(card)).toBeVisible(STAGE_TIMEOUT);
+        await page.clock.fastForward(at);
+      };
+
+      const released = async (card: string) => {
+        await page.clock.resume();
+        await expect(page.locator(card)).toHaveCount(0, STAGE_TIMEOUT);
+        await expect(evil.scene.locator(card)).toHaveCount(0, STAGE_TIMEOUT);
+      };
+
       const settle = async (outcome: string, name: string) => {
+        await shown("[data-quest-reveal]", RESULT_TIMELINE.end);
         await revealed(page, outcome);
         await full(page, name);
-        await continueFrom(page, "[data-quest-reveal]");
-        await continueFrom(evil.scene, "[data-quest-reveal]");
+        await released("[data-quest-reveal]");
       };
 
       await confirmAll();
@@ -56,22 +71,26 @@ for (const viewport of VIEWPORTS) {
       await goodHand
         .getByRole("button", { name: "Success", exact: true })
         .click();
+      await holdClock(page);
       await act(good2, { type: "play_card", card: "success" });
       await settle("success", "28-track-success");
 
+      await holdClock(page);
       await voteOn([good, evil, good2], "reject", { keepOpen: [good] });
+      await shown("[data-vote-reveal]", REVEAL_TIMELINE.end);
       await expect(page.locator("[data-vote-reveal]")).toHaveAttribute(
         "data-motion",
         "still",
         STAGE_TIMEOUT,
       );
       await full(page, "29-track-rejected");
-      await continueFrom(page, "[data-vote-reveal]");
+      await released("[data-vote-reveal]");
 
       await voteOn([good, evil, good2], "approve");
       await evilHand.getByRole("button", { name: "Show my cards" }).click();
       await evilHand.getByRole("button", { name: "Fail", exact: true }).click();
       await act(good, { type: "play_card", card: "success" });
+      await holdClock(page);
       await act(good2, { type: "play_card", card: "success" });
       await settle("fail", "30-track-fail");
 

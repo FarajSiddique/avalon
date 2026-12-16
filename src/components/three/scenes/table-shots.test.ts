@@ -18,7 +18,7 @@ import type { Palette } from "../palette";
 import { defaults } from "../scene-settings";
 import { HEAD, poseSeated, STAND, type Standing } from "../seating";
 import type { Layout } from "../types";
-import { PLINTH_RADIUS } from "./round-table";
+import { PLINTH_RADIUS, WAYSTONE_RING } from "./round-table";
 import {
   FigureExtents,
   PortraitTurn,
@@ -689,11 +689,25 @@ describe("the table shot", () => {
 });
 
 describe("the table shot on wide screens", () => {
-  it("keeps every figure whole, the nearest ones included, at every seat count", () => {
+  it("keeps every figure and every waystone whole at every seat count", () => {
     const angles = Array.from(
       { length: 10 },
       (_, i) => (i / 10) * Math.PI * 2 + Math.PI / 10,
     );
+    const stones = angles.flatMap((a) => {
+      const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+      const along = new Vector3(-Math.sin(a), 0, Math.cos(a));
+
+      return [-0.5, 0.5].flatMap((side) =>
+        [0, 1.25].map((y) =>
+          out
+            .clone()
+            .multiplyScalar(WAYSTONE_RING)
+            .addScaledVector(along, side)
+            .setY(y),
+        ),
+      );
+    });
     const cropped: Array<string> = [];
 
     for (let count = 5; count <= 10; count++) {
@@ -714,6 +728,19 @@ describe("the table shot on wide screens", () => {
             youAz: Math.atan2(Math.cos(youAngle), Math.sin(youAngle)),
           });
           const camera = cameraFor(pose, layout);
+          const v = new Vector3();
+
+          if (
+            stones.some((p) => {
+              v.copy(p).project(camera);
+
+              return Math.abs(v.x) > 1 || Math.abs(v.y) > 1;
+            })
+          ) {
+            cropped.push(
+              `${count} seats, you at ${you}, a waystone, ${width}x${height}`,
+            );
+          }
 
           for (const s of standing) {
             const b = screenBounds(s.figure.group, camera);

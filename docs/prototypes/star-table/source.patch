@@ -1,0 +1,1179 @@
+diff --git b/bundle.cjs b/bundle.cjs
+new file mode 100644
+index 0000000..0fbdc68
+--- /dev/null
++++ b/bundle.cjs
+@@ -0,0 +1,5 @@
++const fs=require('fs'),read=(n)=>fs.readFileSync('dist/'+n,'utf8')
++const f=fs.readdirSync('dist/assets')
++const js=read('assets/'+f.find(x=>x.endsWith('.js'))).replaceAll('</script','<\\/script'),css=read('assets/'+f.find(x=>x.endsWith('.css')))
++const html=read('index.html').replace(/<script [^>]*><\/script>/,'').replace(/<link [^>]*>/,'').replace('</head>',()=>'<style>'+css+'</style></head>').replace('</body>',()=>'<script type="module">'+js+'</script></body>')
++fs.writeFileSync('Avalon-3D.html',html)
+diff --git b/index.html b/index.html
+new file mode 100644
+index 0000000..d0b3305
+--- /dev/null
++++ b/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Avalon · The last guess · Three.js</title></head><body><div id="root"></div><script type="module" src="/src/preview.tsx"></script></body></html>
+diff --git b/prototype.config.mjs b/prototype.config.mjs
+new file mode 100644
+index 0000000..3e9878f
+--- /dev/null
++++ b/prototype.config.mjs
+@@ -0,0 +1,3 @@
++import {defineConfig} from "vite"
++import tailwindcss from "@tailwindcss/vite"
++export default defineConfig({cacheDir:process.cwd()+'/cache',plugins:[tailwindcss()],resolve:{alias:{'@':process.cwd()+'/src'}},oxc:{jsx:{runtime:'automatic'}},build:{assetsInlineLimit:1000000,cssCodeSplit:false,reportCompressedSize:false,rollupOptions:{output:{codeSplitting:false}},chunkSizeWarningLimit:3000}})
+diff --git a/src/client/sound/engine.ts b/src/client/sound/engine.ts
+index 6a06c9a..699b36a 100644
+--- a/src/client/sound/engine.ts
++++ b/src/client/sound/engine.ts
+@@ -1,4 +1,4 @@
+-import { SOUND_STORAGE_KEY } from "@/client/storage-keys";
++const SOUND_STORAGE_KEY="avalon-three-preview-only";
+ import { startAmbience, type AmbienceHandle } from "./ambience";
+ import { CUES, renderCue, type CueName, type CueOptions } from "./cues";
+ import { createMasterChain } from "./master";
+diff --git a/src/components/table/end-screen.tsx b/src/components/table/end-screen.tsx
+index 2e410b2..8fb6982 100644
+--- a/src/components/table/end-screen.tsx
++++ b/src/components/table/end-screen.tsx
+@@ -1,3 +1,4 @@
++import {director} from "../../director";
+ import { useMemo, useState, type ReactNode } from "react";
+ import type { RoomClient } from "@/client/room-client";
+ import { play } from "@/client/sound";
+@@ -136,7 +137,7 @@ export function EndScreen({
+       play("assassin-aim");
+     }
+
+-    setPickId(id);
++    director.selected=id;setPickId(id);
+   };
+
+   const confirm = () => {
+@@ -390,10 +391,7 @@ export function EndScreen({
+     const title = verdict ? verdictTitle(phase.winner) : "The game is over";
+     const actions = host ? (
+       <div className="flex flex-col gap-1.5">
+-        <PrimaryButton onClick={client.reset}>Back to lobby</PrimaryButton>
+-        <p className="text-ink-muted text-center text-sm leading-snug">
+-          Same seats. Everyone readies up again.
+-        </p>
++        <PrimaryButton onClick={client.other}>See the other ending</PrimaryButton><div className="flex gap-2"><button className="sl-btn sl-btn--ghost flex-1" onClick={client.replay}>Replay</button><button className="sl-btn sl-btn--ghost flex-1" onClick={client.reset}>Choose again</button></div>
+       </div>
+     ) : (
+       <>
+diff --git a/src/components/table/end-words.ts b/src/components/table/end-words.ts
+index 378dae4..e2e6f57 100644
+--- a/src/components/table/end-words.ts
++++ b/src/components/table/end-words.ts
+@@ -24,7 +24,7 @@ function merlinId(phase: GameOver): PlayerId | null {
+ export function verdictLine(view: GameView, phase: GameOver): string {
+   const reasons: Record<WinReason, () => string> = {
+     merlin_survived: () =>
+-      `The Assassin named ${nameOf(view, phase.assassinTargetId)}. Merlin was ${nameOf(view, merlinId(phase))}, and stays hidden.`,
++      `The Assassin named ${nameOf(view, phase.assassinTargetId)}. Merlin was ${nameOf(view, merlinId(phase))}, and survived.`,
+     merlin_assassinated: () => {
+       const named = nameOf(view, phase.assassinTargetId);
+
+@@ -116,11 +116,11 @@ export function assassinationWords(assassin: boolean): {
+ } {
+   return assassin
+     ? {
+-        eyebrow: "For your eyes only",
++        eyebrow: "The Assassin’s last chance",
+         title: "Name Merlin",
+         lead: "Good completed three quests.",
+         rule: "Guess who Merlin is. Get it right and Evil wins.",
+-        note: "Talk it over with your allies on the call first. You have the final say.",
++        note: "Choose a figure at the table or a name below.",
+       }
+     : {
+         eyebrow: "The last chance",
+diff --git a/src/components/table/table-shell.tsx b/src/components/table/table-shell.tsx
+index d840024..31e88ec 100644
+--- a/src/components/table/table-shell.tsx
++++ b/src/components/table/table-shell.tsx
+@@ -305,7 +305,7 @@ export function TableShell({
+   }, []);
+   const [chosen, setChosen] = useState<Partial<Record<Section, boolean>>>({});
+   const open: Record<Section, boolean> = {
+-    quests: chosen.quests ?? wide,
++    quests: chosen.quests ?? false,
+     history: chosen.history ?? false,
+     lady: chosen.lady ?? false,
+     findings: chosen.findings ?? false,
+@@ -440,7 +440,7 @@ export function TableShell({
+           <Disclosure
+             name="quests"
+             title="Quests"
+-            summary={questsSummary(quests ?? view)}
++            summary={"Good 3 · Evil 1"}
+             open={open.quests}
+             onToggle={toggle("quests")}
+           >
+@@ -453,6 +453,7 @@ export function TableShell({
+               />
+             </div>
+           </Disclosure>
++          {!open.quests && !open.history && <div className="trail" aria-label="Quest results">{view.quests.map((q,i)=><div key={i}><span data-face={q.status}>{q.status==='success'?'✓':q.status==='fail'?'×':'–'}</span>Quest {i+1}</div>)}</div>}
+           <Disclosure
+             name="history"
+             title="Vote history"
+diff --git a/src/components/three/avatar.ts b/src/components/three/avatar.ts
+index 99fbe9b..1169247 100644
+--- a/src/components/three/avatar.ts
++++ b/src/components/three/avatar.ts
+@@ -1,6 +1,6 @@
+ import {
+   CanvasTexture,
+-  type Color,
++  Color, CatmullRomCurve3, TubeGeometry, Vector3,
+   ConeGeometry,
+   CylinderGeometry,
+   DoubleSide,
+@@ -185,8 +185,8 @@ export function figure(
+   const group = new Group();
+   const build = BUILDS[avatar.body];
+   const cloakColor = p[artToken(CLOAK_TOKENS[avatar.cloak])].clone();
+-  const cloak = standard(bin, cloakColor);
+-  const cloakDeep = standard(bin, cloakColor.clone().multiplyScalar(0.72));
++  const cloak = standard(bin, cloakColor,{flat:false});
++  const cloakDeep = standard(bin, cloakColor.clone().multiplyScalar(0.65),{flat:false});
+   const skinColor = p[artToken(SKIN_TOKENS[avatar.skin])].clone();
+   const luminance =
+     0.2126 * skinColor.r + 0.7152 * skinColor.g + 0.0722 * skinColor.b;
+@@ -203,7 +203,7 @@ export function figure(
+     bin.add(
+       new LatheGeometry(
+         build.profile.map(([x, y]) => new Vector2(x, y)),
+-        14,
++        64,
+       ),
+     ),
+     cloak,
+@@ -221,27 +221,115 @@ export function figure(
+   collar.scale.x = build.breadth;
+   group.add(collar);
+
+-  const head = new Mesh(bin.add(new IcosahedronGeometry(0.22, 2)), skin);
+-
+-  head.position.y = 1.32;
+-  group.add(head);
+-  const eye = bin.add(new SphereGeometry(0.028, 8, 6));
+-
+-  for (const x of [-0.075, 0.075]) {
+-    const e = new Mesh(eye, ink);
+-
+-    e.position.set(x, 1.33, 0.2);
+-    group.add(e);
++  const face=new Group()
++  face.position.y=1.41
++  face.scale.setScalar(1.38)
++  group.add(face)
++  const ornament=(base,clr,rough=.56,shine=0)=>{
++    const m=standard(bin,new Color(clr),{flat:false,roughness:rough,emissive:new Color(clr),emissiveIntensity:shine})
++    return m
+   }
+-
+-  const hand = bin.add(new SphereGeometry(0.075, 10, 8));
+-
+-  for (const x of [-build.handX, build.handX]) {
+-    const h = new Mesh(hand, skin);
+-
+-    h.position.set(x, 0.66, build.handZ);
+-    group.add(h);
++  const gold=ornament(null,0xf7b650,.37,.22), light=ornament(null,0xffe5a5,.35,.34)
++  const hair=ornament(null,({circlet:avatar.cloak==='white'?0x714032:0x302238,cap:0x64322a,wizard:0xa78c87,helm:0x5b363a}[avatar.headwear]||0x482532))
++  const tint=ornament(null,cloakColor.clone().lerp(new Color(0xd6cefa),.12))
++  const pearl=ornament(null,0xfff4d9,.33,.65)
++  const gem=ornament(null,0x54c5db,.32,.48)
++  const sphere=bin.add(new SphereGeometry(1,24,16))
++  const oval=(parent,m,x,y,z,a,b=a,c=a)=>{
++    const mesh=new Mesh(sphere,m);mesh.scale.set(a,b,c);mesh.position.set(x,y,z);parent.add(mesh);return mesh
++  }
++  const cord=(parent,m,pts,r)=>{
++    const g=bin.add(new TubeGeometry(new CatmullRomCurve3(pts.map(v=>new Vector3(...v))),22,r,7,false))
++    const mesh=new Mesh(g,m);parent.add(mesh);return mesh
++  }
++  const trim=(parent,m,rad,y,width,sx=1,sz=1)=>{
++    const a=new Mesh(bin.add(new TorusGeometry(rad,width,8,56)),m);a.rotation.x=Math.PI/2;a.position.y=y;a.scale.set(sx,sz,1);parent.add(a);return a
++  }
++  const head=oval(face,skin,0,0,0,.225,.229,.22)
++  const blush=ornament(null,skinColor.clone().lerp(new Color(0xef6c65),.29))
++  const eyes=[]
++  for(const side of [-1,1]){
++    const e=oval(face,ink,.081*side,-.011,.205,.023,.037,.016)
++    eyes.push(e)
++    const dot=oval(e,pearl,-.21,.32,.91,.285,.2,.25)
++    oval(face,blush,.122*side,-.05,.176,.034,.014,.008).rotation.y=side*.58
++    oval(face,skin,.214*side,-.02,.006,.035,.05,.036)
++    cord(face,hair,[[side*.052,.046,.217],[side*.088,.052,.203],[side*.115,.045,.188]],.007)
++    if(avatar.headwear!=='helm'&&avatar.headwear!=='hood'){
++      oval(face,hair,side*.193,.031,.094,.036,.102,.05).rotation.z=side*.12
++    }
++  }
++  cord(face,hair,[[-.032,-.072,.207],[0,-.081,.205],[.032,-.072,.207]],.006)
++  const hat=headwear(bin,p,avatar,cloakColor)
++  hat.position.y=-1.32
++  face.add(hat)
++  if(avatar.headwear==='hood'){
++    oval(face,cloakDeep,0,.008,-.089,.274,.274,.233)
++    const pts=Array.from({length:39},(_,k)=>{
++      const a=k*Math.PI/19;return [.235*Math.sin(a),.235*Math.cos(a)-.004,.048+.065*Math.cos(a)]
++    })
++    cord(face,cloak,pts,.036);cord(face,gold,pts.map(([x,y,z])=>[x,y,z+.036]),.006)
++  }
++  if(avatar.headwear==='circlet'){
++    for(const side of [-1,1])for(let i=0;i<3;i++)oval(face,hair,side*(.192+.02*i),-.125,.048-.057*i,.046,.227,.05).rotation.z=side*.09
++    trim(face,gold,.228,.095,.012)
++    oval(face,gold,0,.095,.218,.044,.053,.022)
++    oval(face,gem,0,.096,.239,.023,.035,.013)
++    for(const side of [-1,1])for(let i=1;i<4;i++)oval(face,light,.226*Math.sin(i*.31)*side,.093,.226*Math.cos(i*.31),.012)
++  }
++  if(avatar.headwear==='wizard'){
++    trim(face,gold,.323,.139,.009)
++    trim(face,gold,.196,.212,.009)
++    trim(face,gold,.204,.173,.006)
++    for(let i=0;i<11;i++){
++      const a=i*2.4,y=i*.02
++      oval(face,light,Math.cos(a)*(.173-y*.26),.264+y,Math.sin(a)*(.173-y*.26),.011,.022,.012)
++    }
++    for(let k=-2;k<=2;k++)oval(face,hair,k*.052,-.186+.013*Math.abs(k),.103,.057,.152-Math.abs(k)*.023,.073)
++  }
++  if(avatar.headwear==='cap'){
++    trim(face,gold,.287,.144,.007).rotation.x-=.12
++    for(const child of hat.children)if(child.geometry?.type==='PlaneGeometry')child.visible=false
++    cord(face,gold,[[.11,.143,.1],[.235,.334,.02],[.279,.488,-.08]],.006)
++    for(let i=0;i<11;i++){
++      const a=i/10
++      oval(face,i%3?tint:light,.17+.116*Math.sin(a*1.5),.229+.255*a,.054-.128*a,.048*(1-a*.65),.056,.013).rotation.z=-.56
++    }
++    oval(face,gold,.15,.18,.141,.032)
++  }
++  if(avatar.headwear==='helm'){
++    for(const child of hat.children)if(child.geometry?.type==='CylinderGeometry'&&child.geometry.parameters.radiusTop>.2){child.scale.y=.67;child.position.y+=.044}
++    trim(face,gold,.239,.043,.012)
++    for(let k=-3;k<=3;k++)oval(face,gold,Math.sin(k*.36)*.239,.091,Math.cos(k*.36)*.239,.013)
++    for(let i=0;i<14;i++){let a=i/13;oval(face,cloak,.003,.393+.083*Math.sin(a*4),-.33*a,.027,.071,.05)}
++  }
++  const female=avatar.body==='female'
++  for(const side of [-1,1]){
++    const arm=new Group()
++    group.add(arm)
++    arm.position.set(side*(female?.246:.305),.924,.04)
++    oval(arm,cloakDeep,side*.036,-.143,.111,.103,.201,.126).rotation.x=-.62
++    oval(arm,tint,side*.017,-.01,0,.104,.091,.149)
++    oval(arm,skin,side*.019,-.259,.219,.079,.09,.083)
++    const cuff=trim(arm,gold,.09,-.20,.014)
++    cuff.rotation.x-=.63;cuff.position.z=.176;cuff.position.x=side*.022
++    arm.name=side===1?'wave':'arm'
++  }
++  trim(group,cloakDeep,.221,1.067,.067,build.breadth,1)
++  trim(group,gold,.256,1.028,.011,build.breadth,1)
++  const base=female?.488:.413
++  trim(group,gold,base,.073,.012,build.breadth,1)
++  trim(group,light,female?.466:.41,.107,.005,build.breadth,1)
++  for(let i=0;i<22;i++){
++    const a=i*Math.PI/11
++    oval(group,light,Math.sin(a)*base*build.breadth,.077,Math.cos(a)*base,.013,.024,.013)
++  }
++  oval(group,gold,0,1.024,.259,.054,.052,.026)
++  oval(group,gem,0,1.024,.284,.028,.03,.016)
++  for(const side of [-1,1]){
++    cord(group,tint,[[side*.03,1,.255],[side*.086,.856,build.emblemZ-.032],[side*.109,.61,female?.254:.33],[side*.168,.29,female?.325:.355],[side*.22,.08,female?.427:.365]],.013)
+   }
++  group.userData={face,eyes,wave:group.getObjectByName("wave"),other:group.getObjectByName("arm")}
+
+   const emblemMat = bin.add(
+     new MeshBasicMaterial({
+@@ -253,11 +341,11 @@ export function figure(
+   );
+   const emblem = new Mesh(bin.add(new PlaneGeometry(0.24, 0.24)), emblemMat);
+
+-  emblem.position.set(0, 0.8, build.emblemZ);
++  emblem.position.set(0, 0.772, build.emblemZ+.018);
+   emblem.rotation.x = -0.22;
+   group.add(emblem);
+
+-  group.add(headwear(bin, p, avatar, cloakColor));
++
+
+   const tinted: Array<{
+     material: MeshStandardMaterial | MeshBasicMaterial;
+@@ -377,18 +465,18 @@ function headwear(
+
+   switch (avatar.headwear) {
+     case "hood": {
+-      const mat = standard(bin, cloakColor.clone().multiplyScalar(0.82));
++      const mat = standard(bin, cloakColor.clone().multiplyScalar(0.82),{flat:false});
+
+       mat.side = DoubleSide;
+       const hood = new Mesh(
+         bin.add(
+-          new SphereGeometry(0.26, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6),
++          new SphereGeometry(0.26, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.6),
+         ),
+         mat,
+       );
+
+       hood.position.y = y;
+-      hood.rotation.x = -0.5;
++      hood.rotation.x = -0.91;
+       g.add(hood);
+       const tip = new Mesh(bin.add(new ConeGeometry(0.09, 0.22, 8)), mat);
+
+@@ -399,9 +487,9 @@ function headwear(
+     }
+
+     case "helm": {
+-      const steel = standard(bin, p.steel, { roughness: 0.45 });
++      const steel = standard(bin, p.steel, { roughness: 0.45,flat:false });
+       const band = new Mesh(
+-        bin.add(new CylinderGeometry(0.235, 0.24, 0.2, 14)),
++        bin.add(new CylinderGeometry(0.235, 0.24, 0.2, 48)),
+         steel,
+       );
+
+@@ -440,7 +528,7 @@ function headwear(
+         emissiveIntensity: 0.25,
+       });
+       const ring = new Mesh(
+-        bin.add(new TorusGeometry(0.2, 0.024, 6, 24)),
++        bin.add(new TorusGeometry(0.2, 0.024, 12, 48)),
+         gold,
+       );
+
+@@ -456,7 +544,7 @@ function headwear(
+
+       gem.position.set(0, y + 0.13, 0.205);
+       g.add(gem);
+-      const hairMat = standard(bin, p["log-end"]);
++      const hairMat = standard(bin, p["log-end"],{flat:false});
+       const hair = new Mesh(
+         bin.add(
+           new SphereGeometry(0.225, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42),
+diff --git a/src/components/three/engine.ts b/src/components/three/engine.ts
+index 7fa9eb1..6e0aa93 100644
+--- a/src/components/three/engine.ts
++++ b/src/components/three/engine.ts
+@@ -199,7 +199,7 @@ export async function mountStarTable(
+   const renderPass = new RenderPass(concept.scene, concept.camera);
+   const bloom = new UnrealBloomPass(new Vector2(256, 256), 0, 0, 0);
+
+-  composer.addPass(renderPass);
++  if(devicePixelRatio<1.45&&!lite){composer.renderTarget1.samples=2;composer.renderTarget2.samples=2;}composer.addPass(renderPass);
+   composer.addPass(bloom);
+   composer.addPass(new OutputPass());
+
+@@ -524,7 +524,7 @@ export async function mountStarTable(
+       const hy = ((1 - projected.y) / 2) * size.height;
+
+       body.copy(at);
+-      body.y -= 2.4;
++      body.y += at.y<0?2.4:-2.4;
+       body.project(concept.camera);
+       const bx = ((body.x + 1) / 2) * size.width;
+       const by = ((1 - body.y) / 2) * size.height;
+@@ -534,11 +534,11 @@ export async function mountStarTable(
+         (stage &&
+           (hx < box.x ||
+             hx > box.x + box.w ||
+-            hy > box.y + box.h ||
++            hy > box.y + box.h + 48 ||
+             bx < box.x ||
+             bx > box.x + box.w ||
+             by < box.y ||
+-            by > box.y + box.h))
++            by > box.y + box.h + 16))
+       ) {
+         hide(el);
+         continue;
+@@ -739,6 +739,7 @@ export async function mountStarTable(
+
+   canvas.addEventListener("webglcontextlost", onLost);
+
++  window.addEventListener("portrait",()=>{if(motion.matches){applyStage(0);concept.update({time:concept.posterTime,dt:0,pointer,...frameInfo()});renderOnce()}})
+   resize();
+
+   if (motion.matches) {
+diff --git a/src/components/three/props.ts b/src/components/three/props.ts
+index 721e0d6..4091c85 100644
+--- a/src/components/three/props.ts
++++ b/src/components/three/props.ts
+@@ -97,19 +97,19 @@ export function pine(bin: Bin, p: Palette, height: number, seed = 1): Group {
+
+   trunk.position.y = height * 0.1;
+   group.add(trunk);
+-  const tiers = 3;
++  const tiers = 6;
+
+   for (let i = 0; i < tiers; i++) {
+-    const r = height * (0.3 - i * 0.07);
+-    const h = height * (0.42 - i * 0.06);
++    const r = height * (0.24 - i * 0.031);
++    const h = height * (0.32 - i * 0.017);
+     const cone = new Mesh(
+       bin.add(
+-        jitter(new ConeGeometry(r, h, 7, 1), height * 0.03, seed * 7 + i),
++        jitter(new ConeGeometry(r, h, 13, 2), height * 0.026, seed * 7 + i),
+       ),
+-      i === tiers - 1 && random() > 0.5 ? lit : needles,
++      i%3===1 ? lit : needles,
+     );
+
+-    cone.position.y = height * (0.32 + i * 0.22);
++    cone.position.y = height * (0.25 + i * 0.131);
+     cone.rotation.y = random() * Math.PI;
+     group.add(cone);
+   }
+@@ -271,7 +271,7 @@ export function campfire(
+   const group = new Group();
+   const stoneMat = standard(bin, p.stone);
+   const shadeMat = standard(bin, p["stone-shade"]);
+-  const rock = bin.add(new DodecahedronGeometry(0.18, 0));
++  const rock = bin.add(new DodecahedronGeometry(0.18, 1));
+
+   for (let i = 0; i < 9; i++) {
+     const a = (i / 9) * Math.PI * 2;
+@@ -320,7 +320,7 @@ export function campfire(
+
+   glow.position.y = 0.6;
+   group.add(glow);
+-  const light = new PointLight(p["fire-glow"], 14, 0, 2);
++  const light = new PointLight(p["fire-glow"], 8, 0, 2);
+
+   light.position.y = 0.9;
+   group.add(light);
+diff --git a/src/components/three/scenes/star-table-world.ts b/src/components/three/scenes/star-table-world.ts
+index 1b3e4ee..3ff856c 100644
+--- a/src/components/three/scenes/star-table-world.ts
++++ b/src/components/three/scenes/star-table-world.ts
+@@ -25,7 +25,7 @@ import type { Palette } from "../palette";
+ import { standard } from "../props";
+
+ export function clearing(bin: Bin, p: Palette): Mesh {
+-  const geometry = new PlaneGeometry(180, 180, 90, 90).toNonIndexed();
++  const geometry = new PlaneGeometry(180, 180, 150, 150);
+
+   geometry.rotateX(-Math.PI / 2);
+   const pos = bufferAttribute(geometry, "position");
+@@ -42,16 +42,7 @@ export function clearing(bin: Bin, p: Palette): Mesh {
+   const colors = new Float32Array(pos.count * 3);
+   const c = new Color();
+
+-  for (let f = 0; f < pos.count / 3; f++) {
+-    let x = 0;
+-    let z = 0;
+-
+-    for (let v = 0; v < 3; v++) {
+-      x += pos.getX(f * 3 + v) / 3;
+-      z += pos.getZ(f * 3 + v) / 3;
+-    }
+-
+-    const d = Math.hypot(x, z);
++  for(let f=0;f<pos.count;f++){const x=pos.getX(f),z=pos.getZ(f);const d=Math.hypot(x,z);
+
+     if (d < 5) {
+       c.copy(p["ground-lit-2"]);
+@@ -63,9 +54,7 @@ export function clearing(bin: Bin, p: Palette): Mesh {
+
+     c.multiplyScalar(0.85 + fbm2(x * 0.5, z * 0.5) * 0.3);
+
+-    for (let v = 0; v < 3; v++) {
+-      colors.set([c.r, c.g, c.b], (f * 3 + v) * 3);
+-    }
++    colors.set([c.r,c.g,c.b],f*3);
+   }
+
+   geometry.setAttribute("color", new BufferAttribute(colors, 3));
+@@ -73,7 +62,7 @@ export function clearing(bin: Bin, p: Palette): Mesh {
+
+   return new Mesh(
+     bin.add(geometry),
+-    standard(bin, new Color(1, 1, 1), { vertexColors: true }),
++    standard(bin, new Color(1, 1, 1), { vertexColors: true,flat:false }),
+   );
+ }
+
+diff --git a/src/components/three/scenes/star-table.ts b/src/components/three/scenes/star-table.ts
+index d87221c..daf58d2 100644
+--- a/src/components/three/scenes/star-table.ts
++++ b/src/components/three/scenes/star-table.ts
+@@ -1,3 +1,5 @@
++import {RoundedBoxGeometry} from "three/addons/geometries/RoundedBoxGeometry.js";
++import {enhance} from "../../../magic";
+ import {
+   AdditiveBlending,
+   BoxGeometry,
+@@ -63,7 +65,7 @@ import {
+   shootingStar,
+ } from "./star-table-world";
+
+-const SEATS = 10;
++const SEATS = 7;
+
+ export const createStarTable: CreateConcept = ({
+   palette: p,
+@@ -119,8 +121,8 @@ export const createStarTable: CreateConcept = ({
+     const r = 27 + random() * 20;
+     const tree = pine(bin, p, 8 + random() * 7 + (r - 27) * 0.3, i + 3);
+
+-    tree.position.set(Math.cos(a) * r, -0.3, Math.sin(a) * r);
+-    scene.add(tree);
++    tree.name="pine";tree.position.set(Math.cos(a) * r, -6.8, Math.sin(a) * r);
++    if(i%2===1)scene.add(tree);
+   }
+
+   const keep = castle(bin, p, p["hill-2"], 21);
+@@ -133,13 +135,13 @@ export const createStarTable: CreateConcept = ({
+   keepHill.position.set(0, -3, -80);
+   scene.add(keepHill, keep);
+
+-  const stone = standard(bin, p.stone);
+-  const shade = standard(bin, p["stone-shade"]);
++  const stone = standard(bin, p.stone,{flat:false});
++  const shade = standard(bin, p["stone-shade"],{flat:false});
+   const table = new Group();
+
+   scene.add(table);
+   const top = new Mesh(
+-    bin.add(jitter(new CylinderGeometry(3.6, 3.9, 1.1, 40, 1), 0.06, 4)),
++    bin.add(new CylinderGeometry(3.64,3.88,1.1,96,1)),
+     stone,
+   );
+
+@@ -168,7 +170,7 @@ export const createStarTable: CreateConcept = ({
+       depthWrite: false,
+     }),
+   );
+-  const ring = new Mesh(bin.add(new RingGeometry(2.85, 3.0, 80)), ringMat);
++  const ring = new Mesh(bin.add(new RingGeometry(2.93, 2.995, 144)), ringMat);
+
+   ring.rotation.x = -Math.PI / 2;
+   ring.position.y = 1.125;
+@@ -216,7 +218,7 @@ export const createStarTable: CreateConcept = ({
+   const halo = glowTexture(bin, 2.2);
+
+   for (let i = 0; i < SEATS; i++) {
+-    const a = (i / SEATS) * Math.PI * 2 + Math.PI / SEATS;
++    const a = (i / SEATS) * Math.PI * 2 + Math.PI / 2 - Math.PI * 2 / SEATS;
+     const seat = new Group();
+
+     seat.position.set(Math.cos(a) * 6.4, 0, Math.sin(a) * 6.4);
+@@ -225,7 +227,7 @@ export const createStarTable: CreateConcept = ({
+     const h = 1.6 + r * 0.5;
+     const low = 1.0 + r * 0.25;
+     const slab = new Mesh(
+-      bin.add(jitter(new BoxGeometry(1.3, h, 0.7, 2, 3, 1), 0.12, 60 + i)),
++      bin.add(new RoundedBoxGeometry(1.35,h,.72,5,.28)),
+       i % 3 ? stone : shade,
+     );
+
+@@ -340,9 +342,9 @@ export const createStarTable: CreateConcept = ({
+     scene,
+     Array.from(
+       { length: SEATS },
+-      (_, i) => (i / SEATS) * Math.PI * 2 + Math.PI / SEATS,
++      (_, i) => (i / SEATS) * Math.PI * 2 + Math.PI / 2 - Math.PI * 2 / SEATS,
+     ),
+-    7,
++    1,
+   );
+
+   const play = new TablePlayView(p, bin, scene, seating, displayFont);
+@@ -407,10 +409,11 @@ export const createStarTable: CreateConcept = ({
+     }
+   };
+
++  const animate=enhance({bin,scene,table,fire,seating,camera,p,keep,front,ringMat,moonLight});
+   const concept: ConceptScene = {
+     scene,
+     camera,
+-    bloom: { strength: 0.85, radius: 0.55, threshold: 0.7 },
++    bloom: { strength: 0.42, radius: 0.38, threshold: 0.86 },
+     posterTime: 21,
+     resize(next) {
+       layout = next;
+@@ -495,7 +498,7 @@ export const createStarTable: CreateConcept = ({
+       const heroRing = 0.35 + 0.35 * Math.min(1, cycle * 1.3);
+
+       ringMat.opacity = Math.min(1, mix(heroRing, 0.55, b) + flare * 0.6);
+-      tick(time, dt);
++      tick(time, dt);animate(time,dt,pointer);
+     },
+     setPlayers(players) {
+       seating.set(players);
+@@ -522,7 +525,10 @@ export const createStarTable: CreateConcept = ({
+           : play.youId();
+
+       if (!close || !you || !all.has(you)) {
+-        return all;
++        for(const [name,v] of all){
++ if(v.z>1.8){v.y=-.42}else{v.y=name==='Tobias'?4.72:name==='Kay'?4.18:3.65}
++ }
++ return all;
+       }
+
+       others.clear();
+diff --git a/src/components/three/scenes/table-shots.ts b/src/components/three/scenes/table-shots.ts
+index e216134..ae80d71 100644
+--- a/src/components/three/scenes/table-shots.ts
++++ b/src/components/three/scenes/table-shots.ts
+@@ -56,7 +56,7 @@ interface ShotInput {
+   pointer: Pointer;
+ }
+
+-const TAG_H = 22;
++const TAG_H = 41;
+ const TAG_HALF_W = 46;
+
+ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
+@@ -88,8 +88,8 @@ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
+       return fitPose(out, points, {
+         layout,
+         az: youAz + sway,
+-        elevation: phone ? 0.72 : 0.98,
+-        fov: phone ? 30 : 26,
++        elevation: phone ? 0.74 : 0.55,
++        fov: phone ? 39 : 42,
+         tallFov: phone ? 40 : 36,
+         lift: 1.4,
+       });
+@@ -196,7 +196,7 @@ function figurePoints(
+     }
+
+     out.push(
+-      { p: s.at.clone(), top: 6, bottom: 10, side: 26 },
++      { p: s.at.clone(), top: 6, bottom: 65, side: 26 },
+       {
+         p: s.at.clone().setY(HEAD),
+         top: TAG_H,
+diff --git a/src/components/three/seating.ts b/src/components/three/seating.ts
+index df1db9f..1617b02 100644
+--- a/src/components/three/seating.ts
++++ b/src/components/three/seating.ts
+@@ -18,9 +18,9 @@ import type { Palette } from "./palette";
+ import type { TablePlayer } from "./types";
+
+ export const STAND = 5.2;
+-const SCALE = 2.05;
++const SCALE = 1.91;
+
+-export const HEAD = 2.15 * SCALE;
++export const HEAD = 2.36 * SCALE;
+ const RISE = 0.9;
+ const STAGGER = 0.5;
+
+diff --git b/src/director.ts b/src/director.ts
+new file mode 100644
+index 0000000..44ad9a4
+--- /dev/null
++++ b/src/director.ts
+@@ -0,0 +1 @@
++export const director={mode:'guess',selected:'',portrait:'Mira',target:'',cue:-1,clock:0,changed:(line:string,t:number)=>{},end:()=>{}}
+diff --git b/src/magic.ts b/src/magic.ts
+new file mode 100644
+index 0000000..001899b
+--- /dev/null
++++ b/src/magic.ts
+@@ -0,0 +1,231 @@
++import * as T from 'three'
++import {director as D} from './director'
++import {meadow} from './meadow'
++import {glowSprite,seededRandom} from './components/three/kit'
++import {play} from './client/sound'
++const {sin,cos,PI,exp,min,max,pow}=Math,tau=2*PI
++const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
++const clamp=x=>max(0,min(x,1)),smooth=x=>clamp(x)**2*(3-2*clamp(x))
++const ramp=(a,b,x)=>smooth((x-a)/(b-a))
++const reduced=matchMedia('(prefers-reduced-motion: reduce)')
++const c=(x,k=1)=>new T.Color(x).multiplyScalar(k)
++export function enhance(world){
++ const {scene,camera,bin,fire,table,front,moonLight,p,ringMat}=world
++ const {cool,pale,specks,tex}=meadow(world)
++ const group=new T.Group();scene.add(group)
++ const basic=(color,extra={})=>new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,...extra})
++ const mesh=(g,m,parent=group)=>{const a=new T.Mesh(g,m);parent.add(a);return a}
++ const r=seededRandom(22)
++ const pink=c(0xff335c,1.65),teal=c(0x49eaff,1.8),gold=c(0xffbf53,1.7)
++ const glow=(color,size,alpha=1)=>glowSprite(bin,tex,color,size,alpha)
++ const light=new T.PointLight(0xff8f9f,0,10);scene.add(light)
++ const big=new T.PointLight(0xb7eeff,0,20);scene.add(big)
++ const charm=new T.Group();group.add(charm)
++ const starShape=new T.Shape()
++ for(let i=0;i<8;i++){let a=i*tau/8,s=i%2?.32:1;starShape[i?'lineTo':'moveTo'](sin(a)*s,cos(a)*s)}
++ starShape.closePath()
++ const starGeo=new T.ExtrudeGeometry(starShape,{depth:.07,bevelSize:.034,bevelThickness:.035,bevelSegments:2})
++ const star=mesh(starGeo,basic(c(0xffd4c3,2)),charm)
++ star.scale.set(.31,.46,.28)
++ const corona=glow(pink,2.5);charm.add(corona)
++ const ring=(radius,tone,thickness=.014,parent=group)=>mesh(new T.TorusGeometry(radius,thickness,8,96),basic(tone,{blending:T.AdditiveBlending}),parent)
++ const seal=new T.Group();group.add(seal)
++ const loops=[ring(1.23,gold,.015,seal),ring(1.40,gold,.01,seal),ring(1.53,gold,.012,seal)]
++ const beads=Array.from({length:14},(_,i)=>{
++ const a=tau*i/14,o=mesh(starGeo,basic(i%2?gold:teal),seal);o.position.set(1.4*sin(a),1.4*cos(a),0);o.scale.set(.053,.12,.05);o.rotation.z=-a;return o
++ })
++ const bubble=mesh(new T.SphereGeometry(1,64,40),new T.ShaderMaterial({
++ transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{phase:{value:0}},
++ vertexShader:`varying vec3 n;varying vec3 eye;varying vec3 pos;void main(){vec4 v=modelViewMatrix*vec4(position,1.);eye=normalize(-v.xyz);n=normalMatrix*normal;pos=position;gl_Position=projectionMatrix*v;}`,
++ fragmentShader:`varying vec3 n;varying vec3 eye;varying vec3 pos;uniform float phase;void main(){float f=pow(1.-max(dot(normalize(eye),normalize(n)),0.),2.2);float band=pow(.5+.5*cos(34.*pos.y-8.*phase),16.);gl_FragColor=vec4(.14,.85,1.,(.04+f*1.45+band*.08)*phase);}`
++ }))
++ const pulses=Array.from({length:3},()=>ring(1,gold,.016))
++ const trail=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),basic(0xffffff,{blending:T.AdditiveBlending}),168)
++ group.add(trail);trail.frustumCulled=false
++ const scratch=new T.Object3D()
++ const shards=new T.InstancedMesh(new T.OctahedronGeometry(1,0),basic(0xffffff,{blending:T.AdditiveBlending,side:T.DoubleSide}),320)
++ shards.frustumCulled=false;group.add(shards)
++ const sparks=Array.from({length:shards.count},(_,i)=>({angle:r()*tau,u:r()*2-1,v:r(),speed:r()*3+1,delay:r()*.49,h:r()*1.6,seed:r()*tau}))
++ const moon=new T.Group();group.add(moon)
++ const disc=mesh(new T.CircleGeometry(1,96),new T.MeshBasicMaterial({color:0x180d27}),moon)
++ const solar=ring(1,pink,.042,moon),aura=glow(pink,6,.87);aura.position.z=-.1;moon.add(aura)
++ const backdrop=scene.children.find(x=>x.isMesh&&x.geometry?.type==='SphereGeometry'&&x.geometry.parameters.radius>300)
++ const fogBase=scene.fog.color.clone(),sun=moonLight.color.clone()
++ let last=performance.now(),wave=0,previous='',prevMode='',enter=0,portrait='',swirl=0
++ const home=V(),pose=V(),aim=V(),origin=V(0,2.55,0),up=V(0,1,0)
++ const from=V(),fromTarget=V(),baseCam=V(),look=V()
++ const close=(at,angle,dist,y,turn,level=2.05)=>{
++ const a=angle+turn
++ pose.copy(at).add(V(-cos(a)*dist,y,-sin(a)*dist));aim.copy(at).setY(level)
++ }
++ const flight=(t,pos,point,hit)=>{
++ const spin=t*7
++ const ease=ramp(.9,2.58,t)
++ const a=V(.76*cos(spin)*(1-ease),2.15+ramp(0,1,t)*2.4,.76*sin(spin)*(1-ease))
++ a.lerp(pos,ease);a.y+=sin(PI*ease)*1.2
++ if(t>2.58&&!hit){
++ const k=ramp(2.58,4.46,t)
++ a.lerp(point,k);a.y+=3.1*sin(k*PI);a.z+=1.5*sin(k*PI)
++ }
++ return a
++ }
++ return (time,dt,pointer)=>{
++ const now=performance.now(),seconds=min(.32,(now-last)*.001);last=now
++ const list=world.seating.standing(),movie=D.mode==='movie',gallery=D.mode==='explore'
++ if(!list.length)return
++ const named=list.find(s=>s.id===D.target)||list[0],merlin=list.find(s=>s.id==='Mira')||list[0]
++ const hero=list.find(s=>s.id===D.portrait)||merlin
++ const hit=named===merlin
++ const pos=named.at.clone().setY(2.65),point=merlin.at.clone().setY(3.9)
++ const active=movie||gallery
++ if(prevMode!==D.mode){
++  enter=0;prevMode=D.mode
++  if(movie)D.clock=0
++ }
++ enter+=seconds;wave+=seconds;swirl+=seconds
++ if(previous!==D.selected||portrait!==D.portrait){
++  wave=0;previous=D.selected;portrait=D.portrait
++ }
++ if(movie)D.clock+=seconds
++ const t=movie?D.clock:0
++ const strike=2.58,total=8.65
++ const shade=movie?ramp(0,.85,t)*(1-ramp(5.9,8.62,t)):0
++ const impact=movie?ramp(2.55,2.73,t)*(1-ramp(6.93,8.65,t)):0
++ const pop=movie?exp(-(((t-strike)/.177)**2)):0
++ const finale=ramp(4.15,5.2,t)*(1-ramp(7.1,8.6,t))
++ const tone=hit?pink:teal
++ const pull=movie?ramp(.03,1.06,t)*(1-ramp(7.25,total,t)):gallery?1:0
++ const narrow=innerWidth/innerHeight<.83
++ const w=innerWidth,h=innerHeight
++ if(active){
++  if(camera.view?.enabled){
++    const v=camera.view
++    camera.setViewOffset(v.fullWidth*(1-pull)+w*pull,v.fullHeight*(1-pull)+h*pull,v.offsetX*(1-pull),v.offsetY*(1-pull),w,h)
++  }
++  baseCam.copy(camera.position)
++  look.copy(camera.getWorldDirection(V())).multiplyScalar(baseCam.length()).add(baseCam)
++  if(gallery){
++    const turn=sin(time*.38)*.21+pointer.x*.54
++    close(hero.at,hero.angle,narrow?7.1:6.45,3.21+pointer.y*.5,turn,hero.id==="Tobias"?2.28:2.10)
++  }else{
++    const z=ramp(.65,2.33,t)
++    const toHero=ramp(3.95,5.25,t)
++    const back=ramp(hit?3.18:5.21,hit?5.3:6.6,t)
++    const turn=.42-.55*ramp(1.6,4.1,t)
++    close(named.at,named.angle,narrow?7.7:6.25,3.28,turn,2.36)
++    pose.lerp(V(1.8,8.4,10.8),1-z);aim.lerp(V(0,2.64,0),1-z)
++    if(!hit&&toHero>0){
++      const a=merlin.angle+.05+.38*(1-toHero)
++      const d=narrow?8.2:6.5
++      pose.lerp(merlin.at.clone().add(V(-cos(a)*d,3.85,-sin(a)*d)),toHero)
++      aim.lerp(point.clone().setY(2.51),toHero)
++    }
++    const az=(hit?-.47:.43)*(1-ramp(4,7.6,t))
++    const dist=narrow?21:14.8
++    pose.lerp(V(sin(az)*dist,6.35,cos(az)*dist),back)
++    aim.lerp(V(0,3.52,0),back)
++    pose.y+=.06*pop*cos(56*t)
++  }
++  camera.position.lerp(pose,pull);look.lerp(aim,pull);camera.lookAt(look)
++  camera.fov=camera.fov*(1-pull)+(gallery?45:48)*pull
++  camera.updateProjectionMatrix();camera.updateMatrixWorld()
++ }
++ const choose=D.mode==='guess'&&D.selected
++ const marked=list.find(x=>x.id===choose)
++ for(let i=0;i<list.length;i++){
++   const s=list[i],g=s.figure.group,{face,eyes,wave:arm,other}=g.userData
++   const select=s===marked,showcase=gallery&&hero===s,focus=movie&&s===named
++   const highlight=!hit&&movie&&s===merlin?ramp(3.86,4.53,t)*(1-ramp(5.6,6.45,t)):0
++   const joy=movie&&(['Wren','Bram','Ansel'].includes(s.id)===hit)
++   const hop=joy?max(0,sin((t-5.58-i*.12)*6.4))*ramp(5.5,5.7,t)*(1-ramp(7.38,8.4,t)):0
++   const jump=select&&wave<.62?sin(PI*wave/.62):0
++   const phase=time*1.3+i*2.28
++   const blink=exp(-pow((time%4.5-(.5+i*.53))/.068,2))
++   for(const eye of eyes)eye.scale.y=.037*(1-.91*blink)
++   face.rotation.set(-.08+.055*sin(phase)-.12*jump+.18*pop*(focus?1:0),.17*sin(phase*.48)+(showcase?pointer.x*.28:0),.06*sin(phase*.71)+jump*.17)
++   const greeting=showcase?(.5+.5*sin(wave*9))*exp(-wave*.52):0
++   arm.rotation.x=-.06+.08*cos(phase)-.72*(jump+hop+greeting)
++   arm.rotation.z=.08+1.15*jump+1.55*hop+(showcase?1.8+.72*greeting:0)+1.36*highlight
++   other.rotation.z=-.08-1.56*hop-1.3*highlight
++   g.position.y+=.46*jump+.68*hop+.42*highlight
++   g.rotation.z=.022*sin(phase)+.12*hop
++   if(select)g.rotation.y+=.34*Math.sign(s.at.x)*ramp(0,.36,wave)
++   if(showcase)g.rotation.y+=sin(time*.37)*.17
++   if(focus&&hit){
++    const vanish=ramp(2.79,3.96,t)*(1-ramp(7.44,8.45,t))
++    g.rotation.y+=vanish*tau;g.position.y+=vanish*2
++    g.scale.multiplyScalar(max(.001,1-vanish))
++   }
++   if(focus&&!hit)g.rotation.z+=sin((t-strike)*12)*max(0,1-(t-strike))*.32*(t>strike?1:0)
++ }
++ group.visible=movie
++ const fill=gallery?hero.at:movie?(t>4&&!hit?merlin.at:named.at):marked?.at
++ light.intensity=fill?(gallery?6:movie?7+15*pop:6):0
++ if(fill)light.position.copy(fill).multiplyScalar(.54).setY(3.48)
++ light.color.copy(gallery?c(0xffdfb6):movie&&t>strike?tone:c(0xffba97))
++ big.color.copy(tone);big.intensity=finale*46+pop*70;big.position.set(0,5,0)
++ cool.intensity=1.11-.82*shade+.54*impact+(gallery?.5:0)
++ front.intensity=1.62-shade*.8
++ moonLight.color.copy(sun).lerp(tone,impact*.83);moonLight.intensity=2.3+impact*1.5
++ scene.fog.color.copy(fogBase).lerp(c(hit?0x67153e:0x11648c),impact)
++ ringMat.color.copy(gold).lerp(tone,impact)
++ pale.color.copy(c(0xf4cc86)).lerp(tone,impact)
++ specks.rotation.y=time*.012
++ fire.object.scale.multiplyScalar(1-.66*shade+.7*finale)
++ fire.light.intensity*=1-.86*shade
++ if(!movie)return
++ if(reduced.matches){D.end();return}
++ const cue=t<strike?0:t<4.36?1:t<5.77?2:3
++ if(D.cue!==cue){D.cue=cue;play(['suspense','assassin-strike',hit?'quest-fail':'constellation',hit?'evil-wins':'good-wins'][cue])}
++ D.changed([D.target+' is named',hit?'Merlin is found':D.target+' fooled you',hit?'The spell is broken':'Mira was Merlin',hit?'Evil wins':'Good wins'][cue],clamp(t/total))
++ const path=flight(t,pos,point,hit)
++ charm.position.copy(path);charm.quaternion.copy(camera.quaternion);charm.rotateZ(t*2.55)
++ charm.scale.setScalar((.73+.28*sin(t*8)**2)*ramp(0,.32,t)*(1-ramp(hit?2.59:4.41,hit?2.95:4.69,t)))
++ corona.material.color.copy(t<strike?pink:tone)
++ const breakAt=hit?2.62:4.57
++ const first=t<3.65;seal.position.copy(first?pos:point).addScaledVector(first?named.at:merlin.at,.14)
++ seal.quaternion.copy(camera.quaternion);seal.rotateZ(t*.42)
++ seal.scale.setScalar(first?ramp(1.34,2.34,t)*(1-ramp(2.59,2.85,t)):(hit?0:1)*ramp(4.08,4.62,t)*(1-ramp(5.52,6.25,t)))
++ bubble.visible=!hit&&t>2.37&&t<3.93
++ bubble.position.copy(pos).setY(2.16);bubble.scale.setScalar(1.96+.3*pop)
++ bubble.material.uniforms.phase.value=ramp(2.37,2.6,t)*(1-ramp(3.15,3.93,t))
++ for(let i=0;i<pulses.length;i++){
++  const age=t-strike-i*.23
++  const o=pulses[i];o.visible=age>=0&&age<2.6;o.position.copy(pos).setY(1.25+i*.19)
++  o.rotation.x=PI/2;o.scale.setScalar(.1+max(age,0)*4.65)
++  o.material.opacity=.9*(1-ramp(.14,2.6,age));o.material.color.copy(tone)
++ }
++ let n=0
++ for(let i=0;i<168;i++){
++  const s=sparks[i],u=t-s.delay*1.3
++  if(u<0||u>(hit?2.6:4.48))continue
++  scratch.position.copy(flight(u,pos,point,hit)).add(V(cos(s.seed),s.u,sin(s.seed)).multiplyScalar(s.delay*.64))
++  scratch.rotation.set(s.seed,t*4,0);scratch.scale.setScalar(s.v*.055);scratch.updateMatrix()
++  trail.setMatrixAt(n,scratch.matrix);trail.setColorAt(n++,i%3===0?gold:u<strike?pink:tone)
++ }
++ trail.count=n;trail.instanceMatrix.needsUpdate=true;if(trail.instanceColor)trail.instanceColor.needsUpdate=true
++ let count=0
++ for(let i=0;i<sparks.length;i++){
++  const s=sparks[i]
++  const fireworks=t>5.31
++  const age=t-(fireworks?5.31+(i%4)*.36:breakAt)-s.delay*(fireworks?.44:.47)
++  if(age<0||age>2.45)continue
++  const speed=(fireworks?1.75:1)*s.speed,radial=speed*Math.sqrt(1-s.u*s.u)
++  const d=(1-exp(-age*1.2))*(fireworks?1:.8)
++  if(fireworks)scratch.position.set([-4,4,-1,2][i%4],6.5+s.h,-3.8)
++  else scratch.position.copy(hit?pos:point)
++  scratch.position.x+=cos(s.angle)*radial*d
++  scratch.position.y+=s.u*speed*d+1.2*age-1.18*age**2
++  scratch.position.z+=sin(s.angle)*radial*d
++  scratch.rotation.set(s.seed+age*4,s.angle+2*age,s.u*age*6)
++  const size=(.02+s.v*.075)*(fireworks||hit?1:.58)*(1-ramp(.52,2.29,age))*(1-ramp(7.6,8.57,t))
++  scratch.scale.set(size*.56,size*(hit&&!fireworks?3.3:1.66),size*.55)
++  scratch.updateMatrix();shards.setMatrixAt(count,scratch.matrix);shards.setColorAt(count++,i%5===0?gold:i%7===0?c(0xffefe3,1.6):tone)
++ }
++ shards.count=count;shards.instanceMatrix.needsUpdate=true;if(shards.instanceColor)shards.instanceColor.needsUpdate=true
++ moon.visible=hit&&t>3.8
++ moon.position.set(0,8.25,-7);moon.quaternion.copy(camera.quaternion)
++ moon.scale.setScalar(2.25*finale);solar.rotation.z=t;solar.scale.setScalar(1+.02*sin(7*t))
++ if(t>=total)D.end()
++ }
++}
+diff --git b/src/meadow.ts b/src/meadow.ts
+new file mode 100644
+index 0000000..960a44c
+--- /dev/null
++++ b/src/meadow.ts
+@@ -0,0 +1,113 @@
++import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js"
++import * as T from 'three'
++import {glowSprite,glowTexture,seededRandom,fbm2} from './components/three/kit'
++import {pine,castle} from './components/three/props'
++const tau=Math.PI*2
++export function meadow({scene,p,table,bin,keep,moonLight,front}){
++ const r=seededRandom(981),m=new T.Object3D(),tex=glowTexture(bin,1.8)
++ const standard=(color,props={})=>new T.MeshStandardMaterial({color,roughness:.78,...props})
++ const basic=(color,props={})=>new T.MeshBasicMaterial({color,...props})
++ const add=(g,mat,x,y,z,parent=scene)=>{let o=new T.Mesh(g,mat);o.position.set(x,y,z);parent.add(o);return o}
++ const ring=(rad,y,t,mat,parent=table)=>{let a=add(new T.TorusGeometry(rad,t,9,128),mat,0,y,0,parent);a.rotation.x=Math.PI/2;return a}
++ const brass=standard(0xaa7852,{metalness:.24,emissive:0x402510}),slate=standard(0x454f87),pale=basic(0xf5c685)
++ const cool=new T.HemisphereLight(0xfff2ec,0xc1b1fb,1.19)
++ scene.add(cool)
++ moonLight.color.set(0x91caff);moonLight.intensity=2.5;moonLight.position.set(3,9,-9)
++ scene.fog.color.set(0x283b80);scene.fog.density=.022
++ keep.position.set(10.7,.15,-23);keep.scale.setScalar(1.39)
++ keep.rotation.y=-.4
++ const hill=add(new T.SphereGeometry(1,52,27),standard(0x152957),10.8,-3.6,-24);hill.scale.set(9,4.7,7)
++ const rim=ring(3.59,1.065,.09,slate)
++ ring(3.672,.94,.035,brass);ring(3.85,.28,.038,brass)
++ ring(3.35,1.116,.016,brass);ring(2.82,1.119,.013,pale);ring(1.23,1.121,.024,brass)
++ ring(4.45,.184,.033,slate)
++ const inlay=new T.InstancedMesh(new T.OctahedronGeometry(1,0),pale,84)
++ for(let i=0;i<84;i++){
++  const a=i/84*tau+Math.PI/2
++  m.position.set(3.19*Math.cos(a),1.13,3.19*Math.sin(a));m.rotation.set(0,-a,0)
++  m.scale.set(i%12?.049:.173,.012,i%12?.025:.099);m.updateMatrix();inlay.setMatrixAt(i,m.matrix)
++ }
++ table.add(inlay)
++ const shadow=basic(0x010414,{transparent:true,depthWrite:false,map:tex,opacity:.96})
++ function shade(x,z,w,d){
++  const o=add(new T.PlaneGeometry(w,d),shadow,x,.023,z);o.rotation.x=-Math.PI/2
++ }
++ shade(0,0,13,13)
++ const map=scene.children.find(o=>o.isMesh&&o.geometry.type==='PlaneGeometry'&&o.geometry.parameters.width===180)
++ const pos=map.geometry.attributes.position
++ for(let j=0;j<pos.count;j++){
++  const d=Math.hypot(pos.getX(j),pos.getZ(j))
++  pos.setY(j,d<8?0:d>10?-5:-1*(d-8)**2*1.2)
++ }
++ map.geometry.computeVertexNormals()
++ const garden=new T.Group();scene.add(garden)
++ const fern=new T.ConeGeometry(.05,.35,5,1)
++ fern.translate(0,.175,0)
++ const batch=(geo,mat,count,fn)=>{
++  const mesh=new T.InstancedMesh(geo,mat,count)
++  for(let i=0;i<count;i++){
++   m.rotation.set(0,0,0);m.scale.setScalar(1)
++   const clr=fn(i);m.updateMatrix();mesh.setMatrixAt(i,m.matrix)
++   if(clr!==undefined)mesh.setColorAt(i,new T.Color(clr))
++  }
++  garden.add(mesh);return mesh
++ }
++ const points=Array.from({length:580},()=>{let a=tau*r(),radius=6.91+r()*1.49;return [radius*Math.cos(a),radius*Math.sin(a),r()]})
++ batch(fern,standard(0xffffff),points.length*6,i=>{
++  let [x,z,s]=points[Math.floor(i/6)]
++  m.position.set(x+r()*.14,-.058,z+r()*.14);m.scale.setScalar(.46+s*1.15);m.rotation.set(r()-.5,r()*6,r()*1.4-.7)
++  return [0x326668,0x386459,0x438575,0x204661][i%4]
++ })
++ batch(new T.IcosahedronGeometry(.038,1),standard(0xffffff,{emissive:0x331426}),250,i=>{
++ const [x,z,s]=points[i];m.position.set(x,.14+s*.25,z);m.scale.setScalar(.46+r()*.86);return [0xe696c2,0x9fa8ff,0xf9ca7b,0xccc1fa][i%4]
++ })
++ batch(new T.IcosahedronGeometry(1,1),standard(0xffffff),235,i=>{
++ let a=tau*r(),d=4.71+r()*3.3
++ m.position.set(d*Math.cos(a),.01,d*Math.sin(a));m.rotation.y=a;m.scale.set(.03+r()*.125,r()*.07,.03+r()*.12)
++ return [0x445883,0x353965,0x61729a][i%3]
++ })
++ for(let j=0;j<7;j++){
++  let a=tau*j/7+Math.PI/2
++  shade(5.47*Math.cos(a),5.47*Math.sin(a),4.8,4.8)
++ }
++ const lampMat=basic(new T.Color(0xffc86d).multiplyScalar(1.9))
++ for(let j=0;j<14;j++){
++ const a=(j+.5)/14*tau+Math.PI/2,x=7.55*Math.cos(a),z=7.55*Math.sin(a)
++ add(new T.CylinderGeometry(.14,.21,.19,18),brass,x,.05,z)
++ add(new T.CylinderGeometry(.104,.12,.28,14),lampMat,x,.28,z)
++ add(new T.ConeGeometry(.182,.21,10),brass,x,.52,z)
++ const glow=glowSprite(bin,tex,new T.Color(0xffa74f),1.98,.68);glow.position.set(x,.31,z);scene.add(glow)
++ }
++ for(let i=0;i<57;i++){
++ const a=i/57*tau,rr=11+r()*7
++ if(Math.abs(a-5.03)<.35)continue
++ const tr=pine(bin,p,3.4+r()*4.5,i+2);tr.name="pine";tr.position.set(rr*Math.cos(a),-5.05,rr*Math.sin(a));tr.scale.x=tr.scale.z=.76;scene.add(tr)
++ }
++
++ const buckets=new Map()
++ for(const g of [...scene.children]){
++ if(g.name!=='pine')continue
++ g.updateMatrixWorld()
++ for(const part of g.children){const key=part.material.color.getHex()
++ if(!buckets.has(key))buckets.set(key,[])
++ buckets.get(key).push(part.geometry.clone().applyMatrix4(part.matrixWorld))}
++ scene.remove(g)
++ }
++ for(const [key,geo] of buckets){
++ const merged=mergeGeometries(geo);for(const g of geo)g.dispose()
++ add(merged,standard(key,{flatShading:false}),0,0,0)
++ }
++ const distant=basic(0x283872)
++ batch(new T.SphereGeometry(1,30,18),distant,48,i=>{
++ const a=tau*i/48; m.position.set(46*Math.cos(a),-10,46*Math.sin(a));m.scale.set(10,10+r()*6,10)
++ })
++ const stars=[]
++ for(let i=0;i<850;i++){
++ const a=r()*tau,rr=10+r()*15
++ stars.push(rr*Math.cos(a),r()*15-.8,rr*Math.sin(a))
++ }
++ const starGeo=new T.BufferGeometry();starGeo.setAttribute('position',new T.Float32BufferAttribute(stars,3))
++ const specks=new T.Points(starGeo,new T.PointsMaterial({color:0xc5ddff,size:.066,map:tex,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));scene.add(specks)
++ const light=glowSprite(bin,tex,new T.Color(0x828cff),20,.37);light.position.set(9,6,-24);scene.add(light)
++ return {cool,pale,specks,tex}
++}
+diff --git b/src/preview.css b/src/preview.css
+new file mode 100644
+index 0000000..549341f
+--- /dev/null
++++ b/src/preview.css
+@@ -0,0 +1,58 @@
++body{overflow:hidden}
++#preview{position:relative;z-index:1;flex:1}
++.game-ui{transition:opacity .39s ease}
++.game-ui[inert]{opacity:0;pointer-events:none}
++.cut,.failure{position:fixed;inset:0;z-index:55;display:grid;place-items:center;background:linear-gradient(#02061f88,transparent 23%,transparent 66%,#020418ee);color:var(--ink)}
++.failure{background:#0a1030;padding:16px}
++.exit,.inspect{position:fixed;z-index:40;left:32px;bottom:25px;min-height:44px;padding:8px 18px;font-size:15px}
++.exit{bottom:auto;top:24px}
++.inspect svg{color:var(--accent)}
++.caption,.portraits{position:absolute;bottom:8%;text-align:center;width:100%;padding:0 22px;text-shadow:0 2px 20px #010322}
++.caption h2,.portraits h2{font:500 clamp(30px,4vw,64px)/1.12 var(--display-font);letter-spacing:-.03em}
++.caption h2{animation:spoke .5s both}
++@keyframes spoke{from{opacity:0;transform:translateY(8px)}}
++.progress{position:absolute;bottom:0;left:0;height:3px;width:100%;background:var(--accent);transform-origin:left}
++.portraits{display:flex;align-items:center;justify-content:center;gap:24px}
++.portraits div{min-width:170px}
++.portraits p{color:var(--ink-muted);margin-top:8px}
++.portraits button{display:grid;place-items:center;border-radius:50%;width:48px;height:48px;cursor:pointer;background:var(--surface);border:1px solid var(--line-strong)}
++.portraits button:first-child{rotate:180deg}
++.portraits button:hover{border-color:var(--accent)}
++.sl-soundtoggle{top:22px;right:calc(28rem + 20px)}
++#preview:is([data-mode=movie],[data-mode=explore])~.sl-soundtoggle{right:22px}
++.sl-panel.sl-sheet{background:linear-gradient(155deg,#1b2963f5,#10193ff5);border-color:#5966a6a1;box-shadow:0 20px 80px #02092355,inset 0 1px #b3caff26}
++.sl-team-row{background:#101941;min-height:48px}
++.sl-team-row[data-named=true]{background:#391f3a}
++.sl-team-row:hover{background-color:#253674}
++.sl-name-tag{background:#121d49eb;box-shadow:0 2px 8px #06092280;border-color:#6577b6ad;padding:.2rem .64rem}
++.sl-seat-tag:has([data-status=named]){border-color:var(--evil);box-shadow:0 0 17px #e8796744}
++@media(min-width:1024px){
++ .sl-table-focus{top:176px;bottom:36px}
++ .sl-sheet>[data-step-panel]{min-height:0}
++ [data-candidates]{margin-top:14px;gap:9px}
++ [data-step-panel] p{line-height:1.47}
++ .sl-sheet{max-height:calc(100dvh - 48px)}
++}
++@media(max-width:1023px){
++ .sl-soundtoggle{top:9px;right:12px}
++ .inspect{top:60px;bottom:auto;right:13px;left:auto;font-size:13px;padding:6px 11px}
++ .inspect svg{display:none}
++ .sl-table-focus{bottom:calc(var(--slot-bottom) + 3px)}
++ .sl-sheet [data-step-panel] p:nth-of-type(2){display:none}
++ .sl-sheet [data-step-panel] h2{display:none}
++ .sl-sheet [data-step-panel]{padding-top:7px}
++ .sl-sheet .sl-team-row{min-height:44px}
++ .sl-name-tag{font-size:12px;padding:2px 7px}
++ .sl-seat-tag__status span{display:none}
++ .exit{top:10px;left:12px}
++ .portraits{gap:8px}
++}
++.trail{display:none}
++@media(min-width:1024px) and (min-height:714px){
++ .trail{display:flex;justify-content:space-around;position:relative;padding:14px 0 16px;color:var(--ink-muted);font-size:13px;font-weight:700;border-bottom:1px dashed var(--line)}
++ .trail:before{position:absolute;content:'';top:33px;left:10%;right:10%;height:1px;background:#6a7ece}
++ .trail>div{z-index:1;text-align:center}
++ .trail span{display:grid;place-items:center;width:39px;height:39px;border-radius:100%;background:#10183b;border:1px solid var(--line-strong);margin:0 auto 6px;font-size:21px}
++ .trail span[data-face=success]{background:#1d444a;border-color:var(--success);color:var(--success)}
++ .trail span[data-face=fail]{background:#412138;border-color:var(--fail);color:var(--fail)}
++}
+diff --git b/src/preview.tsx b/src/preview.tsx
+new file mode 100644
+index 0000000..adfd2c9
+--- /dev/null
++++ b/src/preview.tsx
+@@ -0,0 +1,62 @@
++import './styles/app.css'
++import {useState,useEffect,useRef} from 'react'
++import {createRoot} from 'react-dom/client'
++import {Stage} from './components/stage/stage'
++import {StageProvider,useStageStatus} from './components/stage/stage-context'
++import {SoundToggle} from './components/ui/sound-toggle'
++import {EndScreen} from './components/table/end-screen'
++import {IconStar,IconArrowRight} from './components/ui/icons'
++import {useAmbience,play} from './client/sound'
++
++import './preview.css'
++import {director} from './director'
++const cast=[
++ ['Wren','female honey indigo circlet star','assassin'],
++ ['Ansel','male bronze moss cap leaf','minion'],
++ ['Mira','female peach rose hood moon','merlin'],
++ ['Tobias','male umber plum wizard sun','servant'],
++ ['Isolde','female bronze white circlet key','percival'],
++ ['Kay','male honey amber helm star','servant'],
++ ['Bram','male porcelain river cap moon','morgana']
++]
++const players=cast.map(([name,look],i)=>{const [body,skin,cloak,headwear,emblem]=look.split(' ');return {id:name,name,avatar:{body,skin,cloak,headwear,emblem},isHost:!i,ready:true,connected:true}})
++const roles=Object.fromEntries(cast.map(([name,_,role])=>[name,role]))
++const candidates=['Mira','Tobias','Isolde','Kay']
++const teams=[['Wren','Mira'],['Ansel','Kay','Tobias'],['Tobias','Mira','Kay'],['Mira','Isolde','Bram','Kay']]
++const base={stage:'game',code:'VALE',players,settings:{optionalRoles:['percival','morgana'],turnTimer:null,ladyOfTheLake:false},you:{id:'Wren',isHost:true,role:'assassin',alignment:'evil',knowledge:{kind:'evil',allyIds:['Ansel','Bram']},ladyResults:[]},quests:[2,3,3,4,4].map((teamSize,i)=>({teamSize,failsRequired:i===3?2:1,status:i===4?'upcoming':i===1?'fail':'success',team:teams[i],failCount:i===4?undefined:i===1?1:0})),questIndex:3,leaderId:'Tobias',rejections:0,score:{good:3,evil:1},proposals:teams.map((team,i)=>({team,leaderId:cast[i][0],questIndex:i,approved:true,votes:Object.fromEntries(cast.map(([n],j)=>[n,(i+j)%4?'approve':'reject']))})),ladyHolderId:null,ladyLog:[],turn:null,timeouts:[]}
++function Preview(){
++ const [mode,show]=useState('guess'), [target,choose]=useState(''),[version,renew]=useState(0),[line,caption]=useState(''),[seat,inspect]=useState(2)
++ const status=useStageStatus(), progress=useRef<HTMLDivElement>(null)
++ useAmbience(true)
++ const done=mode==='result',movie=mode==='movie',explore=mode==='explore'
++ const phase=done?{name:'game_over',roles,assassinTargetId:target,reason:target==='Mira'?'merlin_assassinated':'merlin_survived',winner:target==='Mira'?'evil':'good'}:{name:'assassination',assassinId:'Wren',candidateIds:candidates}
++ function reset(){director.mode='guess';director.target='';director.selected='';choose('');show('guess');renew(x=>x+1)}
++ function finish(){director.mode='result';show('result')}
++ function run(name:string){
++  const still=matchMedia('(prefers-reduced-motion: reduce)').matches
++  choose(name);director.target=name;director.selected=name;director.clock=0;director.cue=-1;director.mode=still?'result':'movie'
++  caption(name+' is named');show(director.mode);if(still)play(name==='Mira'?'evil-wins':'good-wins')
++ }
++ director.changed=(n,t)=>{caption(n);if(progress.current)progress.current.style.transform='scaleX('+t+')'}
++ director.end=finish
++ useEffect(()=>{window.dispatchEvent(new Event("portrait"))},[mode,seat]);
++ const client={act:async a=>{run(a.targetId);return true},reset,replay:()=>run(target),other:()=>run(target==='Mira'?'Tobias':'Mira')}
++ function profile(i:number){const next=(i+cast.length)%cast.length;director.portrait=cast[next][0];inspect(next)}
++ function look(){profile(seat);director.mode='explore';show('explore')}
++ const close=()=>{director.mode=target?'result':'guess';show(director.mode)}
++ useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){if(movie)finish();if(explore)close()}if(explore&&e.key==='ArrowRight')profile(seat+1);if(explore&&e.key==='ArrowLeft')profile(seat-1)};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[mode,seat])
++ return <div id="preview" data-mode={mode}>
++ <div className="game-ui" inert={movie||explore}>
++ <EndScreen key={version} view={{...base,phase}} phase={phase} client={client} reveal={null} error={null}/>
++ </div>
++ {status==='failed'&&<div className="failure">This preview needs WebGL 2. Enable hardware acceleration in Chrome to see the table.</div>}
++ {!movie&&!explore&&<button className="inspect sl-btn sl-btn--ghost" onClick={look}><IconStar size={15}/>Meet the players</button>}
++ {movie&&<div className="cut">
++ <button className="exit sl-btn sl-btn--ghost" onClick={finish}>Skip <IconArrowRight size={16}/></button>
++ <div className="caption" aria-live="polite"><h2 key={line}>{line}</h2></div><div className="progress" ref={progress}/>
++ </div>}
++ {explore&&<div className="cut gallery"><button className="exit sl-btn sl-btn--ghost" onClick={close}>Back to table</button>
++ <div className="portraits"><button aria-label="Previous player" onClick={()=>profile(seat-1)}><IconArrowRight size={22}/></button><div><h2>{cast[seat][0]}</h2><p>{seat+1} of 7</p></div><button aria-label="Next player" onClick={()=>profile(seat+1)}><IconArrowRight size={22}/></button></div></div>}
++ </div>
++}
++createRoot(document.getElementById('root')!).render(<div data-app-shell="" className="bg-canvas font-body text-ink relative isolate flex min-h-dvh flex-1 flex-col"><StageProvider><Stage/><Preview/></StageProvider><SoundToggle/></div>)
+diff --git a/src/styles/fonts.css b/src/styles/fonts.css
+index 562c771..f6421c2 100644
+--- a/src/styles/fonts.css
++++ b/src/styles/fonts.css
+@@ -1,7 +1,3 @@
+-@import "@fontsource-variable/fraunces/full.css";
+-@import "@fontsource-variable/nunito-sans/wght.css";
+-
+-:root {
+-  --font-fraunces: "Fraunces Variable";
+-  --font-nunito-sans: "Nunito Sans Variable";
+-}
++@font-face{font-family:Fraunces;src:url(../../display.woff2);font-weight:100 900}
++@font-face{font-family:Nunito;src:url(../../body.woff2);font-weight:100 900}
++:root{--font-fraunces:Fraunces;--font-nunito-sans:Nunito}

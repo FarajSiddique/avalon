@@ -132,13 +132,13 @@ export function ControllerScreen({
         className="flex flex-1 flex-col justify-center gap-4"
         data-controller-action=""
       >
-        {held.holding ? null : (
+        {held.holding || held.answer ? null : (
           <p className="sl-eyebrow">{stepEyebrow(view)}</p>
         )}
         {action}
       </section>
 
-      <footer className="flex flex-col gap-3">
+      <footer className="sl-panel flex flex-col gap-2 px-3 pt-3 pb-1">
         <div className="flex">
           <RolePeek view={view} />
         </div>

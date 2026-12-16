@@ -11,7 +11,7 @@ export const EYES_UP = "Eyes on the big screen.";
 export const TABLE_HERE_LABEL = "Show the table here";
 
 export const TABLE_HERE_NOTE =
-  "For a player who cannot see the big screen. This phone shows the whole table, its reveals and its sound.";
+  "For a player who cannot see the big screen: this phone shows the whole table.";
 
 function capitalised(line: string): string {
   return `${line.charAt(0).toUpperCase()}${line.slice(1)}`;

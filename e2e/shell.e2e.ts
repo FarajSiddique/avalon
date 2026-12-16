@@ -98,11 +98,13 @@ test.describe("with the scene", () => {
       STAGE,
     );
     const sound = page.getByRole("button", { name: "Sound" });
+    const soundSwitch = page.getByRole("switch", { name: "Sound" });
 
-    await expect(sound).toHaveAttribute("aria-pressed", "false");
+    await expect(sound).toContainText("Off");
     expect(audio).toEqual([]);
     await sound.click(STAGE);
-    await expect(sound).toHaveAttribute("aria-pressed", "true", STAGE);
+    await soundSwitch.click(STAGE);
+    await expect(soundSwitch).toHaveAttribute("aria-checked", "true", STAGE);
     expect(
       await page.evaluate(
         (key) => localStorage.getItem(key),

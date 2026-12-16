@@ -238,6 +238,15 @@ export function IconSound(props: IconProps) {
   );
 }
 
+export function IconSoundLow(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 9.6h3.2L12 5.6v12.8l-4.8-4H4z" />
+      <path d="M15.4 9.2a4 4 0 0 1 0 5.6" />
+    </Icon>
+  );
+}
+
 export function IconSoundOff(props: IconProps) {
   return (
     <Icon {...props}>

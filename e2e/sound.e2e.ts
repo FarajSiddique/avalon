@@ -8,6 +8,7 @@ declare global {
       loudest: (ms: number) => Promise<number>;
     };
     __hidden?: boolean;
+    __cues?: Array<string>;
   }
 }
 
@@ -115,25 +116,27 @@ test("sound is silent until switched on, plays in the room, and stops on mute, r
   await page.addInitScript({ content: TAP });
   await createRoom(page, "Wren");
   const sound = page.getByRole("button", { name: "Sound", exact: true });
+  const soundSwitch = page.getByRole("switch", { name: "Sound" });
 
   expect(await contexts(page)).toBe(0);
 
   await sound.click();
-  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  await soundSwitch.click();
+  await expect(soundSwitch).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => loudest(page, 400)).toBeGreaterThan(0.02);
   await page.waitForTimeout(1500);
   expect(await loudest(page, 2000)).toBeGreaterThan(0.002);
 
-  await sound.click();
-  await expect(sound).toHaveAttribute("aria-pressed", "false");
+  await soundSwitch.click();
+  await expect(soundSwitch).toHaveAttribute("aria-checked", "false");
   await page.waitForTimeout(300);
   expect(await loudest(page, 1000)).toBe(0);
 
-  await sound.click();
+  await soundSwitch.click();
   await expect.poll(() => loudest(page, 400)).toBeGreaterThan(0.02);
 
   await page.reload();
-  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  await expect(sound).toContainText("100%");
   await page.waitForTimeout(1000);
   expect(await contexts(page)).toBe(0);
 
@@ -155,4 +158,67 @@ test("sound is silent until switched on, plays in the room, and stops on mute, r
     .click();
   await page.waitForTimeout(2500);
   expect(await loudest(page, 1000)).toBeLessThan(0.0005);
+});
+
+test("the volume slider sets how loud it is, makes no sound of its own, and is remembered", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser);
+
+  await page.addInitScript({ content: TAP });
+  await page.addInitScript(() => {
+    window.__cues = [];
+    window.addEventListener("avalon:cue", (event) => {
+      if (
+        "detail" in event &&
+        typeof event.detail === "object" &&
+        event.detail !== null &&
+        "cue" in event.detail
+      ) {
+        window.__cues?.push(String(event.detail.cue));
+      }
+    });
+  });
+  await createRoom(page, "Wren");
+  const sound = page.getByRole("button", { name: "Sound", exact: true });
+  const soundSwitch = page.getByRole("switch", { name: "Sound" });
+  const volume = page.getByRole("slider", { name: "Volume" });
+  const cues = () => page.evaluate(() => window.__cues?.length ?? 0);
+
+  await sound.click();
+  await expect(volume).toBeVisible();
+  await expect(volume).toHaveValue("100");
+  await soundSwitch.click();
+  await expect.poll(() => loudest(page, 400)).toBeGreaterThan(0.02);
+  await page.waitForTimeout(1500);
+  const full = await loudest(page, 2000);
+
+  const before = await cues();
+
+  await volume.fill("40");
+  await expect(sound).toContainText("40%");
+  await page.waitForTimeout(300);
+  const quiet = await loudest(page, 2000);
+
+  expect(await cues()).toBe(before);
+  expect(quiet).toBeGreaterThan(0);
+  expect(quiet).toBeLessThan(full * 0.3);
+
+  await volume.fill("0");
+  await expect(soundSwitch).toHaveAttribute("aria-checked", "false");
+  await expect(sound).toContainText("Off");
+  await page.waitForTimeout(300);
+  expect(await loudest(page, 1000)).toBe(0);
+  expect(await cues()).toBe(before);
+
+  await soundSwitch.click();
+  await expect(soundSwitch).toHaveAttribute("aria-checked", "true");
+  await expect(volume).toHaveValue("40");
+
+  await page.keyboard.press("Escape");
+  await expect(volume).toBeHidden();
+  await expect(sound).toBeFocused();
+
+  await page.reload();
+  await expect(sound).toContainText("40%");
 });

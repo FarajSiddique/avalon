@@ -82,6 +82,13 @@ export async function continueFrom(page: Page, card: string): Promise<void> {
   await expect(page.locator(card)).toHaveCount(0, STAGE_TIMEOUT);
 }
 
+export async function continueFromAll(
+  pages: ReadonlyArray<Page>,
+  card: string,
+): Promise<void> {
+  await Promise.all(pages.map((page) => continueFrom(page, card)));
+}
+
 export interface TableSetup {
   names?: ReadonlyArray<string>;
   beforeStart?: (
@@ -218,11 +225,12 @@ export async function questTableKeeping(
       await act(seat, { type: "vote", vote });
     }
 
-    for (const phone of phones) {
-      if (!keepOpen.includes(phone)) {
-        await continueFrom(phone.scene, "[data-vote-reveal]");
-      }
-    }
+    await continueFromAll(
+      phones.flatMap((phone) =>
+        keepOpen.includes(phone) ? [] : [phone.scene],
+      ),
+      "[data-vote-reveal]",
+    );
   };
 
   const confirmAll = async () => {

@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { continueFrom, questTableKeeping, round } from "./quest-table";
-import { closePlayers, STAGE_TIMEOUT } from "./room-helpers";
+import {
+  continueFrom,
+  continueFromAll,
+  questTableKeeping,
+  round,
+} from "./quest-table";
+import { closePlayers, holdClock, STAGE_TIMEOUT } from "./room-helpers";
 
 test.afterEach(closePlayers);
 
@@ -28,17 +33,23 @@ test("a seat still on the last quest result when the host resets sees the end sc
 
   for (const [index, partners] of teams.entries()) {
     await voteOn([evil, ...partners], "approve");
+
+    if (index === teams.length - 1) {
+      await holdClock(late.scene);
+    }
+
     await act(evil, { type: "play_card", card: "fail" });
 
     for (const partner of partners) {
       await act(partner, { type: "play_card", card: "success" });
     }
 
-    for (const phone of phones) {
-      if (phone === host || index < 2) {
-        await continueFrom(phone.scene, "[data-quest-reveal]");
-      }
-    }
+    await continueFromAll(
+      phones.flatMap((phone) =>
+        phone === host || index < 2 ? [phone.scene] : [],
+      ),
+      "[data-quest-reveal]",
+    );
   }
 
   expect((await now()).phase?.name).toBe("game_over");
@@ -58,6 +69,7 @@ test("a seat still on the last quest result when the host resets sees the end sc
     STAGE_TIMEOUT,
   );
 
+  await lateScene.clock.resume();
   await continueFrom(lateScene, "[data-quest-reveal]");
 
   const verdict = lateScene.locator("[data-verdict]");

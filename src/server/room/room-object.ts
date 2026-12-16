@@ -209,10 +209,31 @@ export class RoomObject extends DurableObject<Env> {
     await this.ctx.storage.put(ROOM_KEY, state);
   }
 
-  private async commit(state: RoomState, except?: WebSocket): Promise<void> {
+  private present(state: RoomState, except?: WebSocket): RoomState {
+    return withPresence(
+      state,
+      this.connectedIds(except),
+      deps.now(),
+      this.screenAttached(except),
+    );
+  }
+
+  private async commit(changed: RoomState, except?: WebSocket): Promise<void> {
+    const state = this.present(changed, except);
+
     await this.save(state);
-    await this.scheduleAlarm(state);
+    await this.scheduleAlarm(state, except);
     this.publish(state, except);
+  }
+
+  private async refresh(loaded: RoomState, except?: WebSocket): Promise<void> {
+    const state = this.present(loaded, except);
+
+    if (state === loaded) {
+      this.publish(state, except);
+    } else {
+      await this.commit(state, except);
+    }
   }
 
   private async commitIntent(state: RoomState): Promise<void> {
@@ -320,7 +341,7 @@ export class RoomObject extends DurableObject<Env> {
 
     const now = deps.now();
 
-    if (nextDue(state, now) === "expired") {
+    if (nextDue(state, now, this.screenAttached()) === "expired") {
       for (const socket of this.ctx.getWebSockets()) {
         this.closeSocket(socket, "expired");
       }
@@ -331,10 +352,7 @@ export class RoomObject extends DurableObject<Env> {
       return;
     }
 
-    const next = expireRoomTurn(
-      withPresence(state, this.connectedIds(), now),
-      now,
-    );
+    const next = this.present(expireRoomTurn(state, now));
 
     if (next === state) {
       await this.scheduleAlarm(state);
@@ -538,7 +556,7 @@ export class RoomObject extends DurableObject<Env> {
     const opened = openScreen(state, token, this.screenTickets(), deps);
 
     bindScreen(socket, opened.ticket);
-    this.publish(state);
+    await this.refresh(state);
 
     return {
       screenId: opened.ticket.id,
@@ -589,7 +607,7 @@ export class RoomObject extends DurableObject<Env> {
     state: RoomState,
   ): Promise<void> {
     if (state === loaded) {
-      this.publish(state);
+      await this.refresh(state);
     } else {
       await this.commit(state);
     }
@@ -597,11 +615,9 @@ export class RoomObject extends DurableObject<Env> {
 
   private async seat(socket: WebSocket, seated: Seated): Promise<SeatGrant> {
     bindSeat(socket, seated.player.id);
-    const state = withPresence(seated.state, this.connectedIds(), deps.now());
+    await this.commitIntent(seated.state);
 
-    await this.commitIntent(state);
-
-    return { code: state.code, token: seated.token };
+    return { code: seated.state.code, token: seated.token };
   }
 
   private async kick(socket: WebSocket, targetId: PlayerId): Promise<null> {
@@ -642,9 +658,7 @@ export class RoomObject extends DurableObject<Env> {
       this.closeSocket(socket, reason);
     }
 
-    const state = withPresence(removed, this.connectedIds(), deps.now());
-
-    await this.commitIntent(state);
+    await this.commitIntent(removed);
   }
 
   private async end(lastId: PlayerId): Promise<void> {
@@ -691,6 +705,10 @@ export class RoomObject extends DurableObject<Env> {
       bigScreen: tickets.some((s) => s.admitted),
       screenRequests: tickets.filter((s) => !s.admitted).map((s) => s.id),
     };
+  }
+
+  private screenAttached(except?: WebSocket): boolean {
+    return this.liveScreens(except).bigScreen;
   }
 
   private socketsOf(playerId: PlayerId): Array<WebSocket> {
@@ -759,19 +777,7 @@ export class RoomObject extends DurableObject<Env> {
       return;
     }
 
-    if (!playerId) {
-      this.publish(loaded, socket);
-
-      return;
-    }
-
-    const state = withPresence(loaded, this.connectedIds(socket), deps.now());
-
-    if (state === loaded) {
-      this.publish(state, socket);
-    } else {
-      await this.commit(state, socket);
-    }
+    await this.refresh(loaded, socket);
   }
 
   private closeSocket(socket: WebSocket, reason: RoomClosedReason): void {
@@ -782,8 +788,11 @@ export class RoomObject extends DurableObject<Env> {
     } catch {}
   }
 
-  private async scheduleAlarm(state: RoomState): Promise<void> {
-    const at = nextDue(state, deps.now());
+  private async scheduleAlarm(
+    state: RoomState,
+    except?: WebSocket,
+  ): Promise<void> {
+    const at = nextDue(state, deps.now(), this.screenAttached(except));
 
     await this.ctx.storage.setAlarm(at === "expired" ? deps.now() : at);
   }

@@ -188,16 +188,16 @@ describe("room expiry", () => {
     expect(state.emptySince).toBe(1000);
 
     const here = new Set([state.hostId]);
-    const occupied = withPresence(state, here, clock.now);
+    const occupied = withPresence(state, here, clock.now, false);
 
     expect(occupied.emptySince).toBeNull();
-    expect(withPresence(occupied, here, clock.now)).toBe(occupied);
+    expect(withPresence(occupied, here, clock.now, false)).toBe(occupied);
 
     clock.now += 500;
-    const empty = withPresence(occupied, new Set(), clock.now);
+    const empty = withPresence(occupied, new Set(), clock.now, false);
 
     expect(empty.emptySince).toBe(1500);
-    expect(withPresence(empty, new Set(), clock.now + 99)).toBe(empty);
+    expect(withPresence(empty, new Set(), clock.now + 99, false)).toBe(empty);
   });
 
   it("expires an empty room after the idle time, and keeps the seat until then", () => {
@@ -209,19 +209,26 @@ describe("room expiry", () => {
       deps,
     );
 
-    expect(nextDue(state, 1000)).toBe(1000 + EMPTY_ROOM_TTL_MS);
-    expect(nextDue(state, 1000 + EMPTY_ROOM_TTL_MS - 1)).not.toBe("expired");
+    expect(nextDue(state, 1000, false)).toBe(1000 + EMPTY_ROOM_TTL_MS);
+    expect(nextDue(state, 1000 + EMPTY_ROOM_TTL_MS - 1, false)).not.toBe(
+      "expired",
+    );
     expect(findSeat(state, token)).toBe(player);
-    expect(nextDue(state, 1000 + EMPTY_ROOM_TTL_MS)).toBe("expired");
+    expect(nextDue(state, 1000 + EMPTY_ROOM_TTL_MS, false)).toBe("expired");
   });
 
   it("keeps an occupied lobby until the idle-lobby cap", () => {
     const { deps } = fixedDeps();
     const created = createRoom("BCDF", "Wren", undefined, deps).state;
-    const occupied = withPresence(created, new Set([created.hostId]), 1000);
+    const occupied = withPresence(
+      created,
+      new Set([created.hostId]),
+      1000,
+      false,
+    );
 
-    expect(nextDue(occupied, 2000)).toBe(1000 + LOBBY_IDLE_TTL_MS);
-    expect(nextDue(occupied, 1000 + LOBBY_IDLE_TTL_MS)).toBe("expired");
+    expect(nextDue(occupied, 2000, false)).toBe(1000 + LOBBY_IDLE_TTL_MS);
+    expect(nextDue(occupied, 1000 + LOBBY_IDLE_TTL_MS, false)).toBe("expired");
   });
 });
 
@@ -585,7 +592,7 @@ describe("host hand-over (issue 19)", () => {
   ])("$name", ({ host, since, connected, now, expectHost, expectSince }) => {
     const { state, id } = awayHost({ hostAwaySince: since });
     const start = host ? { ...state, hostId: id(host) } : state;
-    const next = withPresence(start, ids(id, connected), now);
+    const next = withPresence(start, ids(id, connected), now, false);
 
     expect(next.hostId).toBe(id(expectHost));
     expect(next.hostAwaySince).toBe(expectSince);
@@ -594,7 +601,7 @@ describe("host hand-over (issue 19)", () => {
   it("clears the ready of both the old and the new host", () => {
     const { state, id } = awayHost();
     const ready = setReady(state, id("B"), true);
-    const next = withPresence(ready, ids(id, ["B"]), T + HOST_AWAY_MS);
+    const next = withPresence(ready, ids(id, ["B"]), T + HOST_AWAY_MS, false);
 
     expect(next.hostId).toBe(id("B"));
     expect(readyOf(next)).toEqual({
@@ -606,11 +613,12 @@ describe("host hand-over (issue 19)", () => {
 
   it("never passes back: the old host returns as an ordinary seat", () => {
     const { state, id } = awayHost();
-    const handed = withPresence(state, ids(id, ["B"]), T + HOST_AWAY_MS);
+    const handed = withPresence(state, ids(id, ["B"]), T + HOST_AWAY_MS, false);
     const back = withPresence(
       handed,
       ids(id, ["A", "B"]),
       T + HOST_AWAY_MS + 5,
+      false,
     );
 
     expect(back.hostId).toBe(id("B"));
@@ -620,16 +628,18 @@ describe("host hand-over (issue 19)", () => {
   it("returns the same object when nothing changes", () => {
     const { state, id } = awayHost({ hostAwaySince: null });
 
-    expect(withPresence(state, ids(id, ["A"]), T)).toBe(state);
+    expect(withPresence(state, ids(id, ["A"]), T, false)).toBe(state);
   });
 
   it("keeps the room's empty clock in step too", () => {
     const { state, id } = awayHost({ hostAwaySince: null });
-    const empty = withPresence(state, new Set(), T);
+    const empty = withPresence(state, new Set(), T, false);
 
     expect(empty.emptySince).toBe(T);
     expect(empty.hostAwaySince).toBe(T);
-    expect(withPresence(empty, ids(id, ["B"]), T + 1).emptySince).toBeNull();
+    expect(
+      withPresence(empty, ids(id, ["B"]), T + 1, false).emptySince,
+    ).toBeNull();
   });
 });
 
@@ -702,7 +712,7 @@ describe("next due", () => {
       "expired",
     ],
   ])("%s", (_, fields, now, expected) => {
-    expect(nextDue({ ...state, ...fields }, now)).toBe(expected);
+    expect(nextDue({ ...state, ...fields }, now, false)).toBe(expected);
   });
 });
 
@@ -1197,8 +1207,8 @@ describe("the turn timer (issue 143)", () => {
     const deadline = NOW + 30_000;
 
     expect(room.game?.settings.turnTimer).toBe(30);
-    expect(nextDue(room, NOW)).toBe(deadline);
-    expect(nextDue(room, deadline + 5)).toBe(deadline + 5);
+    expect(nextDue(room, NOW, false)).toBe(deadline);
+    expect(nextDue(room, deadline + 5, false)).toBe(deadline + 5);
   });
 
   it("passes the lead on only once the deadline is reached", () => {
@@ -1274,25 +1284,27 @@ describe("the idle-lobby cap (issue 152)", () => {
 
   it("expires a lobby with a connected player once nobody has acted for the cap", () => {
     const { lobbyRoom, t } = idleCapRooms();
-    const connected = withPresence(lobbyRoom, t.everyone, capAt - 1);
+    const connected = withPresence(lobbyRoom, t.everyone, capAt - 1, false);
 
     expect(connected.emptySince).toBeNull();
-    expect(nextDue(connected, capAt - 1)).toBe(capAt);
-    expect(nextDue(connected, capAt)).toBe("expired");
+    expect(nextDue(connected, capAt - 1, false)).toBe(capAt);
+    expect(nextDue(connected, capAt, false)).toBe("expired");
   });
 
   it("does not apply while a game is in progress", () => {
     const { playing } = idleCapRooms();
 
     expect(playing.game?.phase.name).toBe("role_reveal");
-    expect(nextDue(playing, capAt)).toBe(playing.createdAt + ROOM_MAX_AGE_MS);
+    expect(nextDue(playing, capAt, false)).toBe(
+      playing.createdAt + ROOM_MAX_AGE_MS,
+    );
   });
 
   it("applies again once the game is over", () => {
     const { over } = idleCapRooms();
 
     expect(over.game?.phase.name).toBe("game_over");
-    expect(nextDue(over, capAt)).toBe("expired");
+    expect(nextDue(over, capAt, false)).toBe("expired");
   });
 
   it("is pushed back by activity", () => {
@@ -1301,7 +1313,7 @@ describe("the idle-lobby cap (issue 152)", () => {
     const active = recordActivity(lobbyRoom, later);
 
     expect(active.lastActivityAt).toBe(later);
-    expect(nextDue(active, capAt)).toBe(later + LOBBY_IDLE_TTL_MS);
+    expect(nextDue(active, capAt, false)).toBe(later + LOBBY_IDLE_TTL_MS);
     expect(recordActivity(active, later)).toBe(active);
   });
 
@@ -1321,8 +1333,12 @@ describe("the idle-lobby cap (issue 152)", () => {
     const upgraded = upgradeRoom(old as RoomState, loadedAt);
 
     expect(upgraded.lastActivityAt).toBe(loadedAt);
-    expect(nextDue(upgraded, loadedAt)).toBe(loadedAt + LOBBY_IDLE_TTL_MS);
-    expect(nextDue(upgraded, loadedAt + LOBBY_IDLE_TTL_MS)).toBe("expired");
+    expect(nextDue(upgraded, loadedAt, false)).toBe(
+      loadedAt + LOBBY_IDLE_TTL_MS,
+    );
+    expect(nextDue(upgraded, loadedAt + LOBBY_IDLE_TTL_MS, false)).toBe(
+      "expired",
+    );
   });
 });
 
@@ -1555,5 +1571,174 @@ describe("big screens (Phase 6)", () => {
 
     expect(upgraded).toEqual({ ...state, screens: [] });
     expect(upgradeRoom(upgraded, 0)).toBe(upgraded);
+  });
+});
+
+function screenTable() {
+  const t = readyTable();
+  const lobbyRoom = recordActivity(
+    { ...t.state, emptySince: null, hostAwaySince: null },
+    NOW,
+  );
+  const playing = startAs(t, "Wren", lobbyRoom);
+  const over = recordActivity(playToEnd(playing), NOW);
+  const others = new Set([...t.everyone].filter((id) => id !== t.id("Wren")));
+  const maxAgeAt = t.state.createdAt + ROOM_MAX_AGE_MS;
+
+  return { t, lobbyRoom, playing, over, others, maxAgeAt };
+}
+
+describe("a big screen holds the host's role (Phase 6)", () => {
+  it("keeps the role past 60 s while a game is in progress and a big screen is attached @6-check-3", () => {
+    const { t, playing, others, maxAgeAt } = screenTable();
+    const held = withPresence(playing, others, NOW, true);
+
+    expect(held).toBe(playing);
+    expect(held.hostAwaySince).toBeNull();
+    expect(withPresence(held, others, NOW + 5 * HOST_AWAY_MS, true)).toBe(held);
+    expect(nextDue(held, NOW, true)).toBe(maxAgeAt);
+
+    const stale = { ...playing, hostAwaySince: NOW - 2 * HOST_AWAY_MS };
+    const kept = withPresence(stale, others, NOW, true);
+
+    expect(nextDue(stale, NOW - HOST_AWAY_MS, true)).toBe(maxAgeAt);
+    expect(kept.hostId).toBe(t.id("Wren"));
+    expect(kept.hostAwaySince).toBeNull();
+  });
+
+  it("gives the away host a fresh 60 s from the moment the big screen detaches @6-check-3", () => {
+    const { t, playing, others, maxAgeAt } = screenTable();
+    const held = withPresence(playing, others, NOW, true);
+    const detachedAt = NOW + 5 * HOST_AWAY_MS;
+    const detached = withPresence(held, others, detachedAt, false);
+
+    expect(detached.hostId).toBe(t.id("Wren"));
+    expect(detached.hostAwaySince).toBe(detachedAt);
+    expect(nextDue(detached, detachedAt, false)).toBe(
+      Math.min(detachedAt + HOST_AWAY_MS, maxAgeAt),
+    );
+    expect(
+      withPresence(detached, others, detachedAt + HOST_AWAY_MS - 1, false)
+        .hostId,
+    ).toBe(t.id("Wren"));
+    expect(
+      withPresence(detached, others, detachedAt + HOST_AWAY_MS, false).hostId,
+    ).toBe(t.id("Ansel"));
+  });
+
+  it("gives the away host a fresh 60 s from the moment the game ends @6-check-3", () => {
+    const { t, playing, others } = screenTable();
+    const held = withPresence(playing, others, NOW, true);
+    const endedAt = NOW + 5 * 60_000;
+    const over = playToEnd(held);
+    const ended = withPresence(over, others, endedAt, true);
+
+    expect(over.game?.phase.name).toBe("game_over");
+    expect(over.hostAwaySince).toBeNull();
+    expect(ended.hostAwaySince).toBe(endedAt);
+    expect(nextDue(ended, endedAt, true)).toBe(endedAt + HOST_AWAY_MS);
+    expect(
+      withPresence(ended, others, endedAt + HOST_AWAY_MS - 1, true).hostId,
+    ).toBe(t.id("Wren"));
+    expect(
+      withPresence(ended, others, endedAt + HOST_AWAY_MS, true).hostId,
+    ).toBe(t.id("Ansel"));
+  });
+
+  it.each(["lobby", "game over"] as const)(
+    "keeps the 60 s hand-over in the %s with a big screen attached @6-check-3",
+    (stage) => {
+      const rooms = screenTable();
+      const room = stage === "lobby" ? rooms.lobbyRoom : rooms.over;
+      const { t, others } = rooms;
+      const away = withPresence(room, others, NOW, true);
+
+      expect(away.hostAwaySince).toBe(NOW);
+      expect(nextDue(away, NOW, true)).toBe(NOW + HOST_AWAY_MS);
+      expect(
+        withPresence(away, others, NOW + HOST_AWAY_MS - 1, true).hostId,
+      ).toBe(t.id("Wren"));
+      expect(withPresence(away, others, NOW + HOST_AWAY_MS, true).hostId).toBe(
+        t.id("Ansel"),
+      );
+    },
+  );
+});
+
+describe("a big screen holds an empty room open (Phase 6)", () => {
+  const nobody = new Set<string>();
+
+  it("outlives the 10 minute rule with no seat connected while a game is in progress and a big screen is attached @6-check-4", () => {
+    const { playing, maxAgeAt } = screenTable();
+    const held = withPresence(playing, nobody, NOW, true);
+
+    expect(held.emptySince).toBeNull();
+    expect(held.hostAwaySince).toBeNull();
+    expect(nextDue(held, NOW + EMPTY_ROOM_TTL_MS, true)).toBe(maxAgeAt);
+    expect(withPresence(held, nobody, NOW + 2 * EMPTY_ROOM_TTL_MS, true)).toBe(
+      held,
+    );
+
+    const stale = { ...playing, emptySince: NOW };
+
+    expect(nextDue(stale, NOW + EMPTY_ROOM_TTL_MS, true)).toBe(maxAgeAt);
+    expect(withPresence(stale, nobody, NOW, true).emptySince).toBeNull();
+  });
+
+  it("starts the 10 minute clock when the last big screen detaches @6-check-4", () => {
+    const { playing } = screenTable();
+    const held = withPresence(playing, nobody, NOW, true);
+    const detachedAt = NOW + 3 * EMPTY_ROOM_TTL_MS;
+    const empty = withPresence(held, nobody, detachedAt, false);
+
+    expect(empty.emptySince).toBe(detachedAt);
+    expect(nextDue(empty, detachedAt + EMPTY_ROOM_TTL_MS - 1, false)).not.toBe(
+      "expired",
+    );
+    expect(nextDue(empty, detachedAt + EMPTY_ROOM_TTL_MS, false)).toBe(
+      "expired",
+    );
+  });
+
+  it("starts the 10 minute clock when the game ends with a big screen attached @6-check-4", () => {
+    const { playing } = screenTable();
+    const held = withPresence(playing, nobody, NOW, true);
+    const endedAt = NOW + 3 * EMPTY_ROOM_TTL_MS;
+    const ended = withPresence(playToEnd(held), nobody, endedAt, true);
+
+    expect(ended.emptySince).toBe(endedAt);
+    expect(nextDue(ended, endedAt + EMPTY_ROOM_TTL_MS, true)).toBe("expired");
+  });
+
+  it.each(["lobby", "game over"] as const)(
+    "keeps the 10 minute rule in the %s with a big screen attached @6-check-4",
+    (stage) => {
+      const rooms = screenTable();
+      const room = stage === "lobby" ? rooms.lobbyRoom : rooms.over;
+      const empty = withPresence(room, nobody, NOW, true);
+
+      expect(empty.emptySince).toBe(NOW);
+      expect(nextDue(empty, NOW + EMPTY_ROOM_TTL_MS - 1, true)).not.toBe(
+        "expired",
+      );
+      expect(nextDue(empty, NOW + EMPTY_ROOM_TTL_MS, true)).toBe("expired");
+    },
+  );
+
+  it("keeps the idle rule and the maximum age with a big screen attached @6-check-4", () => {
+    const { t, lobbyRoom, playing, over, maxAgeAt } = screenTable();
+    const idleAt = NOW + LOBBY_IDLE_TTL_MS;
+
+    for (const room of [lobbyRoom, over]) {
+      const occupied = withPresence(room, t.everyone, NOW, true);
+
+      expect(nextDue(occupied, idleAt - 1, true)).toBe(idleAt);
+      expect(nextDue(occupied, idleAt, true)).toBe("expired");
+    }
+
+    const held = withPresence(playing, nobody, NOW, true);
+
+    expect(nextDue(held, maxAgeAt - 1, true)).toBe(maxAgeAt);
+    expect(nextDue(held, maxAgeAt, true)).toBe("expired");
   });
 });

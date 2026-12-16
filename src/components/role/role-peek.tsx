@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useHoldToReveal } from "@/client/use-hold-to-reveal";
 import type { GameView } from "@/shared/views";
@@ -6,9 +6,32 @@ import { IconHold } from "@/components/ui/icons";
 import { RoleFace } from "./role-face";
 import { closeClouds, openClouds, useCardStars } from "./sky-card";
 
+interface Anchor {
+  top: number;
+  left: number;
+}
+
+const GAP = 8;
+const GUTTER = 16;
+
+function anchorBelow(node: HTMLElement | null): Anchor | null {
+  if (!node) {
+    return null;
+  }
+
+  const rect = node.getBoundingClientRect();
+
+  return { top: rect.bottom + GAP, left: Math.max(GUTTER, rect.left) };
+}
+
 export function RolePeek({ view }: { view: GameView }) {
+  const buttonNode = useRef<HTMLButtonElement | null>(null);
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
   const hold = useHoldToReveal({
-    onReveal: openClouds,
+    onReveal: () => {
+      setAnchor(anchorBelow(buttonNode.current));
+      openClouds();
+    },
     onHide: closeClouds,
   });
   const { revealed } = hold;
@@ -23,6 +46,7 @@ export function RolePeek({ view }: { view: GameView }) {
         return undefined;
       }
 
+      buttonNode.current = node;
       setHost(node.closest<HTMLElement>("[data-app-shell]"));
 
       return holdRef(node);
@@ -46,10 +70,16 @@ export function RolePeek({ view }: { view: GameView }) {
         <IconHold size={18} className="text-accent" />
         Your role
       </button>
-      {revealed && host
+      {revealed && host && anchor
         ? createPortal(
             <div
-              className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4"
+              className="pointer-events-none fixed z-50 flex items-start justify-start"
+              style={{
+                top: anchor.top,
+                left: anchor.left,
+                right: GUTTER,
+                bottom: GUTTER,
+              }}
               data-role-peek-card=""
             >
               <div

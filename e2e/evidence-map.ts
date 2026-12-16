@@ -143,7 +143,9 @@ export const GROUPS = {
   ],
   "@200-figures": [
     "e2e/figures.shots.ts",
-    "src/components/lobby/{lobby-screen,look-picker,avatar-maker}.tsx",
+    "src/components/lobby/{lobby-screen,look-picker,avatar-maker,look-scroller,look-icon}.tsx",
+    "src/components/lobby/{look-picker.css,look-parts.ts}",
+    "e2e/look-helpers.ts",
   ],
   "@vale": ["e2e/vale.shots.ts"],
   "@stats": [

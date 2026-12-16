@@ -212,6 +212,7 @@ test("a five-player game to three quest results and the assassination", async ({
   );
 
   await voteOn([good, good2], "approve", { titles: true });
+  await holdClock(goodPage);
   await act(good, { type: "play_card", card: "success" });
   await act(good2, { type: "play_card", card: "success" });
   await expect(evilCard).toBeVisible(STAGE_TIMEOUT);
@@ -225,7 +226,9 @@ test("a five-player game to three quest results and the assassination", async ({
   ).toContainText("Good 2, Evil 1");
 
   expect(goodLinks, "Wren's phone reconnected, so it shows no reveal").toBe(0);
-  await continueFrom(goodPage, "[data-quest-reveal]");
+  await expect(goodCard).toBeVisible();
+  await goodPage.clock.resume();
+  await expect(goodCard).toHaveCount(0, STAGE_TIMEOUT);
   const quests = goodPage.locator('[data-section="quests"]');
   const summary = quests.locator("button.sl-disclosure__summary");
 

@@ -331,7 +331,6 @@ export function TableScreen({
       : phase.name === "team_vote"
         ? yourVote === null
         : phase.onTeam && !hand.played;
-  const fold = usePanelFold(`${phase.name}:${round}`, acting);
   const foldId = useId();
   const wide = useWide();
   const remaining = useTurnClock(view.turn);
@@ -372,6 +371,10 @@ export function TableScreen({
   }
 
   const leadShown = notice !== null && notice.key === phaseKey ? notice : null;
+  const fold = usePanelFold(
+    `${phase.name}:${round}`,
+    acting || leadShown !== null,
+  );
   const shown =
     phase.name === "quest" && phase.playedIds !== undefined
       ? phase.playedIds

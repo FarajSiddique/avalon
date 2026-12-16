@@ -40,7 +40,8 @@ Rules marked (oxlint) fail `pnpm lint`. The rest are checked in review.
   `page.waitForTimeout` is the same guess but is not linted yet, so add none.
 - **Spec checks have tests.** A phase spec in `docs/plans` (`# Phase 5c spec: ...`)
   numbers its checks under `**Checks**`, and each check is named by the test
-  that proves it: a Playwright tag `@5c-check-3`, or the end of a Vitest title
+  that proves it: a Playwright tag `@5c-check-3`, the end of a Vitest title,
+  or a step's log line in `scripts/restart-check.mjs`
   (`scripts/lib/spec-checks.test.mjs`).
 - **Dependency direction.** Routes use components; components use client and
   shared; server uses shared; functions use server and shared. oxlint enforces

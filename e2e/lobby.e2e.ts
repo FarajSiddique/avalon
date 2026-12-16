@@ -907,6 +907,7 @@ test("sound controls work with the keyboard while the look picker keeps focus", 
 for (const viewport of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
+  { width: 320, height: 568 },
   { width: 667, height: 256 },
 ]) {
   test(`at ${viewport.width}x${viewport.height} the sound panel leaves Done free and Escape closes it before the look picker`, async ({
@@ -937,6 +938,14 @@ for (const viewport of [
       "Done is on top at its centre with the sound panel open",
     ).toBe(true);
     await done.click({ trial: true, timeout: 5000 });
+
+    for (const control of [
+      panel.getByText("Volume", { exact: true }),
+      panel.getByRole("switch", { name: "Sound" }),
+      panel.getByRole("slider", { name: "Volume" }),
+    ]) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
 
     await page.locator(".sl-sound__head").click();
     await expect(sound).not.toBeFocused();

@@ -18,7 +18,7 @@ async function stubWakeLock(page: Page): Promise<void> {
             Number(root.dataset.wakeRequests) + 1,
           );
 
-          return { release: async () => {} };
+          return { released: false, release: async () => {} };
         },
       },
     });

@@ -529,8 +529,8 @@ A player who reconnects simply sees the current state.
 
 **Turn timer** (issue 143, [ADR 0014](adr/0014-turn-timer.md)). Off by
 default. With `settings.turnTimer` set (30, 60, 90 or 120 seconds),
-`team_building`, `team_vote` and `quest` each store an absolute `deadline`
-when they open; role reveal, the Lady and the assassination are untimed. A
+`team_building`, `team_vote`, `quest` and `lady` each store an absolute
+`deadline` when they open; role reveal and the assassination are untimed. A
 phase that opens behind a vote or quest reveal gets `REVEAL_GRACE_MS` (5 s)
 more. The engine never reads a clock: `applyAction` and `expireTurn` take
 `now`. The room's one alarm covers the deadline (`nextDue`), and on waking
@@ -540,10 +540,13 @@ more. The engine never reads a clock: `applyAction` and `expireTurn` take
 - **Quest:** missing cards count as Success.
 - **Leader:** the lead passes to the next seat and counts as one rejection; the
   fifth in a row ends the game for Evil.
+- **Lady:** a random eligible player is examined for the holder, using the
+  injected `Rng` the alarm passes in. The holder sees the answer and the token
+  passes as usual.
 
 Each timeout is added to the public `timeouts` log (`vote` with the players
-counted as Approve, `lead` with `fromId` and `toId`, `quest` with only the
-quest index). Nothing in the engine needs the room object to stay awake: the
+counted as Approve, `lead` and `lady` with `fromId` and `toId`, `quest` with
+only the quest index). Nothing in the engine needs the room object to stay awake: the
 deadline is in storage, so a restart neither loses nor restarts it.
 
 ## Room and session state

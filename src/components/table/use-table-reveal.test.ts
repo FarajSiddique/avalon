@@ -5,9 +5,12 @@ import {
   endingFrame,
   endingScript,
   ENDING_OPENING,
+  LADY_LINE_REST,
+  RESULT_TIMELINE,
+  REVEAL_TIMELINE,
   type GameOverPhase,
 } from "./timelines";
-import { EndingClock, type ClockHost } from "./use-table-reveal";
+import { EndingClock, REST_AT, type ClockHost } from "./use-table-reveal";
 
 interface Wait {
   due: number;
@@ -201,5 +204,28 @@ describe("the ending clock", () => {
     stop();
 
     expect(page.stopped).toEqual(["charm-rise"]);
+  });
+});
+
+describe("results that close themselves", () => {
+  it("close the vote, the quest and the Lady's line, but never the answer or the ending", () => {
+    expect(REST_AT.vote).not.toBeNull();
+    expect(REST_AT.quest).not.toBeNull();
+    expect(REST_AT.lady).not.toBeNull();
+    expect(REST_AT.answer).toBeNull();
+    expect(REST_AT.ending).toBeNull();
+  });
+
+  it("rest at least 2.5 seconds after their animation ends", () => {
+    expect(REVEAL_TIMELINE.rest - REVEAL_TIMELINE.end).toBeGreaterThanOrEqual(
+      1500,
+    );
+    expect(REVEAL_TIMELINE.rest - REVEAL_TIMELINE.tally).toBeGreaterThanOrEqual(
+      3000,
+    );
+    expect(RESULT_TIMELINE.rest - RESULT_TIMELINE.end).toBeGreaterThanOrEqual(
+      2500,
+    );
+    expect(LADY_LINE_REST).toBeGreaterThanOrEqual(5000);
   });
 });

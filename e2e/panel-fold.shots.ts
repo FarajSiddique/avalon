@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { capturer } from "./game-capture";
 import {
+  passReveal,
   closePlayers,
   confirmAll,
   currentView,
@@ -141,10 +142,7 @@ async function continueReveal(page: Page): Promise<void> {
   const bar = page.locator("[data-panel-fold]");
 
   while ((await reveal.count()) > 0) {
-    await page
-      .getByRole("region", { name: "The round" })
-      .getByRole("button", { name: "Continue", exact: true })
-      .click(STAGE_TIMEOUT);
+    await passReveal(page);
     await expect(reveal.or(bar).first()).toBeVisible(STAGE_TIMEOUT);
   }
 }

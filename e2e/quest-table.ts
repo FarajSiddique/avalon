@@ -8,6 +8,7 @@ import {
 } from "@playwright/test";
 import { ROLES, type Role } from "../src/shared/roles";
 import {
+  passReveal,
   currentView,
   openGamePage,
   type HeldPlayer,
@@ -77,10 +78,15 @@ export function round(page: Page): Locator {
 export async function continueFrom(page: Page, card: string): Promise<void> {
   await expect(page.locator(card)).toBeVisible(STAGE_TIMEOUT);
 
-  await round(page)
-    .getByRole("button", { name: "Continue", exact: true })
-    .click(STAGE_TIMEOUT);
-  await expect(page.locator(card)).toHaveCount(0);
+  await passReveal(page);
+  await expect(page.locator(card)).toHaveCount(0, STAGE_TIMEOUT);
+}
+
+export async function continueFromAll(
+  pages: ReadonlyArray<Page>,
+  card: string,
+): Promise<void> {
+  await Promise.all(pages.map((page) => continueFrom(page, card)));
 }
 
 export interface TableSetup {
@@ -219,11 +225,12 @@ export async function questTableKeeping(
       await act(seat, { type: "vote", vote });
     }
 
-    for (const phone of phones) {
-      if (!keepOpen.includes(phone)) {
-        await continueFrom(phone.scene, "[data-vote-reveal]");
-      }
-    }
+    await continueFromAll(
+      phones.flatMap((phone) =>
+        keepOpen.includes(phone) ? [] : [phone.scene],
+      ),
+      "[data-vote-reveal]",
+    );
   };
 
   const confirmAll = async () => {

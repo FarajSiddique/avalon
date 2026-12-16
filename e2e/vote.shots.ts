@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import {
+  passReveal,
   closePlayers,
   confirmAll,
   currentView,
@@ -24,10 +25,7 @@ async function dismissReveal(page: Page): Promise<void> {
     const was = await heading.textContent();
     const left = await page.locator("[data-tally]").textContent();
 
-    await page
-      .getByRole("region", { name: "The round" })
-      .getByRole("button", { name: "Continue", exact: true })
-      .click();
+    await passReveal(page);
     await expect
       .poll(async () =>
         (await card.count()) === 0

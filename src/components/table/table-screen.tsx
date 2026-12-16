@@ -23,6 +23,7 @@ import { cardsFromKey, cardsKey } from "./quest-cards";
 import { gatherAt, questShot, trackFromKey, trackKey } from "./track-play";
 import { QuestHandPanel } from "./quest-hand-panel";
 import { QuestRevealCard } from "./quest-reveal-card";
+import { RevealAction, RevealActions } from "./reveal-actions";
 import { useQuestHand } from "./use-quest-hand";
 import { LadyAnswerCard } from "./lady-answer-card";
 import { LadyLineCard } from "./lady-line-card";
@@ -330,7 +331,6 @@ export function TableScreen({
       : phase.name === "team_vote"
         ? yourVote === null
         : phase.onTeam && !hand.played;
-  const fold = usePanelFold(`${phase.name}:${round}`, acting);
   const foldId = useId();
   const wide = useWide();
   const remaining = useTurnClock(view.turn);
@@ -371,6 +371,10 @@ export function TableScreen({
   }
 
   const leadShown = notice !== null && notice.key === phaseKey ? notice : null;
+  const fold = usePanelFold(
+    `${phase.name}:${round}`,
+    acting || leadShown !== null,
+  );
   const shown =
     phase.name === "quest" && phase.playedIds !== undefined
       ? phase.playedIds
@@ -618,15 +622,7 @@ export function TableScreen({
         kind="lead"
         line={leadWords.line}
         detail={leadWords.rejection}
-      >
-        <button
-          type="button"
-          className="sl-btn sl-btn--ghost mt-2 min-h-11 w-full"
-          onClick={() => setNotice(null)}
-        >
-          Continue
-        </button>
-      </TimeoutNotice>
+      />
     </div>
   ) : null;
 
@@ -662,20 +658,7 @@ export function TableScreen({
     </>
   );
 
-  const revealActions = layer ? (
-    <>
-      {layer.moving ? (
-        <button
-          type="button"
-          className="sl-btn sl-btn--ghost w-full"
-          onClick={layer.skip}
-        >
-          Skip
-        </button>
-      ) : null}
-      <PrimaryButton onClick={layer.close}>Continue</PrimaryButton>
-    </>
-  ) : null;
+  const revealActions = layer ? <RevealActions layer={layer} /> : null;
   let revealPeek: { title: string; state: string } | null = answer
     ? { title: "The Lady’s answer", state: "For your eyes only" }
     : null;
@@ -700,7 +683,7 @@ export function TableScreen({
     phase.name === "quest" && hand.toPlay
       ? "Pull up to play yours"
       : status || words.body;
-  const foldable = !wide && !layer && !leadShown && !line;
+  const foldable = !wide && !layer && !line;
   const bar = foldable ? (
     <PanelFoldBar
       view={view}
@@ -767,9 +750,7 @@ export function TableScreen({
         layer && revealPeek
           ? {
               ...revealPeek,
-              action: (
-                <PrimaryButton onClick={layer.close}>Continue</PrimaryButton>
-              ),
+              action: <RevealAction layer={layer} />,
               timer,
             }
           : {

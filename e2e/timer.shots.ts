@@ -1,9 +1,11 @@
 import { mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { REVEAL_TIMELINE } from "../src/components/table/timelines";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import { ladyTable, openSection } from "./lady-table";
 import {
+  passReveal,
   closePlayers,
   confirmAll,
   createRoom,
@@ -245,8 +247,6 @@ async function timedGame(
 }
 
 async function dismissRevealOn(page: Page): Promise<void> {
-  const round = page.getByRole("region", { name: "The round" });
-
   for (let step = 0; step < 4; step += 1) {
     const reveal = page.locator("[data-vote-reveal], [data-quest-reveal]");
 
@@ -254,9 +254,7 @@ async function dismissRevealOn(page: Page): Promise<void> {
       return;
     }
 
-    await round
-      .getByRole("button", { name: "Continue", exact: true })
-      .click(STAGE_TIMEOUT);
+    await passReveal(page);
     await page.waitForTimeout(300);
   }
 }
@@ -466,9 +464,12 @@ for (const viewport of VIEWPORTS) {
         await act(player, { type: "vote", vote: "approve" });
       }
 
+      await holdClock(lead);
       await expect(lead.locator("[data-timeout-notice='vote']")).toBeVisible(
         TIMEOUT_WAIT,
       );
+      await expect(lead.locator("[data-vote-reveal]")).toBeVisible();
+      await lead.clock.fastForward(REVEAL_TIMELINE.end);
       await phase("quest");
       await act(partner, { type: "play_card", card: "success" });
 
@@ -481,6 +482,7 @@ for (const viewport of VIEWPORTS) {
       ).toBeVisible();
       await expect(lead.locator("[data-tally]")).toBeVisible();
       await capture(lead, "timer-notice-vote");
+      await lead.clock.resume();
 
       await expect(watch.locator("[data-timeout-notice='quest']")).toBeVisible(
         TIMEOUT_WAIT,

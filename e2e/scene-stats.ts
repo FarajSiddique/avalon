@@ -10,7 +10,7 @@ import type { SceneCounts } from "../src/client/scene-stats";
 import { avatarFor } from "../src/shared/avatar";
 import { ROLES, type Role } from "../src/shared/roles";
 import {
-  continueFrom,
+  continueFromAll,
   questTableKeeping,
   roleOf,
   type Phone,
@@ -207,9 +207,10 @@ export async function statsTable(
         await table.act(seat, { type: "play_card", card: "success" });
       }
 
-      for (const phone of table.phones) {
-        await continueFrom(phone.scene, "[data-quest-reveal]");
-      }
+      await continueFromAll(
+        table.phones.map((phone) => phone.scene),
+        "[data-quest-reveal]",
+      );
     }
   };
 

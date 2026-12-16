@@ -1,7 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { capturer, VIEWPORTS } from "./game-capture";
-import { continueFrom, questTable, round } from "./quest-table";
-import { closePlayers, holdSeat, STAGE_TIMEOUT } from "./room-helpers";
+import { RESULT_TIMELINE } from "../src/components/table/timelines";
+import { continueFromAll, questTable, round } from "./quest-table";
+import {
+  closePlayers,
+  holdClock,
+  holdSeat,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
 
 test.afterEach(closePlayers);
 
@@ -44,11 +50,30 @@ for (const viewport of VIEWPORTS) {
       const watch = () =>
         goodPage.emulateMedia({ reducedMotion: "no-preference" });
 
+      const phones = [goodPage, evilPage];
+
+      const holdPhones = () => Promise.all(phones.map(holdClock));
+
       const reveal = async (outcome: string, name: string) => {
-        await revealed(goodPage, outcome);
-        await revealed(evilPage, outcome);
+        for (const page of phones) {
+          await expect(page.locator("[data-quest-reveal]")).toBeVisible(
+            STAGE_TIMEOUT,
+          );
+          await page.clock.fastForward(RESULT_TIMELINE.end);
+          await revealed(page, outcome);
+        }
+
         await full(goodPage, name);
         await still(evilPage, name);
+        await Promise.all(
+          phones.map(async (page) => {
+            await page.clock.resume();
+            await expect(page.locator("[data-quest-reveal]")).toHaveCount(
+              0,
+              STAGE_TIMEOUT,
+            );
+          }),
+        );
       };
 
       await confirmAll();
@@ -75,10 +100,9 @@ for (const viewport of VIEWPORTS) {
 
       good2.held = (await holdSeat(good2.context, code)).page;
       await watch();
+      await holdPhones();
       await act(good2, { type: "play_card", card: "success" });
       await reveal("success", "23-quest-reveal-success");
-      await continueFrom(goodPage, "[data-quest-reveal]");
-      await continueFrom(evilPage, "[data-quest-reveal]");
 
       await voteOn([good, evil, good2], "approve");
       await evilHand.getByRole("button", { name: "Show my cards" }).click();
@@ -89,16 +113,14 @@ for (const viewport of VIEWPORTS) {
       await expect(evilHand).toHaveAttribute("data-hand", "played");
       await act(good, { type: "play_card", card: "success" });
       await watch();
+      await holdPhones();
       await act(good2, { type: "play_card", card: "success" });
       await reveal("fail", "25-quest-reveal-fail");
-      await continueFrom(goodPage, "[data-quest-reveal]");
-      await continueFrom(evilPage, "[data-quest-reveal]");
 
       await voteOn([good, good2], "approve");
       await act(good, { type: "play_card", card: "success" });
       await act(good2, { type: "play_card", card: "success" });
-      await continueFrom(goodPage, "[data-quest-reveal]");
-      await continueFrom(evilPage, "[data-quest-reveal]");
+      await continueFromAll(phones, "[data-quest-reveal]");
       const quests = goodPage.locator('[data-section="quests"]');
       const summary = quests.locator("button.sl-disclosure__summary");
 
@@ -113,13 +135,13 @@ for (const viewport of VIEWPORTS) {
 
       await voteOn([good, good2, good3], "approve");
       await watch();
+      await holdPhones();
 
       for (const seat of [good, good2, good3]) {
         await act(seat, { type: "play_card", card: "success" });
       }
 
       await reveal("success", "27-quest-final-reveal");
-      await continueFrom(goodPage, "[data-quest-reveal]");
       await expect(
         goodPage.locator("main[data-step='assassination']"),
       ).toBeVisible(STAGE_TIMEOUT);

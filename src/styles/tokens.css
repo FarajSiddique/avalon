@@ -149,6 +149,15 @@
   --watch-qr-size: clamp(11rem, 18vw, 26rem);
   --watch-status-size: clamp(1.25rem, 1.8vw, 2.5rem);
   --watch-title-size: clamp(2.25rem, 4vw, 5.5rem);
+  --watch-panel-w: clamp(28rem, 36vw, 60rem);
+  --watch-eyebrow-size: clamp(1rem, 1.25vw, 1.75rem);
+  --watch-head-size: clamp(2.5rem, 3.6vw, 5rem);
+  --watch-lead-size: clamp(1.25rem, 1.6vw, 2.25rem);
+  --watch-body-size: clamp(1.25rem, 1.6vw, 2.25rem);
+  --watch-count-size: clamp(1.75rem, 2.5vw, 3.5rem);
+  --watch-tag-size: clamp(1rem, 1.2vw, 1.75rem);
+  --watch-moon-size: clamp(3.25rem, 4.2vw, 6rem);
+  --watch-label-size: clamp(1rem, 1.25vw, 1.75rem);
   --qr-light: var(--starlit-cream-50);
   --qr-dark: var(--starlit-ink-950);
 

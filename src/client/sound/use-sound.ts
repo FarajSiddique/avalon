@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import {
   getVolume,
+  holdQuiet,
   isEnabled,
   setEnabled,
   setVolume,
@@ -42,4 +43,8 @@ function holdAmbience(): () => void {
   startAmbienceLoop();
 
   return stopAmbienceLoop;
+}
+
+export function useQuiet(on: boolean): void {
+  useSyncExternalStore(on ? holdQuiet : noSubscription, noSnapshot, noSnapshot);
 }

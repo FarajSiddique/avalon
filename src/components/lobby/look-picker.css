@@ -419,6 +419,28 @@
     }
   }
 
+  @media (min-width: 1024px),
+    (max-width: 1023px) and (max-height: 30rem) and (orientation: landscape) {
+    :root:has(.sl-look-sheet) .sl-sound__panel {
+      top: 0;
+      right: 100%;
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      padding: 0.1875rem 0.5rem 0.1875rem 0.75rem;
+    }
+
+    :root:has(.sl-look-sheet) .sl-sound__head {
+      flex-direction: column;
+      gap: 0.125rem;
+    }
+
+    :root:has(.sl-look-sheet) .sl-sound__row {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
   @media (max-width: 1023px) and (max-height: 30rem) and (orientation: landscape) {
     .sl-look-sheet {
       inset: 3.25rem 0 0 auto;

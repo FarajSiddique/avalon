@@ -904,6 +904,60 @@ test("sound controls work with the keyboard while the look picker keeps focus", 
   await expect(opener).toBeFocused();
 });
 
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+  { width: 320, height: 568 },
+  { width: 667, height: 256 },
+]) {
+  test(`at ${viewport.width}x${viewport.height} the sound panel leaves Done free and Escape closes it before the look picker`, async ({
+    browser,
+  }) => {
+    const { page } = await newPlayer(browser, { viewport });
+
+    await createRoom(page, "Wren");
+    const sound = page.getByRole("button", { name: "Sound", exact: true });
+    const panel = page.getByRole("group", { name: "Sound settings" });
+    const done = picker(page).getByRole("button", { name: "Done" });
+
+    await openPicker(page);
+    await expect(picker(page)).toBeFocused();
+    await sound.click();
+    await expect(sound).toHaveAttribute("aria-expanded", "true");
+    await expect(panel).toHaveCSS("transform", "none");
+    expect(
+      await done.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
+
+        return hit !== null && el.contains(hit);
+      }),
+      "Done is on top at its centre with the sound panel open",
+    ).toBe(true);
+    await done.click({ trial: true, timeout: 5000 });
+
+    for (const control of [
+      panel.getByText("Volume", { exact: true }),
+      panel.getByRole("switch", { name: "Sound" }),
+      panel.getByRole("slider", { name: "Volume" }),
+    ]) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
+
+    await page.locator(".sl-sound__head").click();
+    await expect(sound).not.toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(sound).toHaveAttribute("aria-expanded", "false");
+    await expect(sound).toBeFocused();
+    await expect(picker(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(picker(page)).toHaveCount(0);
+  });
+}
+
 test("the room panel is back at once when the look picker closes after the flight in", async ({
   browser,
 }) => {

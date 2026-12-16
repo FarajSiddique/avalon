@@ -56,6 +56,31 @@ function countLookRequests(page: Page) {
   return count;
 }
 
+function visibleArea(target: Locator) {
+  return target.evaluate((el) => {
+    const own = el.getBoundingClientRect();
+    let top = Math.max(own.top, 0);
+    let bottom = Math.min(own.bottom, window.innerHeight);
+    let left = Math.max(own.left, 0);
+    let right = Math.min(own.right, window.innerWidth);
+
+    for (let at = el.parentElement; at; at = at.parentElement) {
+      const style = getComputedStyle(at);
+
+      if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+        const clip = at.getBoundingClientRect();
+
+        top = Math.max(top, clip.top);
+        bottom = Math.min(bottom, clip.bottom);
+        left = Math.max(left, clip.left);
+        right = Math.min(right, clip.right);
+      }
+    }
+
+    return { width: right - left, height: bottom - top };
+  });
+}
+
 const picker = (page: Page) => page.getByRole("dialog", { name: "Your look" });
 
 const openPicker = (page: Page) =>
@@ -605,6 +630,57 @@ test("on a wide screen the headwear row scrolls with its arrows and keeps Wizard
   expect(await page.evaluate(() => window.scrollX)).toBe(0);
 });
 
+for (const viewport of [
+  { width: 410, height: 280 },
+  { width: 320, height: 568 },
+  { width: 390, height: 844 },
+]) {
+  test(`at ${viewport.width}x${viewport.height} every headwear scroll arrow press leaves keyboard focus on a tile in view`, async ({
+    browser,
+  }) => {
+    const { page } = await newPlayer(browser, {
+      viewport,
+      reducedMotion: "reduce",
+    });
+
+    await createRoom(page, "Wren");
+    await openPicker(page);
+    const sheet = picker(page);
+
+    await showLookPart(sheet, "headwear");
+    const row = sheet.locator('[data-scroller="headwear"]');
+    const track = row.locator(".sl-look-scroll__track");
+    const room = await track.evaluate((el) => el.scrollWidth - el.clientWidth);
+    const focused = sheet.locator('[data-look^="headwear:"]:focus');
+    const ends = {
+      end: sheet.locator(`[data-look="headwear:${HEADWEAR[0]}"]`),
+      start: sheet.locator(`[data-look="headwear:${HEADWEAR.at(-1)}"]`),
+    };
+
+    expect(room, "the headwear row overflows").toBeGreaterThan(0);
+
+    for (let from = 0; from <= room; from += 6) {
+      for (const side of ["end", "start"] as const) {
+        if (side === "end" ? from >= room - 1 : from <= 1) {
+          continue;
+        }
+
+        await ends[side].focus();
+        await track.evaluate(
+          (el, x) => el.scrollTo({ left: x, behavior: "instant" }),
+          from,
+        );
+        await expect(row).toHaveAttribute(`data-more-${side}`, "");
+        await row.locator(`.sl-look-scroll__nudge--${side}`).click();
+        await expect(
+          focused,
+          `the ${side} arrow from ${from}px leaves focus in view`,
+        ).toBeInViewport({ ratio: 0.5 });
+      }
+    }
+  });
+}
+
 test("a scroll arrow moves keyboard focus to a tile it leaves in view", async ({
   browser,
 }) => {
@@ -658,6 +734,7 @@ test("a scroll arrow keeps focus on a tile it brings fully into view", async ({
 });
 
 for (const viewport of [
+  { width: 390, height: 260 },
   { width: 480, height: 300 },
   { width: 563, height: 260 },
   { width: 667, height: 256 },
@@ -696,37 +773,27 @@ for (const viewport of [
       "the sound switch sits above the sheet, not over it",
     ).toBeLessThanOrEqual((box?.y ?? 0) + 1);
 
+    for (const tab of await sheet.getByRole("tab").all()) {
+      const shown = await visibleArea(tab);
+      const name = await tab.textContent();
+
+      expect(
+        shown.width,
+        `the ${name} tab is wide enough to tap`,
+      ).toBeGreaterThanOrEqual(43.5);
+      expect(
+        shown.height,
+        `the ${name} tab is tall enough to tap`,
+      ).toBeGreaterThanOrEqual(43.5);
+    }
+
     for (const part of LOOK_PARTS) {
       await showLookPart(sheet, part);
       const options = sheet.locator(`[data-look^="${part}:"]`);
 
       for (const option of await options.all()) {
         await option.scrollIntoViewIfNeeded();
-        const shown = await option.evaluate((el) => {
-          const own = el.getBoundingClientRect();
-          let top = Math.max(own.top, 0);
-          let bottom = Math.min(own.bottom, window.innerHeight);
-          let left = Math.max(own.left, 0);
-          let right = Math.min(own.right, window.innerWidth);
-
-          for (let at = el.parentElement; at; at = at.parentElement) {
-            const style = getComputedStyle(at);
-
-            if (
-              style.overflowX !== "visible" ||
-              style.overflowY !== "visible"
-            ) {
-              const clip = at.getBoundingClientRect();
-
-              top = Math.max(top, clip.top);
-              bottom = Math.min(bottom, clip.bottom);
-              left = Math.max(left, clip.left);
-              right = Math.min(right, clip.right);
-            }
-          }
-
-          return { width: right - left, height: bottom - top };
-        });
+        const shown = await visibleArea(option);
         const name = await option.getAttribute("data-look");
 
         expect(

@@ -40,6 +40,42 @@ function shownAt(track: HTMLElement, item: HTMLElement, left: number) {
   );
 }
 
+function overlap(track: HTMLElement, item: HTMLElement, left: number) {
+  return (
+    Math.min(item.offsetLeft + item.offsetWidth, left + track.clientWidth) -
+    Math.max(item.offsetLeft, left)
+  );
+}
+
+function nearestShown(
+  track: HTMLElement,
+  left: number,
+  direction: 1 | -1,
+): HTMLElement | undefined {
+  const items = [...track.querySelectorAll<HTMLElement>(OPTION)];
+  const shown = items.filter((item) => shownAt(track, item, left));
+
+  if (shown.length > 0) {
+    return direction === 1 ? shown[0] : shown.at(-1);
+  }
+
+  return items.reduce<HTMLElement | undefined>(
+    (best, item) =>
+      !best || overlap(track, item, left) > overlap(track, best, left)
+        ? item
+        : best,
+    undefined,
+  );
+}
+
+function settle(track: HTMLElement, item: HTMLElement, left: number): number {
+  const { start, end } = span(track, item);
+  const room = track.scrollWidth - track.clientWidth;
+  const to = start < left ? start : end > left ? end : left;
+
+  return Math.min(room, Math.max(0, to));
+}
+
 function reveal(
   track: HTMLElement,
   item: HTMLElement,
@@ -142,23 +178,19 @@ export function LookScroller({
     }
 
     const room = el.scrollWidth - el.clientWidth;
-    const left = Math.min(
+    const aim = Math.min(
       room,
       Math.max(0, el.scrollLeft + direction * el.clientWidth * 0.75),
     );
     const focused = el.querySelector<HTMLElement>(`${OPTION}:focus`);
+    const next =
+      focused && !shownAt(el, focused, aim)
+        ? nearestShown(el, aim, direction)
+        : undefined;
+    const left = next ? settle(el, next, aim) : aim;
 
     el.scrollTo({ left, behavior: calm() });
-
-    if (focused && !shownAt(el, focused, left)) {
-      const visible = [...el.querySelectorAll<HTMLElement>(OPTION)].filter(
-        (item) => shownAt(el, item, left),
-      );
-
-      (direction === 1 ? visible[0] : visible.at(-1))?.focus({
-        preventScroll: true,
-      });
-    }
+    next?.focus({ preventScroll: true });
   };
 
   return (

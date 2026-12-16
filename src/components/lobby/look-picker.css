@@ -1,7 +1,7 @@
 :root {
   --look-sheet-w: 28rem;
   --look-sheet-h: min(58dvh, calc(22.5rem + env(safe-area-inset-bottom)));
-  --look-side-w: min(24rem, 58vw);
+  --look-side-w: max(18rem, min(24rem, 58vw));
   --look-slot-right: 0px;
   --look-slot-bottom: var(--look-sheet-h);
 }
@@ -445,6 +445,10 @@
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
+    }
+
+    .sl-look-tab {
+      font-size: 0.75rem;
     }
   }
 

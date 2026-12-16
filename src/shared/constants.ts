@@ -69,6 +69,7 @@ export const LOBBY_IDLE_TTL_MS = 30 * 60_000;
 export const HOST_AWAY_MS = 60_000;
 
 export const MAX_SCREENS = 4;
+export const MAX_SCREEN_REQUESTS = 4;
 export const SCREEN_ID_PATTERN = /^[1-9]\d$/;
 
 export const MESSAGE_BURST = 20;

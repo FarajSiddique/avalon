@@ -69,9 +69,12 @@ const ROOM_KEY = "room";
 interface SocketAttachment extends Budget {
   playerId: PlayerId | null;
   screen: ScreenTicket | null;
+  screenSince: number;
 }
 
 const RATE_LIMITED_MESSAGE = "Too fast. Wait a moment and try again.";
+
+const CLOSE_TRY_AGAIN = 1013;
 
 const deps: RoomDeps = {
   now: () => Date.now(),
@@ -112,7 +115,7 @@ function readAttachment(socket: WebSocket, now: number): SocketAttachment {
   const value: unknown = socket.deserializeAttachment();
 
   if (typeof value !== "object" || value === null) {
-    return { playerId: null, screen: null, ...fullBudget(now) };
+    return { playerId: null, screen: null, screenSince: 0, ...fullBudget(now) };
   }
 
   const playerId =
@@ -121,8 +124,12 @@ function readAttachment(socket: WebSocket, now: number): SocketAttachment {
       : null;
 
   const screen = "screen" in value ? readScreen(value.screen) : null;
+  const screenSince =
+    "screenSince" in value && typeof value.screenSince === "number"
+      ? value.screenSince
+      : 0;
 
-  return { playerId, screen, ...readBudget(value, now) };
+  return { playerId, screen, screenSince, ...readBudget(value, now) };
 }
 
 function writeAttachment(
@@ -145,7 +152,14 @@ function screenOf(socket: WebSocket): ScreenTicket | null {
 }
 
 function bindScreen(socket: WebSocket, screen: ScreenTicket | null): void {
-  writeAttachment(socket, { ...readAttachment(socket, deps.now()), screen });
+  const now = deps.now();
+  const before = readAttachment(socket, now);
+
+  writeAttachment(socket, {
+    ...before,
+    screen,
+    screenSince: before.screen ? before.screenSince : now,
+  });
 }
 
 function parseEnvelope(
@@ -270,6 +284,7 @@ export class RoomObject extends DurableObject<Env> {
     writeAttachment(server, {
       playerId: null,
       screen: null,
+      screenSince: 0,
       ...fullBudget(deps.now()),
     });
 
@@ -555,8 +570,23 @@ export class RoomObject extends DurableObject<Env> {
     const state = await this.requireRoom();
     const opened = openScreen(state, token, this.screenTickets(), deps);
 
+    if (opened.replaced) {
+      for (const replaced of this.screenSocketsOf(opened.replaced)) {
+        bindScreen(replaced, null);
+
+        try {
+          replaced.close(CLOSE_TRY_AGAIN, "replaced");
+        } catch {}
+      }
+    }
+
     bindScreen(socket, opened.ticket);
-    await this.refresh(state);
+
+    if (opened.ticket.admitted) {
+      await this.refresh(state);
+    } else {
+      this.publishToHost(state);
+    }
 
     return {
       screenId: opened.ticket.id,
@@ -685,11 +715,20 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   private screenTickets(except?: WebSocket): Array<ScreenTicket> {
-    return this.ctx.getWebSockets().flatMap((socket) => {
-      const screen = socket === except ? null : screenOf(socket);
+    const now = deps.now();
 
-      return screen ? [screen] : [];
-    });
+    return this.ctx
+      .getWebSockets()
+      .flatMap((socket) => {
+        const { screen, screenSince } =
+          socket === except
+            ? { screen: null, screenSince: 0 }
+            : readAttachment(socket, now);
+
+        return screen ? [{ screen, screenSince }] : [];
+      })
+      .toSorted((a, b) => a.screenSince - b.screenSince)
+      .map((open) => open.screen);
   }
 
   private screenSocketsOf(screenId: ScreenId): Array<WebSocket> {
@@ -777,7 +816,28 @@ export class RoomObject extends DurableObject<Env> {
       return;
     }
 
+    if (!playerId && !screen?.admitted) {
+      this.publishToHost(loaded, socket);
+
+      return;
+    }
+
     await this.refresh(loaded, socket);
+  }
+
+  private publishToHost(state: RoomState, except?: WebSocket): void {
+    const connected = this.connectedIds(except);
+    const live = this.liveScreens(except);
+    const now = deps.now();
+
+    for (const socket of this.socketsOf(state.hostId)) {
+      if (socket !== except) {
+        send(socket, {
+          type: "state",
+          view: projectView(state, state.hostId, connected, now, live),
+        });
+      }
+    }
   }
 
   private closeSocket(socket: WebSocket, reason: RoomClosedReason): void {

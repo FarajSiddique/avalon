@@ -5,6 +5,7 @@ import {
   HOST_AWAY_MS,
   LOBBY_IDLE_TTL_MS,
   MAX_PLAYERS,
+  MAX_SCREEN_REQUESTS,
   MAX_SCREENS,
   ROOM_MAX_AGE_MS,
 } from "@/shared/constants";
@@ -1384,6 +1385,7 @@ describe("big screens (Phase 6)", () => {
     expect(asked).toEqual({
       ticket: { id: "10", tokenHash: sha("screen-secret-1"), admitted: false },
       token: "BCDF.screen-secret-1",
+      replaced: null,
     });
     expect(t.state).toEqual(before);
   });
@@ -1410,24 +1412,50 @@ describe("big screens (Phase 6)", () => {
     expect(openScreen(t.state, undefined, [], last).ticket.id).toBe("99");
   });
 
-  it("is full at four screen sockets, waiting and admitted together @6-check-2", () => {
+  it("resumes an admitted screen from its token while every waiting place is taken @6-check-2", () => {
     const { deps, asked, state } = admitted();
-    const open = Array.from({ length: MAX_SCREENS }, (_, i): ScreenTicket => ({
-      id: String(20 + i),
-      tokenHash: "x",
-      admitted: i % 2 === 0,
-    }));
+    const waiting = Array.from(
+      { length: MAX_SCREEN_REQUESTS },
+      (_, i): ScreenTicket => ({
+        id: String(20 + i),
+        tokenHash: "x",
+        admitted: false,
+      }),
+    );
 
-    expect(MAX_SCREENS).toBe(4);
-    expect(errorCode(() => openScreen(state, undefined, open, deps))).toBe(
-      "SCREENS_FULL",
+    expect(openScreen(state, asked.token, waiting, deps)).toEqual({
+      ticket: { ...asked.ticket, admitted: true },
+      token: asked.token,
+      replaced: null,
+    });
+  });
+
+  it("replaces the oldest waiting screen once every waiting place is taken @6-check-2", () => {
+    const { deps, state } = admitted();
+    const waiting = Array.from(
+      { length: MAX_SCREEN_REQUESTS },
+      (_, i): ScreenTicket => ({
+        id: String(20 + i),
+        tokenHash: "x",
+        admitted: false,
+      }),
     );
-    expect(errorCode(() => openScreen(state, asked.token, open, deps))).toBe(
-      "SCREENS_FULL",
-    );
+    const admittedOpen: ScreenTicket = {
+      id: "10",
+      tokenHash: "y",
+      admitted: true,
+    };
+
+    expect(MAX_SCREEN_REQUESTS).toBe(4);
+
+    const full = openScreen(state, undefined, [admittedOpen, ...waiting], deps);
+
+    expect(full.ticket.admitted).toBe(false);
+    expect(full.replaced).toBe("20");
+    expect(waiting.map((s) => s.id)).not.toContain(full.ticket.id);
     expect(
-      openScreen(state, undefined, open.slice(1), deps).ticket.admitted,
-    ).toBe(false);
+      openScreen(state, undefined, waiting.slice(1), deps).replaced,
+    ).toBeNull();
   });
 
   it("lets the host admit a waiting screen, keeping only its token's hash @6-check-2", () => {
@@ -1485,6 +1513,7 @@ describe("big screens (Phase 6)", () => {
     expect(openScreen(state, asked.token, [], deps)).toEqual({
       ticket: { ...asked.ticket, admitted: true },
       token: asked.token,
+      replaced: null,
     });
   });
 

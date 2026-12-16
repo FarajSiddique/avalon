@@ -9,10 +9,9 @@ export function wwwRedirect(request: Request): Response | undefined {
     return undefined;
   }
 
-  const target = new URL(
-    `${url.pathname}${url.search}`,
-    `https://${APEX_HOST}`,
-  );
+  url.protocol = "https:";
+  url.hostname = APEX_HOST;
+  url.port = "";
 
-  return Response.redirect(target.toString(), 301);
+  return Response.redirect(url.toString(), 301);
 }

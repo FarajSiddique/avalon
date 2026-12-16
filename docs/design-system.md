@@ -573,6 +573,19 @@ after joining adds a Reload button.
     tag or a name in the Team list to pick; a drag never picks. The quest
     draws the camera in on the team; the result lays the shuffled cards face
     down by the fire and turns them one at a time.
+  - _The quest track on the table._ (`scenes/quest-track.ts`.) Five quest
+    moons lie flat on the far side of the fire from your seat (r 2.35, Quest
+    1 to 5 left to right from your camera), with five rejection stones
+    between them and the fire (r 1.7). A moon to come is a dim disc engraved
+    with its team size; the current one is lit (static); a success is an
+    `--art-success` disc with a check, a fail an `--art-fail` disc, cracked,
+    with a cross; an unplayed quest at game over is dark and empty. A
+    two-fail quest has a double rim. The rim is the finish's inlay metal and
+    follows the Gold inlay setting; the result colours do not change with the
+    finish. A filled stone holds an ember; at four rejections the fifth stone
+    is ringed as a warning. When a quest resolves, the face-up cards fly into
+    its moon, which lights or cracks when they land. Nothing loops; a direct
+    load, reduced motion and the lite tier cut to the end state.
   - _Panels._ Quests and Vote history are collapsible, with a one-line state
     when closed ("Good 1, Evil 1 · Quest 3 needs 3 · 1 of 5 rejected", "Last:
     rejected 4 to 3"). On a phone both start closed; a wide screen opens

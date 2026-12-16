@@ -9,6 +9,7 @@ export const RESULT_TIMELINE = {
   outcome: 2050,
   score: 2200,
   crown: 2350,
+  landed: 2750,
   end: 2950,
 } as const;
 

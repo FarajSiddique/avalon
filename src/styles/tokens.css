@@ -239,6 +239,8 @@
   --art-good: var(--good);
   --art-evil: var(--evil);
   --art-charm: var(--starlit-gold-300);
+  --art-success: var(--success);
+  --art-fail: var(--fail);
 
   color-scheme: dark;
 }

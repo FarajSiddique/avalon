@@ -83,6 +83,23 @@ export interface TablePlay {
   mark?: { id: string; solid: boolean; tone?: "fail" | "lady" } | null;
   waiting?: boolean;
   ending?: TableEnding | null;
+  track?: TrackPlay | null;
+  gather?: number | null;
+  landed?: boolean;
+}
+
+export type MoonState =
+  "upcoming" | "current" | "success" | "fail" | "unplayed";
+
+export interface TrackMoon {
+  teamSize: number;
+  twoFails: boolean;
+  state: MoonState;
+}
+
+export interface TrackPlay {
+  moons: ReadonlyArray<TrackMoon>;
+  rejections: number;
 }
 
 interface Frame {
@@ -127,6 +144,7 @@ export interface ConceptScene {
   anchors?(): ReadonlyMap<string, Vector3>;
   seated?(): number;
   settle?(): void;
+  cut?(): void;
   setPlay?(play: TablePlay | null): void;
   pick?(x: number, y: number): string | null;
 }

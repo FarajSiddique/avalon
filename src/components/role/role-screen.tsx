@@ -24,6 +24,7 @@ import {
   waitingIds,
   waitingLine,
 } from "@/components/table/game-words";
+import { trackFromKey, trackKey } from "@/components/table/track-play";
 import { useTablePlayers } from "@/components/table/use-table-players";
 import type { TablePlay } from "@/components/three/types";
 import { RoleFace } from "./role-face";
@@ -60,7 +61,13 @@ export function RoleScreen({
   const players = useTablePlayers(view);
 
   useStagePlayers(players);
-  useStagePlay(ROLE_PLAY);
+  const track = trackKey(view.quests, view.rejections, false);
+  const scene = useMemo<TablePlay>(
+    () => ({ ...ROLE_PLAY, track: trackFromKey(track) }),
+    [track],
+  );
+
+  useStagePlay(scene);
 
   const arrived = useArrived("role");
   const [heldOnce, setHeldOnce] = useState(false);

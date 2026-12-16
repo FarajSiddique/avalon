@@ -95,6 +95,7 @@ function questClock(
       ...turns,
       RESULT_TIMELINE.outcome,
       RESULT_TIMELINE.score,
+      RESULT_TIMELINE.landed,
       RESULT_TIMELINE.end,
     ],
     [
@@ -441,6 +442,7 @@ export interface QuestReveal extends RevealBase {
   shown: number;
   settled: boolean;
   scored: boolean;
+  landed: boolean;
 }
 
 export interface AnswerReveal extends RevealBase {
@@ -691,6 +693,7 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
       : open.turns.filter((turn) => turn <= reached).length,
     settled: at(RESULT_TIMELINE.outcome),
     scored: at(RESULT_TIMELINE.score),
+    landed: at(RESULT_TIMELINE.landed),
     moving: !done && reached < RESULT_TIMELINE.end,
   };
 }

@@ -33,16 +33,30 @@ export function SoundToggle() {
       ? IconSoundLow
       : IconSound;
 
-  const closeOnOutsidePress = useCallback((node: HTMLDivElement) => {
+  const closeWhileOpen = useCallback((node: HTMLDivElement) => {
     const onPress = (event: PointerEvent) => {
       if (!event.composedPath().includes(node)) {
         setOpen(false);
       }
     };
 
-    document.addEventListener("pointerdown", onPress, true);
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) {
+        return;
+      }
 
-    return () => document.removeEventListener("pointerdown", onPress, true);
+      event.preventDefault();
+      trigger.current?.focus({ preventScroll: true });
+      setOpen(false);
+    };
+
+    document.addEventListener("pointerdown", onPress, true);
+    document.addEventListener("keydown", onEscape, true);
+
+    return () => {
+      document.removeEventListener("pointerdown", onPress, true);
+      document.removeEventListener("keydown", onEscape, true);
+    };
   }, []);
 
   const handleKey = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -50,12 +64,7 @@ export function SoundToggle() {
       return;
     }
 
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      trigger.current?.focus({ preventScroll: true });
-      setOpen(false);
-    } else if (event.key === "Tab") {
+    if (event.key === "Tab") {
       const controls = [trigger.current, mute.current, slider.current];
       const index = (controls as ReadonlyArray<EventTarget | null>).indexOf(
         event.target,
@@ -88,7 +97,7 @@ export function SoundToggle() {
 
   return (
     <div
-      ref={open ? closeOnOutsidePress : null}
+      ref={open ? closeWhileOpen : null}
       className="sl-sound"
       onKeyDown={handleKey}
       onBlur={closeOnFocusOut}

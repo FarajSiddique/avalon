@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_ROOM_TTL_MS,
   HOST_AWAY_MS,
+  HOST_UPDATE_GAP_MS,
   LOBBY_IDLE_TTL_MS,
   MAX_PLAYERS,
   MAX_SCREEN_REQUESTS,
@@ -18,6 +19,7 @@ import {
   admitScreen,
   createRoom,
   findSeat,
+  hostUpdate,
   joinRoom,
   kickSeat,
   leaveRoom,
@@ -1456,6 +1458,22 @@ describe("big screens (Phase 6)", () => {
     expect(
       openScreen(state, undefined, waiting.slice(1), deps).replaced,
     ).toBeNull();
+  });
+
+  it("sends the host a waiting-screen change at once, then at most one more per gap", () => {
+    const sentAt = NOW;
+
+    expect(hostUpdate(0, null, NOW)).toEqual({ kind: "send" });
+    expect(hostUpdate(sentAt, null, sentAt + HOST_UPDATE_GAP_MS)).toEqual({
+      kind: "send",
+    });
+    expect(hostUpdate(sentAt, null, sentAt + 1)).toEqual({
+      kind: "later",
+      at: sentAt + HOST_UPDATE_GAP_MS,
+    });
+    expect(hostUpdate(sentAt, sentAt + HOST_UPDATE_GAP_MS, sentAt + 2)).toEqual(
+      { kind: "queued" },
+    );
   });
 
   it("lets the host admit a waiting screen, keeping only its token's hash @6-check-2", () => {

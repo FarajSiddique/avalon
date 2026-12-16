@@ -4,6 +4,7 @@ import { focusField, nameProblem } from "@/client/form-field";
 import { useAmbience } from "@/client/sound";
 import { useRoom } from "@/client/use-room";
 import { useWebGLGate } from "@/client/use-webgl-gate";
+import { useWakeLock } from "@/client/wake-lock";
 import { useStageSlot, useStageStatus } from "@/components/stage/stage-context";
 import { NoWebGLNotice } from "@/components/ui/no-webgl-notice";
 import { LobbyScreen } from "@/components/lobby/lobby-screen";
@@ -67,6 +68,9 @@ function RoomSession({ code }: { code: RoomCode }) {
     reset && waiting ? () => setKept({ view: reset, left: true }) : undefined;
 
   useAmbience(seated && !stageFailed);
+  useWakeLock(
+    seated && live?.stage === "game" && live.phase.name !== "game_over",
+  );
 
   useStageSlot(
     seated || stageFailed ? null : { mode: "lobby", reveal: "whole", fade: 0 },

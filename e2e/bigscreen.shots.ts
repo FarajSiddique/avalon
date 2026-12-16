@@ -222,6 +222,10 @@ test.describe("game 1440", { tag: "@6e-watch-game" }, () => {
       {
         viewport: { width: 1440, height: 900 },
         reducedMotion: "no-preference",
+        recordVideo: {
+          dir: info.outputPath("raw"),
+          size: { width: 1440, height: 900 },
+        },
       },
       { ladyOfTheLake: false },
     );
@@ -245,6 +249,7 @@ test.describe("game 1440", { tag: "@6e-watch-game" }, () => {
     const video = screen.video();
 
     await screen.context().close();
+    expect(video).not.toBeNull();
     await video?.saveAs(path.join(info.outputDir, "video.webm"));
     await video?.delete();
   });

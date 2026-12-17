@@ -2,9 +2,11 @@ import { expect, test } from "@playwright/test";
 import {
   closePlayers,
   createRoom,
+  field,
   holdSeat,
-  joinRoom,
   newPlayer,
+  onStage,
+  players,
 } from "./room-helpers";
 
 test.afterEach(closePlayers);
@@ -42,11 +44,20 @@ test("holding a seat waits for the join's answer, even a late one", async ({
     });
   });
 
-  await joinRoom(guest.page, code, "Ansel");
+  await guest.page.goto(`/room/${code}`);
+  await onStage(guest.page, "lobby");
+  await field(guest.page, "Your name").fill("Ansel");
+  await guest.page.getByRole("button", { name: "Join room" }).click();
+  await expect(players(host.page)).toHaveCount(2);
+  await expect.poll(() => lateAnswers.length).toBe(1);
   const holding = holdSeat(guest.context, code);
 
   setTimeout(() => lateAnswers.forEach((send) => send()), 2000);
   const seat = await holding;
+
+  await expect(
+    players(guest.page).filter({ hasText: "Ansel (you)" }),
+  ).toHaveCount(1);
 
   await guest.page.close();
   await expect

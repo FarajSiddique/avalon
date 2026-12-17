@@ -55,6 +55,8 @@ export class RoomClient {
   private readonly removed: boolean;
   private opened = 0;
   private tookSeat = false;
+  private joining = false;
+  private heldView: RoomView | null = null;
 
   constructor(private readonly code: RoomCode) {
     this.removed = wasKicked(code);
@@ -106,13 +108,23 @@ export class RoomClient {
   readonly join = (name: string): void => {
     this.set({ error: null });
     this.tookSeat = true;
+    this.joining = true;
     const avatar = loadSavedAvatar();
 
     void this.connection
       .request("room:join", avatar ? { name, avatar } : { name })
       .then((result) => {
+        const seatedView = this.heldView;
+
+        this.joining = false;
+        this.heldView = null;
+
         if (result.ok) {
           saveToken(result.data.code, result.data.token);
+
+          if (seatedView) {
+            this.onState(seatedView);
+          }
         } else {
           const gone = result.error.code === "ROOM_NOT_FOUND";
 
@@ -198,6 +210,12 @@ export class RoomClient {
   }
 
   private readonly onState = (view: RoomView): void => {
+    if (this.joining) {
+      this.heldView = view;
+
+      return;
+    }
+
     const { view: before, notice, link } = this.store.getState();
     const text = hostChangeNotice(before, view);
     const tookSeat = takeNewSeat(this.code) || this.tookSeat;

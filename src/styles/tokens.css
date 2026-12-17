@@ -143,6 +143,15 @@
 
   --moon-size: 46px;
 
+  --watch-side-w: clamp(28rem, 38vw, 64rem);
+  --watch-join-size: clamp(1.75rem, 3vw, 4rem);
+  --watch-code-size: clamp(4.5rem, 8.5vw, 11rem);
+  --watch-qr-size: clamp(11rem, 18vw, 26rem);
+  --watch-status-size: clamp(1.25rem, 1.8vw, 2.5rem);
+  --watch-title-size: clamp(2.25rem, 4vw, 5.5rem);
+  --qr-light: var(--starlit-cream-50);
+  --qr-dark: var(--starlit-ink-950);
+
   --display-soft: 100;
   --display-wonk: 0;
   --display-weight: 500;

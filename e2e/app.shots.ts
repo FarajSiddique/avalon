@@ -130,6 +130,20 @@ for (const viewport of VIEWPORTS) {
       await capture(page, "01-landing-code-missing", viewport.width);
     });
 
+    test("01-landing-big-screen", { tag: "@landing" }, async ({ page }) => {
+      test.setTimeout(180_000);
+      const errors = watchErrors(page);
+
+      await page.goto("/");
+      const stage = page.locator("[data-stage-host]");
+
+      await expect(stage).toHaveAttribute("data-stage", "hero", STAGE_TIMEOUT);
+      await page.getByRole("button", { name: "Show", exact: true }).click();
+      await expect(page.getByText("A room code is 4 letters.")).toBeVisible();
+      await capture(page, "01-landing-big-screen-code-missing", viewport.width);
+      expect(errors, "console errors").toEqual([]);
+    });
+
     test("01-landing-about", { tag: "@landing" }, async ({ page }) => {
       test.setTimeout(180_000);
       const errors = watchErrors(page);

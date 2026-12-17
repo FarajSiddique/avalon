@@ -13,6 +13,7 @@ import { Route as AppRouteRouteImport } from './routes/_app/route'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as AppRoomCodeRouteImport } from './routes/_app/room.$code'
+import { Route as AppRoomCodeWatchRouteImport } from './routes/_app/room.$code_.watch'
 
 const AppRouteRoute = AppRouteRouteImport.update({
   id: '/_app',
@@ -33,16 +34,23 @@ const AppRoomCodeRoute = AppRoomCodeRouteImport.update({
   path: '/room/$code',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppRoomCodeWatchRoute = AppRoomCodeWatchRouteImport.update({
+  id: '/room/$code_/watch',
+  path: '/room/$code/watch',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/api/health': typeof ApiHealthRoute
   '/room/$code': typeof AppRoomCodeRoute
+  '/room/$code/watch': typeof AppRoomCodeWatchRoute
 }
 export interface FileRoutesByTo {
   '/api/health': typeof ApiHealthRoute
   '/': typeof AppIndexRoute
   '/room/$code': typeof AppRoomCodeRoute
+  '/room/$code/watch': typeof AppRoomCodeWatchRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -50,13 +58,20 @@ export interface FileRoutesById {
   '/api/health': typeof ApiHealthRoute
   '/_app/': typeof AppIndexRoute
   '/_app/room/$code': typeof AppRoomCodeRoute
+  '/_app/room/$code_/watch': typeof AppRoomCodeWatchRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/health' | '/room/$code'
+  fullPaths: '/' | '/api/health' | '/room/$code' | '/room/$code/watch'
   fileRoutesByTo: FileRoutesByTo
-  to: '/api/health' | '/' | '/room/$code'
-  id: '__root__' | '/_app' | '/api/health' | '/_app/' | '/_app/room/$code'
+  to: '/api/health' | '/' | '/room/$code' | '/room/$code/watch'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/api/health'
+    | '/_app/'
+    | '/_app/room/$code'
+    | '/_app/room/$code_/watch'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -94,17 +109,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRoomCodeRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/room/$code_/watch': {
+      id: '/_app/room/$code_/watch'
+      path: '/room/$code/watch'
+      fullPath: '/room/$code/watch'
+      preLoaderRoute: typeof AppRoomCodeWatchRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
   }
 }
 
 interface AppRouteRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppRoomCodeRoute: typeof AppRoomCodeRoute
+  AppRoomCodeWatchRoute: typeof AppRoomCodeWatchRoute
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppRoomCodeRoute: AppRoomCodeRoute,
+  AppRoomCodeWatchRoute: AppRoomCodeWatchRoute,
 }
 
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(

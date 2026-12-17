@@ -91,6 +91,14 @@ export const GROUPS = {
     "src/routes/_app/room.$code_.watch.tsx",
     "src/components/room/screen-request-sheet.tsx",
   ],
+  "@6e-watch-game": [
+    "e2e/bigscreen.shots.ts",
+    "e2e/watch-game-table.ts",
+    "src/components/watch/**",
+    "src/components/stage/stage-tags.tsx",
+    "src/components/table/{end-words,timelines,use-table-reveal,quest-cards,timer-words,track-play,turn-timer,vote-history}.{ts,tsx}",
+    "src/components/table/turn-timer.css",
+  ],
   "@3a-role": [
     "e2e/game.shots.ts",
     "e2e/game-capture.ts",

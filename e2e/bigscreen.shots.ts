@@ -294,7 +294,7 @@ for (const size of SCREENS) {
       await capture(screen, "05-team-vote", width);
       await table.vote("approve", seats.slice(3));
       await captureHeld(screen, "vote", "06-vote-reveal", width);
-      await skipHold(screen, "vote");
+      await moveOn(screen);
 
       await expectStep(screen, "quest");
       await table.play(team, 1);

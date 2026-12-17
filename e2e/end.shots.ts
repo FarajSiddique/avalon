@@ -1,5 +1,13 @@
 import { renameSync } from "node:fs";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "@playwright/test";
+import { z } from "zod";
+import type { RoomView } from "../src/shared/views";
 import { capturer, frameCapturer, VIEWPORTS } from "./game-capture";
 import {
   continueFrom,
@@ -512,6 +520,8 @@ for (const viewport of VIEWPORTS) {
       test.setTimeout(600_000);
       const t = await endTable(browser, viewport);
 
+      const hosting = await handOverEarly(t.guest.context);
+
       await t.confirmAll();
 
       for (let count = 0; count < 5; count++) {
@@ -525,9 +535,11 @@ for (const viewport of VIEWPORTS) {
       );
 
       await t.host.held.close();
+      await expect.poll(hosting.hostAway, STAGE_TIMEOUT).toBe(true);
+      hosting.handOver();
       const notice = watcher.getByTestId("notice");
 
-      await expect(notice).toContainText(/now the host/, { timeout: 120_000 });
+      await expect(notice).toContainText(/now the host/, STAGE_TIMEOUT);
       await notice.evaluate((node) => {
         for (const animation of node.getAnimations()) {
           animation.pause();
@@ -580,6 +592,91 @@ for (const viewport of VIEWPORTS) {
       });
     }
   });
+}
+
+const stateMessage = z.object({
+  type: z.literal("state"),
+  view: z.custom<RoomView>(
+    (value) =>
+      typeof value === "object" &&
+      value !== null &&
+      "players" in value &&
+      "you" in value,
+  ),
+});
+
+function handedOver(view: RoomView): RoomView {
+  const from = view.players.findIndex((p) => p.isHost);
+  const others = [
+    ...view.players.slice(from + 1),
+    ...view.players.slice(0, from),
+  ];
+  const to = (others.find((p) => p.connected) ?? others[0])?.id;
+  const fromId = view.players[from]?.id;
+
+  const next = structuredClone(view);
+
+  for (const player of next.players) {
+    player.ready =
+      player.id === to || player.id === fromId ? false : player.ready;
+    player.isHost = player.id === to;
+  }
+
+  next.you.isHost = next.you.id === to;
+
+  return next;
+}
+
+async function handOverEarly(
+  context: BrowserContext,
+): Promise<{ hostAway: () => boolean; handOver: () => void }> {
+  const sockets: Array<{
+    send: (view: RoomView) => void;
+    last: RoomView | null;
+  }> = [];
+  let handed = false;
+
+  await context.routeWebSocket(/\/api\/socket\//, (socket) => {
+    const server = socket.connectToServer();
+    const page: (typeof sockets)[number] = {
+      send: (view) =>
+        socket.send(JSON.stringify({ type: "state", view: handedOver(view) })),
+      last: null,
+    };
+
+    sockets.push(page);
+    server.onMessage((message) => {
+      const parsed =
+        typeof message === "string" && message.startsWith("{")
+          ? stateMessage.safeParse(JSON.parse(message))
+          : null;
+
+      if (!parsed?.success) {
+        socket.send(message);
+      } else if (handed) {
+        page.send(parsed.data.view);
+      } else {
+        page.last = parsed.data.view;
+        socket.send(message);
+      }
+    });
+  });
+
+  return {
+    hostAway: () =>
+      sockets.some(
+        (page) => page.last?.players.find((p) => p.isHost)?.connected === false,
+      ),
+    handOver: () => {
+      handed = true;
+
+      for (const page of sockets) {
+        if (page.last) {
+          page.send(page.last);
+        }
+      }
+    },
+  };
 }
 
 async function finishDrawing(page: Page): Promise<void> {

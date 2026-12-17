@@ -55,6 +55,7 @@ interface ShownTimer {
 }
 
 interface StandIn {
+  at: number;
   timeout: TurnTimeout;
   done: (view: GameView) => boolean;
   rejected?: number;
@@ -77,6 +78,19 @@ function isGameState(message: unknown): message is StateMessage {
     "stage" in message.view &&
     message.view.stage === "game"
   );
+}
+
+function withStandIns(
+  timeouts: ReadonlyArray<TurnTimeout>,
+  standIns: ReadonlyArray<StandIn>,
+): Array<TurnTimeout> {
+  const merged = [...timeouts];
+
+  for (const standIn of standIns.toReversed()) {
+    merged.splice(standIn.at, 0, standIn.timeout);
+  }
+
+  return merged;
 }
 
 function timeoutStandIns(timer?: ShownTimer) {
@@ -123,8 +137,12 @@ function timeoutStandIns(timer?: ShownTimer) {
         : view.settings,
       turn,
       proposals: view.proposals.filter((_, i) => !rejected.has(i)),
-      timeouts: [...view.timeouts, ...done.map((s) => s.timeout)],
+      timeouts: withStandIns(view.timeouts, done),
     };
+  };
+
+  const arm = (standIn: Omit<StandIn, "at">) => {
+    standIns.push({ ...standIn, at: seen().timeouts.length });
   };
 
   return {
@@ -142,7 +160,7 @@ function timeoutStandIns(timer?: ShownTimer) {
       const { proposals, questIndex } = seen();
       const rejected = proposals.length;
 
-      standIns.push({
+      arm({
         timeout: { kind: "lead", questIndex, fromId, toId },
         done: (view) => view.proposals.length > rejected,
         rejected,
@@ -151,7 +169,7 @@ function timeoutStandIns(timer?: ShownTimer) {
     vote: (playerIds: Array<PlayerId>) => {
       const { proposals, questIndex } = seen();
 
-      standIns.push({
+      arm({
         timeout: { kind: "vote", questIndex, playerIds },
         done: (view) => view.proposals.length > proposals.length,
       });
@@ -159,7 +177,7 @@ function timeoutStandIns(timer?: ShownTimer) {
     quest: () => {
       const { questIndex } = seen();
 
-      standIns.push({
+      arm({
         timeout: { kind: "quest", questIndex },
         done: (view) => view.quests[questIndex]?.status !== "current",
       });
@@ -167,7 +185,7 @@ function timeoutStandIns(timer?: ShownTimer) {
     lady: (fromId: PlayerId, toId: PlayerId) => {
       const { ladyLog, questIndex } = seen();
 
-      standIns.push({
+      arm({
         timeout: { kind: "lady", questIndex, fromId, toId },
         done: (view) => view.ladyLog.length > ladyLog.length,
       });

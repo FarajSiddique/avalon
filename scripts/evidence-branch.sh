@@ -8,14 +8,27 @@ export GIT_NO_LAZY_FETCH=1
 case "$mode" in
   publish)
     : "${DIR:?}" "${IN:?}" "${FILES:?}"
-    message="Evidence for #$PR at ${DIR##*/}"
+    title="Evidence for #$PR at ${DIR##*/}"
     ;;
-  prune) message="Prune evidence for #$PR" ;;
+  prune) title="Prune evidence for #$PR" ;;
   *)
     echo "Unknown mode: $mode" >&2
     exit 2
     ;;
 esac
+
+pr_state() {
+  gh api "repos/$GH_REPO/pulls/$1" --jq '.state'
+}
+
+confirmed_closed() {
+  local state
+  if ! state=$(pr_state "$1" 2> /dev/null); then
+    echo "Keeping pr-$1: could not read its state"
+    return 1
+  fi
+  [ "$state" = closed ]
+}
 
 work=$(mktemp -d)
 cd "$work"
@@ -28,25 +41,37 @@ published=false
 for attempt in 1 2 3 4 5; do
   rm -f .git/index
   old=""
-  if git fetch -q --depth=1 --filter=blob:none --no-tags origin "$branch" 2> /dev/null; then
+  found=0
+  git ls-remote -q --exit-code --heads origin "$branch" > /dev/null || found=$?
+  if [ "$found" -eq 0 ]; then
+    git fetch -q --depth=1 --filter=blob:none --no-tags origin "$branch"
     old=$(git rev-parse FETCH_HEAD)
     git read-tree "$old"
+  elif [ "$found" -ne 2 ]; then
+    echo "Could not read the $branch branch" >&2
+    exit 1
   elif [ "$mode" = prune ]; then
     echo "No $branch branch"
     exit 0
   fi
 
-  open=$(gh api --paginate "repos/$GH_REPO/pulls?state=open&per_page=100" --jq '.[].number')
   publish=false
-  if [ "$mode" = publish ] && grep -qx "$PR" <<< "$open"; then
-    publish=true
+  if [ "$mode" = publish ]; then
+    state=$(pr_state "$PR")
+    [ "$state" != open ] || publish=true
   fi
 
   stale=()
   if [ -n "$old" ]; then
+    open=$(gh api --paginate "repos/$GH_REPO/pulls?state=open&per_page=100" --jq '.[].number')
     for folder in $(git ls-tree -d --name-only "$old" | grep -E '^pr-[0-9]+$' || true); do
-      if [ "$folder" = "pr-$PR" ] || ! grep -qx "${folder#pr-}" <<< "$open"; then
+      number=${folder#pr-}
+      if [ "$publish" = true ] && [ "$number" = "$PR" ]; then
         stale+=("$folder")
+      elif { [ "$mode" = prune ] && [ "$number" = "$PR" ]; } || ! grep -qx "$number" <<< "$open"; then
+        if confirmed_closed "$number"; then
+          stale+=("$folder")
+        fi
       fi
     done
   fi
@@ -70,6 +95,7 @@ for attempt in 1 2 3 4 5; do
     break
   fi
 
+  message=$title
   others=()
   for folder in "${stale[@]}"; do
     [ "$folder" = "pr-$PR" ] || others+=("${folder#pr-}")

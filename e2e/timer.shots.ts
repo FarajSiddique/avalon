@@ -1,6 +1,8 @@
 import { mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { REVEAL_GRACE_MS } from "../src/shared/constants";
+import type { GameView, PlayerId, TurnTimeout } from "../src/shared/views";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import { ladyTable, openSection } from "./lady-table";
 import {
@@ -34,14 +36,161 @@ const CLIPS = path.join(
 const [PHONE] = VIEWPORTS;
 
 const TIMEOUT_WAIT = { timeout: 150_000 };
-const SETTLE_MS = 750;
-const HEARTBEAT_SAFE_STEP_MS = 5000;
+const CLOCK_STEP_MS = 10_000;
+const CLIP_COUNTDOWN_MS = 17_000;
 const PAUSE_LEAD_MS = 250;
 const TURN_SECONDS = 120;
 const QUEST_SECONDS = 18;
 const NOTICE_SECONDS = 60;
 
 type Viewport = (typeof VIEWPORTS)[number];
+
+interface StandIn {
+  timeout: TurnTimeout;
+  done: (view: GameView) => boolean;
+  rejected?: number;
+}
+
+interface StateMessage {
+  type: "state";
+  view: GameView;
+}
+
+function isGameState(message: unknown): message is StateMessage {
+  return (
+    typeof message === "object" &&
+    message !== null &&
+    "type" in message &&
+    message.type === "state" &&
+    "view" in message &&
+    typeof message.view === "object" &&
+    message.view !== null &&
+    "stage" in message.view &&
+    message.view.stage === "game"
+  );
+}
+
+function timeoutStandIns() {
+  const standIns: Array<StandIn> = [];
+  let latest: GameView | null = null;
+  let ahead: { endsAt: number; ms: number } | null = null;
+
+  const seen = (): GameView => {
+    if (!latest) {
+      throw new Error("No game view reached a shaped page yet");
+    }
+
+    return latest;
+  };
+
+  const reshape = (view: GameView): GameView | null => {
+    latest = view;
+    const done = standIns.filter((s) => s.done(view));
+    const voting = standIns.some(
+      (s) => s.rejected !== undefined && !s.done(view),
+    );
+
+    if (voting && view.phase.name === "team_vote") {
+      return null;
+    }
+
+    const rejected = new Set(
+      done.flatMap((s) => (s.rejected === undefined ? [] : [s.rejected])),
+    );
+    const passed =
+      view.phase.name === "team_building" &&
+      rejected.has(view.proposals.length - 1);
+    const skip = ahead && view.turn?.endsAt === ahead.endsAt ? ahead.ms : 0;
+    const turn = view.turn && {
+      endsAt: view.turn.endsAt - (passed ? REVEAL_GRACE_MS : 0),
+      serverNow: view.turn.serverNow + skip,
+    };
+
+    return {
+      ...view,
+      turn,
+      proposals: view.proposals.filter((_, i) => !rejected.has(i)),
+      timeouts: [...view.timeouts, ...done.map((s) => s.timeout)],
+    };
+  };
+
+  return {
+    reshape,
+    showAhead: (endsAt: number, ms: number) => {
+      ahead = { endsAt, ms };
+    },
+    lead: (fromId: PlayerId, toId: PlayerId) => {
+      const { proposals, questIndex } = seen();
+      const rejected = proposals.length;
+
+      standIns.push({
+        timeout: { kind: "lead", questIndex, fromId, toId },
+        done: (view) => view.proposals.length > rejected,
+        rejected,
+      });
+    },
+    vote: (playerIds: Array<PlayerId>) => {
+      const { proposals, questIndex } = seen();
+
+      standIns.push({
+        timeout: { kind: "vote", questIndex, playerIds },
+        done: (view) => view.proposals.length > proposals.length,
+      });
+    },
+    quest: () => {
+      const { questIndex } = seen();
+
+      standIns.push({
+        timeout: { kind: "quest", questIndex },
+        done: (view) => view.quests[questIndex]?.status !== "current",
+      });
+    },
+    lady: (fromId: PlayerId, toId: PlayerId) => {
+      const { ladyLog, questIndex } = seen();
+
+      standIns.push({
+        timeout: { kind: "lady", questIndex, fromId, toId },
+        done: (view) => view.ladyLog.length > ladyLog.length,
+      });
+    },
+  };
+}
+
+type StandIns = ReturnType<typeof timeoutStandIns>;
+
+const pongs = new WeakMap<Page, () => void>();
+
+async function shaped(page: Page, standIns: StandIns): Promise<void> {
+  await page.routeWebSocket(/\/api\/socket\//, (socket) => {
+    const server = socket.connectToServer();
+
+    pongs.set(page, () => socket.send("pong"));
+    socket.onMessage((message) => server.send(message));
+    server.onMessage((message) => {
+      const text = String(message);
+
+      if (text === "pong") {
+        socket.send(text);
+
+        return;
+      }
+
+      const parsed: unknown = JSON.parse(text);
+
+      if (!isGameState(parsed)) {
+        socket.send(text);
+
+        return;
+      }
+
+      const view = standIns.reshape(parsed.view);
+
+      if (view) {
+        socket.send(JSON.stringify({ ...parsed, view }));
+      }
+    });
+  });
+}
 
 function sizeFor(viewport: Viewport) {
   return {
@@ -106,8 +255,8 @@ async function pin(page: Page, seconds: number): Promise<void> {
 
     const advance = last - seconds > 1 ? (last - seconds - 1) * 1000 : 250;
 
-    await page.clock.fastForward(Math.min(advance, HEARTBEAT_SAFE_STEP_MS));
-    await page.waitForTimeout(SETTLE_MS);
+    pongs.get(page)?.();
+    await page.clock.fastForward(Math.min(advance, CLOCK_STEP_MS));
     last = await shownSeconds(page);
   }
 }
@@ -115,7 +264,6 @@ async function pin(page: Page, seconds: number): Promise<void> {
 async function hold(
   pages: ReadonlyArray<Page>,
   seconds: number,
-  margin = 3,
 ): Promise<void> {
   for (const page of pages) {
     await expect(page.getByRole("timer")).toBeVisible();
@@ -127,10 +275,6 @@ async function hold(
 
   if (lowest < seconds) {
     throw new Error(`A timer already shows ${lowest}s, below ${seconds}s`);
-  }
-
-  if (lowest - seconds > margin) {
-    await pages[0]?.waitForTimeout((lowest - seconds - margin) * 1000);
   }
 
   for (const page of pages) {
@@ -158,9 +302,14 @@ async function pinnedShot(
   }
 }
 
-async function openClocked(player: HeldPlayer, code: string): Promise<Page> {
+async function openClocked(
+  player: Pick<HeldPlayer, "context">,
+  code: string,
+  standIns: StandIns,
+): Promise<Page> {
   const page = await player.context.newPage();
 
+  await shaped(page, standIns);
   await page.clock.install();
   await page.goto(`/room/${code}`);
   await onStage(page);
@@ -235,13 +384,40 @@ async function timedGame(
       .toBe(name);
   };
 
-  const left = async () => {
+  const deadline = async () => {
     const view = await currentView(players[0]?.held ?? table.hostPage, code);
 
-    return view?.turn ? view.turn.endsAt - view.turn.serverNow : 0;
+    if (!view?.turn) {
+      throw new Error("No turn is running");
+    }
+
+    return view.turn;
   };
 
-  return { table, code, players, seat, playerAt, act, phase, left };
+  const standIns = timeoutStandIns();
+  const open = (player: HeldPlayer) => openClocked(player, code, standIns);
+
+  const rejectAll = async (leader: HeldPlayer, playerIds: Array<string>) => {
+    await act(leader, { type: "propose_team", playerIds });
+
+    for (const player of players) {
+      await act(player, { type: "vote", vote: "reject" });
+    }
+  };
+
+  return {
+    table,
+    code,
+    players,
+    seat,
+    playerAt,
+    act,
+    phase,
+    deadline,
+    standIns,
+    open,
+    rejectAll,
+  };
 }
 
 async function dismissRevealOn(page: Page): Promise<void> {
@@ -280,8 +456,16 @@ for (const viewport of VIEWPORTS) {
         throw new Error("No other seat");
       }
 
+      const standIns = timeoutStandIns();
       const holderPage = await t.open(holder, "team_building");
-      const watcherPage = await t.open(watcher, "team_building");
+      const watcherPage = await watcher.context.newPage();
+
+      await shaped(watcherPage, standIns);
+      await watcherPage.goto(`/room/${t.code}`);
+      await onStage(watcherPage);
+      await expect(
+        watcherPage.locator("main[data-step='team_building']"),
+      ).toBeVisible(STAGE_TIMEOUT);
 
       await t.quest(1, 1);
       await t.phase("lady");
@@ -296,6 +480,14 @@ for (const viewport of VIEWPORTS) {
 
       await capture(holderPage, "timer-lady-holder");
       await capture(watcherPage, "timer-lady-other");
+      const [target] = await t.eligible();
+
+      if (!target) {
+        throw new Error("Nobody to examine");
+      }
+
+      standIns.lady(holder.id, target.id);
+      await t.act(holder, { type: "lady_examine", targetId: target.id });
       await t.phase("team_building");
 
       const line = watcherPage.locator("[data-lady-line]");
@@ -351,16 +543,16 @@ for (const viewport of VIEWPORTS) {
       test.setTimeout(900_000);
       const capture = capturesFor(viewport);
       const game = await timedGame(browser, TURN_SECONDS, viewport);
-      const { code, playerAt, seat, act, phase } = game;
+      const { playerAt, seat, act, phase } = game;
       const leader = playerAt(0);
       const nextLeader = playerAt(1);
       const partner = playerAt(2);
       const absent = playerAt(3);
       const team = [seat(1), seat(2)];
 
-      const lead = await openClocked(leader, code);
-      const mate = await openClocked(nextLeader, code);
-      const watch = await openClocked(absent, code);
+      const lead = await game.open(leader);
+      const mate = await game.open(nextLeader);
+      const watch = await game.open(absent);
 
       await confirmAll(
         game.table.asTable(),
@@ -373,7 +565,7 @@ for (const viewport of VIEWPORTS) {
         ).toBeVisible(STAGE_TIMEOUT);
       }
 
-      await hold([lead, watch], 42, TURN_SECONDS);
+      await hold([lead, watch], 42);
       await pinnedShot(capture, lead, 42, "timer-lead-you");
       await pinnedShot(capture, watch, 42, "timer-lead-other");
 
@@ -395,10 +587,10 @@ for (const viewport of VIEWPORTS) {
 
       await expect(lead.getByRole("timer")).toBeVisible();
       await holdClock(mate);
-      await hold([watch, lead], 37, TURN_SECONDS);
+      await hold([watch, lead], 37);
       await pinnedShot(capture, watch, 37, "timer-vote-you");
       await pinnedShot(capture, lead, 37, "timer-vote-done");
-      await hold([watch, lead], 8, TURN_SECONDS);
+      await hold([watch, lead], 8);
       await pinnedShot(capture, watch, 8, "timer-last10-vote-you");
       await pinnedShot(capture, lead, 8, "timer-last10-other");
       await expect(
@@ -427,7 +619,7 @@ for (const viewport of VIEWPORTS) {
       await expect(watch.locator("[data-cards-played]")).toHaveText(
         "1 of 2 cards played",
       );
-      await hold([watch, mate], QUEST_SECONDS, TURN_SECONDS);
+      await hold([watch, mate], QUEST_SECONDS);
       await pinnedShot(capture, mate, QUEST_SECONDS, "timer-quest-you");
       await pinnedShot(capture, watch, QUEST_SECONDS, "timer-quest-other");
     });
@@ -436,15 +628,15 @@ for (const viewport of VIEWPORTS) {
       test.setTimeout(600_000);
       const capture = capturesFor(viewport);
       const game = await timedGame(browser, NOTICE_SECONDS, viewport);
-      const { code, playerAt, seat, act, phase } = game;
+      const { playerAt, seat, act, phase } = game;
       const leader = playerAt(0);
       const nextLeader = playerAt(1);
       const partner = playerAt(2);
       const absent = playerAt(3);
 
-      const lead = await openClocked(leader, code);
-      const mate = await openClocked(nextLeader, code);
-      const watch = await openClocked(absent, code);
+      const lead = await game.open(leader);
+      const mate = await game.open(nextLeader);
+      const watch = await game.open(absent);
 
       await confirmAll(
         game.table.asTable(),
@@ -466,6 +658,8 @@ for (const viewport of VIEWPORTS) {
         await act(player, { type: "vote", vote: "approve" });
       }
 
+      game.standIns.vote([seat(3)]);
+      await act(absent, { type: "vote", vote: "approve" });
       await expect(lead.locator("[data-timeout-notice='vote']")).toBeVisible(
         TIMEOUT_WAIT,
       );
@@ -482,6 +676,8 @@ for (const viewport of VIEWPORTS) {
       await expect(lead.locator("[data-tally]")).toBeVisible();
       await capture(lead, "timer-notice-vote");
 
+      game.standIns.quest();
+      await act(nextLeader, { type: "play_card", card: "success" });
       await expect(watch.locator("[data-timeout-notice='quest']")).toBeVisible(
         TIMEOUT_WAIT,
       );
@@ -497,6 +693,8 @@ for (const viewport of VIEWPORTS) {
         await dismissRevealOn(page);
       }
 
+      game.standIns.lead(seat(1), seat(2));
+      await game.rejectAll(nextLeader, [seat(1), seat(2), seat(3)]);
       await expect(mate.locator("[data-timeout-notice='lead']")).toBeVisible(
         TIMEOUT_WAIT,
       );
@@ -521,7 +719,7 @@ for (const viewport of VIEWPORTS) {
       test.setTimeout(300_000);
       const capture = capturesFor(viewport);
       const game = await timedGame(browser, 30, viewport);
-      const { code, players, playerAt, seat, act, phase } = game;
+      const { players, playerAt, seat, act, phase } = game;
 
       await confirmAll(
         game.table.asTable(),
@@ -542,8 +740,17 @@ for (const viewport of VIEWPORTS) {
       }
 
       await phase("team_building");
-      const slow = await openClocked(playerAt(4), code);
-      const watch = await openClocked(playerAt(1), code);
+      const slow = await game.open(playerAt(4));
+      const watch = await game.open(playerAt(1));
+
+      for (const page of [slow, watch]) {
+        await expect(
+          page.locator("main[data-step='team_building']"),
+        ).toBeVisible(STAGE_TIMEOUT);
+      }
+
+      game.standIns.lead(seat(4), seat(0));
+      await game.rejectAll(playerAt(4), [seat(4), seat(0)]);
 
       for (const page of [slow, watch]) {
         await expect(page.locator("[data-timeout-notice='lead']")).toBeVisible(
@@ -564,19 +771,20 @@ test.describe(`timer clips ${PHONE.width}`, { tag: "@7-timer" }, () => {
   }) => {
     test.setTimeout(420_000);
     const game = await timedGame(browser, 30, PHONE);
-    const { code, playerAt, seat, act, phase, left } = game;
+    const { code, playerAt, seat, act, phase, deadline, standIns } = game;
 
     const film = async (
       player: HeldPlayer,
       name: string,
-      until: (page: Page) => Promise<void>,
+      timesOut: () => Promise<void>,
+      until: (page: Page, runOut: () => Promise<void>) => Promise<void>,
     ) => {
-      const remaining = await left();
+      const turn = await deadline();
 
-      if (remaining > 17_000) {
-        await player.held.waitForTimeout(remaining - 17_000);
-      }
-
+      standIns.showAhead(
+        turn.endsAt,
+        Math.max(0, turn.endsAt - turn.serverNow - CLIP_COUNTDOWN_MS),
+      );
       const filmed = await browser.newContext({
         storageState: await player.context.storageState(),
         viewport: PHONE,
@@ -586,9 +794,15 @@ test.describe(`timer clips ${PHONE.width}`, { tag: "@7-timer" }, () => {
       });
       const page = await filmed.newPage();
 
+      await shaped(page, standIns);
       await page.goto(`/room/${code}`);
       await onStage(page, "table");
-      await until(page);
+      await until(page, async () => {
+        await expect(
+          page.getByRole("timer").first().locator("[data-timer-clock]"),
+        ).toHaveText(/^0+:00$/, TIMEOUT_WAIT);
+        await timesOut();
+      });
       await page.waitForTimeout(2500);
       const video = page.video();
 
@@ -605,11 +819,20 @@ test.describe(`timer clips ${PHONE.width}`, { tag: "@7-timer" }, () => {
       game.players.map((p) => p.held),
     );
     await phase("team_building");
-    await film(playerAt(0), "timer-lead", async (page) => {
-      await expect(page.locator("[data-timeout-notice='lead']")).toBeVisible(
-        TIMEOUT_WAIT,
-      );
-    });
+    await film(
+      playerAt(0),
+      "timer-lead",
+      async () => {
+        standIns.lead(seat(0), seat(1));
+        await game.rejectAll(playerAt(0), [seat(0), seat(1)]);
+      },
+      async (page, runOut) => {
+        await runOut();
+        await expect(page.locator("[data-timeout-notice='lead']")).toBeVisible(
+          TIMEOUT_WAIT,
+        );
+      },
+    );
 
     await act(playerAt(1), {
       type: "propose_team",
@@ -621,20 +844,38 @@ test.describe(`timer clips ${PHONE.width}`, { tag: "@7-timer" }, () => {
       await act(playerAt(offset), { type: "vote", vote: "approve" });
     }
 
-    await film(playerAt(3), "timer-vote", async (page) => {
-      await expect(page.locator("[data-timeout-notice='vote']")).toBeVisible(
-        TIMEOUT_WAIT,
-      );
-      await expect(page.locator("[data-tally]")).toBeVisible(TIMEOUT_WAIT);
-    });
+    await film(
+      playerAt(3),
+      "timer-vote",
+      async () => {
+        standIns.vote([seat(3)]);
+        await act(playerAt(3), { type: "vote", vote: "approve" });
+      },
+      async (page, runOut) => {
+        await runOut();
+        await expect(page.locator("[data-timeout-notice='vote']")).toBeVisible(
+          TIMEOUT_WAIT,
+        );
+        await expect(page.locator("[data-tally]")).toBeVisible(TIMEOUT_WAIT);
+      },
+    );
 
     await phase("quest");
     await act(playerAt(2), { type: "play_card", card: "success" });
-    await film(playerAt(3), "timer-quest", async (page) => {
-      await dismissRevealOn(page);
-      await expect(page.locator("[data-timeout-notice='quest']")).toBeVisible(
-        TIMEOUT_WAIT,
-      );
-    });
+    await film(
+      playerAt(3),
+      "timer-quest",
+      async () => {
+        standIns.quest();
+        await act(playerAt(1), { type: "play_card", card: "success" });
+      },
+      async (page, runOut) => {
+        await dismissRevealOn(page);
+        await runOut();
+        await expect(page.locator("[data-timeout-notice='quest']")).toBeVisible(
+          TIMEOUT_WAIT,
+        );
+      },
+    );
   });
 });

@@ -345,6 +345,15 @@ export function upgradeRoom(stored: RoomState, now: number): RoomState {
 
   room = upgradeTurnTimer(room);
 
+  if (room.game?.phase.name === "lady") {
+    const phase = withDeadline(room.game.phase);
+
+    room =
+      phase === room.game.phase
+        ? room
+        : { ...room, game: { ...room.game, phase } };
+  }
+
   const seats: Array<Partial<PlayerRecord>> = stored.players;
 
   if (seats.some((p) => p.avatar === undefined)) {
@@ -372,6 +381,7 @@ function withDeadline(phase: Phase): Phase {
     case "team_building":
     case "team_vote":
     case "quest":
+    case "lady":
       return { ...phase, deadline: null };
     default:
       return phase;
@@ -484,12 +494,16 @@ export function nextDue(state: RoomState, now: number): number | "expired" {
   );
 }
 
-export function expireRoomTurn(state: RoomState, now: number): RoomState {
+export function expireRoomTurn(
+  state: RoomState,
+  now: number,
+  rng: Rng,
+): RoomState {
   if (!state.game) {
     return state;
   }
 
-  const game = expireTurn(state.game, now);
+  const game = expireTurn(state.game, now, rng);
 
   return game === state.game ? state : { ...state, game };
 }

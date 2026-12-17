@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { pickLook } from "./look-helpers";
 import type { Avatar } from "../src/shared/avatar";
 import {
   closePlayers,
@@ -240,13 +241,13 @@ for (const viewport of VIEWPORTS) {
       await expect(stage).toHaveAttribute("data-shot", "portrait");
       await settled(page, GUESTS.length + 1);
       await capture(page, "03-look-portrait-before", viewport.width);
-      await look.getByRole("button", { name: "Wizard hat" }).click();
-      await look.getByRole("button", { name: "White", exact: true }).click();
+      await pickLook(look, "headwear:wizard");
+      await pickLook(look, "cloak:white");
       await wearing(page, "Wren", /\/white\/wizard\//);
       await settled(page, GUESTS.length + 1);
       await capture(page, "04-look-portrait-wizard-white", viewport.width);
-      await look.getByRole("button", { name: "Male", exact: true }).click();
-      await look.getByRole("button", { name: "Feathered cap" }).click();
+      await pickLook(look, "body:male");
+      await pickLook(look, "headwear:cap");
       await wearing(page, "Wren", /^male\/.*\/cap\//);
       await settled(page, GUESTS.length + 1);
       await capture(page, "05-look-portrait-male-cap", viewport.width);
@@ -275,10 +276,10 @@ for (const viewport of VIEWPORTS) {
       );
       await settled(page, 7);
       await film(page, FILM_SECONDS);
-      await page
-        .getByRole("dialog", { name: "Your look" })
-        .getByRole("button", { name: "Wizard hat" })
-        .click();
+      await pickLook(
+        page.getByRole("dialog", { name: "Your look" }),
+        "headwear:wizard",
+      );
       await wearing(page, "Wren", /\/wizard\//);
       await settled(page, 7);
       await film(page, FILM_SECONDS);

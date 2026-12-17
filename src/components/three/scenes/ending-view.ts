@@ -27,7 +27,13 @@ import {
 import { endingScript, type EndingScript } from "@/components/table/timelines";
 import { dissolve, type FigureMotion, hop, recoil, STILL } from "../avatar";
 import { at as nth } from "../guards";
-import { type Bin, glowSprite, glowTexture, seededRandom } from "../kit";
+import {
+  type Bin,
+  glowSprite,
+  glowTexture,
+  seededRandom,
+  SKY_MOON,
+} from "../kit";
 import type { Palette } from "../palette";
 import { HEAD, type Seating } from "../seating";
 import {
@@ -60,9 +66,11 @@ const SPIRAL = 0.76;
 const SPIRAL_SPEED = 7e-3;
 const SEAL_TURN = 4.2e-4;
 const NIGHT = 0.5;
-const ECLIPSE_AT = new Vector3(0, 18, -70);
+const ECLIPSE_DISTANCE = 480;
+const ECLIPSE_AT = SKY_MOON.direction.clone().multiplyScalar(ECLIPSE_DISTANCE);
 const ECLIPSE_RADIUS = 4;
-const ECLIPSE_SCALE = 2.25;
+const ECLIPSE_SCALE =
+  (SKY_MOON.radius * 1.15 * ECLIPSE_DISTANCE) / ECLIPSE_RADIUS;
 const DAWN_AT = new Vector3(0, 7, -96);
 const UP = new Vector3(0, 1, 0);
 
@@ -765,7 +773,7 @@ export class EndingView {
       const wobble = 1 + 0.02 * Math.sin(this.now * 3e-3);
 
       this.eclipse.lookAt(camera.position);
-      this.eclipse.scale.setScalar((ECLIPSE_SCALE * eclipse) / 2.25 + 0.001);
+      this.eclipse.scale.setScalar(ECLIPSE_SCALE * eclipse + 0.001);
       this.eclipseRing.scale.setScalar(wobble);
       this.eclipseRingMat.opacity = eclipse;
       this.eclipseAura.material.opacity = 0.55 * eclipse;

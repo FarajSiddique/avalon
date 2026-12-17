@@ -117,6 +117,30 @@ describe("the public line", () => {
   });
 });
 
+describe("a Lady's pick made when time ran out", () => {
+  const entry = { holderId: ids.kay, targetId: ids.mira };
+  const view = at(base.phase, {
+    ladyLog: [entry],
+    timeouts: [
+      { kind: "lady", questIndex: 2, fromId: ids.kay, toId: ids.mira },
+    ],
+  });
+
+  it("tells the table the pick was random, never the answer", () => {
+    const words = ladyLineWords(view, entry, 1);
+
+    expect(words.said).toBe("Time ran out: the Lady chose Mira at random.");
+    expect(JSON.stringify(words)).not.toMatch(/Good|Evil/);
+    expect(ladyLineWords(base, entry, 1).said).toBe("Kay examined Mira.");
+  });
+
+  it("marks the record row as chosen at random", () => {
+    expect(recordRows(view)).toEqual([
+      { quest: "After quest 2", line: "Kay examined Mira, chosen at random" },
+    ]);
+  });
+});
+
 describe("the record and your findings", () => {
   it("lists each use after its quest", () => {
     const view = at(base.phase, {

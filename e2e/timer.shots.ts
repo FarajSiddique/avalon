@@ -2,7 +2,7 @@ import { mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
-import { openSection } from "./lady-table";
+import { ladyTable, openSection } from "./lady-table";
 import {
   closePlayers,
   confirmAll,
@@ -263,6 +263,53 @@ async function dismissRevealOn(page: Page): Promise<void> {
 
 for (const viewport of VIEWPORTS) {
   test.describe(`timer ${viewport.width}`, () => {
+    test("lady", { tag: "@7-timer" }, async ({ browser }) => {
+      test.setTimeout(600_000);
+      const capture = capturesFor(viewport);
+      const t = await ladyTable(browser, sizeFor(viewport), () => false, {
+        turnTimer: 60,
+      });
+
+      await t.confirmAll();
+      await t.quest(0, 0);
+
+      const holder = t.byId((await t.now()).ladyHolderId);
+      const watcher = t.seats.find((s) => s.id !== holder.id);
+
+      if (!watcher) {
+        throw new Error("No other seat");
+      }
+
+      const holderPage = await t.open(holder, "team_building");
+      const watcherPage = await t.open(watcher, "team_building");
+
+      await t.quest(1, 1);
+      await t.phase("lady");
+
+      for (const page of [holderPage, watcherPage]) {
+        await dismissRevealOn(page);
+        await expect(page.locator("main[data-step='lady']")).toBeVisible(
+          STAGE_TIMEOUT,
+        );
+        await expect(page.getByRole("timer").first()).toBeVisible();
+      }
+
+      await capture(holderPage, "timer-lady-holder");
+      await capture(watcherPage, "timer-lady-other");
+      await t.phase("team_building");
+
+      const line = watcherPage.locator("[data-lady-line]");
+
+      await expect(async () => {
+        if (!(await line.isVisible())) {
+          await dismissRevealOn(watcherPage);
+        }
+
+        await expect(line).toContainText("at random", { timeout: 1000 });
+      }).toPass(STAGE_TIMEOUT);
+      await capture(watcherPage, "timer-lady-random");
+    });
+
     test("lobby", { tag: "@7-timer" }, async ({ browser }) => {
       test.setTimeout(240_000);
       const capture = capturesFor(viewport);

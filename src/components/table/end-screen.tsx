@@ -2,6 +2,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { RoomClient } from "@/client/room-client";
 import { play } from "@/client/sound";
 import { useCountCues } from "@/client/use-count-cues";
+import { useReducedMotion } from "@/client/use-reduced-motion";
+import { useTurnClock } from "@/client/use-turn-clock";
 import { useTurnTitle } from "@/client/use-turn-title";
 import { MAX_REJECTIONS } from "@/shared/constants";
 import type { ProtocolError } from "@/shared/protocol";
@@ -41,7 +43,15 @@ import {
 import { QuestRevealCard } from "./quest-reveal-card";
 import { TableShell } from "./table-shell";
 import { TimeoutNotice } from "./timeout-notice";
-import { leadNotice } from "./timer-words";
+import {
+  announceLine,
+  countdownTitle,
+  leadNotice,
+  timerLabel,
+  timerStage,
+  TIMES_UP_HINT,
+} from "./timer-words";
+import { TurnTimer } from "./turn-timer";
 import type { FinalLead } from "./use-final-lead";
 import { useTablePlayers } from "./use-table-players";
 import { useLadyPick } from "./use-lady-pick";
@@ -133,7 +143,6 @@ export function EndScreen({
   const ending = reveal?.kind === "ending" ? reveal : null;
 
   useStagePlayers(players);
-  useTurnTitle(turnTitle(view, ending?.struck ?? true));
   useCountCues(
     view.players.filter((p) => !p.connected).length,
     link,
@@ -175,6 +184,42 @@ export function EndScreen({
   };
 
   const lady = useLadyPick(view, phase.name === "lady" ? phase : null, client);
+  const remaining = useTurnClock(phase.name === "lady" ? view.turn : null);
+  const reduced = useReducedMotion();
+  const seconds = remaining === null ? null : remaining / 1000;
+  const stage = seconds === null ? null : timerStage(seconds);
+  const ladyActing = lady.holder !== null && !lady.sent;
+  const turnKey = view.turn ? String(view.turn.endsAt) : null;
+  const [said, setSaid] = useState<{ key: string; line: string } | null>(null);
+
+  useTurnTitle(
+    countdownTitle(
+      turnTitle(view, ending?.struck ?? true),
+      ladyActing && !card ? seconds : null,
+    ),
+  );
+
+  if (
+    phase.name === "lady" &&
+    turnKey !== null &&
+    stage !== null &&
+    stage !== "running" &&
+    said?.key !== turnKey
+  ) {
+    setSaid({ key: turnKey, line: announceLine("lady", ladyActing) });
+  }
+
+  const total = (view.settings.turnTimer ?? 0) * 1000;
+  const timerProps =
+    phase.name === "lady" && remaining !== null && seconds !== null && total > 0
+      ? {
+          remaining,
+          total,
+          label: timerLabel(view, "lady", ladyActing, seconds),
+          stepped: reduced,
+        }
+      : null;
+  const timer = timerProps ? <TurnTimer {...timerProps} /> : null;
   const over = phase.name === "game_over" ? phase : null;
   const solid = !ending || ending.solid;
   const struck = !ending || ending.struck;
@@ -305,7 +350,8 @@ export function EndScreen({
         merlin: !ending || ending.merlin,
       })
     : "";
-  let announce: string | undefined;
+  let announce: string | undefined =
+    said !== null && said.key === turnKey ? said.line : undefined;
   let shown: Shown;
 
   if (card) {
@@ -450,6 +496,14 @@ export function EndScreen({
           {lady.problem ? (
             <p role="alert" className="text-fail text-center text-base">
               {ladyProblemLine(lady.problem)}
+            </p>
+          ) : null}
+          {stage === "zero" && ladyActing ? (
+            <p
+              className="text-ink-muted text-center text-base"
+              data-times-up=""
+            >
+              {TIMES_UP_HINT}
             </p>
           ) : null}
         </>
@@ -599,8 +653,9 @@ export function EndScreen({
             }
           : undefined
       }
+      timer={timer}
       announce={announce}
-      peek={shown.peek}
+      peek={{ ...shown.peek, timer }}
       panel={shown.panel}
       actions={shown.actions}
     />

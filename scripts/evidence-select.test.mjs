@@ -235,6 +235,8 @@ describe("runnersFor", () => {
       "5c-lady-1440",
       "200-figures-390",
       "200-figures-1440",
+      "look-menu-390",
+      "look-menu-1440",
       "199-lighting-390",
       "199-lighting-1440",
       "203-framing-390",

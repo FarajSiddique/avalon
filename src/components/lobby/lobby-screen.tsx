@@ -52,12 +52,15 @@ export function LobbyScreen({
   const [saving, setSaving] = useState<Avatar | null>(null);
   const picking = draft !== null;
   const closing = useRef(false);
+  const latestSave = useRef(0);
   const opener = useRef<HTMLButtonElement>(null);
 
   const openPicker = () => {
-    if (saved) {
+    const current = saving ?? saved;
+
+    if (current) {
       closing.current = false;
-      setDraft(saved);
+      setDraft(current);
     }
   };
 
@@ -70,9 +73,13 @@ export function LobbyScreen({
     flushSync(() => setDraft(null));
     opener.current?.focus({ preventScroll: true });
 
-    if (saved && avatarKey(draft) === avatarKey(saved)) {
+    const submitted = saving ?? saved;
+
+    if (submitted && avatarKey(draft) === avatarKey(submitted)) {
       return;
     }
+
+    const request = ++latestSave.current;
 
     setSaving(draft);
     void client.setAvatar(draft).then((ok) => {
@@ -80,7 +87,9 @@ export function LobbyScreen({
         saveAvatar(draft);
       }
 
-      setSaving(null);
+      if (request === latestSave.current) {
+        setSaving(null);
+      }
     });
   };
 
@@ -179,7 +188,7 @@ export function LobbyScreen({
         data-stage-slot="lobby"
         className={
           picking
-            ? "pointer-events-none absolute inset-x-0 top-[4.5rem] bottom-[var(--look-sheet-h)] lg:top-28 lg:right-[calc(var(--look-sheet-w)+1.5rem)] lg:bottom-0"
+            ? "pointer-events-none absolute top-[4.5rem] right-[var(--look-slot-right)] bottom-[var(--look-slot-bottom)] left-0 lg:top-28 lg:right-[calc(var(--look-sheet-w)+1.5rem)] lg:bottom-0"
             : "pointer-events-none absolute inset-x-0 top-[4.5rem] bottom-[24rem] lg:top-28 lg:right-[28rem] lg:bottom-0"
         }
       />

@@ -1,9 +1,11 @@
 import {
   useCallback,
   useId,
+  useRef,
   useState,
   type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent,
 } from "react";
 import { cssVars } from "@/client/css-vars";
 import { useSoundToggle, VOLUME_STEP } from "@/client/sound";
@@ -11,10 +13,18 @@ import { IconSound, IconSoundLow, IconSoundOff } from "./icons";
 
 const QUIET_BELOW = 40;
 
+function focusControl(event: MouseEvent<HTMLElement>) {
+  event.currentTarget.focus({ preventScroll: true });
+}
+
 export function SoundToggle() {
   const { enabled, volume, setVolume, toggle } = useSoundToggle();
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  const statusId = `${panelId}-status`;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const mute = useRef<HTMLButtonElement>(null);
+  const slider = useRef<HTMLInputElement>(null);
   const heard = enabled && volume > 0;
   const level = `${volume}%`;
   const Icon = !heard
@@ -35,14 +45,37 @@ export function SoundToggle() {
     return () => document.removeEventListener("pointerdown", onPress, true);
   }, []);
 
-  const closeOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Escape" || !open) {
+  const handleKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!open) {
       return;
     }
 
-    event.stopPropagation();
-    setOpen(false);
-    event.currentTarget.querySelector<HTMLButtonElement>("button")?.focus();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      trigger.current?.focus({ preventScroll: true });
+      setOpen(false);
+    } else if (event.key === "Tab") {
+      const controls = [trigger.current, mute.current, slider.current];
+      const index = (controls as ReadonlyArray<EventTarget | null>).indexOf(
+        event.target,
+      );
+      const next = controls[index + (event.shiftKey ? -1 : 1)];
+
+      if (next) {
+        event.preventDefault();
+        event.stopPropagation();
+        next.focus();
+      } else {
+        const sound = event.currentTarget;
+
+        requestAnimationFrame(() => {
+          if (!sound.contains(sound.ownerDocument.activeElement)) {
+            setOpen(false);
+          }
+        });
+      }
+    }
   };
 
   const closeOnFocusOut = (event: FocusEvent<HTMLDivElement>) => {
@@ -57,21 +90,30 @@ export function SoundToggle() {
     <div
       ref={open ? closeOnOutsidePress : null}
       className="sl-sound"
-      onKeyDown={closeOnEscape}
+      onKeyDown={handleKey}
       onBlur={closeOnFocusOut}
     >
       <button
+        ref={trigger}
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
+        aria-describedby={statusId}
         data-on={heard || undefined}
-        onClick={() => setOpen(!open)}
+        onClick={(event) => {
+          focusControl(event);
+          setOpen((wasOpen) => !wasOpen);
+        }}
         className="sl-soundtoggle"
       >
         <span className="sl-soundtoggle__pill">
           <Icon size={17} />
           <span>Sound</span>
-          <span className="sl-soundtoggle__state" aria-hidden="true">
+          <span
+            id={statusId}
+            className="sl-soundtoggle__state"
+            aria-hidden="true"
+          >
             {heard ? level : "Off"}
           </span>
         </span>
@@ -96,17 +138,22 @@ export function SoundToggle() {
         </div>
         <div className="sl-sound__row">
           <button
+            ref={mute}
             type="button"
             role="switch"
             aria-checked={heard}
             aria-label="Sound"
             data-on={heard || undefined}
-            onClick={toggle}
+            onClick={(event) => {
+              focusControl(event);
+              toggle();
+            }}
             className="sl-sound__mute"
           >
             <Icon size={20} />
           </button>
           <input
+            ref={slider}
             type="range"
             min={0}
             max={100}
@@ -116,6 +163,7 @@ export function SoundToggle() {
             aria-valuetext={heard ? level : `${level}, muted`}
             data-on={heard || undefined}
             onChange={(event) => setVolume(Number(event.currentTarget.value))}
+            onClick={focusControl}
             className="sl-sound__range"
             style={cssVars({ "--fill": level })}
           />

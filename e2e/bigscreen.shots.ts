@@ -7,6 +7,7 @@ import {
   ENDING_BRANCH,
   ENDING_OPENING,
 } from "../src/components/table/timelines";
+import { PING, PONG, SOCKET_PATH } from "../src/shared/protocol";
 import { closePlayers, holdSeat, STAGE_TIMEOUT } from "./room-helpers";
 import { expectSceneBudget } from "./scene-budget";
 import { expectStep, watchGameTable, watchRoot } from "./watch-game-table";
@@ -151,12 +152,76 @@ const HOLD = {
   ending: ENDING_OPENING.strike + ENDING_BRANCH.end,
 } as const;
 
+const CLOCK_STEP_MS = 2000;
+
+interface RoomSocketWords {
+  ping: string;
+  pong: string;
+  path: string;
+}
+
+function watchRoomSocket(words: RoomSocketWords): void {
+  const Real = window.WebSocket;
+  const seen = { made: 0, pingsInFlight: 0 };
+
+  const show = () => {
+    const root = document.documentElement;
+
+    root.dataset.roomSockets = String(seen.made);
+    root.dataset.pingsInFlight = String(seen.pingsInFlight);
+  };
+
+  window.WebSocket = class extends Real {
+    constructor(url: string | URL, protocols?: string | Array<string>) {
+      super(url, protocols);
+
+      if (!String(url).includes(words.path)) {
+        return;
+      }
+
+      seen.made += 1;
+      seen.pingsInFlight = 0;
+      show();
+      this.addEventListener("message", (event) => {
+        if (event.data === words.pong) {
+          seen.pingsInFlight = 0;
+          show();
+        }
+      });
+    }
+
+    override send(data: string): void {
+      if (data === words.ping) {
+        seen.pingsInFlight += 1;
+        show();
+      }
+
+      super.send(data);
+    }
+  };
+}
+
 async function installClock(page: Page): Promise<void> {
+  await page.addInitScript(watchRoomSocket, {
+    ping: PING,
+    pong: PONG,
+    path: SOCKET_PATH,
+  });
   await page.clock.install();
 }
 
+async function expectOneRoomSocket(page: Page): Promise<void> {
+  await expect(page.locator("html")).toHaveAttribute("data-room-sockets", "1");
+}
+
 async function skipHold(page: Page, kind: keyof typeof HOLD) {
-  await page.clock.fastForward(HOLD[kind]);
+  const html = page.locator("html");
+
+  for (let left = HOLD[kind]; left > 0; left -= CLOCK_STEP_MS) {
+    await expect(html).not.toHaveAttribute("data-pings-in-flight", /[1-9]/);
+    await page.clock.fastForward(Math.min(CLOCK_STEP_MS, left));
+  }
+
   await expect(watchRoot(page)).not.toHaveAttribute("data-big-screen-reveal");
 }
 
@@ -270,6 +335,7 @@ for (const size of SCREENS) {
       await skipThrough(screen, "ending");
       await expect(screen.locator("[data-roles]")).toBeVisible();
       await capture(screen, "12-game-over-roles", width);
+      await expectOneRoomSocket(screen);
     });
   });
 }
@@ -304,6 +370,7 @@ test.describe("game 1440", { tag: "@6e-watch-game" }, () => {
     await expect(notice).toBeVisible(LEAD_TIMEOUT);
     await expect(notice).toContainText("That was the fifth rejection.");
     await capture(screen, "13-fifth-rejection-lead-timed-out", 1440);
+    await expectOneRoomSocket(screen);
   });
 
   test("reveals move on by themselves", async ({ browser }, info) => {

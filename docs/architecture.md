@@ -1052,20 +1052,26 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
 `wrangler preview` by hand.
 
 - **A merge to `main` deploys.** The owner merging is the approval. In
-  `.github/workflows/ci.yml`, after `check`, `restart` and `e2e` pass:
+  `.github/workflows/ci.yml`, after `static`, `restart` and `e2e` pass:
 
   ```
-  check ─┬─ restart ─┐
-         └─ e2e ─────┴─ deploy ── live-smoke ── cpu-check
+  static ─┬─ restart ─┬─ check
+          │           └─────────┐
+          └─ e2e ───────────────┴─ deploy ── live-smoke ── cpu-check
   ```
 
-  - `check` is the fast gate: format, lint, structure lint, typecheck, unit
-    tests, a build and the route-tree diff, with no browser. `restart`
+  - `static` is the early gate: format, lint, structure lint, typecheck,
+    unit tests, a build and the route-tree diff, with no browser. `restart`
     (`pnpm test:restart`), the `e2e` shards and the `evidence` matrix all
     wait for it, so a failing lint or unit test stops the run before the
     browser jobs start. `evidence-select` and `ffmpeg` are a few seconds each
-    and run beside `check`, so `evidence` can start the moment it passes. The
-    repository's `main` ruleset requires the status check named `check`.
+    and run beside `static`, so `evidence` can start the moment it passes.
+  - `check` is the required merge check: the repository's `main` ruleset
+    requires the status check named `check`. It runs no code of its own: it
+    waits for `static` and `restart` (`if: always()`) and fails unless both
+    succeeded, so a pull request whose restart check fails, or whose `static`
+    failed and skipped `restart`, cannot merge. `e2e` is not part of it, as
+    it was never required for merging; `deploy` still waits for it.
 
   - `deploy` builds, then runs `wrangler deploy` through
     `scripts/cloudflare-retry.mjs`: when a request to the Cloudflare API

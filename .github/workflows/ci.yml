@@ -16,7 +16,7 @@ env:
   WRANGLER_SEND_METRICS: "false"
 
 jobs:
-  check:
+  static:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -32,7 +32,7 @@ jobs:
         run: git diff --exit-code src/routeTree.gen.ts
 
   restart:
-    needs: check
+    needs: static
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -43,8 +43,22 @@ jobs:
       - run: pnpm build
       - run: pnpm test:restart
 
+  check:
+    needs: [static, restart]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: static and restart both passed
+        env:
+          STATIC: ${{ needs.static.result }}
+          RESTART: ${{ needs.restart.result }}
+        run: |
+          echo "static: $STATIC, restart: $RESTART"
+          [ "$STATIC" = success ] && [ "$RESTART" = success ]
+
   e2e:
-    needs: check
+    needs: static
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -95,7 +109,7 @@ jobs:
       - uses: ./.github/actions/ffmpeg
 
   evidence:
-    needs: [check, evidence-select, ffmpeg]
+    needs: [static, evidence-select, ffmpeg]
     if: needs.evidence-select.outputs.grep != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -290,7 +304,7 @@ jobs:
           fi
 
   deploy:
-    needs: [check, restart, e2e]
+    needs: [static, restart, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

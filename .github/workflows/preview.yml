@@ -89,4 +89,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - run: pnpm exec wrangler preview delete --name "$PREVIEW_NAME" --skip-confirmation
+      - run: |
+          if out=$(pnpm exec wrangler preview delete --name "$PREVIEW_NAME" --skip-confirmation 2>&1); then
+            echo "$out"
+          elif grep -q "code: 10025" <<<"$out"; then
+            echo "$out"
+            echo "No preview $PREVIEW_NAME to delete."
+          else
+            echo "$out"
+            exit 1
+          fi

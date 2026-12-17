@@ -536,10 +536,10 @@ for (const viewport of VIEWPORTS) {
 
       await t.host.held.close();
       await expect.poll(hosting.hostAway, STAGE_TIMEOUT).toBe(true);
-      hosting.handOver();
+      const toast = hosting.handOver();
       const notice = watcher.getByTestId("notice");
 
-      await expect(notice).toContainText(/now the host/, STAGE_TIMEOUT);
+      await expect(notice).toHaveText(toast, STAGE_TIMEOUT);
       await notice.evaluate((node) => {
         for (const animation of node.getAnimations()) {
           animation.pause();
@@ -605,42 +605,67 @@ const stateMessage = z.object({
   ),
 });
 
-function handedOver(view: RoomView): RoomView {
+interface HandOver {
+  fromId: string;
+  to: { id: string; name: string };
+}
+
+function nextHost(view: RoomView): HandOver | null {
   const from = view.players.findIndex((p) => p.isHost);
+  const fromSeat = view.players[from];
   const others = [
     ...view.players.slice(from + 1),
     ...view.players.slice(0, from),
   ];
-  const to = (others.find((p) => p.connected) ?? others[0])?.id;
-  const fromId = view.players[from]?.id;
+  const to = others.find((p) => p.connected) ?? others[0];
 
+  return fromSeat && to
+    ? { fromId: fromSeat.id, to: { id: to.id, name: to.name } }
+    : null;
+}
+
+function handedOver(view: RoomView, handOver: HandOver): RoomView {
   const next = structuredClone(view);
 
   for (const player of next.players) {
-    player.ready =
-      player.id === to || player.id === fromId ? false : player.ready;
-    player.isHost = player.id === to;
+    player.isHost = player.id === handOver.to.id;
   }
 
-  next.you.isHost = next.you.id === to;
+  next.you.isHost = next.you.id === handOver.to.id;
 
   return next;
 }
 
-async function handOverEarly(
-  context: BrowserContext,
-): Promise<{ hostAway: () => boolean; handOver: () => void }> {
+async function handOverEarly(context: BrowserContext): Promise<{
+  hostAway: () => boolean;
+  handOver: () => string;
+}> {
   const sockets: Array<{
-    send: (view: RoomView) => void;
+    send: (message: string) => void;
     last: RoomView | null;
   }> = [];
-  let handed = false;
+  let handed: HandOver | null = null;
+
+  const deliver = (
+    page: (typeof sockets)[number],
+    message: string,
+    view: RoomView,
+  ) => {
+    const stillOld =
+      handed !== null &&
+      view.players.find((p) => p.isHost)?.id === handed.fromId;
+
+    page.send(
+      handed && stillOld
+        ? JSON.stringify({ type: "state", view: handedOver(view, handed) })
+        : message,
+    );
+  };
 
   await context.routeWebSocket(/\/api\/socket\//, (socket) => {
     const server = socket.connectToServer();
     const page: (typeof sockets)[number] = {
-      send: (view) =>
-        socket.send(JSON.stringify({ type: "state", view: handedOver(view) })),
+      send: (message) => socket.send(message),
       last: null,
     };
 
@@ -651,16 +676,18 @@ async function handOverEarly(
           ? stateMessage.safeParse(JSON.parse(message))
           : null;
 
-      if (!parsed?.success) {
+      if (typeof message !== "string" || !parsed?.success) {
         socket.send(message);
-      } else if (handed) {
-        page.send(parsed.data.view);
-      } else {
-        page.last = parsed.data.view;
-        socket.send(message);
+
+        return;
       }
+
+      page.last = parsed.data.view;
+      deliver(page, message, parsed.data.view);
     });
   });
+
+  const last = () => sockets.findLast((page) => page.last)?.last ?? null;
 
   return {
     hostAway: () =>
@@ -668,13 +695,28 @@ async function handOverEarly(
         (page) => page.last?.players.find((p) => p.isHost)?.connected === false,
       ),
     handOver: () => {
-      handed = true;
+      const view = last();
+      const plan = view ? nextHost(view) : null;
+
+      if (!view || !plan) {
+        throw new Error("A room view with a host to hand over from");
+      }
+
+      handed = plan;
 
       for (const page of sockets) {
         if (page.last) {
-          page.send(page.last);
+          deliver(
+            page,
+            JSON.stringify({ type: "state", view: page.last }),
+            page.last,
+          );
         }
       }
+
+      return plan.to.id === view.you.id
+        ? "You are now the host"
+        : `${plan.to.name} is now the host`;
     },
   };
 }

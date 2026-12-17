@@ -73,7 +73,7 @@ A laptop or TV the host has admitted to show the table to everyone in the room. 
 _Avoid_: TV, watcher, spectator, shared table screen
 
 **Controller**:
-What a phone shows while a big screen is attached: the player's own action and nothing of the table. A player who cannot see the big screen switches their phone back to the table.
+What a phone shows during a game while a big screen is attached: the player's own action and nothing of the table. The lobby is never a controller. A player who cannot see the big screen turns on "Show the table here" to keep the table on their phone.
 _Avoid_: Remote, gamepad
 
 **Group play**:

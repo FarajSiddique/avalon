@@ -1514,7 +1514,9 @@ decisions of 15 December 2026, is `docs/plans/08-phase-6-group-play.md`.
 Issues 212 and 213 are fixed first.
 
 Slice 6b (the server side) is built: see [Big screens](#big-screens) and
-[ADR 0016](adr/0016-group-play.md).
+[ADR 0016](adr/0016-group-play.md). Slice 6f (the controller) is built:
+`src/components/room/game-layout.tsx` picks the layout from liveness and
+`src/components/controller/` draws it; see "The controller" in ADR 0016.
 
 - Admission: a room is still created on a phone. `room:watch` from a browser
   with no screen token puts its socket in a waiting state with no view. The
@@ -1559,8 +1561,12 @@ Slice 6b (the server side) is built: see [Big screens](#big-screens) and
 - Phones: a controller layout for each phase while `bigScreen` is true, with
   no 3D scene, no reveal and no cues; today's table again if the big screen
   drops, or always with the per-phone "Show the table here" switch (for a
-  player who is not in the room). Every phone holds a screen wake lock
-  during a game, in every room.
+  player who is not in the room, saved under `avalon:table-here`). A reveal
+  that has started finishes on the layout it started in. During a reveal a
+  controller shows "Eyes on the big screen." for the same fixed hold as the
+  big screen (`BIG_SCREEN_REVEAL`, or the ending script's length), counted
+  from the view's arrival, then one line of result above its next step.
+  Every phone holds a screen wake lock during a game, in every room.
 - Tests: a leak test that the serialized watch view never contains a role
   before `game_over`, a vote before the reveal, any card, `playedIds` or
   `assassinId`; room-rule tests for admission and the two paused clocks; an

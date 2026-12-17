@@ -496,7 +496,11 @@ function keyedSkip(skip: () => void): (change: () => void) => () => void {
   };
 }
 
-export function useTableReveal(view: GameView, link: number): Reveal | null {
+export function useTableReveal(
+  view: GameView,
+  link: number,
+  muted = false,
+): Reveal | null {
   const still = useReducedMotion();
   const down = useSceneDown();
   const [held, setHeld] = useState<Held>(() => ({
@@ -508,7 +512,18 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
   }));
   let current = held;
 
-  if (held.link !== link) {
+  if (muted) {
+    if (
+      held.seen !== view ||
+      held.link !== link ||
+      held.open ||
+      held.queue.length > 0 ||
+      held.missed.length > 0
+    ) {
+      current = { seen: view, link, open: null, queue: [], missed: [] };
+      setHeld(current);
+    }
+  } else if (held.link !== link) {
     const playing =
       held.open?.kind === "ending" && held.seen.phase.name === "game_over";
 

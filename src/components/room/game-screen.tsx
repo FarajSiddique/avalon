@@ -6,23 +6,24 @@ import { RoleScreen } from "@/components/role/role-screen";
 import { EndScreen } from "@/components/table/end-screen";
 import { TableScreen } from "@/components/table/table-screen";
 import { useFinalLead } from "@/components/table/use-final-lead";
-import { useTableReveal } from "@/components/table/use-table-reveal";
+import type { Reveal } from "@/components/table/use-table-reveal";
 
 export function GameScreen({
   view,
   link,
   client,
   error,
+  reveal,
   onward,
 }: {
   view: GameView;
   link: number;
   client: RoomClient;
   error: ProtocolError | null;
+  reveal: Reveal | null;
   onward?: () => void;
 }) {
   const { phase } = view;
-  const reveal = useTableReveal(view, link);
   const finalLead = useFinalLead(view);
 
   useChangeCue(String(view.ladyLog.length), link, "lady-pass");

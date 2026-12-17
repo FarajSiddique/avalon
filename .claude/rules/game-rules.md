@@ -92,7 +92,7 @@ turn timer below, a stored deadline run by the room's alarm.
   cards (`quest`) and the Lady's pick (`lady`). Untimed: role reveal and the
   assassination.
 - Each timed phase stores an absolute deadline when it opens. A draft keeps it. A
-  phase that opens behind a vote or quest reveal gets 5 s more (`REVEAL_GRACE_MS`).
+  phase that opens behind a vote or quest reveal gets 8 s more (`REVEAL_GRACE_MS`).
 - On timeout: a missing vote counts as Approve; a missing quest card counts as
   Success; a slow leader's lead passes to the next seat and counts as one
   rejection (the 5th in a row means Evil wins); a slow Lady's holder has a random

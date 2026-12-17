@@ -531,7 +531,7 @@ A player who reconnects simply sees the current state.
 default. With `settings.turnTimer` set (30, 60, 90 or 120 seconds),
 `team_building`, `team_vote`, `quest` and `lady` each store an absolute
 `deadline` when they open; role reveal and the assassination are untimed. A
-phase that opens behind a vote or quest reveal gets `REVEAL_GRACE_MS` (5 s)
+phase that opens behind a vote or quest reveal gets `REVEAL_GRACE_MS` (8 s)
 more. The engine never reads a clock: `applyAction` and `expireTurn` take
 `now`. The room's one alarm covers the deadline (`nextDue`), and on waking
 `expireRoomTurn` applies `expireTurn`:

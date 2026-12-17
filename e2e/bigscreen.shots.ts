@@ -1,6 +1,8 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { z } from "zod";
+import { BIG_SCREEN_REVEAL } from "../src/components/table/timelines";
 import { closePlayers, holdSeat, STAGE_TIMEOUT } from "./room-helpers";
 import { expectSceneBudget } from "./scene-budget";
 import { expectStep, watchGameTable, watchRoot } from "./watch-game-table";
@@ -93,6 +95,36 @@ async function captureHeld(
   await expect(root).toHaveAttribute("data-big-screen-reveal", kind, {
     timeout: 100,
   });
+}
+
+const revealSchema = z.array(z.object({ kind: z.string(), at: z.number() }));
+
+async function recordReveals(page: Page): Promise<void> {
+  await watchRoot(page).evaluate((root) => {
+    const seen: Array<{ kind: string; at: number }> = [];
+
+    new MutationObserver(() => {
+      const kind = root.getAttribute("data-big-screen-reveal") ?? "none";
+
+      if (seen.at(-1)?.kind !== kind) {
+        seen.push({ kind, at: performance.now() });
+        document.documentElement.dataset.reveals = JSON.stringify(seen);
+      }
+    }).observe(root, {
+      attributes: true,
+      attributeFilter: ["data-big-screen-reveal"],
+    });
+  });
+}
+
+async function reveals(page: Page) {
+  return revealSchema.parse(
+    JSON.parse(
+      await page.evaluate(
+        () => document.documentElement.dataset.reveals ?? "[]",
+      ),
+    ),
+  );
 }
 
 async function through(page: Page, kind: "vote" | "quest" | "ending") {
@@ -311,6 +343,11 @@ test.describe("game 1440", { tag: "@6e-watch-game" }, () => {
       await table.vote("approve");
       await through(screen, "vote");
       await expectStep(screen, "quest");
+
+      if (quest === 2) {
+        await recordReveals(screen);
+      }
+
       await table.play(team);
 
       if (quest < 2) {
@@ -327,12 +364,16 @@ test.describe("game 1440", { tag: "@6e-watch-game" }, () => {
     await expectStep(screen, "game_over");
     await expect(root).toHaveAttribute("data-big-screen-reveal", "quest");
     await capture(screen, "14-quest-three-before-ending", 1440, QUICK_FRAMES);
-    await expect(root).toHaveAttribute(
-      "data-big-screen-reveal",
-      "ending",
-      STAGE_TIMEOUT,
+    await expect
+      .poll(() => reveals(screen), STAGE_TIMEOUT)
+      .toContainEqual(expect.objectContaining({ kind: "none" }));
+    const seen = await reveals(screen);
+    const [quest, ending] = seen.map((r) => r.at);
+
+    expect(seen.map((r) => r.kind)).toEqual(["quest", "ending", "none"]);
+    expect((ending ?? 0) - (quest ?? 0)).toBeGreaterThanOrEqual(
+      BIG_SCREEN_REVEAL.quest - 100,
     );
-    await moveOn(screen);
 
     const video = screen.video();
 

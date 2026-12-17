@@ -31,31 +31,24 @@ jobs:
       - name: The committed route tree matches the routes
         run: git diff --exit-code src/routeTree.gen.ts
 
-  restart:
+  check:
     needs: static
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: static passed
+        env:
+          STATIC: ${{ needs.static.result }}
+        run: |
+          echo "static: $STATIC"
+          [ "$STATIC" = success ]
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           browser: "true"
       - run: pnpm build
       - run: pnpm test:restart
-
-  check:
-    needs: [static, restart]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: static and restart both passed
-        env:
-          STATIC: ${{ needs.static.result }}
-          RESTART: ${{ needs.restart.result }}
-        run: |
-          echo "static: $STATIC, restart: $RESTART"
-          [ "$STATIC" = success ] && [ "$RESTART" = success ]
 
   e2e:
     needs: static
@@ -304,7 +297,7 @@ jobs:
           fi
 
   deploy:
-    needs: [static, restart, e2e]
+    needs: [static, check, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -26,6 +26,14 @@ const prototypeArt = [
   23, 38, 21, 22, 9, 20, 21,
 ];
 
+function served(cpuTime, headers) {
+  return JSON.stringify({
+    outcome: "ok",
+    cpuTime,
+    event: { request: { url: "https://avalononline.app/", headers } },
+  });
+}
+
 describe("summarise", () => {
   it("gives nearest-rank percentiles", () => {
     expect(summarise([10, 1, 2, 3, 4, 5, 6, 7, 8, 9])).toEqual({
@@ -79,6 +87,24 @@ describe("parseTailEvents", () => {
   });
   it("ignores a cut-off object at the end", () => {
     expect(parseTailEvents('{ "outcome": "ok", "cpuTi')).toEqual([]);
+  });
+  it("keeps only the check's own requests when given its tag", () => {
+    const ownMsp = [
+      7, 5, 5, 8, 3, 4, 10, 3, 4, 6, 9, 6, 6, 4, 4, 7, 4, 7, 5, 5, 4, 4, 3, 11,
+      3, 6, 10, 2, 5, 3,
+    ];
+    const visitors = [17, 29, 28, 72, 4];
+    const text = [
+      ...ownMsp.map((cpuTime) => served(cpuTime, { "X-CPU-Check": "run-1" })),
+      ...visitors.map((cpuTime) => served(cpuTime, {})),
+    ].join("\n");
+
+    expect(judgePath("/", parseTailEvents(text), limits).result).toBe(
+      "over budget",
+    );
+    expect(
+      judgePath("/", parseTailEvents(text, { tag: "run-1" }), limits).result,
+    ).toBe("pass");
   });
 });
 

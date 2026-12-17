@@ -2,7 +2,11 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
-import { BIG_SCREEN_REVEAL } from "../src/components/table/timelines";
+import {
+  BIG_SCREEN_REVEAL,
+  ENDING_BRANCH,
+  ENDING_OPENING,
+} from "../src/components/table/timelines";
 import { closePlayers, holdSeat, STAGE_TIMEOUT } from "./room-helpers";
 import { expectSceneBudget } from "./scene-budget";
 import { expectStep, watchGameTable, watchRoot } from "./watch-game-table";
@@ -142,6 +146,29 @@ async function moveOn(page: Page) {
   });
 }
 
+const HOLD = {
+  ...BIG_SCREEN_REVEAL,
+  ending: ENDING_OPENING.strike + ENDING_BRANCH.end,
+} as const;
+
+async function installClock(page: Page): Promise<void> {
+  await page.clock.install();
+}
+
+async function skipHold(page: Page, kind: keyof typeof HOLD) {
+  await page.clock.fastForward(HOLD[kind]);
+  await expect(watchRoot(page)).not.toHaveAttribute("data-big-screen-reveal");
+}
+
+async function skipThrough(page: Page, kind: keyof typeof HOLD) {
+  await expect(watchRoot(page)).toHaveAttribute(
+    "data-big-screen-reveal",
+    kind,
+    STAGE_TIMEOUT,
+  );
+  await skipHold(page, kind);
+}
+
 for (const size of SCREENS) {
   test.describe(`game ${size.width}`, { tag: "@6e-watch-game" }, () => {
     test("every phase", async ({ browser }) => {
@@ -150,6 +177,7 @@ for (const size of SCREENS) {
         browser,
         { viewport: size, reducedMotion: "reduce" },
         { ladyOfTheLake: true, turnTimer: 60 },
+        installClock,
       );
       const { screen, seats } = table;
       const width = size.width;
@@ -201,7 +229,7 @@ for (const size of SCREENS) {
       await capture(screen, "05-team-vote", width);
       await table.vote("approve", seats.slice(3));
       await captureHeld(screen, "vote", "06-vote-reveal", width);
-      await moveOn(screen);
+      await skipHold(screen, "vote");
 
       await expectStep(screen, "quest");
       await table.play(team, 1);
@@ -211,14 +239,14 @@ for (const size of SCREENS) {
       await capture(screen, "07-quest", width);
       await table.play(team.slice(1));
       await captureHeld(screen, "quest", "08-quest-reveal", width);
-      await moveOn(screen);
+      await skipHold(screen, "quest");
 
       const second = await table.propose();
 
       await table.vote("approve");
-      await through(screen, "vote");
+      await skipThrough(screen, "vote");
       await table.play(second);
-      await through(screen, "quest");
+      await skipThrough(screen, "quest");
 
       await expectStep(screen, "lady");
       await capture(screen, "09-lady", width);
@@ -231,15 +259,15 @@ for (const size of SCREENS) {
       const third = await table.propose();
 
       await table.vote("approve");
-      await through(screen, "vote");
+      await skipThrough(screen, "vote");
       await table.play(third);
-      await through(screen, "quest");
+      await skipThrough(screen, "quest");
 
       await expectStep(screen, "assassination");
       await capture(screen, "11-assassination", width);
       await table.assassinate();
       await expectStep(screen, "game_over");
-      await through(screen, "ending");
+      await skipThrough(screen, "ending");
       await expect(screen.locator("[data-roles]")).toBeVisible();
       await capture(screen, "12-game-over-roles", width);
     });
@@ -253,6 +281,7 @@ test.describe("game 1440", { tag: "@6e-watch-game" }, () => {
       browser,
       { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" },
       { ladyOfTheLake: false, turnTimer: 30 },
+      installClock,
     );
     const { screen, seats } = table;
 
@@ -269,7 +298,7 @@ test.describe("game 1440", { tag: "@6e-watch-game" }, () => {
       "game_over",
       LEAD_TIMEOUT,
     );
-    await through(screen, "ending");
+    await skipThrough(screen, "ending");
     const notice = screen.locator("[data-timeout-notice='lead']");
 
     await expect(notice).toBeVisible(LEAD_TIMEOUT);

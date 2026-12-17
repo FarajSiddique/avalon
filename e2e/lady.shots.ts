@@ -150,10 +150,9 @@ for (const viewport of VIEWPORTS) {
       await both(hit, "48-lady-holder-pick");
       await pick(hit);
       await both(hit, "49-lady-holder-picked");
-      await hit.close();
 
       for (const capture of [still, full]) {
-        const page = await heldBack();
+        const page = capture === still ? hit : await heldBack();
 
         await pick(page);
 

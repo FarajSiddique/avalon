@@ -11,7 +11,13 @@ import {
   HOST_UPDATE_GAP_MS,
   MAX_SCREEN_REQUESTS,
 } from "../src/shared/constants";
-import { closePlayers, createRoom, joinRoom, newPlayer } from "./room-helpers";
+import {
+  closePlayers,
+  createRoom,
+  joinRoom,
+  newPlayer,
+  seatOnPlainPage,
+} from "./room-helpers";
 import { installRoomSocket } from "./room-socket";
 
 declare global {
@@ -167,6 +173,30 @@ async function seatSocket(context: BrowserContext, code: string, name: string) {
   expect(resumed.ok).toBe(true);
 
   return raw;
+}
+
+async function hostedRoom(browser: Browser) {
+  const host = await newPlayer(browser);
+  const code = await createRoom(host.page, "Wren");
+
+  await host.page.close();
+
+  return { host, code, hostSeat: await seatSocket(host.context, code, "host") };
+}
+
+async function guestedRoom(browser: Browser) {
+  const { host, code, hostSeat } = await hostedRoom(browser);
+  const guest = await newPlayer(browser);
+
+  await seatOnPlainPage(guest.context, code, "room:join", "Ansel");
+
+  return {
+    host,
+    code,
+    hostSeat,
+    guest,
+    guestSeat: await seatSocket(guest.context, code, "guest"),
+  };
 }
 
 test(
@@ -338,9 +368,7 @@ async function strangers(page: Page, code: string) {
 test("an admitted screen comes back and a new screen still asks while strangers hold every waiting place", async ({
   browser,
 }) => {
-  const host = await newPlayer(browser);
-  const code = await createRoom(host.page, "Wren");
-  const hostSeat = await seatSocket(host.context, code, "host");
+  const { code, hostSeat } = await hostedRoom(browser);
   const laptop = await newPlayer(browser);
   const screens = await rawPage(laptop.context);
   const real = await open(screens, "real", code);
@@ -434,9 +462,7 @@ test("a screen that asks and hangs up tells only the host", async ({
 test("a burst of screens that ask and hang up sends the host a few updates that end on the waiting list", async ({
   browser,
 }) => {
-  const host = await newPlayer(browser);
-  const code = await createRoom(host.page, "Wren");
-  const hostSeat = await seatSocket(host.context, code, "host");
+  const { code, hostSeat } = await hostedRoom(browser);
   const hostStates = async () =>
     (await frames(hostSeat)).filter((f) => f.type === "state").length;
 
@@ -559,13 +585,7 @@ async function admittedScreen(browser: Browser, code: string, hostSeat: Raw) {
 test("a second socket with the same screen token replaces the first, and the seats hear nothing", async ({
   browser,
 }) => {
-  const host = await newPlayer(browser);
-  const code = await createRoom(host.page, "Wren");
-  const guest = await newPlayer(browser);
-
-  await joinRoom(guest.page, code, "Ansel");
-  const hostSeat = await seatSocket(host.context, code, "host");
-  const guestSeat = await seatSocket(guest.context, code, "guest");
+  const { code, hostSeat, guestSeat } = await guestedRoom(browser);
   const { page, first, token } = await admittedScreen(browser, code, hostSeat);
 
   await expect
@@ -606,13 +626,7 @@ test("a second socket with the same screen token replaces the first, and the sea
 test("an admitted screen that reconnects in a burst sends the seats a few updates that end on the truth", async ({
   browser,
 }) => {
-  const host = await newPlayer(browser);
-  const code = await createRoom(host.page, "Wren");
-  const guest = await newPlayer(browser);
-
-  await joinRoom(guest.page, code, "Ansel");
-  const hostSeat = await seatSocket(host.context, code, "host");
-  const guestSeat = await seatSocket(guest.context, code, "guest");
+  const { code, hostSeat, guestSeat } = await guestedRoom(browser);
   const { page, first, token } = await admittedScreen(browser, code, hostSeat);
 
   await hangUp(first);

@@ -99,6 +99,8 @@ const sentViewSchema = z.object({
     .optional(),
   leaderId: z.string().optional(),
   rejections: z.number().optional(),
+  questIndex: z.number().optional(),
+  proposals: z.array(z.object({ questIndex: z.number() })).optional(),
   turn: z
     .object({ endsAt: z.number(), serverNow: z.number() })
     .nullable()

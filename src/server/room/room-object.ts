@@ -373,7 +373,9 @@ export class RoomObject extends DurableObject<Env> {
       return;
     }
 
-    const next = this.present(expireRoomTurn(state, now));
+    const next = this.present(
+      expireRoomTurn(state, now, rngFromSeed(this.env.AVALON_SEED)),
+    );
 
     if (next === state) {
       this.sendDue(state);

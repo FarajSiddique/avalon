@@ -91,23 +91,19 @@
     border-radius: var(--corner-md);
     background: var(--panel-bg);
     box-shadow: var(--panel-shadow);
-    visibility: hidden;
     opacity: 0;
     pointer-events: none;
     transform: translateY(-4px) scale(0.94);
     transform-origin: top right;
     transition:
       opacity 180ms var(--ease-out),
-      transform var(--dur-control) var(--ease-out),
-      visibility 0s linear var(--dur-control);
+      transform var(--dur-control) var(--ease-out);
   }
 
   .sl-sound__panel[data-open] {
-    visibility: visible;
     opacity: 1;
     pointer-events: auto;
     transform: none;
-    transition-delay: 0s;
   }
 
   .sl-sound__head {

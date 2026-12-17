@@ -317,7 +317,7 @@ Every sound is made in code with the Web Audio API (`src/client/sound/`), so the
 - **The studies' soft opening is kept.** A Web Audio limiter that has just been made starts about 16dB quiet and settles over 150ms, and every study was rendered through a fresh one, so each study's first sound opened softly. In a running game the limiter has long settled, so the cues that opened a study (`opensStudy` in `cues.ts`) replay that measured 150ms rise on their own bus; cues that came later in a study, and any cue on an output made under 150ms earlier, play without it.
 - **Off is off at once.** Switching sound off fades every voice and drops the whole output stage, reverb tails included, within 150ms, so nothing scheduled earlier (a reveal's later cues, a ringing room) comes back when sound is switched on again.
 - **The switch** is on every Starlit screen: a small pill labelled "Sound" with a speaker icon and the level ("70%") or "Off". The pill is 32px tall, drawn inside a button that is the 44px tall touch target. On a phone it sits just under the prototype bar beside each screen's eyebrow; from 640px wide it sits in the empty right end of the bar. It comes after the page in the DOM, so the page's own controls come first by keyboard and in tests.
-- **Volume.** Tapping the pill opens a small panel under it (`aria-expanded`): a 44px speaker button that is the on/off `switch` (named "Sound"), and a "Volume" slider from 0 to 100 in steps of 5. A press outside, Escape or tabbing away closes it. The level is stored in `localStorage` (`avalon:volume`, full by default, so 100% is the mix described above) and sets the master gain to 0.7 times the level squared, so half way sounds about half as loud; the gain glides over about 30ms so dragging never clicks. Moving the slider makes no sound of its own. Dragging it while off turns sound on silently; dragging it to 0 turns sound off. Turning sound back on keeps the level, or brings back the last level heard if it was at 0. The speaker shows one wave under 40%, two above, and a cross when off, beside the text level, so the state is never colour alone.
+- **Volume.** Tapping the pill opens a small panel under it (`aria-expanded`): a 44px speaker button that is the on/off `switch` (named "Sound"), and a "Volume" slider from 0 to 100 in steps of 5. A press outside, Escape or tabbing away closes it. The level is stored in `localStorage` (`avalon:volume`, full by default, so 100% is the mix described above) and sets the master gain to 0.7 times the level squared, so half way sounds about half as loud; the gain glides over about 30ms so dragging never clicks. Moving the slider makes no sound of its own. Dragging it while off turns sound on silently; dragging it to 0 turns sound off. Turning sound back on keeps the level, or brings back the last level heard if it was at 0, even after a reload. The speaker shows one wave under 40%, two above, and a cross when off, beside the text level, so the state is never colour alone.
 - **Buzz:** `vote-lock` (14ms) and `card-play` (16ms) also call `navigator.vibrate`, guarded, and only when sound is on. It works on Android. iPhones have no Vibration API, so on an iPhone nothing happens.
 
 ### API
@@ -510,11 +510,22 @@ after joining adds a Reload button.
   fantastical ones, picked on purpose for fun (bog troll, frost giant, fae
   lilac, ghostly, gilded, starborn). Each is an `--art-skin-*` token, and
   none sits near `--good` (teal) or `--evil` (coral), so a skin never hints
-  at a side. The picker shows every option of the five groups as a labelled
-  card. Body, skin, headwear and cloak cards carry a small drawing of your own
-  look wearing that option; emblem cards carry the emblem's icon. The chosen card has
-  a tick on a firelight disc ringed in the page colour, a firelight border
-  and its name beside the group title, so the choice never rests on colour. Nothing in a look may
+  at a side. The picker ("Your look") keeps the live figure as the only preview:
+  skins are round swatches in two rows (natural and fantasy), cloaks are
+  swatches, headwear and emblems are line icons with their names, and body
+  is two text buttons. On a phone it is a bottom sheet of fixed height with
+  five tabs (Skin, Headwear, Cloak, Emblem, Body; it opens on Skin) showing
+  one part at a time. On a short landscape screen (under 1024px wide, at most 30rem tall) the
+  same tabbed sheet docks on the right, full height below the sound switch,
+  with the figure beside it; under 640px the sound switch is pinned to the
+  top corner while the sheet is open and Undo shows as its icon. On a wide screen every
+  group sits in the right panel. A scroll arrow that would hide the focused
+  headwear moves focus to one still in view.
+  Headwear is one row that scrolls sideways when it does not fit, with faded
+  edges and, for a mouse, edge arrows. Undo (one change per press, for the
+  open session) and Done sit in the header. A chosen swatch has a tick and a
+  firelight ring, a chosen button a tick and a firelight border, and the
+  chosen name sits beside the group title, so the choice never rests on colour. Nothing in a look may
   hint at a role. Players rise out of a column of light as they arrive (one
   by one when the lobby opens), sink away when they leave, and idle with a
   gentle sway; away players are greyed. A gold ring at their feet and their

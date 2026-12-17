@@ -1,11 +1,15 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { lookSummary } from "@/client/avatar";
+import { useWide } from "@/client/use-wide";
 import type { Avatar } from "@/shared/avatar";
 import { IconCheck } from "@/components/ui/icons";
-import { AvatarMaker } from "./avatar-maker";
+import { AvatarMaker, type PickLook } from "./avatar-maker";
+import { LookIcon } from "./look-icon";
+import { withChange, type LookChange, type LookPart } from "./look-parts";
 import "./look-picker.css";
 
-const FOCUSABLE = "button:not([disabled]), [href], [tabindex='0']";
+const FOCUSABLE =
+  "button:not([disabled]):not([tabindex='-1']), [href], [tabindex='0']";
 
 function keepFocusInside(sheet: HTMLElement, event: KeyboardEvent) {
   const items = [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)];
@@ -41,6 +45,29 @@ export function LookPicker({
   onClose: () => void;
 }) {
   const sheet = useRef<HTMLElement | null>(null);
+  const wide = useWide();
+  const [part, setPart] = useState<LookPart>("skin");
+  const [changes, setChanges] = useState<ReadonlyArray<LookChange>>([]);
+  const last = changes.at(-1);
+
+  const pick: PickLook = (key, item) => {
+    if (value[key] === item) {
+      return;
+    }
+
+    setChanges([...changes, { part: key, before: value }]);
+    onChange(withChange(value, key, item));
+  };
+
+  const undo = () => {
+    if (!last) {
+      return;
+    }
+
+    setChanges(changes.slice(0, -1));
+    setPart(last.part);
+    onChange(last.before);
+  };
 
   const place = useCallback((el: HTMLElement | null) => {
     sheet.current = el;
@@ -54,6 +81,10 @@ export function LookPicker({
       }
 
       const onKey = (event: KeyboardEvent) => {
+        if (event.defaultPrevented) {
+          return;
+        }
+
         if (event.key === "Escape") {
           event.preventDefault();
           onClose();
@@ -90,32 +121,42 @@ export function LookPicker({
         className="sl-panel sl-rise sl-look-sheet outline-none"
       >
         <header className="sl-look-sheet__head">
-          <h2 className="font-display text-2xl leading-tight font-medium">
+          <h2 className="font-display min-w-0 flex-1 text-2xl leading-tight font-medium">
             Your look
           </h2>
-          <p
-            id="look-picker-note"
-            className="text-ink-muted hidden text-sm lg:block"
-          >
+          <p id="look-picker-note" className="sr-only">
             How you appear at the table. It says nothing about your role.
           </p>
-          <p className="sl-look-sheet__summary lg:sr-only" aria-live="polite">
+          <p className="sr-only" aria-live="polite">
             {lookSummary(value)}
           </p>
-        </header>
-        <div className="sl-look-sheet__body">
-          <AvatarMaker value={value} onChange={onChange} />
-        </div>
-        <footer className="sl-look-sheet__foot">
           <button
             type="button"
-            className="sl-btn sl-btn--primary w-full lg:w-auto lg:px-8"
+            aria-disabled={!last}
+            className="sl-look-undo"
+            onClick={undo}
+          >
+            <LookIcon name="undo" size={18} />
+            <span className="sl-look-undo__text">Undo</span>
+          </button>
+          <button
+            type="button"
+            className="sl-btn sl-btn--primary sl-look-done"
             onClick={onClose}
           >
             <IconCheck size={18} />
             Done
           </button>
-        </footer>
+        </header>
+        <div className="sl-look-sheet__body">
+          <AvatarMaker
+            value={value}
+            onPick={pick}
+            part={part}
+            onPart={setPart}
+            wide={wide}
+          />
+        </div>
       </section>
     </>
   );

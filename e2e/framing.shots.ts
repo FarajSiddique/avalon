@@ -1,5 +1,6 @@
 import { renameSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { pickLook, showLookPart } from "./look-helpers";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import {
   closePlayers,
@@ -120,10 +121,7 @@ for (const viewport of VIEWPORTS) {
       await expect(stage(page)).toHaveAttribute("data-shot", "portrait");
       await settled(page);
       await capture(page, "framing-portrait-starter");
-      await picker(page).locator('[data-look="headwear:wizard"]').click();
-      await expect(
-        picker(page).locator('[data-look="headwear:wizard"]'),
-      ).toHaveAttribute("aria-pressed", "true");
+      await pickLook(picker(page), "headwear:wizard");
       await settled(page);
       await expectEveryTagHidden(page, 2);
 
@@ -143,13 +141,12 @@ for (const viewport of VIEWPORTS) {
       }
 
       await capture(page, "framing-portrait-wizard");
+      await showLookPart(picker(page), "body");
       const otherLook = await picker(page)
         .locator('[data-look^="body:"][aria-pressed="false"]')
         .getAttribute("data-look");
-      const otherBody = picker(page).locator(`[data-look="${otherLook}"]`);
 
-      await otherBody.click();
-      await expect(otherBody).toHaveAttribute("aria-pressed", "true");
+      await pickLook(picker(page), otherLook ?? "");
       await settled(page);
       await expectEveryTagHidden(page, 2);
       await capture(page, "framing-portrait-other-body");
@@ -188,7 +185,7 @@ for (const viewport of VIEWPORTS) {
       await expect(players(page)).toHaveCount(3);
       await settled(page);
       await page.getByRole("button", { name: /^Your look/ }).click();
-      await picker(page).locator('[data-look="headwear:wizard"]').click();
+      await pickLook(picker(page), "headwear:wizard");
       await expect(stage(page)).toHaveAttribute("data-shot", "portrait");
       await settled(page);
       await expectEveryTagHidden(page, 3);
@@ -205,7 +202,7 @@ for (const viewport of VIEWPORTS) {
         async (host) => {
           await host.emulateMedia({ reducedMotion: "no-preference" });
           await host.getByRole("button", { name: /^Your look/ }).click();
-          await picker(host).locator('[data-look="headwear:wizard"]').click();
+          await pickLook(picker(host), "headwear:wizard");
           await expect(stage(host)).toHaveAttribute("data-shot", "portrait");
           await settled(host);
           await picker(host).getByRole("button", { name: "Done" }).click();

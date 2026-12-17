@@ -22,8 +22,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-        with:
-          browser: "true"
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm lint:structure
@@ -32,9 +30,21 @@ jobs:
       - run: pnpm build
       - name: The committed route tree matches the routes
         run: git diff --exit-code src/routeTree.gen.ts
+
+  restart:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          browser: "true"
+      - run: pnpm build
       - run: pnpm test:restart
 
   e2e:
+    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -85,7 +95,7 @@ jobs:
       - uses: ./.github/actions/ffmpeg
 
   evidence:
-    needs: [evidence-select, ffmpeg]
+    needs: [check, evidence-select, ffmpeg]
     if: needs.evidence-select.outputs.grep != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -275,7 +285,7 @@ jobs:
           fi
 
   deploy:
-    needs: [check, e2e]
+    needs: [check, restart, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

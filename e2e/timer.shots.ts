@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { REVEAL_GRACE_MS } from "../src/shared/constants";
+import { REVEAL_GRACE_MS, type TurnTimer } from "../src/shared/constants";
 import type { GameView, PlayerId, TurnTimeout } from "../src/shared/views";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import { ladyTable, openSection } from "./lady-table";
@@ -42,8 +42,17 @@ const PAUSE_LEAD_MS = 250;
 const TURN_SECONDS = 120;
 const QUEST_SECONDS = 18;
 const NOTICE_SECONDS = 60;
+const CLIP_SECONDS = 30;
+const SERVER_SECONDS = { 30: 90, 60: 120 } as const;
 
 type Viewport = (typeof VIEWPORTS)[number];
+
+type Seconds = Exclude<TurnTimer, null>;
+
+interface ShownTimer {
+  shown: Seconds;
+  server: Seconds;
+}
 
 interface StandIn {
   timeout: TurnTimeout;
@@ -70,7 +79,8 @@ function isGameState(message: unknown): message is StateMessage {
   );
 }
 
-function timeoutStandIns() {
+function timeoutStandIns(timer?: ShownTimer) {
+  const lag = timer ? (timer.server - timer.shown) * 1000 : 0;
   const standIns: Array<StandIn> = [];
   let latest: GameView | null = null;
   let ahead: { endsAt: number; ms: number } | null = null;
@@ -102,12 +112,15 @@ function timeoutStandIns() {
       rejected.has(view.proposals.length - 1);
     const skip = ahead && view.turn?.endsAt === ahead.endsAt ? ahead.ms : 0;
     const turn = view.turn && {
-      endsAt: view.turn.endsAt - (passed ? REVEAL_GRACE_MS : 0),
+      endsAt: view.turn.endsAt - lag - (passed ? REVEAL_GRACE_MS : 0),
       serverNow: view.turn.serverNow + skip,
     };
 
     return {
       ...view,
+      settings: timer
+        ? { ...view.settings, turnTimer: timer.shown }
+        : view.settings,
       turn,
       proposals: view.proposals.filter((_, i) => !rejected.has(i)),
       timeouts: [...view.timeouts, ...done.map((s) => s.timeout)],
@@ -116,8 +129,14 @@ function timeoutStandIns() {
 
   return {
     reshape,
-    showAhead: (endsAt: number, ms: number) => {
-      ahead = { endsAt, ms };
+    countDownFrom: (
+      turn: { endsAt: number; serverNow: number },
+      leftMs: number,
+    ) => {
+      ahead = {
+        endsAt: turn.endsAt,
+        ms: Math.max(0, turn.endsAt - lag - turn.serverNow - leftMs),
+      };
     },
     lead: (fromId: PlayerId, toId: PlayerId) => {
       const { proposals, questIndex } = seen();
@@ -319,8 +338,9 @@ async function openClocked(
 
 async function timedGame(
   browser: Browser,
-  seconds: number,
+  seconds: Seconds,
   viewport: Viewport,
+  server: Seconds = seconds,
 ) {
   const table = await startHeldGame(
     browser,
@@ -331,7 +351,7 @@ async function timedGame(
       const sent = await sendRequest(host, code, "lobby:settings", {
         optionalRoles: [],
         ladyOfTheLake: false,
-        turnTimer: seconds,
+        turnTimer: server,
       });
 
       expect(sent.result?.ok, JSON.stringify(sent.result)).toBe(true);
@@ -394,7 +414,7 @@ async function timedGame(
     return view.turn;
   };
 
-  const standIns = timeoutStandIns();
+  const standIns = timeoutStandIns({ shown: seconds, server });
   const open = (player: HeldPlayer) => openClocked(player, code, standIns);
 
   const rejectAll = async (leader: HeldPlayer, playerIds: Array<string>) => {
@@ -442,8 +462,9 @@ for (const viewport of VIEWPORTS) {
     test("lady", { tag: "@7-timer" }, async ({ browser }) => {
       test.setTimeout(600_000);
       const capture = capturesFor(viewport);
+      const timer = { shown: 60, server: SERVER_SECONDS[60] } as const;
       const t = await ladyTable(browser, sizeFor(viewport), () => false, {
-        turnTimer: 60,
+        turnTimer: timer.server,
       });
 
       await t.confirmAll();
@@ -456,25 +477,34 @@ for (const viewport of VIEWPORTS) {
         throw new Error("No other seat");
       }
 
-      const standIns = timeoutStandIns();
-      const holderPage = await t.open(holder, "team_building");
-      const watcherPage = await watcher.context.newPage();
+      const standIns = timeoutStandIns(timer);
 
-      await shaped(watcherPage, standIns);
-      await watcherPage.goto(`/room/${t.code}`);
-      await onStage(watcherPage);
-      await expect(
-        watcherPage.locator("main[data-step='team_building']"),
-      ).toBeVisible(STAGE_TIMEOUT);
+      const openShaped = async (seat: typeof holder) => {
+        const page = await seat.context.newPage();
+
+        await shaped(page, standIns);
+        await page.goto(`/room/${t.code}`);
+        await onStage(page);
+        await expect(
+          page.locator("main[data-step='team_building']"),
+        ).toBeVisible(STAGE_TIMEOUT);
+
+        return page;
+      };
+
+      const holderPage = await openShaped(holder);
+      const watcherPage = await openShaped(watcher);
 
       await t.quest(1, 1);
       await t.phase("lady");
 
       for (const page of [holderPage, watcherPage]) {
-        await dismissRevealOn(page);
-        await expect(page.locator("main[data-step='lady']")).toBeVisible(
-          STAGE_TIMEOUT,
-        );
+        await expect(async () => {
+          await dismissRevealOn(page);
+          await expect(page.locator("main[data-step='lady']")).toBeVisible({
+            timeout: 1000,
+          });
+        }).toPass(STAGE_TIMEOUT);
         await expect(page.getByRole("timer").first()).toBeVisible();
       }
 
@@ -627,7 +657,12 @@ for (const viewport of VIEWPORTS) {
     test("timeouts", { tag: "@7-timeout" }, async ({ browser }) => {
       test.setTimeout(600_000);
       const capture = capturesFor(viewport);
-      const game = await timedGame(browser, NOTICE_SECONDS, viewport);
+      const game = await timedGame(
+        browser,
+        NOTICE_SECONDS,
+        viewport,
+        SERVER_SECONDS[NOTICE_SECONDS],
+      );
       const { playerAt, seat, act, phase } = game;
       const leader = playerAt(0);
       const nextLeader = playerAt(1);
@@ -718,7 +753,12 @@ for (const viewport of VIEWPORTS) {
     test("fifth rejection", { tag: "@7-timer" }, async ({ browser }) => {
       test.setTimeout(300_000);
       const capture = capturesFor(viewport);
-      const game = await timedGame(browser, 30, viewport);
+      const game = await timedGame(
+        browser,
+        CLIP_SECONDS,
+        viewport,
+        SERVER_SECONDS[CLIP_SECONDS],
+      );
       const { players, playerAt, seat, act, phase } = game;
 
       await confirmAll(
@@ -770,7 +810,12 @@ test.describe(`timer clips ${PHONE.width}`, { tag: "@7-timer" }, () => {
     browser,
   }) => {
     test.setTimeout(420_000);
-    const game = await timedGame(browser, 30, PHONE);
+    const game = await timedGame(
+      browser,
+      CLIP_SECONDS,
+      PHONE,
+      SERVER_SECONDS[CLIP_SECONDS],
+    );
     const { code, playerAt, seat, act, phase, deadline, standIns } = game;
 
     const film = async (
@@ -781,10 +826,7 @@ test.describe(`timer clips ${PHONE.width}`, { tag: "@7-timer" }, () => {
     ) => {
       const turn = await deadline();
 
-      standIns.showAhead(
-        turn.endsAt,
-        Math.max(0, turn.endsAt - turn.serverNow - CLIP_COUNTDOWN_MS),
-      );
+      standIns.countDownFrom(turn, CLIP_COUNTDOWN_MS);
       const filmed = await browser.newContext({
         storageState: await player.context.storageState(),
         viewport: PHONE,

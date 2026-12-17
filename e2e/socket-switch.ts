@@ -1,13 +1,18 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 export function socketSwitch(): void {
   const Real = window.WebSocket;
   const sockets: Array<WebSocket> = [];
-  const state = { blocked: false, open: 0 };
+  const state = { blocked: false, open: 0, failing: 0 };
 
   const count = (by: number) => {
     state.open += by;
     document.documentElement.dataset.sockets = String(state.open);
+  };
+
+  const countFailing = (by: number) => {
+    state.failing += by;
+    document.documentElement.dataset.failingSockets = String(state.failing);
   };
 
   window.addEventListener("test:cut-sockets", () => {
@@ -16,11 +21,12 @@ export function socketSwitch(): void {
   });
   window.addEventListener("test:restore-sockets", () => {
     state.blocked = false;
-    window.dispatchEvent(new Event("online"));
   });
   window.WebSocket = class extends Real {
     constructor(url: string | URL, protocols?: string | Array<string>) {
-      super(state.blocked ? "ws://127.0.0.1:9/" : url, protocols);
+      const blocked = state.blocked;
+
+      super(blocked ? "ws://127.0.0.1:9/" : url, protocols);
       sockets.push(this);
       this.addEventListener("open", () => count(1));
       this.addEventListener("close", (event) => {
@@ -28,6 +34,11 @@ export function socketSwitch(): void {
           count(-1);
         }
       });
+
+      if (blocked) {
+        countFailing(1);
+        this.addEventListener("close", () => countFailing(-1));
+      }
     }
   };
 }
@@ -42,4 +53,9 @@ export async function restore(page: Page): Promise<void> {
   await page.evaluate(() =>
     window.dispatchEvent(new Event("test:restore-sockets")),
   );
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-failing-sockets",
+    /[1-9]/,
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
 }

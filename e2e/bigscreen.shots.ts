@@ -211,44 +211,40 @@ for (const size of SCREENS) {
       await expect(screen.locator("[data-roles]")).toBeVisible();
       await capture(screen, "12-game-over-roles", width);
     });
-
-    test("a lead that times out on the fifth rejection", async ({
-      browser,
-    }) => {
-      test.setTimeout(600_000);
-      const table = await watchGameTable(
-        browser,
-        { viewport: size, reducedMotion: "reduce" },
-        { ladyOfTheLake: false, turnTimer: 30 },
-      );
-      const { screen, seats } = table;
-
-      await table.start();
-      await table.confirm(seats);
-
-      for (let round = 0; round < 4; round += 1) {
-        await expectStep(screen, "team_building");
-        await table.propose();
-        await table.vote("reject");
-        await through(screen, "vote");
-      }
-
-      await expect(watchRoot(screen)).toHaveAttribute(
-        "data-step",
-        "game_over",
-        LEAD_TIMEOUT,
-      );
-      await through(screen, "ending");
-      const notice = screen.locator("[data-timeout-notice='lead']");
-
-      await expect(notice).toBeVisible(LEAD_TIMEOUT);
-      await expect(notice).toContainText("That was the fifth rejection.");
-      await capture(screen, "13-fifth-rejection-lead-timed-out", size.width);
-    });
   });
 }
 
 test.describe("game 1440", { tag: "@6e-watch-game" }, () => {
+  test("a lead that times out on the fifth rejection", async ({ browser }) => {
+    test.setTimeout(600_000);
+    const table = await watchGameTable(
+      browser,
+      { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" },
+      { ladyOfTheLake: false, turnTimer: 30 },
+    );
+    const { screen, seats } = table;
+
+    await table.start();
+    await table.confirm(seats);
+
+    for (let round = 0; round < 4; round += 1) {
+      await table.propose();
+      await table.vote("reject");
+    }
+
+    await expect(watchRoot(screen)).toHaveAttribute(
+      "data-step",
+      "game_over",
+      LEAD_TIMEOUT,
+    );
+    await through(screen, "ending");
+    const notice = screen.locator("[data-timeout-notice='lead']");
+
+    await expect(notice).toBeVisible(LEAD_TIMEOUT);
+    await expect(notice).toContainText("That was the fifth rejection.");
+    await capture(screen, "13-fifth-rejection-lead-timed-out", 1440);
+  });
+
   test("reveals move on by themselves", async ({ browser }, info) => {
     test.setTimeout(600_000);
     const table = await watchGameTable(

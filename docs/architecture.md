@@ -1052,12 +1052,20 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
 `wrangler preview` by hand.
 
 - **A merge to `main` deploys.** The owner merging is the approval. In
-  `.github/workflows/ci.yml`, after `check` and `e2e` pass:
+  `.github/workflows/ci.yml`, after `check`, `restart` and `e2e` pass:
 
   ```
-  check ─┐
-  e2e ───┴─ deploy ── live-smoke ── cpu-check
+  check ─┬─ restart ─┐
+         └─ e2e ─────┴─ deploy ── live-smoke ── cpu-check
   ```
+
+  - `check` is the fast gate: format, lint, structure lint, typecheck, unit
+    tests, a build and the route-tree diff, with no browser. `restart`
+    (`pnpm test:restart`), the `e2e` shards and the `evidence` matrix all
+    wait for it, so a failing lint or unit test stops the run before the
+    browser jobs start. `evidence-select` and `ffmpeg` are a few seconds each
+    and run beside `check`, so `evidence` can start the moment it passes. The
+    repository's `main` ruleset requires the status check named `check`.
 
   - `deploy` builds, then runs `wrangler deploy` through
     `scripts/cloudflare-retry.mjs`: when a request to the Cloudflare API

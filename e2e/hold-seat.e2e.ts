@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { seatKey } from "../src/client/session";
 import {
   closePlayers,
   createRoom,
@@ -48,11 +49,21 @@ test("holding a seat waits for the join's answer, even a late one", async ({
   await onStage(guest.page, "lobby");
   await field(guest.page, "Your name").fill("Ansel");
   await guest.page.getByRole("button", { name: "Join room" }).click();
-  await expect(players(host.page)).toHaveCount(2);
   await expect.poll(() => lateAnswers.length).toBe(1);
+  const poller = guest.context.waitForEvent("page");
   const holding = holdSeat(guest.context, code);
+  const waiting = await poller;
 
-  setTimeout(() => lateAnswers.forEach((send) => send()), 2000);
+  await waiting.waitForURL(/\/api\/health$/);
+  expect(
+    await waiting.evaluate(
+      (key) => window.localStorage.getItem(key),
+      seatKey(code),
+    ),
+  ).toBeNull();
+  expect(waiting.isClosed()).toBe(false);
+
+  lateAnswers.forEach((send) => send());
   const seat = await holding;
 
   await expect(

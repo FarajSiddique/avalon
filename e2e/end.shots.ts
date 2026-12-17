@@ -197,7 +197,9 @@ async function endTable(browser: Browser, viewport: Viewport) {
 
 for (const viewport of VIEWPORTS) {
   test.describe(`end ${viewport.width}`, { tag: "@4c-end" }, () => {
-    test("4c the Assassin chooses", async ({ browser }) => {
+    test("4c the Assassin chooses, Merlin survives, then back to lobby", async ({
+      browser,
+    }) => {
       test.setTimeout(600_000);
       const t = await endTable(browser, viewport);
       const { code, guest, now, both, still, full } = t;
@@ -279,45 +281,30 @@ for (const viewport of VIEWPORTS) {
       const allyPage = await t.open(t.withRole("minion"), "assassination");
 
       await both(allyPage, "33-end-assassination-ally");
-    });
+      await allyPage.close();
+      await guestPage.close();
 
-    test("4c Merlin survives, then back to lobby", async ({ browser }) => {
-      test.setTimeout(600_000);
-      const t = await endTable(browser, viewport);
-      const { host, guest, act, both } = t;
+      const hostPage = await t.open(t.host, "assassination");
+      const watcher = await t.open(guest, "assassination");
 
-      await t.confirmAll();
-      await t.quests(t.goodTeams());
-      await t.phase("assassination");
-
-      const merlin = t.withRole("merlin");
-      const wrong = t.goods().find((s) => s !== merlin);
-
-      if (!wrong) {
-        throw new Error("A Good player who is not Merlin");
-      }
-
-      const hostPage = await t.open(host, "assassination");
-      const guestPage = await t.open(guest, "assassination");
-
-      await act(t.withRole("assassin"), {
+      await t.act(killer, {
         type: "assassinate",
         targetId: wrong.id,
       });
       await over(hostPage, "merlin_survived");
-      await over(guestPage, "merlin_survived");
+      await over(watcher, "merlin_survived");
       await both(hostPage, "34-end-merlin-survived-host");
-      await both(guestPage, "35-end-merlin-survived-guest");
+      await both(watcher, "35-end-merlin-survived-guest");
 
-      await guestPage.reload();
-      await over(guestPage, "merlin_survived");
-      await both(guestPage, "36-end-reload");
+      await watcher.reload();
+      await over(watcher, "merlin_survived");
+      await both(watcher, "36-end-reload");
 
       await round(hostPage)
         .getByRole("button", { name: "Back to lobby" })
         .click();
 
-      for (const page of [hostPage, guestPage]) {
+      for (const page of [hostPage, watcher]) {
         await expect(page.locator("[data-stage-host]")).toHaveAttribute(
           "data-stage",
           "lobby",
@@ -326,7 +313,7 @@ for (const viewport of VIEWPORTS) {
       }
 
       await both(hostPage, "37-end-lobby-reset-host");
-      await both(guestPage, "38-end-lobby-reset-guest");
+      await both(watcher, "38-end-lobby-reset-guest");
     });
 
     test("4c the ending plays with Skip, then lands with no replay", async ({

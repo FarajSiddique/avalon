@@ -774,6 +774,25 @@ describe("saved rooms (upgradeRoom)", () => {
 
     expect(upgradeRoom(started, 0)).toBe(started);
   });
+
+  it("gives a Lady's turn saved before it was timed a null deadline", () => {
+    const t = readyTable();
+    const started = startAs(t, "Wren");
+
+    if (!started.game) {
+      throw new Error("no game");
+    }
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
+    const old = {
+      ...started,
+      game: { ...started.game, phase: { name: "lady" } },
+    } as RoomState;
+    const upgraded = upgradeRoom(old, 0);
+
+    expect(upgraded.game?.phase).toEqual({ name: "lady", deadline: null });
+    expect(upgradeRoom(upgraded, 0)).toBe(upgraded);
+  });
 });
 
 const avatarOf = (state: RoomState, id: string) =>
@@ -1208,9 +1227,9 @@ describe("the turn timer (issue 143)", () => {
     const { t, room } = timedGame();
     const deadline = NOW + 30_000;
 
-    expect(expireRoomTurn(room, deadline - 1)).toBe(room);
+    expect(expireRoomTurn(room, deadline - 1, seededRng(1))).toBe(room);
 
-    const passed = expireRoomTurn(room, deadline);
+    const passed = expireRoomTurn(room, deadline, seededRng(1));
 
     expect(passed.game?.rejections).toBe(1);
     expect(passed.game?.timeouts).toEqual([
@@ -1221,7 +1240,7 @@ describe("the turn timer (issue 143)", () => {
         toId: passed.game ? passed.game.playerIds[passed.game.leaderIndex] : "",
       },
     ]);
-    expect(expireRoomTurn(t.state, deadline)).toBe(t.state);
+    expect(expireRoomTurn(t.state, deadline, seededRng(1))).toBe(t.state);
   });
 
   it("loads a game saved before the timer with the timer off", () => {

@@ -10,6 +10,8 @@ export const SOUND_STORAGE_KEY = "avalon:sound";
 
 export const VOLUME_STORAGE_KEY = "avalon:volume";
 
+export const LAST_HEARD_VOLUME_STORAGE_KEY = "avalon:last-heard-volume";
+
 export const TIER_STORAGE_KEY = "avalon:quality-tier:v1";
 
 export const SCENE_SETTINGS_KEY = "avalon:star-table:v1";

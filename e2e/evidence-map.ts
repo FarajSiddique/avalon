@@ -149,7 +149,15 @@ export const GROUPS = {
   ],
   "@200-figures": [
     "e2e/figures.shots.ts",
-    "src/components/lobby/{lobby-screen,look-picker,avatar-maker}.tsx",
+    "src/components/lobby/{lobby-screen,look-picker,avatar-maker,look-scroller,look-icon}.tsx",
+    "src/components/lobby/{look-picker.css,look-parts.ts}",
+    "e2e/look-helpers.ts",
+  ],
+  "@look-menu": [
+    "e2e/wardrobe.shots.ts",
+    "e2e/look-helpers.ts",
+    "src/components/lobby/{look-picker,avatar-maker,look-scroller,look-icon}.tsx",
+    "src/components/lobby/{look-picker.css,look-parts.ts}",
   ],
   "@vale": ["e2e/vale.shots.ts"],
   "@stats": [
@@ -207,6 +215,7 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@203-combined",
   "@203-combined-scene",
   "@203-combined-motion",
+  "@look-menu",
 ];
 
 export const WIDTHS = [390, 1440] as const;

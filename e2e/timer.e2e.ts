@@ -357,7 +357,7 @@ test(
 );
 
 test(
-  "no timer bar on the Lady's turn, the assassination or the end",
+  "no timer bar during the assassination or the end",
   { tag: "@7-check-8" },
   async ({ browser }) => {
     test.setTimeout(300_000);
@@ -385,7 +385,7 @@ test(
         throw new Error("Nobody to examine");
       }
 
-      await untimed("lady");
+      await expect.poll(async () => (await t.now()).turn).not.toBeNull();
       await t.act(holder, { type: "lady_examine", targetId: target.id });
       await t.phase("team_building");
       await expect.poll(async () => (await t.now()).turn).not.toBeNull();
@@ -413,6 +413,85 @@ test(
     await t.act(assassin, { type: "assassinate", targetId: target.id });
     await t.phase("game_over");
     await untimed("game_over");
+  },
+);
+
+test(
+  "the Lady's turn is timed and picks at random when time runs out",
+  { tag: "@7-check-10" },
+  async ({ browser }) => {
+    test.setTimeout(300_000);
+    const t = await ladyTable(browser, PHONE, () => false, { turnTimer: 60 });
+
+    await t.confirmAll();
+    await t.quest(0, 0);
+
+    const holder = t.byId((await t.now()).ladyHolderId);
+    const watcher = t.seats.find((s) => s.id !== holder.id);
+
+    if (!watcher) {
+      throw new Error("No other seat");
+    }
+
+    const holderPage = await t.open(holder, "team_building");
+    const watcherPage = await t.open(watcher, "team_building");
+
+    await t.quest(1, 1);
+    await t.phase("lady");
+
+    for (const page of [holderPage, watcherPage]) {
+      await expect(page.locator("main[data-step^='lady']")).toBeVisible(
+        STAGE_TIMEOUT,
+      );
+    }
+
+    const holderTimer = holderPage.getByRole("timer").first();
+
+    await expect(holderTimer).toBeVisible();
+    await expect(holderTimer).toHaveAttribute(
+      "aria-label",
+      /left to choose who to examine$/,
+    );
+    await expect(watcherPage.getByRole("timer").first()).toHaveAttribute(
+      "aria-label",
+      new RegExp(`for ${holder.name} to use the Lady$`),
+    );
+    expect((await t.now()).turn).not.toBeNull();
+
+    await expect
+      .poll(async () => (await t.now()).phase?.name, { timeout: 120_000 })
+      .toBe("team_building");
+
+    const after = await t.now();
+    const timeout = after.timeouts?.at(-1);
+
+    expect(timeout).toMatchObject({ kind: "lady", fromId: holder.id });
+
+    if (timeout?.kind !== "lady") {
+      throw new Error("No Lady timeout");
+    }
+
+    const target = t.byId(timeout.toId);
+
+    expect(after.ladyHolderId).toBe(target.id);
+    const randomLine = watcherPage.getByText(
+      `Time ran out: the Lady chose ${target.id === watcher.id ? "you" : target.name} at random.`,
+    );
+
+    await expect(async () => {
+      if (!(await randomLine.isVisible())) {
+        await watcherPage
+          .getByRole("button", { name: "Continue" })
+          .first()
+          .click({ timeout: 2000 });
+      }
+
+      await expect(randomLine).toBeVisible({ timeout: 1000 });
+    }).toPass(STAGE_TIMEOUT);
+
+    const held = await currentView(holderPage, t.code);
+
+    expect(held?.you.ladyResults?.map((r) => r.playerId)).toEqual([target.id]);
   },
 );
 

@@ -19,10 +19,11 @@ const LONG: Record<NonNullable<TurnTimer>, string> = {
   120: "2 minutes",
 };
 
-export const TIMER_LINE = "How long each leader, vote and quest card gets.";
+export const TIMER_LINE =
+  "How long each leader, vote, quest card and Lady's pick gets.";
 
 export const TIMER_RULE =
-  "When time runs out, votes count as Approve, cards count as Success, and the lead passes on.";
+  "When time runs out, votes count as Approve, cards count as Success, the lead passes on, and the Lady examines someone at random.";
 
 export const TIMES_UP_HINT = "Time's up. Counting…";
 
@@ -40,7 +41,7 @@ export function clockText(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-export type TimedStep = "team_building" | "team_vote" | "quest";
+export type TimedStep = "team_building" | "team_vote" | "quest" | "lady";
 
 export type TimerStage = "running" | "last" | "zero";
 
@@ -56,12 +57,14 @@ const HURRY: Record<TimedStep, string> = {
   team_building: "choose now",
   team_vote: "vote now",
   quest: "play now",
+  lady: "choose now",
 };
 
 const ANNOUNCE: Record<TimedStep, string> = {
   team_building: "to choose your team",
   team_vote: "to vote",
   quest: "to play your card",
+  lady: "to choose who the Lady examines",
 };
 
 export function timerLabel(
@@ -91,6 +94,10 @@ export function timerLabel(
       return acting ? "left to vote" : "until votes close";
     case "quest":
       return acting ? "left to play your card" : "until the quest closes";
+    case "lady":
+      return acting
+        ? "left to choose who to examine"
+        : `for ${nameFor(view, view.ladyHolderId ?? "")} to use the Lady`;
   }
 }
 

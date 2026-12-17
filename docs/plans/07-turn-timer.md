@@ -9,6 +9,7 @@ Goal: a stalled table keeps moving. The host chooses a time limit, everyone can 
 ## Owner decisions this spec follows (from #142)
 
 - **Timed:** the leader's team pick, team votes, and quest cards. **Untimed:** the role reveal, the Lady, and the assassination.
+- **Changed 15 December 2026 by the owner:** the Lady's pick is timed too. When it runs out, the server examines a random eligible player; the holder still gets the answer and the token passes as usual. See ADR 0014.
 - **On timeout:**
   - a missing vote counts as Approve;
   - a missing quest card counts as Success;
@@ -183,8 +184,9 @@ No new sound. Sound is off by default, and a ticking clock on a voice call is st
 5. **One announcement:** at 10s the live region announces once, and the `role="timer"` element is `aria-live="off"`.
 6. **Not colour alone:** the last-10s bar differs from the normal bar in icon and label text, not just border colour (DOM assertion). The selected lobby option has the check icon and `aria-checked`.
 7. **Targets:** every lobby option and notice button is at least 44×44px.
-8. **Untimed phases:** no timer bar during `role_reveal`, `lady`, `assassination` or `game_over`, or anywhere when the timer is off.
+8. **Untimed phases:** no timer bar during `role_reveal`, `assassination` or `game_over`, or anywhere when the timer is off.
 9. **Reload mid-turn** puts the bar back from the view within 1s.
+10. **The Lady times out:** the holder and the table see the bar on the Lady's turn. When it runs out, the server examines a random eligible player, only the holder gets the answer, and the table is told the pick was random.
 
 ---
 

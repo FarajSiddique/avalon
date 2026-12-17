@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closePlayers, startGame } from "./room-helpers";
 
+test.describe.configure({ lock: "vote-timing" });
+
 test.afterEach(closePlayers);
 
 const NAMES = ["Wren", "Ansel", "Bram", "Cora", "Dov"];

@@ -2,11 +2,14 @@ import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
 import {
   closePlayers,
+  createRoom,
   field,
+  holdSeat,
   newPlayer,
   onStage,
   openLanding,
   players,
+  seatOnPlainPage,
   sendRequest,
 } from "./room-helpers";
 
@@ -218,4 +221,70 @@ test("a guest readies up, and the host cannot", async ({ browser }) => {
     ["Wren", false],
     ["Ansel", false],
   ]);
+});
+
+test("the host saves any role mix, and too many Evil roles block Start", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const code = await createRoom(host.page, "Wren");
+  const hostSeat = await holdSeat(host.context, code);
+  const guests: Array<Page> = [];
+
+  for (const name of ["Ansel", "Brin", "Cora", "Dov"]) {
+    const { context } = await newPlayer(browser);
+    const seat = await seatOnPlainPage(context, code, "room:join", name);
+    const ready = await sendRequest(seat.page, code, "lobby:ready", {
+      ready: true,
+    });
+
+    expect(ready.result?.ok, JSON.stringify(ready.result)).toBe(true);
+    guests.push(seat.page);
+  }
+
+  const start = host.page.getByRole("button", { name: "Start", exact: true });
+
+  await expect(start).toBeEnabled();
+
+  const tooMany = await sendRequest(hostSeat.page, code, "lobby:settings", {
+    optionalRoles: ["morgana", "mordred"],
+    ladyOfTheLake: true,
+  });
+
+  expect(tooMany.result).toEqual({ ok: true, data: null });
+  expect(tooMany.view?.settings).toEqual({
+    optionalRoles: ["morgana", "mordred"],
+    ladyOfTheLake: true,
+    turnTimer: null,
+  });
+  expect(tooMany.view?.startBlockers).toEqual([
+    { kind: "too_many_evil_roles", allowed: 2 },
+  ]);
+  await expect(start).toBeDisabled();
+
+  const guest = guests[0];
+
+  if (!guest) {
+    throw new Error("No guest page");
+  }
+
+  const guestTried = await sendRequest(guest, code, "lobby:settings", {
+    optionalRoles: [],
+    ladyOfTheLake: false,
+  });
+
+  expect(guestTried.result).toMatchObject({
+    ok: false,
+    error: { code: "NOT_HOST" },
+  });
+  await expect(start).toBeDisabled();
+
+  const fits = await sendRequest(hostSeat.page, code, "lobby:settings", {
+    optionalRoles: ["morgana"],
+    ladyOfTheLake: true,
+  });
+
+  expect(fits.view?.startBlockers).toEqual([]);
+  expect(fits.view?.players.slice(1).every((p) => p.ready)).toBe(true);
+  await expect(start).toBeEnabled();
 });

@@ -45,7 +45,11 @@ function isServerMessage(value: unknown): value is ServerMessage {
 
 interface Pending {
   resolve: (result: Result<unknown>) => void;
-  timer: ReturnType<typeof setTimeout>;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+export interface RequestOptions {
+  untilDrop?: boolean;
 }
 
 export class RoomConnection {
@@ -90,6 +94,7 @@ export class RoomConnection {
   request<E extends RoomEvent>(
     event: E,
     payload: RoomRequests[E]["input"],
+    options: RequestOptions = {},
   ): Promise<Result<RoomRequests[E]["output"]>> {
     const socket = this.socket;
 
@@ -102,10 +107,12 @@ export class RoomConnection {
     this.nextId += 1;
 
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        resolve(offline);
-      }, REQUEST_TIMEOUT_MS);
+      const timer = options.untilDrop
+        ? null
+        : setTimeout(() => {
+            this.pending.delete(id);
+            resolve(offline);
+          }, REQUEST_TIMEOUT_MS);
 
       this.pending.set(id, {
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- protocol boundary, typed by RoomRequests
@@ -191,7 +198,11 @@ export class RoomConnection {
         }
 
         this.pending.delete(message.id);
-        clearTimeout(pending.timer);
+
+        if (pending.timer) {
+          clearTimeout(pending.timer);
+        }
+
         pending.resolve(message.result);
 
         return;
@@ -223,7 +234,10 @@ export class RoomConnection {
     }
 
     for (const [id, pending] of this.pending) {
-      clearTimeout(pending.timer);
+      if (pending.timer) {
+        clearTimeout(pending.timer);
+      }
+
       pending.resolve(offline);
       this.pending.delete(id);
     }

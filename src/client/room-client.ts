@@ -33,6 +33,7 @@ export interface RoomSnapshot {
   view: RoomView | null;
   error: ProtocolError | null;
   online: boolean;
+  joining: boolean;
   closedReason: RoomClosedReason | null;
   notice: { text: string; id: number } | null;
   link: number;
@@ -43,6 +44,7 @@ const initial: RoomSnapshot = {
   view: null,
   error: null,
   online: false,
+  joining: false,
   closedReason: null,
   notice: null,
   link: 0,
@@ -55,7 +57,6 @@ export class RoomClient {
   private readonly removed: boolean;
   private opened = 0;
   private tookSeat = false;
-  private joining = false;
   private heldView: RoomView | null = null;
 
   constructor(private readonly code: RoomCode) {
@@ -106,18 +107,23 @@ export class RoomClient {
   readonly getServerSnapshot = (): RoomSnapshot => initial;
 
   readonly join = (name: string): void => {
-    this.set({ error: null });
+    if (this.store.getState().joining) {
+      return;
+    }
+
+    this.set({ error: null, joining: true });
     this.tookSeat = true;
-    this.joining = true;
     const avatar = loadSavedAvatar();
 
     void this.connection
-      .request("room:join", avatar ? { name, avatar } : { name })
+      .request("room:join", avatar ? { name, avatar } : { name }, {
+        untilDrop: true,
+      })
       .then((result) => {
         const seatedView = this.heldView;
 
-        this.joining = false;
         this.heldView = null;
+        this.set({ joining: false });
 
         if (result.ok) {
           saveToken(result.data.code, result.data.token);
@@ -210,7 +216,7 @@ export class RoomClient {
   }
 
   private readonly onState = (view: RoomView): void => {
-    if (this.joining) {
+    if (this.store.getState().joining) {
       this.heldView = view;
 
       return;

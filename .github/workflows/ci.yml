@@ -266,6 +266,11 @@ jobs:
             printf '%s\n### Evidence for %s\n\n%s\n' "$marker" "${SHA:0:7}" "$SUMMARY" > "$BODY_FILE"
           fi
           jq -n --rawfile body "$BODY_FILE" '{body: $body}' > "$PAYLOAD"
+          state=$(gh api "repos/$GH_REPO/pulls/$PR" --jq '.state')
+          if [ "$state" != open ]; then
+            echo "#$PR is $state: posting nothing"
+            exit 0
+          fi
           id=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
           if [ -n "$id" ]; then

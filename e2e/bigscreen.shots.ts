@@ -211,6 +211,40 @@ for (const size of SCREENS) {
       await expect(screen.locator("[data-roles]")).toBeVisible();
       await capture(screen, "12-game-over-roles", width);
     });
+
+    test("a lead that times out on the fifth rejection", async ({
+      browser,
+    }) => {
+      test.setTimeout(600_000);
+      const table = await watchGameTable(
+        browser,
+        { viewport: size, reducedMotion: "reduce" },
+        { ladyOfTheLake: false, turnTimer: 30 },
+      );
+      const { screen, seats } = table;
+
+      await table.start();
+      await table.confirm(seats);
+
+      for (let round = 0; round < 4; round += 1) {
+        await expectStep(screen, "team_building");
+        await table.propose();
+        await table.vote("reject");
+        await through(screen, "vote");
+      }
+
+      await expect(watchRoot(screen)).toHaveAttribute(
+        "data-step",
+        "game_over",
+        LEAD_TIMEOUT,
+      );
+      await through(screen, "ending");
+      const notice = screen.locator("[data-timeout-notice='lead']");
+
+      await expect(notice).toBeVisible(LEAD_TIMEOUT);
+      await expect(notice).toContainText("That was the fifth rejection.");
+      await capture(screen, "13-fifth-rejection-lead-timed-out", size.width);
+    });
   });
 }
 
@@ -245,6 +279,64 @@ test.describe("game 1440", { tag: "@6e-watch-game" }, () => {
     await expect(screen.getByTestId("watch-title")).toHaveText(
       /is choosing a team of 3\.$/,
     );
+
+    const video = screen.video();
+
+    await screen.context().close();
+    expect(video).not.toBeNull();
+    await video?.saveAs(path.join(info.outputDir, "video.webm"));
+    await video?.delete();
+  });
+
+  test("quest three before the ending", async ({ browser }, info) => {
+    test.setTimeout(600_000);
+    const table = await watchGameTable(
+      browser,
+      {
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: "no-preference",
+        recordVideo: {
+          dir: info.outputPath("raw"),
+          size: { width: 1440, height: 900 },
+        },
+      },
+      { ladyOfTheLake: false },
+    );
+    const { screen, seats } = table;
+    const root = watchRoot(screen);
+
+    await table.start();
+    await table.confirm(seats);
+
+    for (let quest = 0; quest < 3; quest += 1) {
+      await expectStep(screen, "team_building");
+      const team = await table.propose();
+
+      await table.vote("approve");
+      await through(screen, "vote");
+      await expectStep(screen, "quest");
+      await table.play(team);
+
+      if (quest < 2) {
+        await through(screen, "quest");
+      }
+    }
+
+    await expect(root).toHaveAttribute(
+      "data-big-screen-reveal",
+      "quest",
+      STAGE_TIMEOUT,
+    );
+    await table.assassinate();
+    await expectStep(screen, "game_over");
+    await expect(root).toHaveAttribute("data-big-screen-reveal", "quest");
+    await capture(screen, "14-quest-three-before-ending", 1440, QUICK_FRAMES);
+    await expect(root).toHaveAttribute(
+      "data-big-screen-reveal",
+      "ending",
+      STAGE_TIMEOUT,
+    );
+    await moveOn(screen);
 
     const video = screen.video();
 

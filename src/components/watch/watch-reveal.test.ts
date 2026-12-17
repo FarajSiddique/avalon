@@ -223,6 +223,36 @@ describe("what the big screen reveals", () => {
     expect(revealKind(heldClosed(held))).toBe("ending");
   });
 
+  it("holds the third quest for its full hold when a quick assassination ends the game", () => {
+    const thirdQuest = game(
+      { name: "quest", teamIds: ["wren", "kay"], playedCount: 1 },
+      {
+        quests: quests(["success", "success"]),
+        proposals: [proposal(2, true)],
+        score: { good: 2, evil: 0 },
+      },
+    );
+    const won = { quests: quests(["success", "success", "success"]) };
+    const assassination = game({ name: "assassination" }, won);
+    const over = game(
+      {
+        name: "game_over",
+        winner: "evil",
+        reason: "merlin_assassinated",
+        roles: {},
+        assassinTargetId: "wren",
+      },
+      won,
+    );
+    const questOpen = follow(firstHeld(thirdQuest, 1), assassination);
+    const struck = follow(questOpen, over);
+
+    expect(revealKind(struck)).toBe("quest");
+    expect(struck.open).toBe(questOpen.open);
+    expect(struck.queue.map((shown) => shown.news.kind)).toEqual(["ending"]);
+    expect(revealKind(heldClosed(struck))).toBe("ending");
+  });
+
   it("keeps the ending playing across a reconnect, and drops it for a new game", () => {
     const over = game({
       name: "game_over",

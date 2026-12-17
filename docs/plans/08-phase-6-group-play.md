@@ -1,6 +1,6 @@
-# Group play on a big screen: the Phase 6 plan (15 December 2026)
+# Phase 6 spec: group play on a big screen (15 December 2026)
 
-Status: spec, decided with the owner in a planning session on 15 December 2026. Nothing is built. Written against `main` at `b90643078`. Sources: `docs/architecture.md` ("Phase 6", "Room and session state", "Player identity and reconnection", "Turn timer"), ADR 0002 (secrecy and projection), ADR 0009 (motion and reveal), ADR 0014 (turn timer), ADR 0015 (ending script), `src/shared/views.ts`, `src/shared/constants.ts`, `src/components/table/timelines.ts`, and the Notion page "Group play: a shared TV with phones as controllers (Phase 6)", which holds the prototype.
+Status: spec, decided with the owner in a planning session on 15 December 2026. Built in slices 6a to 6f (pull requests 235, 237, 242, 244, 247 and 248), after the fixes for 212 and 213 (234 and 236). Written against `main` at `b90643078`. Sources: `docs/architecture.md` ("Phase 6", "Room and session state", "Player identity and reconnection", "Turn timer"), ADR 0002 (secrecy and projection), ADR 0009 (motion and reveal), ADR 0014 (turn timer), ADR 0015 (ending script), `src/shared/views.ts`, `src/shared/constants.ts`, `src/components/table/timelines.ts`, and the Notion page "Group play: a shared TV with phones as controllers (Phase 6)", which holds the prototype.
 
 Prototype: one HTML file and a 73 second video on that Notion page, not in the repo. It walks one round (lobby, roles, team pick, vote, reveal, quest, result) with a mock TV, five phones and a close-up of one phone.
 
@@ -212,7 +212,7 @@ One screen: the room code and the player's name at the top, one action in the mi
 10. **A restart with a big screen** (restart check, 6c): a game in progress with a big screen attached survives a restart, and the screen resumes with its token.
 11. **Wake lock** (unit, 6a): a phone asks for a wake lock when its game starts, again when the page becomes visible, and releases it at `game_over`; a browser without the API does nothing.
 
-Until the build is done this file's title does not read "# Phase 6 spec: ...", so `scripts/lib/spec-checks.mjs` does not trace it: a spec cannot land before the tests it asks for. Each slice tags its tests `@6-check-N` as it adds them, and the last slice (6f) restores the title, which turns the gate on for all eleven.
+Each check is named by the test that proves it, tagged `@6-check-N`, and `scripts/lib/spec-checks.mjs` traces all eleven.
 
 Also, outside the numbered checks:
 

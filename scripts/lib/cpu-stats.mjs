@@ -61,7 +61,16 @@ function topLevelObjects(text) {
   return objects;
 }
 
-export function parseTailEvents(text) {
+export const CHECK_HEADER = "x-cpu-check";
+
+function headerOf(request, name) {
+  const headers = Object.entries(request?.headers ?? {});
+  const found = headers.find(([key]) => key.toLowerCase() === name);
+
+  return found?.[1];
+}
+
+export function parseTailEvents(text, { tag } = {}) {
   const events = [];
 
   for (const raw of topLevelObjects(text)) {
@@ -77,6 +86,10 @@ export function parseTailEvents(text) {
     const url = request?.url;
 
     if (typeof url !== "string") {
+      continue;
+    }
+
+    if (tag !== undefined && headerOf(request, CHECK_HEADER) !== tag) {
       continue;
     }
 

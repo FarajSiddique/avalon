@@ -1093,15 +1093,26 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
   software (the room needs WebGL, see the 3D gate), which is several times
   slower on a 4-vCPU runner than on a laptop, so `e2e` splits the suite into
   four parallel jobs with `pnpm test:e2e:shard N/4`. Playwright's own
-  `--shard` cuts the test list into runs of equal test count in file order,
-  so the three `scene-cost` tests (about seven minutes between them) always
-  shared one shard with `long-table` and `realtime`, and that shard ran 12 to
-  13.6 minutes while the others took 5 to 9. The script instead deals tests
-  slowest first to the shard with the least time so far, from the median CI
-  time of each test in `e2e/durations.json`, and runs its shard with
-  `--test-list`. A test missing from the file counts as the median test.
-  Refresh the file with `pnpm e2e:durations <run id>...` (a few recent CI
-  runs) when tests are added or get slower. `--list` prints the plan.
+  `--shard` (with `fullyParallel`) cuts the test list, in file order, into
+  runs of equal test count, so it balances counts, not time. On runs based
+  on `main` in December 2026 the three `scene-cost` tests (about seven
+  minutes between them) landed in one shard with `long-table` and
+  `realtime`, and that shard ran 12 to 13.6 minutes while the others took 5
+  to 9; where the boundary falls moves as tests are added (on one Phase 6
+  run the ten-seat test sat in the next shard). The script instead deals
+  whole test files, slowest first, to the shard with the least time so far,
+  from the median CI time of each file in `e2e/durations.json`, and runs
+  its shard by passing those files to Playwright as anchored path filters.
+  Whole files keep `serial` suites and shared `beforeAll` state together,
+  and no test is picked by its title. Before running, it lists what the
+  filters select and fails unless that is exactly the planned tests: none
+  missing, none extra, none twice, and not zero (unless `--allow-empty`). It
+  refuses options that would change or split the selection (`--shard`,
+  `--grep`, file arguments, ...). A file missing from `durations.json`
+  counts as the median file. Refresh it with `pnpm e2e:durations <run id>...`
+  (a few recent CI runs whose `e2e` jobs passed) when files are added or get
+  slower; it refuses to write when the runs measured nothing. `--list`
+  prints the plan.
   `live-smoke` and `preview-smoke` run only the `@smoke` tests.
 - **Every pull request from a branch in this repo gets a preview.**
   `.github/workflows/preview.yml` uploads a preview named `pr-<number>`,

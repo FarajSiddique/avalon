@@ -1,88 +1,195 @@
 import { describe, expect, test } from "vitest";
 import {
-  durationsFromLogs,
+  currentDurations,
+  durationsFromRuns,
   estimateFor,
+  fileFilter,
   listedTests,
+  parseArgs,
   parseShard,
+  planProblems,
   planShards,
-  testListLine,
+  selectionProblems,
 } from "./e2e-shards.mjs";
 
-function spec(title) {
-  return { title, tests: [{ projectName: "e2e" }] };
+function spec(id, title) {
+  return { id, title, tests: [{ projectName: "e2e" }] };
 }
 
 const report = {
   suites: [
-    { file: "a.e2e.ts", specs: [spec("slow one"), spec("quick")] },
+    { file: "a.e2e.ts", specs: [spec("a1", "slow one"), spec("a2", "quick")] },
     {
       file: "b.e2e.ts",
-      specs: [spec("top")],
-      suites: [{ title: "group", specs: [spec("inner")] }],
+      specs: [spec("b1", "reconnect")],
+      suites: [
+        { title: "reconnect", specs: [spec("b2", "after a drop")] },
+        { title: "", specs: [spec("b3", "in an unnamed group")] },
+        { title: "x", specs: [spec("b4", "a › in the title")] },
+      ],
     },
-    { file: "c.e2e.ts", specs: [spec("slow two"), spec("slow three")] },
+    {
+      file: "c.e2e.ts",
+      specs: [spec("c1", "slow two"), spec("c2", "slow three")],
+    },
+    {
+      file: "vote.e2e.ts",
+      specs: [spec("v1", "serial first"), spec("v2", "serial second")],
+    },
   ],
 };
 
 const durations = {
-  "a.e2e.ts › slow one": 300,
-  "a.e2e.ts › quick": 10,
-  "b.e2e.ts › top": 20,
-  "b.e2e.ts › group › inner": 30,
-  "c.e2e.ts › slow two": 280,
+  "a.e2e.ts": 310,
+  "b.e2e.ts": 50,
+  "c.e2e.ts": 280,
 };
 
+const tests = listedTests(report);
+
+function shardOf(shards, id) {
+  return shards.findIndex((shard) => shard.tests.some((t) => t.id === id));
+}
+
 describe("listedTests", () => {
-  test("walks nested describes into a title path", () => {
-    expect(listedTests(report).map((t) => [t.file, ...t.titles])).toEqual([
-      ["a.e2e.ts", "slow one"],
-      ["a.e2e.ts", "quick"],
-      ["b.e2e.ts", "top"],
-      ["b.e2e.ts", "group", "inner"],
-      ["c.e2e.ts", "slow two"],
-      ["c.e2e.ts", "slow three"],
+  test("names each test by its project and Playwright id, whatever its title", () => {
+    expect(tests.map((t) => `${t.file} ${t.id}`)).toEqual([
+      "a.e2e.ts e2e:a1",
+      "a.e2e.ts e2e:a2",
+      "b.e2e.ts e2e:b1",
+      "b.e2e.ts e2e:b2",
+      "b.e2e.ts e2e:b3",
+      "b.e2e.ts e2e:b4",
+      "c.e2e.ts e2e:c1",
+      "c.e2e.ts e2e:c2",
+      "vote.e2e.ts e2e:v1",
+      "vote.e2e.ts e2e:v2",
     ]);
   });
 });
 
 describe("estimateFor", () => {
-  test("an unmeasured test costs the median of the measured ones", () => {
-    const estimate = estimateFor(durations);
-
-    expect(estimate({ file: "c.e2e.ts", titles: ["slow three"] })).toBe(30);
+  test("an unmeasured file costs the median of the measured ones", () => {
+    expect(estimateFor(durations)("vote.e2e.ts")).toBe(280);
   });
 });
 
 describe("planShards", () => {
-  test("puts the slow tests in different shards and keeps file order inside each", () => {
-    const shards = planShards(listedTests(report), durations, 2);
+  test("deals whole files, slowest first, and keeps file order inside each shard", () => {
+    const shards = planShards(tests, durations, 2);
 
-    expect(shards.map((s) => s.tests.map((t) => t.titles.at(-1)))).toEqual([
-      ["slow one", "quick", "slow three"],
-      ["top", "inner", "slow two"],
+    expect(shards.map((s) => s.files)).toEqual([
+      ["a.e2e.ts", "b.e2e.ts"],
+      ["c.e2e.ts", "vote.e2e.ts"],
     ]);
-    expect(shards.map((s) => s.seconds)).toEqual([340, 330]);
+    expect(shards.map((s) => s.seconds)).toEqual([360, 560]);
   });
 
   test("every test lands in exactly one shard", () => {
-    const lines = listedTests(report).map(testListLine);
-    const planned = planShards(listedTests(report), durations, 4)
-      .flatMap((s) => s.tests)
-      .map(testListLine);
+    expect(planProblems(tests, planShards(tests, durations, 3))).toEqual([]);
+  });
 
-    expect(planned.toSorted()).toEqual(lines.toSorted());
+  test("tests in an unnamed describe or with › in the title are planned", () => {
+    const shards = planShards(tests, durations, 4);
+
+    expect(shardOf(shards, "e2e:b3")).toBeGreaterThanOrEqual(0);
+    expect(shardOf(shards, "e2e:b4")).toBe(shardOf(shards, "e2e:b1"));
+  });
+
+  test("a top-level test and a describe of the same name run in one shard, once each", () => {
+    const shards = planShards(tests, durations, 4);
+    const all = shards.flatMap((s) => s.tests.map((t) => t.id));
+
+    expect(shardOf(shards, "e2e:b1")).toBe(shardOf(shards, "e2e:b2"));
+    expect(all.filter((id) => id === "e2e:b2")).toHaveLength(1);
+  });
+
+  test("a serial file stays in one shard", () => {
+    const shards = planShards(tests, durations, 4);
+
+    expect(shardOf(shards, "e2e:v1")).toBe(shardOf(shards, "e2e:v2"));
+  });
+
+  test("more shards than files leaves a shard empty rather than splitting one", () => {
+    const shards = planShards(tests, durations, 5);
+
+    expect(shards.filter((s) => s.tests.length === 0)).toHaveLength(1);
   });
 });
 
-describe("testListLine", () => {
-  test("names the project, file and title path the way --test-list reads them", () => {
+describe("selectionProblems", () => {
+  const expected = [
+    { id: "e2e:a1", file: "a.e2e.ts" },
+    { id: "e2e:a2", file: "a.e2e.ts" },
+  ];
+
+  test("an exact selection has no problems", () => {
+    expect(selectionProblems(expected, [...expected].reverse())).toEqual([]);
+  });
+
+  test("names a missing, an extra and a doubled test", () => {
     expect(
-      testListLine({
-        project: "e2e",
-        file: "b.e2e.ts",
-        titles: ["group", "inner"],
-      }),
-    ).toBe("[e2e] › b.e2e.ts › group › inner");
+      selectionProblems(expected, [
+        expected[0],
+        expected[0],
+        { id: "e2e:z", file: "z.e2e.ts" },
+      ]),
+    ).toEqual([
+      "missing e2e:a2",
+      "selected 2 times: e2e:a1",
+      "not planned for this shard: e2e:z",
+    ]);
+  });
+
+  test("a plan with no tests at all selects nothing and reports nothing", () => {
+    expect(selectionProblems([], [])).toEqual([]);
+  });
+});
+
+function matcher(filter) {
+  const [, source] = /^\/(.*)\/$/.exec(filter);
+
+  return new RegExp(source);
+}
+
+describe("fileFilter", () => {
+  test("matches only that file under the test folder", () => {
+    const vote = matcher(fileFilter("/repo/e2e", "vote.e2e.ts"));
+
+    expect(vote.test("/repo/e2e/vote.e2e.ts")).toBe(true);
+    expect(vote.test("/repo/e2e/timed-vote.e2e.ts")).toBe(false);
+    expect(vote.test("/repo/e2e/vote.e2e.tsx")).toBe(false);
+    expect(vote.test("/repo/e2e/voteXe2e.ts")).toBe(false);
+    expect(vote.test("/other/repo/e2e/vote.e2e.ts")).toBe(false);
+  });
+});
+
+describe("parseArgs", () => {
+  test("forwards options that do not change the selection", () => {
+    expect(parseArgs(["--workers=2", "--reporter=list", "--list"])).toEqual({
+      list: true,
+      allowEmpty: false,
+      forwarded: ["--workers=2", "--reporter=list"],
+    });
+  });
+
+  test("reads --allow-empty as its own", () => {
+    expect(parseArgs(["--allow-empty"]).allowEmpty).toBe(true);
+  });
+
+  test.each([
+    "--shard=1/4",
+    "--grep=vote",
+    "--grep-invert=vote",
+    "-g",
+    "--test-list=tests.txt",
+    "--project=screenshots",
+    "--last-failed",
+    "--only-changed",
+    "vote.e2e.ts",
+    "2",
+  ])("refuses %s", (arg) => {
+    expect(() => parseArgs([arg])).toThrow();
   });
 });
 
@@ -96,24 +203,53 @@ describe("parseShard", () => {
   });
 });
 
-function timerLine(seconds) {
-  return `2026-12-17T18:12:07Z   \u001B[32m✓\u001B[39m   1 [e2e] › e2e/timer.e2e.ts:76:1 › a timer runs out @7-check-1 @7-check (${seconds})`;
+function line(file, title, seconds) {
+  return `2026-12-17T18:12:07Z   \u001B[32m✓\u001B[39m   1 [e2e] › e2e/${file}:76:1 › ${title} (${seconds})`;
 }
 
-describe("durationsFromLogs", () => {
-  test("takes the median per test from list reporter lines, without tags or colours", () => {
+describe("durationsFromRuns", () => {
+  test("sums each file across a run's shards, then takes the median over runs", () => {
     expect(
-      durationsFromLogs([
-        [timerLine("2.0m"), timerLine("90.5s")].join("\n"),
+      durationsFromRuns([
         [
-          timerLine("100s"),
-          "  ✓   2 [screenshots] › e2e/timer.shots.ts:9:1 › shot (5s)",
-          "  ✓   3 [e2e] › e2e/quick.e2e.ts:1:1 › quick (800ms)",
-        ].join("\n"),
+          line("timer.e2e.ts", "a timer runs out @7-check-1", "2.0m"),
+          line("timer.e2e.ts", "no timer bar", "10s"),
+        ],
+        [
+          [
+            line("timer.e2e.ts", "a timer runs out @7-check-1", "90.5s"),
+            "  ✓   2 [screenshots] › e2e/timer.shots.ts:9:1 › shot (5s)",
+          ].join("\n"),
+          line("timer.e2e.ts", "no timer bar", "9.5s"),
+        ],
+        [line("quick.e2e.ts", "quick", "800ms")],
       ]),
-    ).toEqual({
-      "quick.e2e.ts › quick": 1,
-      "timer.e2e.ts › a timer runs out": 100,
-    });
+    ).toEqual({ "quick.e2e.ts": 1, "timer.e2e.ts": 115 });
+  });
+
+  test("a test whose declared title holds a tag still counts", () => {
+    expect(
+      durationsFromRuns([
+        [
+          line(
+            "big-screen-game.e2e.ts",
+            "the big screen @6-check-9 shows the table",
+            "30s",
+          ),
+        ],
+      ]),
+    ).toEqual({ "big-screen-game.e2e.ts": 30 });
+  });
+});
+
+describe("currentDurations", () => {
+  test("keeps only files that still exist", () => {
+    expect(
+      currentDurations({ "a.e2e.ts": 3, "gone.e2e.ts": 4 }, ["a.e2e.ts"]),
+    ).toEqual({ "a.e2e.ts": 3 });
+  });
+
+  test("refuses to write when nothing was measured", () => {
+    expect(() => currentDurations({}, ["a.e2e.ts"])).toThrow();
   });
 });

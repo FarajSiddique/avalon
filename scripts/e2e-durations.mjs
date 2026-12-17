@@ -2,13 +2,21 @@
 
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { durationsFromLogs, listedTests, testKey } from "./lib/e2e-shards.mjs";
+import {
+  currentDurations,
+  durationsFromRuns,
+  listedTests,
+} from "./lib/e2e-shards.mjs";
 
 const runIds = process.argv.slice(2);
 
-if (runIds.length === 0) {
-  console.error("usage: pnpm e2e:durations <ci run id>...");
+function fail(message) {
+  console.error(message);
   process.exit(1);
+}
+
+if (runIds.length === 0) {
+  fail("usage: pnpm e2e:durations <ci run id>...");
 }
 
 function gh(args) {
@@ -18,23 +26,33 @@ function gh(args) {
   });
 }
 
-function e2eJobIds(runId) {
+function e2eJobs(runId) {
   const { jobs } = JSON.parse(gh(["run", "view", runId, "--json", "jobs"]));
 
-  return jobs
-    .filter((job) => /^e2e \(\d+\)$/.test(job.name))
-    .map((job) => String(job.databaseId));
+  return jobs.filter((job) => /^e2e \(\d+\)$/.test(job.name));
 }
 
-const logs = runIds
-  .flatMap(e2eJobIds)
-  .map((jobId) =>
+function runLogs(runId) {
+  const jobs = e2eJobs(runId);
+
+  if (jobs.length === 0) {
+    fail(`run ${runId} has no e2e jobs`);
+  }
+
+  if (jobs.some((job) => job.conclusion !== "success")) {
+    fail(`run ${runId} has an e2e job that did not pass; pick another run`);
+  }
+
+  return jobs.map((job) =>
     gh([
       "api",
       "--allow-escape-sequences",
-      `repos/{owner}/{repo}/actions/jobs/${jobId}/logs`,
+      `repos/{owner}/{repo}/actions/jobs/${job.databaseId}/logs`,
     ]),
   );
+}
+
+const measured = durationsFromRuns(runIds.map(runLogs));
 const report = JSON.parse(
   execFileSync(
     "pnpm",
@@ -49,18 +67,19 @@ const report = JSON.parse(
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   ),
 );
-const current = new Set(
-  listedTests(report).map((test) => testKey(test.file, test.titles)),
-);
-const measured = durationsFromLogs(logs);
-const kept = Object.fromEntries(
-  Object.entries(measured).filter(([key]) => current.has(key)),
-);
+const files = listedTests(report).map((test) => test.file);
+let kept;
+
+try {
+  kept = currentDurations(measured, files);
+} catch (error) {
+  fail(`${error.message}; e2e/durations.json is unchanged`);
+}
 
 writeFileSync(
   new URL("../e2e/durations.json", import.meta.url),
   `${JSON.stringify(kept, null, 2)}\n`,
 );
 process.stdout.write(
-  `${Object.keys(kept).length} of ${current.size} tests measured\n`,
+  `${Object.keys(kept).length} of ${new Set(files).size} files measured\n`,
 );

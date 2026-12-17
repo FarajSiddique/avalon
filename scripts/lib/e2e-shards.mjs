@@ -1,30 +1,20 @@
-const separator = " › ";
-
-export function testKey(file, titles) {
-  return [file, ...titles].join(separator);
-}
-
 export function listedTests(report) {
   const tests = [];
 
-  function walk(suite, file, titles) {
+  function walk(suite, file) {
     for (const spec of suite.specs ?? []) {
       for (const test of spec.tests) {
-        tests.push({
-          project: test.projectName,
-          file,
-          titles: [...titles, spec.title],
-        });
+        tests.push({ id: `${test.projectName}:${spec.id}`, file });
       }
     }
 
     for (const child of suite.suites ?? []) {
-      walk(child, file, [...titles, child.title]);
+      walk(child, file);
     }
   }
 
   for (const fileSuite of report.suites) {
-    walk(fileSuite, fileSuite.file, []);
+    walk(fileSuite, fileSuite.file);
   }
 
   return tests;
@@ -43,38 +33,142 @@ export function estimateFor(durations) {
   const known = Object.values(durations);
   const fallback = known.length ? median(known) : 1;
 
-  return (test) => durations[testKey(test.file, test.titles)] ?? fallback;
+  return (file) => durations[file] ?? fallback;
+}
+
+function filesInOrder(tests) {
+  return [...new Set(tests.map((test) => test.file))];
 }
 
 export function planShards(tests, durations, total) {
   const estimate = estimateFor(durations);
+  const files = filesInOrder(tests);
   const shards = Array.from({ length: total }, () => ({
     seconds: 0,
-    tests: [],
+    files: [],
   }));
-  const heaviestFirst = tests
-    .map((test, index) => ({ test, index, seconds: estimate(test) }))
+  const heaviestFirst = files
+    .map((file, index) => ({ file, index, seconds: estimate(file) }))
     .toSorted((a, b) => b.seconds - a.seconds || a.index - b.index);
 
-  for (const { test, index, seconds } of heaviestFirst) {
+  for (const entry of heaviestFirst) {
     const lightest = shards.reduce((best, shard) =>
       shard.seconds < best.seconds ? shard : best,
     );
 
-    lightest.seconds += seconds;
-    lightest.tests.push({ test, index });
+    lightest.seconds += entry.seconds;
+    lightest.files.push(entry);
   }
 
-  return shards.map((shard) => ({
-    seconds: shard.seconds,
-    tests: shard.tests
+  return shards.map((shard) => {
+    const shardFiles = shard.files
       .toSorted((a, b) => a.index - b.index)
-      .map((entry) => entry.test),
-  }));
+      .map((entry) => entry.file);
+    const inShard = new Set(shardFiles);
+
+    return {
+      seconds: shard.seconds,
+      files: shardFiles,
+      tests: tests.filter((test) => inShard.has(test.file)),
+    };
+  });
 }
 
-export function testListLine(test) {
-  return [`[${test.project}]`, test.file, ...test.titles].join(separator);
+function countIds(tests) {
+  const counts = new Map();
+
+  for (const { id } of tests) {
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+
+  return counts;
+}
+
+export function selectionProblems(expected, selected) {
+  const want = countIds(expected);
+  const got = countIds(selected);
+  const problems = [];
+
+  for (const [id, count] of want) {
+    if (!got.has(id)) {
+      problems.push(`missing ${id}`);
+    } else if (count !== 1) {
+      problems.push(`planned ${count} times: ${id}`);
+    }
+  }
+
+  for (const [id, count] of got) {
+    if (!want.has(id)) {
+      problems.push(`not planned for this shard: ${id}`);
+    } else if (count !== 1) {
+      problems.push(`selected ${count} times: ${id}`);
+    }
+  }
+
+  return problems;
+}
+
+export function planProblems(tests, shards) {
+  return selectionProblems(
+    tests,
+    shards.flatMap((shard) => shard.tests),
+  );
+}
+
+function escapeRegExp(text) {
+  return text.replaceAll(/[.*+?^${}()|[\]\\/]/g, String.raw`\$&`);
+}
+
+export function fileFilter(rootDir, file) {
+  return `/^${escapeRegExp(`${rootDir}/${file}`)}$/`;
+}
+
+const ownFlags = new Set(["--list", "--allow-empty"]);
+
+const selectionFlags = new Set([
+  "--config",
+  "--grep",
+  "--grep-invert",
+  "--last-failed",
+  "--list",
+  "--only-changed",
+  "--project",
+  "--shard",
+  "--test-list",
+  "--test-list-invert",
+  "--ui",
+  "-c",
+  "-g",
+]);
+
+export function parseArgs(args) {
+  const forwarded = [];
+
+  for (const arg of args) {
+    if (ownFlags.has(arg)) {
+      continue;
+    }
+
+    if (!arg.startsWith("-")) {
+      throw new Error(
+        `${arg}: the shard picks its own files; pass options as --name=value`,
+      );
+    }
+
+    const name = arg.split("=")[0];
+
+    if (selectionFlags.has(name)) {
+      throw new Error(`${name} would change which tests the shard runs`);
+    }
+
+    forwarded.push(arg);
+  }
+
+  return {
+    list: args.includes("--list"),
+    allowEmpty: args.includes("--allow-empty"),
+    forwarded,
+  };
 }
 
 export function parseShard(value) {
@@ -90,39 +184,58 @@ export function parseShard(value) {
 }
 
 const resultLine =
-  /[✓✘]\s+\d+ \[e2e\] › e2e\/([\w.-]+):\d+:\d+ › (.+) \((\d+(?:\.\d+)?)(ms|s|m)\)\s*$/;
+  /[✓✘]\s+\d+ \[e2e\] › e2e\/([\w.-]+):\d+:\d+ › .+ \((\d+(?:\.\d+)?)(ms|s|m)\)\s*$/;
 
 const ansi = new RegExp(`${String.fromCharCode(27)}\\[[\\d;]*m`, "g");
 
-const trailingTags = /(?:\s+@[\w-]+)+$/;
-
 const unitSeconds = { ms: 0.001, s: 1, m: 60 };
 
-export function durationsFromLogs(logs) {
-  const samples = new Map();
+function fileSecondsInRun(logs) {
+  const seconds = new Map();
 
   for (const log of logs) {
     for (const line of log.replaceAll(ansi, "").split("\n")) {
       const match = resultLine.exec(line);
 
-      if (!match) {
-        continue;
+      if (match) {
+        const [, file, amount, unit] = match;
+
+        seconds.set(
+          file,
+          (seconds.get(file) ?? 0) + Number(amount) * unitSeconds[unit],
+        );
       }
+    }
+  }
 
-      const [, file, title, amount, unit] = match;
-      const key = testKey(
-        file,
-        title.replace(trailingTags, "").split(separator),
-      );
-      const seconds = Number(amount) * unitSeconds[unit];
+  return seconds;
+}
 
-      samples.set(key, [...(samples.get(key) ?? []), seconds]);
+export function durationsFromRuns(runs) {
+  const samples = new Map();
+
+  for (const logs of runs) {
+    for (const [file, seconds] of fileSecondsInRun(logs)) {
+      samples.set(file, [...(samples.get(file) ?? []), seconds]);
     }
   }
 
   return Object.fromEntries(
     [...samples]
-      .map(([key, values]) => [key, Math.round(median(values))])
+      .map(([file, values]) => [file, Math.round(median(values))])
       .toSorted(([a], [b]) => a.localeCompare(b)),
   );
+}
+
+export function currentDurations(measured, files) {
+  const current = new Set(files);
+  const kept = Object.fromEntries(
+    Object.entries(measured).filter(([file]) => current.has(file)),
+  );
+
+  if (Object.keys(kept).length === 0) {
+    throw new Error("no e2e file was measured in those runs");
+  }
+
+  return kept;
 }

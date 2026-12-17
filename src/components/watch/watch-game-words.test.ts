@@ -175,6 +175,42 @@ describe("the big screen's words", () => {
     );
   });
 
+  it("still explains the lead that timed out when it was the fifth rejection", () => {
+    const over = {
+      name: "game_over",
+      winner: "evil",
+      reason: "five_rejections",
+      roles: {},
+      assassinTargetId: null,
+    } as const;
+    const lead = {
+      kind: "lead",
+      questIndex: 0,
+      fromId: "kay",
+      toId: "ansel",
+    } as const;
+    const view = table(over, {
+      leaderId: "ansel",
+      rejections: 5,
+      timeouts: [lead],
+    });
+    const timeout = leadNotice(view.game);
+
+    expect(timeout && leadNoticeWords(view, timeout, 5)).toEqual({
+      line: "Time ran out: Kay's lead passed to Ansel.",
+      detail: "That was the fifth rejection.",
+    });
+
+    const votedOut = table(over, {
+      leaderId: "bram",
+      rejections: 5,
+      timeouts: [lead],
+      proposals: [proposal(0, false)],
+    });
+
+    expect(leadNotice(votedOut.game)).toBeNull();
+  });
+
   it("opens the ending the same way for a hit and a miss", () => {
     const roles = {
       wren: "merlin",

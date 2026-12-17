@@ -3,10 +3,13 @@ import { screenKey } from "../src/client/screen-token";
 import { BIG_SCREEN_REVEAL } from "../src/components/table/timelines";
 import {
   closePlayers,
+  confirmAll,
+  currentView,
   type HeldPlayer,
   holdClock,
   newPlayer,
   onStage,
+  sendRequest,
   STAGE_TIMEOUT,
   startHeldGame,
 } from "./room-helpers";
@@ -275,6 +278,82 @@ test("one round on a big screen: the phones are controllers and no result shows 
     await expectController(phone, "team_building");
     expect(await heardCues(phone)).toEqual([]);
   }
+});
+
+test("a vote result open on a phone stays until Continue when a big screen attaches", async ({
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const game = await startHeldGame(browser, NAMES, PHONE);
+  const phone = game.hostPage;
+
+  await confirmAll(game.asTable());
+  await expectTable(phone);
+  const seats = await Promise.all(
+    game.players.map(async (player) => ({
+      player,
+      view: await currentView(player.held, game.code),
+    })),
+  );
+  const first = seats[0]?.view;
+  const leader = seats.find((s) => s.view?.you.id === first?.leaderId);
+
+  if (!first || !leader) {
+    throw new Error("No leader");
+  }
+
+  const proposed = await sendRequest(
+    leader.player.held,
+    game.code,
+    "game:action",
+    {
+      type: "propose_team",
+      playerIds: first.players
+        .slice(0, first.phase?.teamSize ?? 2)
+        .map((p) => p.id),
+    },
+  );
+
+  expect(proposed.result?.ok, JSON.stringify(proposed.result)).toBe(true);
+  const approve = phone.getByRole("button", { name: "Approve", exact: true });
+
+  await expect(approve).toBeVisible(STAGE_TIMEOUT);
+  await holdClock(phone);
+
+  for (const { player } of seats.slice(1)) {
+    const voted = await sendRequest(player.held, game.code, "game:action", {
+      type: "vote",
+      vote: "approve",
+    });
+
+    expect(voted.result?.ok, JSON.stringify(voted.result)).toBe(true);
+  }
+
+  await approve.click();
+
+  const result = phone.locator("[data-vote-reveal='approved']");
+  const onward = phone
+    .getByRole("region", { name: "The round" })
+    .getByRole("button", { name: "Continue", exact: true });
+
+  await expect(result).toBeVisible(STAGE_TIMEOUT);
+  await phone.clock.fastForward(3000);
+  await expect(onward).toBeVisible();
+
+  const screen = await openBigScreen(browser, game.code, phone);
+
+  await expect(screen.page.locator("main[data-watch-root]")).toHaveAttribute(
+    "data-step",
+    "quest",
+    STAGE_TIMEOUT,
+  );
+  await phone.clock.fastForward(BIG_SCREEN_REVEAL.vote + 500);
+  await expect(result).toBeVisible();
+  await expect(onward).toBeVisible();
+  await expect(controller(phone)).toHaveCount(0);
+
+  await onward.click();
+  await expectController(phone, "quest");
 });
 
 test("closing the big screen returns every phone to the table, opening it again makes them controllers @6-check-8", async ({

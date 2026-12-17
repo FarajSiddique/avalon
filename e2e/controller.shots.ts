@@ -133,7 +133,7 @@ const assassinPick: GameView = {
   },
 };
 
-async function shot(page: Page, name: string): Promise<void> {
+async function shot(page: Page, name: string, width = 390): Promise<void> {
   await finishTransitions(page);
   await page.evaluate(() => document.fonts.ready);
   const overflow = await page.evaluate(
@@ -145,7 +145,7 @@ async function shot(page: Page, name: string): Promise<void> {
   expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({
-    path: path.join(OUT, `${name}-390.jpg`),
+    path: path.join(OUT, `${name}-${width}.jpg`),
     type: "jpeg",
     quality: 82,
     fullPage: true,
@@ -346,3 +346,50 @@ test.describe("controller round 390", { tag: "@6f-controller" }, () => {
     }
   });
 });
+
+for (const width of [390, 1440] as const) {
+  test.describe(`controller attach ${width}`, { tag: "@6f-controller" }, () => {
+    test("result stays", async ({ browser }) => {
+      const { page } = await newPlayer(
+        browser,
+        width === 390
+          ? PHONE
+          : { viewport: { width, height: 900 }, reducedMotion: "reduce" },
+      );
+      const room = await mockedRoom(page, tableViews.vote, {
+        clock: true,
+        scene: false,
+      });
+
+      await page.getByRole("button", { name: "Approve", exact: true }).click();
+      room.send(tableViews.reveal);
+      const result = page.locator("[data-vote-reveal='approved']");
+      const onward = page
+        .getByRole("region", { name: "The round" })
+        .getByRole("button", { name: "Continue", exact: true });
+
+      await expect(result).toBeVisible(STAGE_TIMEOUT);
+      await expect(onward).toBeVisible(STAGE_TIMEOUT);
+      await shot(page, "attach-before", width);
+      room.send(onScreen(tableViews.reveal));
+      await page.clock.fastForward(BIG_SCREEN_REVEAL.vote + 500);
+      await expect(result).toBeVisible();
+      await expect(onward).toBeVisible();
+      await expect(page.getByTestId("controller")).toHaveCount(0);
+      await shot(page, "attach-result-stays", width);
+      await onward.click();
+      await expect(page.getByTestId("controller")).toHaveAttribute(
+        "data-controller",
+        "quest",
+      );
+      await shot(page, "attach-after-continue", width);
+      const video = page.video();
+
+      await page.context().close();
+
+      if (video) {
+        renameSync(await video.path(), test.info().outputPath("video.webm"));
+      }
+    });
+  });
+}

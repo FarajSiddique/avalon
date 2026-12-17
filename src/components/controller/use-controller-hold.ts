@@ -30,16 +30,25 @@ export interface Held extends HeldStep {
   dismissAnswer: () => void;
 }
 
-function heldUntil(until: number): (change: () => void) => () => void {
+export function heldUntil(until: number): (change: () => void) => () => void {
   return (change) => {
-    const wait = until - performance.now();
-
-    if (wait <= 0) {
+    if (until <= performance.now()) {
       return noop;
     }
 
-    const timer = window.setTimeout(change, wait);
+    let timer = 0;
 
+    const wake = () => {
+      const left = until - performance.now();
+
+      if (left > 0) {
+        timer = window.setTimeout(wake, Math.ceil(left));
+      } else {
+        change();
+      }
+    };
+
+    timer = window.setTimeout(wake, Math.ceil(until - performance.now()));
     document.addEventListener("visibilitychange", change);
 
     return () => {

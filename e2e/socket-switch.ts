@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 export function socketSwitch(): void {
   const Real = window.WebSocket;
   const sockets: Array<WebSocket> = [];
+  const blockedSockets: Array<WebSocket> = [];
   const state = { blocked: false, open: 0, failing: 0 };
 
   const count = (by: number) => {
@@ -21,6 +22,9 @@ export function socketSwitch(): void {
   });
   window.addEventListener("test:restore-sockets", () => {
     state.blocked = false;
+    blockedSockets
+      .filter((socket) => socket.readyState === Real.CONNECTING)
+      .forEach((socket) => socket.close());
   });
   window.WebSocket = class extends Real {
     constructor(url: string | URL, protocols?: string | Array<string>) {
@@ -36,6 +40,7 @@ export function socketSwitch(): void {
       });
 
       if (blocked) {
+        blockedSockets.push(this);
         countFailing(1);
         this.addEventListener("close", () => countFailing(-1));
       }
@@ -50,6 +55,7 @@ export async function cut(page: Page): Promise<void> {
 }
 
 export async function restore(page: Page): Promise<void> {
+  await expect(page.locator("html")).toHaveAttribute("data-sockets", "0");
   await page.evaluate(() =>
     window.dispatchEvent(new Event("test:restore-sockets")),
   );

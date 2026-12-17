@@ -168,12 +168,16 @@ export function grepFor(groups) {
   return groups.length === 0 ? "" : `(${groups.join("|")})(?=\\s|$)`;
 }
 
-export function runnersFor(groups, direct = []) {
-  const pages = groups.filter((g) => !GAME_GROUPS.includes(g));
+export function runnersFor(
+  groups,
+  direct = [],
+  { gameGroups = GAME_GROUPS, widths = WIDTHS } = {},
+) {
+  const pages = groups.filter((g) => !gameGroups.includes(g));
   const games = groups
-    .filter((g) => GAME_GROUPS.includes(g))
+    .filter((g) => gameGroups.includes(g))
     .flatMap((g) =>
-      WIDTHS.map((width) => ({
+      widths.map((width) => ({
         name: `${g.slice(1)}-${width}`,
         grep: `^(?=.* ${width} )(?=.*${g}(?:\\s|$))`,
         workers: width === WIDE ? 1 : 2,
@@ -266,15 +270,25 @@ export function changedFiles(base, cwd = process.cwd()) {
   ].toSorted((a, b) => a.localeCompare(b));
 }
 
+async function comparedMap(base) {
+  try {
+    return mapEdit(await mapAt(mergeBaseOf(base)), {
+      ...(await import(new URL(`../${MAP_FILE}`, import.meta.url).href)),
+    });
+  } catch (error) {
+    console.warn(
+      `Could not compare ${MAP_FILE} with its version at the merge base, so every group runs: ${error instanceof Error ? error.message : String(error)}`,
+    );
+
+    return null;
+  }
+}
+
 async function main(argv) {
   const at = argv.indexOf("--base");
   const base = at === -1 ? "origin/main" : argv[at + 1];
   const files = changedFiles(base);
-  const edit = files.includes(MAP_FILE)
-    ? mapEdit(await mapAt(mergeBaseOf(base)), {
-        ...(await import(new URL(`../${MAP_FILE}`, import.meta.url).href)),
-      })
-    : null;
+  const edit = files.includes(MAP_FILE) ? await comparedMap(base) : null;
   const selection = selectGroups(files, { all: ALL, groups: GROUPS }, edit);
   const grep = grepFor(selection.groups);
   const summary = summarize(selection);

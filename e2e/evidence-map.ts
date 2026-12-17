@@ -7,8 +7,7 @@ export const ALL: ReadonlyArray<string> = [
   "src/components/three/scenes/star-table*.ts",
   "src/components/three/scenes/vale.ts",
   "src/components/lobby/{names,alignment-tag,disclosure}.{ts,tsx}",
-  "src/client/{app-flow,avatar,connection,css-vars,dev-store,no-subscription,quality-tier,room-client,scene-stats,session,storage-keys,use-room,webgl}.ts",
-  "src/client/sound/**",
+  "src/client/**",
   "src/shared/**",
   "src/routes/__root.tsx",
   "src/routes/_app/route.tsx",
@@ -24,15 +23,7 @@ export const ALL: ReadonlyArray<string> = [
   ".github/workflows/ci.yml",
 ];
 
-const TABLE_HOOKS =
-  "src/client/{use-count-cues,use-hold-confirm,use-hold-to-reveal,use-reduced-motion,use-turn-clock,use-turn-title}.ts";
-
-const ROOM_WIDE = "src/client/{room-cues,use-avatar,use-wide}.ts";
-
 const TABLE = [
-  TABLE_HOOKS,
-  ROOM_WIDE,
-  "src/client/use-change-cue.ts",
   "src/components/room/game-screen.tsx",
   "src/components/role/role-peek.tsx",
   "src/components/table/{table-screen,table-shell,scoreboard,quest-track,team-list,vote-history,locked-note,panel-fold-bar}.tsx",
@@ -85,16 +76,12 @@ export const GROUPS = {
     "e2e/app.shots.ts",
     "src/components/landing/**",
     "src/routes/_app/index.tsx",
-    "src/client/{form-field,use-avatar,use-hydrated,use-webgl-gate}.ts",
   ],
   "@room": [
     "e2e/app.shots.ts",
     "src/components/lobby/**",
     "src/components/room/**",
     "src/routes/_app/room.$code.tsx",
-    "src/client/{form-field,use-webgl-gate,use-change-cue}.ts",
-    TABLE_HOOKS,
-    ROOM_WIDE,
   ],
   "@3a-role": [
     "e2e/game.shots.ts",
@@ -157,14 +144,12 @@ export const GROUPS = {
     "src/components/lobby/{lobby-screen,look-picker,avatar-maker,look-scroller,look-icon}.tsx",
     "src/components/lobby/{look-picker.css,look-parts.ts}",
     "e2e/look-helpers.ts",
-    ROOM_WIDE,
   ],
   "@look-menu": [
     "e2e/wardrobe.shots.ts",
     "e2e/look-helpers.ts",
     "src/components/lobby/{look-picker,avatar-maker,look-scroller,look-icon}.tsx",
     "src/components/lobby/{look-picker.css,look-parts.ts}",
-    "src/client/use-wide.ts",
   ],
   "@vale": ["e2e/vale.shots.ts"],
   "@stats": [
@@ -179,8 +164,6 @@ export const GROUPS = {
     "e2e/mock-room.ts",
     "src/components/table/table-fixtures.ts",
     "src/components/table/{end-screen,game-over-panel}.tsx",
-    TABLE_HOOKS,
-    ROOM_WIDE,
   ],
   "@199-lighting": [
     "e2e/lighting.shots.ts",
@@ -192,7 +175,6 @@ export const GROUPS = {
     "e2e/game-capture.ts",
     "src/components/three/scenes/table-shots.ts",
     "src/components/lobby/{lobby-screen,look-picker}.tsx",
-    ROOM_WIDE,
   ],
   "@7-timer": TIMER,
   "@7-timeout": TIMER,

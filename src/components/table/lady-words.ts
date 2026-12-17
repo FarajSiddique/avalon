@@ -120,6 +120,21 @@ export function answerSentence(name: string, alignment: Alignment): string {
   return `${name} is ${alignmentWord(alignment)}.`;
 }
 
+export function ladyTimedOut(view: GameView, entry: LadyEntry): boolean {
+  return view.timeouts.some(
+    (t) =>
+      t.kind === "lady" &&
+      t.fromId === entry.holderId &&
+      t.toId === entry.targetId,
+  );
+}
+
+function examinedLine(view: GameView, entry: LadyEntry): string {
+  const said = `${subject(view, entry.holderId)} examined ${object(view, entry.targetId)}`;
+
+  return ladyTimedOut(view, entry) ? `${said}, chosen at random` : said;
+}
+
 export interface LadyLineWords {
   said: string;
   passes: string;
@@ -144,8 +159,12 @@ export function ladyLineWords(
         : "You hold the Lady now. You examine after the next quest.";
   }
 
+  const said = ladyTimedOut(view, entry)
+    ? `Time ran out: the Lady chose ${object(view, entry.targetId)} at random.`
+    : `${examinedLine(view, entry)}.`;
+
   return {
-    said: `${subject(view, entry.holderId)} examined ${object(view, entry.targetId)}.`,
+    said,
     passes: `The Lady passes to ${object(view, entry.targetId)}. ${knows}`,
     yours,
   };
@@ -159,7 +178,7 @@ export interface RecordRow {
 export function recordRows(view: GameView): ReadonlyArray<RecordRow> {
   return view.ladyLog.map((entry, index) => ({
     quest: `After quest ${index + FIRST_QUEST}`,
-    line: `${subject(view, entry.holderId)} examined ${object(view, entry.targetId)}`,
+    line: examinedLine(view, entry),
   }));
 }
 

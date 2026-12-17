@@ -111,7 +111,7 @@ export function historyRows(view: History): Array<HistoryRow> {
           row.record.questIndex === timeout.questIndex &&
           row.record.approved,
       );
-    } else {
+    } else if (timeout.kind === "vote") {
       const candidates = rows.filter(
         (row, i) =>
           i >= at &&

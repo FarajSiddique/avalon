@@ -1155,7 +1155,7 @@ describe("the Lady of the Lake", () => {
     (_, target, alignment) => {
       const s = expectOk(
         applyAction(
-          withLady({ name: "lady" }),
+          withLady({ name: "lady", deadline: null }),
           "p5",
           {
             type: "lady_examine",
@@ -1182,7 +1182,7 @@ describe("the Lady of the Lake", () => {
     const s = expectOk(
       applyAction(
         withLady(
-          { name: "lady" },
+          { name: "lady", deadline: null },
           {
             roles: {
               p1: "merlin",
@@ -1265,7 +1265,7 @@ describe("the Lady of the Lake", () => {
   it.each<[string, GameState, PlayerId, PlayerId, ErrorCode]>([
     [
       "a player who does not hold her",
-      withLady({ name: "lady" }),
+      withLady({ name: "lady", deadline: null }),
       "p1",
       "p2",
       "NOT_ALLOWED",
@@ -1279,7 +1279,7 @@ describe("the Lady of the Lake", () => {
     ],
     [
       "the holder examining themselves",
-      withLady({ name: "lady" }),
+      withLady({ name: "lady", deadline: null }),
       "p5",
       "p5",
       "INVALID_PAYLOAD",
@@ -1287,7 +1287,7 @@ describe("the Lady of the Lake", () => {
     [
       "a past holder",
       withLady(
-        { name: "lady" },
+        { name: "lady", deadline: null },
         { lady: { holderId: "p2", pastHolderIds: ["p5"] } },
       ),
       "p2",
@@ -1296,7 +1296,7 @@ describe("the Lady of the Lake", () => {
     ],
     [
       "someone not in the game",
-      withLady({ name: "lady" }),
+      withLady({ name: "lady", deadline: null }),
       "p5",
       "nobody",
       "INVALID_PAYLOAD",
@@ -1340,7 +1340,7 @@ describe("the Lady of the Lake", () => {
     expect(
       ladyEligibleOf(
         withLady(
-          { name: "lady" },
+          { name: "lady", deadline: null },
           { lady: { holderId: "p2", pastHolderIds: ["p5", "p4"] } },
         ),
       ),
@@ -1373,7 +1373,7 @@ describe("the turn timer (issue 143)", () => {
       deadline: null,
     });
     expect(turnDeadline(s)).toBeNull();
-    expect(expireTurn(s, NOW + 10_000_000)).toBe(s);
+    expect(expireTurn(s, NOW + 10_000_000, seededRng(1))).toBe(s);
   });
 
   it("gives the leader the timer after the roles, keeps it on a draft and restarts it for the vote", () => {
@@ -1513,16 +1513,16 @@ describe("the turn timer (issue 143)", () => {
       deadline: DEADLINE,
     });
 
-    expect(expireTurn(voting, DEADLINE - 1)).toBe(voting);
+    expect(expireTurn(voting, DEADLINE - 1, seededRng(1))).toBe(voting);
 
     for (const phase of [
-      { name: "lady" },
+      { name: "lady", deadline: null },
       { name: "assassination" },
       { name: "role_reveal", confirmedIds: [] },
     ] satisfies Array<Phase>) {
       const untimed = timed(phase);
 
-      expect(expireTurn(untimed, DEADLINE * 2)).toBe(untimed);
+      expect(expireTurn(untimed, DEADLINE * 2, seededRng(1))).toBe(untimed);
     }
   });
 
@@ -1535,6 +1535,7 @@ describe("the turn timer (issue 143)", () => {
         deadline: DEADLINE,
       }),
       DEADLINE,
+      seededRng(1),
     );
 
     expect(s.proposals).toEqual([
@@ -1570,6 +1571,7 @@ describe("the turn timer (issue 143)", () => {
         deadline: DEADLINE,
       }),
       DEADLINE,
+      seededRng(1),
     );
 
     expect(s.quests).toEqual([
@@ -1589,6 +1591,7 @@ describe("the turn timer (issue 143)", () => {
         deadline: DEADLINE,
       }),
       DEADLINE,
+      seededRng(1),
     );
 
     expect(s.quests[0]).toMatchObject({ failCount: 0, outcome: "success" });
@@ -1601,6 +1604,7 @@ describe("the turn timer (issue 143)", () => {
         { leaderIndex: 4, rejections: 2, questIndex: 1 },
       ),
       DEADLINE,
+      seededRng(1),
     );
 
     expect(leaderId(s)).toBe("p1");
@@ -1623,6 +1627,7 @@ describe("the turn timer (issue 143)", () => {
         { rejections: 4 },
       ),
       DEADLINE,
+      seededRng(1),
     );
 
     expect(s.rejections).toBe(5);
@@ -1631,6 +1636,150 @@ describe("the turn timer (issue 143)", () => {
       winner: "evil",
       reason: "five_rejections",
       assassinTargetId: null,
+    });
+  });
+
+  describe("the Lady's turn", () => {
+    const LADY_TIMED: GameSettings = {
+      optionalRoles: [],
+      ladyOfTheLake: true,
+      turnTimer: 30,
+    };
+
+    function ladyTimed(over: Partial<GameState> = {}): GameState {
+      return timed(
+        { name: "lady", deadline: DEADLINE },
+        {
+          settings: LADY_TIMED,
+          questIndex: 2,
+          quests: [
+            { team: ["p1", "p2"], failCount: 0, outcome: "success" },
+            { team: ["p1", "p2"], failCount: 1, outcome: "fail" },
+          ],
+          lady: { holderId: "p5", pastHolderIds: ["p3"] },
+          ...over,
+        },
+      );
+    }
+
+    it("opens with a deadline and reveal grace after the second quest", () => {
+      const s = expectOk(
+        applyAction(
+          timed(
+            {
+              name: "quest",
+              teamIds: ["p4", "p2"],
+              cards: { p2: "success" },
+              deadline: DEADLINE,
+            },
+            {
+              settings: LADY_TIMED,
+              questIndex: 1,
+              quests: [
+                { team: ["p1", "p2"], failCount: 0, outcome: "success" },
+              ],
+              lady: { holderId: "p5", pastHolderIds: [] },
+            },
+          ),
+          "p4",
+          { type: "play_card", card: "success" },
+          NOW,
+        ),
+      );
+
+      expect(s.phase).toEqual({
+        name: "lady",
+        deadline: NOW + GRACE + 30_000,
+      });
+    });
+
+    it("opens with no deadline when the timer is off", () => {
+      const s = expectOk(
+        applyAction(
+          withLadyOff(),
+          "p4",
+          { type: "play_card", card: "success" },
+          NOW,
+        ),
+      );
+
+      expect(s.phase).toEqual({ name: "lady", deadline: null });
+    });
+
+    function withLadyOff(): GameState {
+      return game(
+        {
+          name: "quest",
+          teamIds: ["p4", "p2"],
+          cards: { p2: "success" },
+          deadline: null,
+        },
+        {
+          settings: { ...LADY_TIMED, turnTimer: null },
+          questIndex: 1,
+          quests: [{ team: ["p1", "p2"], failCount: 0, outcome: "success" }],
+          lady: { holderId: "p5", pastHolderIds: [] },
+        },
+      );
+    }
+
+    it("does nothing before the deadline", () => {
+      const s = ladyTimed();
+
+      expect(expireTurn(s, DEADLINE - 1, seededRng(1))).toBe(s);
+    });
+
+    it("examines a random eligible player when the holder runs out of time", () => {
+      const seen = new Set<string>();
+
+      for (let seed = 0; seed < 40; seed += 1) {
+        const s = expireTurn(ladyTimed(), DEADLINE, seededRng(seed));
+        const [result] = s.ladyResults.p5 ?? [];
+
+        if (!result) {
+          throw new Error("no Lady result");
+        }
+
+        seen.add(result.playerId);
+        expect(["p1", "p2", "p4"]).toContain(result.playerId);
+        expect(result.alignment).toBe(
+          ROLES[s.roles[result.playerId] ?? "servant"].alignment,
+        );
+        expect(s.lady).toEqual({
+          holderId: result.playerId,
+          pastHolderIds: ["p3", "p5"],
+        });
+        expect(s.timeouts).toEqual([
+          { kind: "lady", questIndex: 2, fromId: "p5", toId: result.playerId },
+        ]);
+        expect(s.phase).toEqual({
+          name: "team_building",
+          draftIds: [],
+          deadline: DEADLINE + 30_000,
+        });
+      }
+
+      expect([...seen].sort()).toEqual(["p1", "p2", "p4"]);
+    });
+
+    it("gives the same pick for the same seed", () => {
+      expect(expireTurn(ladyTimed(), DEADLINE, seededRng(7))).toEqual(
+        expireTurn(ladyTimed(), DEADLINE, seededRng(7)),
+      );
+    });
+
+    it("still takes the holder's own pick before the alarm runs", () => {
+      const s = expectOk(
+        applyAction(
+          ladyTimed(),
+          "p5",
+          { type: "lady_examine", targetId: "p1" },
+          DEADLINE + 10,
+        ),
+      );
+
+      expect(s.ladyResults.p5).toEqual([{ playerId: "p1", alignment: "good" }]);
+      expect(s.timeouts).toEqual([]);
     });
   });
 });

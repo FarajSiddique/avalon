@@ -21,7 +21,11 @@ export function knownEvilIds(you: GameView["you"]): ReadonlySet<PlayerId> {
     }
   }
 
-  known.delete(you.id);
+  if (you.alignment === "evil") {
+    known.add(you.id);
+  } else {
+    known.delete(you.id);
+  }
 
   return known;
 }

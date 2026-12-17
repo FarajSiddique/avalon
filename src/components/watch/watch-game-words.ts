@@ -162,7 +162,7 @@ export function rejectedLine(
 
 export function watchTimerLabel(
   seated: Seated,
-  step: TimedStep,
+  step: Exclude<TimedStep, "lady">,
   leaderId: PlayerId,
   seconds: number,
 ): string {

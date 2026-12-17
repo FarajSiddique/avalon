@@ -14,13 +14,15 @@ const STARTER_HEADWEAR = ["bare", "hood", "helm", "circlet", "cap"] as const;
 
 export const HEADWEAR = [...STARTER_HEADWEAR, "wizard"] as const;
 export const BODIES = ["male", "female"] as const;
-export const SKINS = [
+export const NATURAL_SKINS = [
   "porcelain",
   "peach",
   "honey",
   "bronze",
   "umber",
   "ebony",
+] as const;
+export const FANTASY_SKINS = [
   "moss",
   "frost",
   "lilac",
@@ -28,6 +30,7 @@ export const SKINS = [
   "gilded",
   "starborn",
 ] as const;
+export const SKINS = [...NATURAL_SKINS, ...FANTASY_SKINS] as const;
 export const EMBLEMS = ["star", "moon", "sun", "leaf", "key"] as const;
 
 export type Cloak = (typeof CLOAKS)[number];

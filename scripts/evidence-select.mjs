@@ -1,12 +1,29 @@
 #!/usr/bin/env node
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, realpathSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { randomBytes } from "node:crypto";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ALL, GAME_GROUPS, GROUPS, WIDTHS } from "../e2e/evidence-map.ts";
 
-const VISUAL = /^src\/(components|styles|routes\/(?!api\/))/;
+const VISUAL = /^src\/(client|components|styles|routes\/(?!api\/))/;
+const MAP_FILE = "e2e/evidence-map.ts";
+const MAP_RESHAPED = "the map changed in a way that touches every group";
+const MAP_UNCOMPARED = "the map changed and its old version was not compared";
+const RUNS_EVERYTHING = new Set([
+  "shared by every screen",
+  "not in the map",
+  MAP_RESHAPED,
+  MAP_UNCOMPARED,
+]);
 const UNIT_TEST = /\.test\.(ts|tsx|mjs)$/;
 const WIDE = 1440;
 
@@ -44,7 +61,51 @@ export function matches(glob, file) {
   return globToRegExp(glob).test(file);
 }
 
-export function selectGroups(files, map = { all: ALL, groups: GROUPS }) {
+const json = (value) => JSON.stringify(value ?? null);
+
+export function mapEdit(before, after) {
+  const names = Object.keys(after.GROUPS);
+
+  if (!before) {
+    return { groups: names, everything: false };
+  }
+
+  const known = new Set(["ALL", "GROUPS", "GAME_GROUPS"]);
+  const exports = new Set([...Object.keys(before), ...Object.keys(after)]);
+  const reshaped = [...exports].some(
+    (name) => !known.has(name) && json(before[name]) !== json(after[name]),
+  );
+
+  if (reshaped) {
+    return { groups: names, everything: true };
+  }
+
+  const wasGame = new Set(before.GAME_GROUPS);
+  const isGame = new Set(after.GAME_GROUPS);
+
+  return {
+    groups: names.filter(
+      (name) =>
+        json(before.GROUPS[name]) !== json(after.GROUPS[name]) ||
+        wasGame.has(name) !== isGame.has(name),
+    ),
+    everything: false,
+  };
+}
+
+function mapReason(edit) {
+  if (!edit) {
+    return MAP_UNCOMPARED;
+  }
+
+  return edit.everything ? MAP_RESHAPED : "its map entry changed or was added";
+}
+
+export function selectGroups(
+  files,
+  map = { all: ALL, groups: GROUPS },
+  edit = null,
+) {
   const names = Object.keys(map.groups);
   const why = [];
   const mapped = new Set();
@@ -52,6 +113,22 @@ export function selectGroups(files, map = { all: ALL, groups: GROUPS }) {
 
   for (const file of files) {
     if (UNIT_TEST.test(file)) {
+      continue;
+    }
+
+    if (file === MAP_FILE) {
+      const groups = edit && !edit.everything ? edit.groups : names;
+
+      for (const name of groups) {
+        mapped.add(name);
+      }
+
+      why.push({ file, groups, reason: mapReason(edit) });
+
+      if (!edit || edit.everything) {
+        everything ??= file;
+      }
+
       continue;
     }
 
@@ -131,7 +208,7 @@ export function summarize({ groups, why, everything }) {
     "",
     ...why.map(
       (w) =>
-        `- \`${w.file}\`: ${w.reason === "mapped" ? w.groups.map((g) => `\`${g}\``).join(", ") : `all (${w.reason})`}`,
+        `- \`${w.file}\`: ${RUNS_EVERYTHING.has(w.reason) ? `all (${w.reason})` : `${w.groups.map((g) => `\`${g}\``).join(", ") || "none"}${w.reason === "mapped" ? "" : ` (${w.reason})`}`}`,
     ),
     "",
     "</details>",
@@ -146,11 +223,40 @@ function git(cwd, ...args) {
     .filter(Boolean);
 }
 
-export function changedFiles(base, cwd = process.cwd()) {
-  const [mergeBase] = execFileSync("git", ["merge-base", base, "HEAD"], {
+export function mergeBaseOf(base, cwd = process.cwd()) {
+  return execFileSync("git", ["merge-base", base, "HEAD"], {
     cwd,
     encoding: "utf8",
-  }).split("\n");
+  }).trim();
+}
+
+export async function mapAt(revision, cwd = process.cwd()) {
+  let source;
+
+  try {
+    source = execFileSync("git", ["show", `${revision}:${MAP_FILE}`], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    return null;
+  }
+
+  const dir = mkdtempSync(path.join(tmpdir(), "evidence-map-"));
+  const file = path.join(dir, "evidence-map.ts");
+
+  writeFileSync(file, source);
+
+  try {
+    return { ...(await import(pathToFileURL(file).href)) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function changedFiles(base, cwd = process.cwd()) {
+  const mergeBase = mergeBaseOf(base, cwd);
 
   return [
     ...new Set([
@@ -160,10 +266,16 @@ export function changedFiles(base, cwd = process.cwd()) {
   ].toSorted((a, b) => a.localeCompare(b));
 }
 
-function main(argv) {
+async function main(argv) {
   const at = argv.indexOf("--base");
   const base = at === -1 ? "origin/main" : argv[at + 1];
-  const selection = selectGroups(changedFiles(base));
+  const files = changedFiles(base);
+  const edit = files.includes(MAP_FILE)
+    ? mapEdit(await mapAt(mergeBaseOf(base)), {
+        ...(await import(new URL(`../${MAP_FILE}`, import.meta.url).href)),
+      })
+    : null;
+  const selection = selectGroups(files, { all: ALL, groups: GROUPS }, edit);
   const grep = grepFor(selection.groups);
   const summary = summarize(selection);
 
@@ -193,5 +305,5 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
 ) {
-  main(process.argv.slice(2));
+  await main(process.argv.slice(2));
 }

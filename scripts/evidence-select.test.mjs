@@ -3,14 +3,18 @@ import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { GROUPS } from "../e2e/evidence-map.ts";
+import { ALL, GAME_GROUPS, GROUPS, WIDTHS } from "../e2e/evidence-map.ts";
 import {
   changedFiles,
   grepFor,
+  mapAt,
+  mapEdit,
   runnersFor,
   selectGroups,
   summarize,
 } from "./evidence-select.mjs";
+
+const MAP = { ALL, GAME_GROUPS, GROUPS, WIDTHS };
 
 const EVERY = Object.keys(GROUPS);
 
@@ -130,6 +134,44 @@ describe("selectGroups", () => {
     ).toContain("@3a-role");
   });
 
+  test("a client hook only the landing page uses runs only the landing screens", () => {
+    const picked = selectGroups(["src/client/use-hydrated.ts"]);
+
+    expect(picked.groups).toEqual(["@landing"]);
+    expect(picked.everything).toBeNull();
+  });
+
+  test("a table hook runs the in-room screens, not the scene-only groups", () => {
+    const { groups } = selectGroups(["src/client/use-hold-to-reveal.ts"]);
+
+    expect(groups).toContain("@3a-role");
+    expect(groups).toContain("@room");
+    expect(groups).not.toContain("@landing");
+    expect(groups).not.toContain("@203-combined");
+    expect(groups).not.toContain("@vale");
+  });
+
+  test("the room store and the connection still run every group", () => {
+    for (const file of [
+      "src/client/use-room.ts",
+      "src/client/connection.ts",
+      "src/client/dev-store.ts",
+    ]) {
+      expect(selectGroups([file]).everything).toBe(file);
+    }
+  });
+
+  test("a new client file the map does not know runs every group", () => {
+    const picked = selectGroups(["src/client/use-new-thing.ts"]);
+
+    expect(picked.groups).toEqual(EVERY);
+    expect(picked.why[0]?.reason).toBe("not in the map");
+  });
+
+  test("a change to the selector script alone runs nothing", () => {
+    expect(selectGroups(["scripts/evidence-select.mjs"]).groups).toEqual([]);
+  });
+
   test("files for two screens run every group that shows them, in the map's order", () => {
     expect(
       selectGroups([
@@ -137,6 +179,102 @@ describe("selectGroups", () => {
         "src/routes/_app/index.tsx",
       ]).groups,
     ).toEqual(["@landing", "@3a-role", "@3e-long-names"]);
+  });
+});
+
+const editMap = (change) => {
+  const after = structuredClone({ ...MAP });
+
+  change(after);
+
+  return mapEdit({ ...MAP }, after);
+};
+
+describe("a change to the map", () => {
+  test("an edited group's globs choose only that group", () => {
+    const edit = editMap((m) => {
+      m.GROUPS["@vale"].push("src/components/landing/new.tsx");
+    });
+
+    expect(edit).toEqual({ groups: ["@vale"], everything: false });
+  });
+
+  test("an added group is chosen", () => {
+    const edit = editMap((m) => {
+      m.GROUPS["@new"] = ["e2e/new.shots.ts"];
+    });
+
+    expect(edit).toEqual({ groups: ["@new"], everything: false });
+  });
+
+  test("a removed group chooses nothing extra", () => {
+    expect(
+      editMap((m) => {
+        delete m.GROUPS["@vale"];
+      }),
+    ).toEqual({ groups: [], everything: false });
+  });
+
+  test("an edit to the shared list chooses nothing on its own", () => {
+    expect(
+      editMap((m) => {
+        m.ALL.push("src/new/**");
+      }),
+    ).toEqual({ groups: [], everything: false });
+  });
+
+  test("a group moved onto its own runners is chosen", () => {
+    expect(
+      editMap((m) => {
+        m.GAME_GROUPS = m.GAME_GROUPS.filter((g) => g !== "@look-menu");
+      }).groups,
+    ).toEqual(["@look-menu"]);
+  });
+
+  test("a change to the widths runs every group", () => {
+    expect(
+      editMap((m) => {
+        m.WIDTHS = [390];
+      }),
+    ).toEqual({ groups: EVERY, everything: true });
+  });
+
+  test("with no map at the base, every group is new", () => {
+    expect(mapEdit(null, { ...MAP })).toEqual({
+      groups: EVERY,
+      everything: false,
+    });
+  });
+
+  test("the map file chooses the groups its edit names, directly, beside other files", () => {
+    const picked = selectGroups(
+      ["e2e/evidence-map.ts", "src/components/table/played-cards.tsx"],
+      undefined,
+      { groups: ["@vale"], everything: false },
+    );
+
+    expect(picked.groups).toEqual(["@3c-quest", "@vale"]);
+    expect(picked.direct).toEqual(["@3c-quest", "@vale"]);
+    expect(picked.everything).toBeNull();
+    expect(summarize(picked)).toContain(
+      "- `e2e/evidence-map.ts`: `@vale` (its map entry changed or was added)",
+    );
+  });
+
+  test("the map file runs every group when its old version was not compared", () => {
+    const picked = selectGroups(["e2e/evidence-map.ts"]);
+
+    expect(picked.groups).toEqual(EVERY);
+    expect(picked.everything).toBe("e2e/evidence-map.ts");
+  });
+
+  test("an edit that removes a group alone runs nothing", () => {
+    const picked = selectGroups(["e2e/evidence-map.ts"], undefined, {
+      groups: [],
+      everything: false,
+    });
+
+    expect(picked.groups).toEqual([]);
   });
 });
 
@@ -365,5 +503,28 @@ describe("changedFiles", () => {
       "src/components/table/résumé.tsx",
       "src/components/table/staged é.tsx",
     ]);
+  });
+});
+
+describe("mapAt", () => {
+  test("loads the map as it was at a revision, or nothing where it did not exist", async () => {
+    const repo = mkdtempSync(path.join(tmpdir(), "evidence-map-at-"));
+
+    git(repo, "init", "-q", "-b", "main");
+    git(repo, "config", "user.email", "test@example.com");
+    git(repo, "config", "user.name", "test");
+    writeFileSync(path.join(repo, "README.md"), "");
+    git(repo, "add", ".");
+    git(repo, "commit", "-q", "-m", "empty");
+    mkdirSync(path.join(repo, "e2e"));
+    writeFileSync(
+      path.join(repo, "e2e", "evidence-map.ts"),
+      'export const GROUPS: Record<string, ReadonlyArray<string>> = { "@a": ["x"] };\n',
+    );
+    git(repo, "add", ".");
+    git(repo, "commit", "-q", "-m", "map");
+
+    expect(await mapAt("HEAD~1", repo)).toBeNull();
+    expect((await mapAt("HEAD", repo))?.GROUPS).toEqual({ "@a": ["x"] });
   });
 });

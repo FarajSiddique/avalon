@@ -16,7 +16,7 @@ env:
   WRANGLER_SEND_METRICS: "false"
 
 jobs:
-  check:
+  static:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -31,11 +31,18 @@ jobs:
       - name: The committed route tree matches the routes
         run: git diff --exit-code src/routeTree.gen.ts
 
-  restart:
-    needs: check
+  check:
+    needs: static
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: static passed
+        env:
+          STATIC: ${{ needs.static.result }}
+        run: |
+          echo "static: $STATIC"
+          [ "$STATIC" = success ]
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
@@ -44,7 +51,7 @@ jobs:
       - run: pnpm test:restart
 
   e2e:
-    needs: check
+    needs: static
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -95,7 +102,7 @@ jobs:
       - uses: ./.github/actions/ffmpeg
 
   evidence:
-    needs: [check, evidence-select, ffmpeg]
+    needs: [static, evidence-select, ffmpeg]
     if: needs.evidence-select.outputs.grep != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -276,6 +283,11 @@ jobs:
             printf '%s\n### Evidence for %s\n\n%s\n' "$marker" "${SHA:0:7}" "$SUMMARY" > "$BODY_FILE"
           fi
           jq -n --rawfile body "$BODY_FILE" '{body: $body}' > "$PAYLOAD"
+          state=$(gh api "repos/$GH_REPO/pulls/$PR" --jq '.state')
+          if [ "$state" != open ]; then
+            echo "#$PR is $state: posting nothing"
+            exit 0
+          fi
           id=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
           if [ -n "$id" ]; then
@@ -285,7 +297,7 @@ jobs:
           fi
 
   deploy:
-    needs: [check, restart, e2e]
+    needs: [static, check, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

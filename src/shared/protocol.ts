@@ -108,7 +108,7 @@ export interface RoomRequests {
 export type RoomEvent = keyof RoomRequests;
 
 export type RoomClosedReason =
-  "not_found" | "expired" | "kicked" | "left" | "refused";
+  "not_found" | "expired" | "kicked" | "left" | "refused" | "replaced";
 
 export interface ClientMessage {
   id: number;

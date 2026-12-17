@@ -77,6 +77,8 @@ const RATE_LIMITED_MESSAGE = "Too fast. Wait a moment and try again.";
 
 const CLOSE_TRY_AGAIN = 1013;
 
+type Audience = "host" | "everyone";
+
 const deps: RoomDeps = {
   now: () => Date.now(),
   newId: () => crypto.randomUUID(),
@@ -197,6 +199,7 @@ export class RoomObject extends DurableObject<Env> {
   private room: RoomState | null | undefined;
   private hostSentAt = 0;
   private hostDueAt: number | null = null;
+  private dueTo: Audience = "host";
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -373,7 +376,7 @@ export class RoomObject extends DurableObject<Env> {
     const next = this.present(expireRoomTurn(state, now));
 
     if (next === state) {
-      this.sendToHost(state);
+      this.sendDue(state);
       await this.scheduleAlarm(state);
     } else {
       await this.commit(next);
@@ -584,12 +587,28 @@ export class RoomObject extends DurableObject<Env> {
       }
     }
 
-    bindScreen(socket, opened.ticket);
+    const shownBefore = this.screenAttached();
 
     if (opened.ticket.admitted) {
-      await this.refresh(state);
+      for (const earlier of this.screenSocketsOf(opened.ticket.id)) {
+        bindScreen(earlier, null);
+        this.closeSocket(earlier, "replaced");
+      }
+    }
+
+    bindScreen(socket, opened.ticket);
+
+    if (!opened.ticket.admitted) {
+      await this.publishSoon(state, "host");
     } else {
-      await this.publishToHost(state);
+      const moved = await this.screenMoved(state, !shownBefore);
+
+      if (!moved.sent) {
+        send(socket, {
+          type: "state",
+          view: projectWatchView(moved.state, this.connectedIds(), deps.now()),
+        });
+      }
     }
 
     return {
@@ -786,6 +805,7 @@ export class RoomObject extends DurableObject<Env> {
 
     this.hostSentAt = now;
     this.hostDueAt = null;
+    this.dueTo = "host";
 
     for (const socket of this.ctx.getWebSockets()) {
       if (socket === except) {
@@ -823,8 +843,12 @@ export class RoomObject extends DurableObject<Env> {
       return;
     }
 
-    if (!playerId && !screen?.admitted) {
-      await this.publishToHost(loaded, socket);
+    if (!playerId) {
+      if (!screen?.admitted) {
+        await this.publishSoon(loaded, "host", socket);
+      } else {
+        await this.screenMoved(loaded, !this.screenAttached(socket), socket);
+      }
 
       return;
     }
@@ -832,17 +856,53 @@ export class RoomObject extends DurableObject<Env> {
     await this.refresh(loaded, socket);
   }
 
-  private async publishToHost(
-    state: RoomState,
+  private async screenMoved(
+    loaded: RoomState,
+    flipped: boolean,
     except?: WebSocket,
-  ): Promise<void> {
+  ): Promise<{ state: RoomState; sent: boolean }> {
+    const state = this.present(loaded, except);
+
+    if (state !== loaded) {
+      await this.save(state);
+      await this.scheduleAlarm(state, except);
+    } else if (!flipped) {
+      return { state, sent: false };
+    }
+
+    return { state, sent: await this.publishSoon(state, "everyone", except) };
+  }
+
+  private async publishSoon(
+    state: RoomState,
+    audience: Audience,
+    except?: WebSocket,
+  ): Promise<boolean> {
     const update = hostUpdate(this.hostSentAt, this.hostDueAt, deps.now());
 
+    if (audience === "everyone") {
+      this.dueTo = "everyone";
+    }
+
     if (update.kind === "send") {
-      this.sendToHost(state, except);
-    } else if (update.kind === "later") {
+      this.sendDue(state, except);
+
+      return true;
+    }
+
+    if (update.kind === "later") {
       this.hostDueAt = update.at;
       await this.scheduleAlarm(state, except);
+    }
+
+    return false;
+  }
+
+  private sendDue(state: RoomState, except?: WebSocket): void {
+    if (this.dueTo === "everyone") {
+      this.publish(state, except);
+    } else {
+      this.sendToHost(state, except);
     }
   }
 

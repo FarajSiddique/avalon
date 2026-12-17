@@ -3,7 +3,7 @@ import { avatarFor, type Avatar } from "@/shared/avatar";
 import { MAX_PLAYERS, MIN_PLAYERS } from "@/shared/constants";
 import { ROLES, type Role } from "@/shared/roles";
 import type { GameSettings, GameView, PlayerId } from "@/shared/views";
-import { applyAction, startGame } from "../game/engine";
+import { applyAction, expireTurn, startGame } from "../game/engine";
 import { knowledgeFor } from "../game/knowledge";
 import { legalMove, randomSettings } from "../game/random-play";
 import { seededRng } from "../game/rng";
@@ -460,7 +460,7 @@ describe("projectView (game)", () => {
 
   it("shows the Lady's holder, who examined whom, and each holder only their own answer", () => {
     const { state, ids } = inGame(BASIC, (seats) => ({
-      phase: { name: "lady" },
+      phase: { name: "lady", deadline: null },
       settings: { optionalRoles: [], ladyOfTheLake: true, turnTimer: null },
       lady: {
         holderId: at(seats, 3),
@@ -915,7 +915,7 @@ describe("projectView (turn timer, issue 143)", () => {
   });
 
   it("sends no turn in an untimed phase or with the timer off", () => {
-    const lady = inGame(BASIC, () => ({
+    const assassination = inGame(BASIC, () => ({
       settings: TIMED,
       phase: { name: "assassination" },
     }));
@@ -923,8 +923,50 @@ describe("projectView (turn timer, issue 143)", () => {
       phase: { name: "team_building", draftIds: [], deadline: null },
     }));
 
-    expect(gameViewOf(lady.state, at(lady.ids, 0)).turn).toBeNull();
+    expect(
+      gameViewOf(assassination.state, at(assassination.ids, 0)).turn,
+    ).toBeNull();
     expect(gameViewOf(off.state, at(off.ids, 0)).turn).toBeNull();
+  });
+
+  it("times the Lady's turn, and a timed-out pick tells only the holder the answer", () => {
+    const { state, ids } = inGame(BASIC, (seats) => ({
+      settings: { ...TIMED, ladyOfTheLake: true },
+      questIndex: 2,
+      phase: { name: "lady", deadline: NOW + 30_000 },
+      lady: { holderId: at(seats, 1), pastHolderIds: [] },
+    }));
+
+    for (const viewer of ids) {
+      expect(gameViewOf(state, viewer).turn).toEqual({
+        endsAt: NOW + 30_000,
+        serverNow: NOW,
+      });
+    }
+
+    if (!state.game) {
+      throw new Error("no game");
+    }
+
+    const game = expireTurn(state.game, NOW + 30_000, seededRng(3));
+    const after = { ...state, game };
+    const holder = at(ids, 1);
+    const targetId = game.lady?.holderId ?? "";
+    const alignment = ROLES[game.roles[targetId] ?? "servant"].alignment;
+
+    expect(gameViewOf(after, holder).you.ladyResults).toEqual([
+      { playerId: targetId, alignment },
+    ]);
+
+    for (const viewer of ids.filter((id) => id !== holder)) {
+      const view = gameViewOf(after, viewer);
+
+      expect(view.you.ladyResults).toEqual([]);
+      expect(view.timeouts).toEqual([
+        { kind: "lady", questIndex: 2, fromId: holder, toId: targetId },
+      ]);
+      expect(view.ladyLog).toEqual([{ holderId: holder, targetId }]);
+    }
   });
 
   it("with the timer on, sends how many quest cards are in, never who played", () => {

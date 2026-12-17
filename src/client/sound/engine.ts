@@ -1,4 +1,8 @@
-import { SOUND_STORAGE_KEY, VOLUME_STORAGE_KEY } from "@/client/storage-keys";
+import {
+  LAST_HEARD_VOLUME_STORAGE_KEY,
+  SOUND_STORAGE_KEY,
+  VOLUME_STORAGE_KEY,
+} from "@/client/storage-keys";
 import { startAmbience, type AmbienceHandle } from "./ambience";
 import { CUES, renderCue, type CueName, type CueOptions } from "./cues";
 import { createMasterChain, MASTER_LEVEL } from "./master";
@@ -32,7 +36,7 @@ type ActivationNavigator = Navigator & {
 
 let enabled: boolean | null = null;
 let volume: number | null = null;
-let lastHeard = 0;
+let lastHeard: number | null = null;
 let context: AudioContext | null = null;
 let master: GainNode | null = null;
 let masterBorn = 0;
@@ -60,17 +64,17 @@ function writeStored(on: boolean): void {
   } catch {}
 }
 
-function readVolume(): number {
+function readVolume(key: string): number {
   try {
-    return parseVolume(window.localStorage.getItem(VOLUME_STORAGE_KEY));
+    return parseVolume(window.localStorage.getItem(key));
   } catch {
     return parseVolume(null);
   }
 }
 
-function writeVolume(value: number): void {
+function writeVolume(key: string, value: number): void {
   try {
-    window.localStorage.setItem(VOLUME_STORAGE_KEY, String(value));
+    window.localStorage.setItem(key, String(value));
   } catch {}
 }
 
@@ -208,7 +212,7 @@ export function isEnabled(): boolean {
   }
 
   if (enabled === null) {
-    enabled = readStored();
+    enabled = readStored() && getVolume() > 0;
   }
 
   return enabled;
@@ -228,20 +232,22 @@ export function getVolume(): number {
   }
 
   if (volume === null) {
-    volume = readVolume();
-    lastHeard = volume;
+    volume = readVolume(VOLUME_STORAGE_KEY);
   }
 
   return volume;
 }
 
 function storeVolume(value: number): void {
-  volume = value;
-  writeVolume(value);
+  const previous = getVolume();
 
-  if (value > 0) {
-    lastHeard = value;
+  if (value === 0 && previous > 0) {
+    lastHeard = previous;
+    writeVolume(LAST_HEARD_VOLUME_STORAGE_KEY, previous);
   }
+
+  volume = value;
+  writeVolume(VOLUME_STORAGE_KEY, value);
 }
 
 function switchSound(on: boolean, announce: boolean): void {
@@ -270,12 +276,13 @@ export function setEnabled(on: boolean): void {
     return;
   }
 
-  if (on) {
-    const restored = volumeToRestore(getVolume(), lastHeard);
+  if (on && getVolume() === 0) {
+    const restored = volumeToRestore(
+      0,
+      lastHeard ?? readVolume(LAST_HEARD_VOLUME_STORAGE_KEY),
+    );
 
-    if (restored !== getVolume()) {
-      storeVolume(restored);
-    }
+    storeVolume(restored);
   }
 
   switchSound(on, true);
@@ -288,14 +295,15 @@ export function setVolume(value: number): void {
   }
 
   const next = clampVolume(value);
+  const wasEnabled = isEnabled();
 
   storeVolume(next);
 
   if (next === 0) {
-    if (isEnabled()) {
+    if (wasEnabled) {
       switchSound(false, false);
     }
-  } else if (isEnabled()) {
+  } else if (wasEnabled) {
     rampMaster();
   } else {
     switchSound(true, false);

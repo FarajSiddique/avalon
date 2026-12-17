@@ -29,13 +29,29 @@ describe("knownEvilIds", () => {
     ).toEqual(["a", "b"]);
   });
 
-  it("gives an Evil player their allies and never their own seat", () => {
+  it("gives an Evil player their allies and their own seat", () => {
     expect(
       known({
         role: "assassin",
-        knowledge: { kind: "evil", allyIds: ["c", "me"] },
+        alignment: ROLES.assassin.alignment,
+        knowledge: { kind: "evil", allyIds: ["c"] },
       }),
-    ).toEqual(["c"]);
+    ).toEqual(["c", "me"]);
+  });
+
+  it("marks Oberon's own seat though he knows no one else", () => {
+    expect(
+      known({ role: "oberon", alignment: ROLES.oberon.alignment }),
+    ).toEqual(["me"]);
+  });
+
+  it("never marks a Good player's own seat", () => {
+    expect(
+      known({
+        role: "merlin",
+        knowledge: { kind: "merlin", evilIds: ["me", "e"] },
+      }),
+    ).toEqual(["e"]);
   });
 
   it("never marks Percival's candidates", () => {

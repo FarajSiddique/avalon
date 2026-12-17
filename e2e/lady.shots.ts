@@ -14,6 +14,7 @@ import { continueFrom, round, type Seat } from "./quest-table";
 import {
   closePlayers,
   currentView,
+  holdClock,
   openGamePage,
   STAGE_TIMEOUT,
 } from "./room-helpers";
@@ -168,11 +169,15 @@ for (const viewport of VIEWPORTS) {
           throw new Error("No Examine button");
         }
 
+        await page.clock.install();
+        await holdClock(page);
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await page.mouse.down();
-        await page.waitForTimeout(500);
+        await expect(button).toHaveAttribute("data-holding", "", STAGE_TIMEOUT);
         await capture(page, "50-lady-holder-confirm", async () => {});
+        await expect(button).toHaveAttribute("data-holding", "");
         await page.mouse.up();
+        await page.clock.resume();
         await page.close();
       }
 

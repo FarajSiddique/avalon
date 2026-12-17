@@ -108,9 +108,13 @@ export function ladyNotice(game: WatchGameView): LadyEntry | null {
 
 export function leadNotice(game: WatchGameView): LeadTimeout | null {
   const last = game.timeouts.at(-1);
+  const { phase } = game;
+  const leading =
+    phase.name === "team_building" ||
+    (phase.name === "game_over" && phase.reason === "five_rejections");
 
   return last?.kind === "lead" &&
-    game.phase.name === "team_building" &&
+    leading &&
     last.questIndex === game.questIndex &&
     last.toId === game.leaderId
     ? last

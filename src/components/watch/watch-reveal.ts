@@ -235,17 +235,15 @@ export function heldAfter(
     return held;
   }
 
-  const over = ended(held.seen, game);
-  const stale = (shown: Shown | null) => over && shown?.news.kind === "quest";
   const queue = [
-    ...held.queue.filter((shown) => !stale(shown)),
+    ...held.queue,
     ...newsIn(code, held.seen, game).map((news) => ({
       news,
       before: held.seen,
       ...clocks(news),
     })),
   ];
-  const open = (stale(held.open) ? null : held.open) ?? queue.shift() ?? null;
+  const open = held.open ?? queue.shift() ?? null;
 
   return { seen: game, link, open, queue };
 }

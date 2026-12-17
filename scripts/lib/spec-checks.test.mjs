@@ -108,4 +108,7 @@ test("every numbered check in docs/plans has a test that names it", () => {
   expect(tests.map((file) => file.path)).not.toContain(
     path.join("scripts", "lib", "spec-checks.test.mjs"),
   );
+  expect(tests.map((file) => file.path)).toContain(
+    path.join("scripts", "restart-check.mjs"),
+  );
 });

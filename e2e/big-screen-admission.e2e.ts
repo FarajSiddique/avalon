@@ -428,13 +428,7 @@ test("an admitted screen comes back and a new screen still asks while strangers 
 test("a screen that asks and hangs up tells only the host", async ({
   browser,
 }) => {
-  const host = await newPlayer(browser);
-  const code = await createRoom(host.page, "Wren");
-  const guest = await newPlayer(browser);
-
-  await joinRoom(guest.page, code, "Ansel");
-  const hostSeat = await seatSocket(host.context, code, "host");
-  const guestSeat = await seatSocket(guest.context, code, "guest");
+  const { code, hostSeat, guestSeat } = await guestedRoom(browser);
   const guestStates = async () =>
     (await frames(guestSeat)).filter((f) => f.type === "state").length;
 

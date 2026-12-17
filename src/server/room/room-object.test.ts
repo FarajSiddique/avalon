@@ -19,6 +19,7 @@ function storedBeforeIssue152() {
     now: () => createdAt,
     newId: () => id,
     newSecret: () => `${id}-secret`,
+    randomInt: () => 0,
   });
   const created = createRoom("BCDF", "Wren", undefined, fixed("host")).state;
   const joined = joinRoom(created, "Gawain", undefined, fixed("guest"));

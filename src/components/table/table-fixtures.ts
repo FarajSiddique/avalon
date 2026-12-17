@@ -146,6 +146,7 @@ const questsAfter: Array<QuestView> = [
 const asWren: GameView["you"] = {
   id: ids.wren,
   isHost: true,
+  screenRequests: [],
   role: "merlin",
   alignment: ROLES.merlin.alignment,
   knowledge: { kind: "merlin", evilIds: [ids.tobias, ids.kay] },
@@ -155,6 +156,7 @@ const asWren: GameView["you"] = {
 const asTobias: GameView["you"] = {
   id: ids.tobias,
   isHost: false,
+  screenRequests: [],
   role: "assassin",
   alignment: ROLES.assassin.alignment,
   knowledge: { kind: "evil", allyIds: [ids.kay, ids.bram] },
@@ -166,6 +168,7 @@ const quest3Base: Omit<GameView, "phase"> = {
   code: ROOM_CODE,
   players: seatedPlayers,
   settings,
+  bigScreen: false,
   you: asWren,
   quests: questsBefore,
   questIndex: 2,
@@ -280,6 +283,7 @@ export type EndingOutcome = "hit" | "miss";
 const asIsolde: GameView["you"] = {
   id: ids.isolde,
   isHost: false,
+  screenRequests: [],
   role: "servant",
   alignment: ROLES.servant.alignment,
   knowledge: { kind: "none" },
@@ -289,6 +293,7 @@ const asIsolde: GameView["you"] = {
 const asWrenAssassin: GameView["you"] = {
   id: ids.wren,
   isHost: true,
+  screenRequests: [],
   role: "assassin",
   alignment: ROLES.assassin.alignment,
   knowledge: { kind: "evil", allyIds: [ids.kay, ids.bram] },
@@ -364,7 +369,12 @@ export function lobbyAfter(host = false): LobbyView {
     code: ROOM_CODE,
     players: seatedPlayers.map((p) => ({ ...p, ready: false })),
     settings,
-    you: { id: host ? ids.wren : ids.isolde, isHost: host },
+    bigScreen: false,
+    you: {
+      id: host ? ids.wren : ids.isolde,
+      isHost: host,
+      screenRequests: [],
+    },
     startBlockers: [{ kind: "not_ready", playerIds: everyone }],
   };
 }

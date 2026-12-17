@@ -375,10 +375,12 @@ next one. Three rules follow, and every change to this file must keep them:
 1. **The room is saved after every change.** `RoomState` is plain JSON under
    one storage key. Fields on the class are only a cache of storage.
 2. **Each socket remembers its own seat** in its attachment
-   (`{ playerId, tokens, refilledAt, limited }`: the seat and its message
-   budget, read and written through one helper so binding a seat never
-   resets the budget). Who is connected is read from the
-   live sockets (`ctx.getWebSockets()`), never stored.
+   (`{ playerId, screen, tokens, refilledAt, limited }`: the seat, the big
+   screen it is (`{ id, tokenHash, admitted }` or `null`, see
+   [Big screens](#big-screens)) and its message budget, read and written
+   through one helper so binding a seat never resets the budget). Who is
+   connected, and whether a big screen is attached, is read from the live
+   sockets (`ctx.getWebSockets()`), never stored.
 3. **Anything that must happen later is an alarm**, not a `setTimeout`. One
    object has one alarm, so one function works out the earliest moment
    something is due: room expiry, the host hand-over or the turn deadline.
@@ -563,6 +565,13 @@ interface RoomState {
   hostAwaySince: number | null; // when the host's last socket closed
   lastActivityAt: number; // last request from a seated player that changed the room
   game: GameState | null; // null means "in the lobby" (typed as null until the engine lands)
+  screens: ScreenRecord[]; // admitted big screens, at most MAX_SCREENS (4)
+}
+
+interface ScreenRecord {
+  id: ScreenId; // two digits, 10 to 99, shown on the screen and to the host
+  tokenHash: string; // SHA-256 of the screen secret, hex
+  admittedAt: number;
 }
 
 interface PlayerRecord {
@@ -603,9 +612,12 @@ interface PlayerRecord {
   room is created and whenever a seated player's request changes the room:
   join, resume, leave, kick, ready, look, settings, start, a game action or
   back to lobby (`recordActivity`, through `commitIntent` in the room
-  object). Pings, `room:watch`, sockets closing and alarms do not count. Its
+  object). Pings, `room:watch`, `screen:admit`, sockets closing and alarms do not count. Its
   sockets get `closed` with reason `expired`, and the page says the room has
   ended and offers a new one. The room's one alarm does all of this.
+- **Big screens** (Phase 6, [ADR 0016](adr/0016-group-play.md)). See
+  [Big screens](#big-screens). Screens survive `room:reset` and go with the
+  room.
 - **Storage.** One key per room in the room object's own storage. There is no
   other database. `upgradeRoom` (in `state.ts`) runs on every load and fills
   fields added after a room was saved, so older rooms load as they are.
@@ -747,7 +759,7 @@ Message budget (decided in issue 20):
   seat id, event). Nothing more is logged until the socket is back under
   budget.
 - The bucket lives in the socket's attachment
-  (`{ playerId, tokens, refilledAt, limited }`), written after each message.
+  (`{ playerId, screen, tokens, refilledAt, limited }`), written after each message.
   The arithmetic is a pure function beside `state.ts`, tested with an
   injected clock.
 - The client treats `RATE_LIMITED` like any other refusal: its message
@@ -827,11 +839,23 @@ phone P ◀───── state ────── socket.send ◀────�
    then by the reducer.
 2. If the reducer accepts it, the room's state is replaced and saved.
 3. `publish` loops over the sockets. For each seated socket it calls
-   `projectView(state, playerId, connected, now)` and sends the result on that
-   socket. There is no broadcast.
+   `projectView(state, playerId, connected, now, live)` and sends the result on
+   that socket. `live` is read from the sockets too: `bigScreen` (an admitted
+   big screen's socket is open) and `screenRequests` (the waiting big screens,
+   shown to the host only). Every admitted big screen's socket gets the one
+   result of `projectWatchView(state, connected, now)`, built once per publish.
+   A waiting big screen gets nothing.
 
-`projectView` is the only code allowed to turn room state into something sent
-to a client. What it does per viewer:
+`projectView` and `projectWatchView` are the only code allowed to turn room
+state into something sent to a client. The watch view is the only view sent
+to more than one socket, which is safe because it carries nothing private:
+`PhaseView` is split into `PublicPhaseView`, which both views build, and the
+private fields only `GameView` adds (`youConfirmed`, `yourVote`, `onTeam`,
+`yourCard`, `playedIds`, `assassinId`, `candidateIds`). The watch view never
+carries `you`, knowledge, Lady answers, a token, `screenRequests` or
+`playedIds` (timer on or off), and its assassination phase is the bare
+`{ name: "assassination" }` ([ADR 0016](adr/0016-group-play.md)). What
+`projectView` does per viewer:
 
 | Data                     | What the viewer gets                                                                                                                                                                                   |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -864,7 +888,7 @@ Defined in `src/shared/protocol.ts`, validated by `src/shared/schemas.ts`.
 | --------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Browser to room | `{ id, event, payload }`              | A request. `id` is a number the browser picks.                                                 |
 | Room to browser | `{ type: "ack", id, result }`         | The answer to request `id`: `{ ok: true, data }` or `{ ok: false, error: { code, message } }`. |
-| Room to browser | `{ type: "state", view }`             | The full `RoomView` for this player.                                                           |
+| Room to browser | `{ type: "state", view }`             | The full `RoomView` for this player, or the public `WatchView` on an admitted big screen.      |
 | Room to browser | `{ type: "closed", reason }`          | The room is gone for this socket. No reconnect follows.                                        |
 | Both            | the text `ping`, answered with `pong` | Heartbeat.                                                                                     |
 
@@ -875,8 +899,8 @@ Defined in `src/shared/protocol.ts`, validated by `src/shared/schemas.ts`.
 | `createRoom`     | `{ name, avatar? }`                            | anyone           | Implemented (server function) |
 | `room:join`      | `{ name, avatar? }`                            | anyone           | Implemented                   |
 | `room:resume`    | `{ token }`                                    | seat holder      | Implemented                   |
-| `room:watch`     | `{ token? }`                                   | anyone, no seat  | Planned (Phase 6)             |
-| `screen:admit`   | `{ screenId, allow }`                          | host             | Planned (Phase 6)             |
+| `room:watch`     | `{ token? }`                                   | anyone, no seat  | Implemented (Phase 6)         |
+| `screen:admit`   | `{ screenId, allow }`                          | host, any stage  | Implemented (Phase 6)         |
 | `room:leave`     | none                                           | seated, lobby    | Implemented                   |
 | `lobby:ready`    | `{ ready }`                                    | seated, not host | Implemented                   |
 | `lobby:settings` | `{ optionalRoles, ladyOfTheLake, turnTimer? }` | host             | Implemented                   |
@@ -904,6 +928,44 @@ saved or sent. Every `SeatView` carries the seat's `avatar`.
 
 A request the room does not handle yet is answered with `NOT_ALLOWED`, so a
 newer client against an older room fails politely.
+
+### Big screens
+
+Phase 6 ([ADR 0016](adr/0016-group-play.md)). A big screen is a socket with no
+seat that shows the table to a room of players. The host admits it.
+
+- `room:watch { token? }` on a socket with no seat. With a token that matches a
+  `ScreenRecord`, the socket is attached at once, gets the watch view, and the
+  ack is `{ screenId, token, admitted: true }` (the same token). Otherwise the
+  room picks a screen id (two digits, 10 to 99, free among this room's waiting
+  and admitted screens, from the crypto random source) and a 256-bit secret,
+  keeps the id and the secret's hash in the socket's attachment only, and acks
+  `{ screenId, token: "CODE.secret", admitted: false }`. It sends that socket
+  nothing else, and the host's next view lists the id in
+  `you.screenRequests`. Nothing about a waiting screen is written to storage.
+- `screen:admit { screenId, allow }`, host only (`NOT_HOST` from another seat,
+  `NOT_IN_ROOM` from a socket with no seat), in any stage. `allow: true` on a
+  waiting screen stores `{ id, tokenHash, admittedAt }`, marks its socket
+  admitted and sends it the watch view; every seat's view then has
+  `bigScreen: true`. `allow: false` on a waiting or admitted screen removes any
+  record and closes every socket of that screen with `closed`, reason
+  `refused`. An id that is neither waiting nor admitted is `NOT_ALLOWED`.
+  Admitting a fifth record forgets the oldest admitted screen that is not
+  open; if all four are open it is `SCREENS_FULL`.
+- Only admitted screens count against `MAX_SCREENS` (4). A `room:watch`
+  whose token matches a stored record always resumes that screen, and a
+  screen has one live socket: the earlier socket with that token closes with
+  `closed`, reason `replaced`, and does not reconnect. At most
+  `MAX_SCREEN_REQUESTS` (4) screens wait at once; one more replaces the oldest
+  waiting screen, whose socket closes with 1013 `replaced` and asks again.
+- A big screen never acts: any other request from a screen socket is
+  `NOT_ALLOWED` (`screen:admit` is `NOT_IN_ROOM`), and a seated socket's
+  `room:watch` is `NOT_ALLOWED`.
+- Neither request counts as activity for the idle-lobby rule. A screen
+  socket closing republishes (a waiting id leaves the host's list, `bigScreen`
+  may turn false). A waiting screen arriving or leaving changes only the
+  host's view, so only the host's sockets are sent a new state. These host updates go at most once every `HOST_UPDATE_GAP_MS` (250 ms): a change inside the gap sets the room's alarm for the end of the gap, which sends the latest list. An admitted screen opening or closing gets its own watch view and changes the seats' views only when `bigScreen` flips; those updates share the same gap, and the alarm sends every seat the latest view. The room ending or expiring closes screen sockets like any
+  other.
 
 ## Client
 
@@ -1451,12 +1513,16 @@ player's own action and nothing of the table. The full spec, with the owner's
 decisions of 15 December 2026, is `docs/plans/08-phase-6-group-play.md`.
 Issues 212 and 213 are fixed first.
 
+Slice 6b (the server side) is built: see [Big screens](#big-screens) and
+[ADR 0016](adr/0016-group-play.md).
+
 - Admission: a room is still created on a phone. `room:watch` from a browser
   with no screen token puts its socket in a waiting state with no view. The
   host allows or refuses it with `screen:admit`. An admitted screen is a
   `ScreenRecord` in `RoomState.screens` (at most four) holding the hash of a
   screen token, so a laptop that sleeps or reloads resumes without asking
-  again. A waiting screen lives only in its socket's attachment.
+  again. A waiting screen lives only in its socket's attachment
+  (`{ playerId: null, screen: { id, tokenHash, admitted } }`).
 - View: a new `WatchView` (`stage: "watch"`) in `src/shared/views.ts`, built
   by a new `projectWatchView(state, connected, now)` next to `projectView`.
   It carries only public facts: players, settings, start blockers, quests,

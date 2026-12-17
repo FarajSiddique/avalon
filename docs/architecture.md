@@ -950,7 +950,9 @@ seat that shows the table to a room of players. The host admits it.
   Admitting a fifth record forgets the oldest admitted screen that is not
   open; if all four are open it is `SCREENS_FULL`.
 - Only admitted screens count against `MAX_SCREENS` (4). A `room:watch`
-  whose token matches a stored record always resumes that screen. At most
+  whose token matches a stored record always resumes that screen, and a
+  screen has one live socket: the earlier socket with that token closes with
+  `closed`, reason `replaced`, and does not reconnect. At most
   `MAX_SCREEN_REQUESTS` (4) screens wait at once; one more replaces the oldest
   waiting screen, whose socket closes with 1013 `replaced` and asks again.
 - A big screen never acts: any other request from a screen socket is
@@ -959,7 +961,7 @@ seat that shows the table to a room of players. The host admits it.
 - Neither request counts as activity for the idle-lobby rule. A screen
   socket closing republishes (a waiting id leaves the host's list, `bigScreen`
   may turn false). A waiting screen arriving or leaving changes only the
-  host's view, so only the host's sockets are sent a new state. These host updates go at most once every `HOST_UPDATE_GAP_MS` (250 ms): a change inside the gap sets the room's alarm for the end of the gap, which sends the latest list. The room ending or expiring closes screen sockets like any
+  host's view, so only the host's sockets are sent a new state. These host updates go at most once every `HOST_UPDATE_GAP_MS` (250 ms): a change inside the gap sets the room's alarm for the end of the gap, which sends the latest list. An admitted screen opening or closing gets its own watch view and changes the seats' views only when `bigScreen` flips; those updates share the same gap, and the alarm sends every seat the latest view. The room ending or expiring closes screen sockets like any
   other.
 
 ## Client

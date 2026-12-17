@@ -1,4 +1,10 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "@playwright/test";
 import { z } from "zod";
 import { seatKey } from "../src/client/session";
 import {
@@ -243,6 +249,11 @@ test(
 
     expect(resumed).toEqual({ ...asked, admitted: true });
     expect((await lastView(second))?.stage).toBe("watch");
+    await expect.poll(() => closedWith(first)).toBe(4004);
+    expect((await frames(first)).at(-1)).toEqual({
+      type: "closed",
+      reason: "replaced",
+    });
 
     const third = await open(screens, "third", code);
     const wrong = await watch(third, `${code}.not-the-secret`);
@@ -281,8 +292,11 @@ test(
     });
 
     expect(removed.ok).toBe(true);
-    await expect.poll(() => closedWith(first)).toBe(4004);
     await expect.poll(() => closedWith(second)).toBe(4004);
+    expect((await frames(second)).at(-1)).toEqual({
+      type: "closed",
+      reason: "refused",
+    });
     await expect
       .poll(async () => (await lastView(guestSeat))?.bigScreen)
       .toBe(false);
@@ -517,4 +531,155 @@ test("a burst of screens that ask and hang up sends the host a few updates that 
     ).ok,
   ).toBe(true);
   await expect.poll(async () => (await lastView(real))?.stage).toBe("watch");
+});
+
+async function states(raw: Raw): Promise<number> {
+  return (await frames(raw)).filter((f) => f.type === "state").length;
+}
+
+async function admittedScreen(browser: Browser, code: string, hostSeat: Raw) {
+  const laptop = await newPlayer(browser);
+  const page = await rawPage(laptop.context);
+  const first = await open(page, "screen", code);
+  const asked = await watch(first);
+
+  expect(
+    (
+      await ask(hostSeat, "screen:admit", {
+        screenId: asked.screenId,
+        allow: true,
+      })
+    ).ok,
+  ).toBe(true);
+  await expect.poll(async () => (await lastView(first))?.stage).toBe("watch");
+
+  return { page, first, token: asked.token };
+}
+
+test("a second socket with the same screen token replaces the first, and the seats hear nothing", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const code = await createRoom(host.page, "Wren");
+  const guest = await newPlayer(browser);
+
+  await joinRoom(guest.page, code, "Ansel");
+  const hostSeat = await seatSocket(host.context, code, "host");
+  const guestSeat = await seatSocket(guest.context, code, "guest");
+  const { page, first, token } = await admittedScreen(browser, code, hostSeat);
+
+  await expect
+    .poll(async () => (await lastView(guestSeat))?.bigScreen)
+    .toBe(true);
+  const guestBefore = (await frames(guestSeat)).length;
+  const copies: Array<Raw> = [];
+
+  for (let i = 0; i < 5; i += 1) {
+    copies.push(await open(page, `copy-${i}`, code));
+  }
+
+  for (const copy of copies) {
+    expect((await watch(copy, token)).admitted).toBe(true);
+  }
+
+  const last = copies.at(-1);
+
+  if (!last) {
+    throw new Error("no copies");
+  }
+
+  await expect.poll(async () => (await lastView(last))?.stage).toBe("watch");
+
+  for (const earlier of [first, ...copies.slice(0, -1)]) {
+    await expect.poll(() => closedWith(earlier)).toBe(4004);
+    expect((await frames(earlier)).at(-1)).toEqual({
+      type: "closed",
+      reason: "replaced",
+    });
+  }
+
+  expect(await closedWith(last)).toBeNull();
+  expect((await frames(guestSeat)).length).toBe(guestBefore);
+  expect((await lastView(guestSeat))?.bigScreen).toBe(true);
+});
+
+test("an admitted screen that reconnects in a burst sends the seats a few updates that end on the truth", async ({
+  browser,
+}) => {
+  const host = await newPlayer(browser);
+  const code = await createRoom(host.page, "Wren");
+  const guest = await newPlayer(browser);
+
+  await joinRoom(guest.page, code, "Ansel");
+  const hostSeat = await seatSocket(host.context, code, "host");
+  const guestSeat = await seatSocket(guest.context, code, "guest");
+  const { page, first, token } = await admittedScreen(browser, code, hostSeat);
+
+  await hangUp(first);
+  await expect
+    .poll(async () => (await lastView(guestSeat))?.bigScreen)
+    .toBe(false);
+  const guestBefore = await states(guestSeat);
+  const hostBefore = await states(hostSeat);
+  const cycles = 40;
+  const burst = await page.evaluate(
+    async ({ code, token, cycles }) => {
+      const startedAt = performance.now();
+      let watched = 0;
+
+      for (let i = 0; i < cycles; i += 1) {
+        const socket = window.openAvalonRoomSocket(code);
+
+        await new Promise((resolve) => {
+          socket.addEventListener("open", resolve);
+        });
+        const view = new Promise<void>((resolve) => {
+          socket.addEventListener("message", (message) => {
+            if (String(message.data).includes('"stage":"watch"')) {
+              resolve();
+            }
+          });
+        });
+
+        socket.send(
+          JSON.stringify({ id: 1, event: "room:watch", payload: { token } }),
+        );
+        await view;
+        watched += 1;
+        await new Promise((resolve) => {
+          socket.addEventListener("close", resolve);
+          socket.close();
+        });
+      }
+
+      return { watched, elapsedMs: performance.now() - startedAt };
+    },
+    { code, token, cycles },
+  );
+
+  expect(burst.watched).toBe(cycles);
+  await expect
+    .poll(async () => (await lastView(guestSeat))?.bigScreen)
+    .toBe(false);
+  await expect
+    .poll(async () => (await lastView(hostSeat))?.bigScreen)
+    .toBe(false);
+
+  const limit = Math.ceil(burst.elapsedMs / HOST_UPDATE_GAP_MS) + 2;
+
+  for (const updates of [
+    (await states(guestSeat)) - guestBefore,
+    (await states(hostSeat)) - hostBefore,
+  ]) {
+    expect(updates).toBeLessThanOrEqual(limit);
+    expect(updates).toBeLessThan(cycles);
+  }
+
+  const back = await open(page, "back", code);
+
+  expect((await watch(back, token)).admitted).toBe(true);
+  await expect.poll(async () => (await lastView(back))?.stage).toBe("watch");
+  await expect
+    .poll(async () => (await lastView(guestSeat))?.bigScreen, { timeout: 2000 })
+    .toBe(true);
 });

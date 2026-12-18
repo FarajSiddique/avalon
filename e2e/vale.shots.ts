@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { drawFrames } from "./frames";
 import {
   closePlayers,
   field,
@@ -47,28 +48,6 @@ async function capture(page: Page, name: string, width: number) {
   });
 }
 
-async function nextFrames(page: Page, frames: number) {
-  await page.evaluate(
-    (count) =>
-      new Promise<void>((done) => {
-        let left = count;
-
-        const step = () => {
-          left -= 1;
-
-          if (left <= 0) {
-            done();
-          } else {
-            requestAnimationFrame(step);
-          }
-        };
-
-        requestAnimationFrame(step);
-      }),
-    frames,
-  );
-}
-
 for (const viewport of VIEWPORTS) {
   test.describe(`vale ${viewport.width}`, () => {
     test.use({
@@ -81,13 +60,13 @@ for (const viewport of VIEWPORTS) {
       const errors = watchErrors(page);
 
       await openLanding(page);
-      await nextFrames(page, 30);
+      await drawFrames(page, 30);
       await capture(page, "01-landing", viewport.width);
       await field(page, "Your name").fill("Wren");
       await page.getByRole("button", { name: "Create a room" }).click();
       await expect(page.getByTestId("room-code")).toHaveText(/^[A-Z]{4}$/);
       await onStage(page, "lobby");
-      await nextFrames(page, 30);
+      await drawFrames(page, 30);
       await capture(page, "02-lobby", viewport.width);
       expect(errors, "console errors").toEqual([]);
     });
@@ -110,12 +89,12 @@ for (const viewport of VIEWPORTS) {
       await field(page, "Have a room code?").fill(code);
       await page.getByRole("button", { name: "Join", exact: true }).click();
       await onStage(page, "lobby");
-      await nextFrames(page, 30);
+      await drawFrames(page, 30);
       await capture(page, "03-join-form", viewport.width);
       await field(page, "Your name").fill("Ansel");
       await page.getByRole("button", { name: "Join room" }).click();
       await expect(page.getByTestId("player")).toHaveCount(2);
-      await nextFrames(page, 30);
+      await drawFrames(page, 30);
       await capture(page, "04-joined-lobby", viewport.width);
       expect(errors, "console errors").toEqual([]);
     });

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { drawFrames } from "./frames";
 import {
   closePlayers,
   confirmAll,
@@ -39,12 +40,7 @@ async function resize(
   viewport: { width: number; height: number },
 ): Promise<void> {
   await page.setViewportSize(viewport);
-  await page.evaluate(
-    () =>
-      new Promise<void>((drawn) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => drawn()));
-      }),
-  );
+  await drawFrames(page, 2);
 }
 
 async function expectReachable(page: Page, button: Locator): Promise<void> {

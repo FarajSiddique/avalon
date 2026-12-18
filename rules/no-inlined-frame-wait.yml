@@ -1,0 +1,19 @@
+id: no-inlined-frame-wait
+language: TypeScript
+severity: error
+message: Wait for drawn frames with drawFrames or holdFrames from e2e/frames.ts.
+files:
+  - e2e/**/*.ts
+ignores:
+  - e2e/frames.ts
+rule:
+  pattern: requestAnimationFrame($$$ARGS)
+  inside:
+    stopBy: end
+    kind: call_expression
+    has:
+      kind: member_expression
+      stopBy: end
+      has:
+        kind: property_identifier
+        regex: ^evaluate$

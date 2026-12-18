@@ -22,10 +22,12 @@ export function socketSwitch(): void {
   window.addEventListener("test:cut-sockets", () => {
     state.blocked = true;
     roomSockets
-      .filter((socket) => socket.readyState <= Real.OPEN)
+      .filter((socket) => socket.readyState < Real.CLOSED)
       .forEach((socket) => cutSockets.add(socket));
     showPending();
-    [...cutSockets].forEach((socket) => socket.close());
+    [...cutSockets]
+      .filter((socket) => socket.readyState <= Real.OPEN)
+      .forEach((socket) => socket.close());
   });
   window.addEventListener("test:restore-sockets", () => {
     state.blocked = false;

@@ -1,14 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_AVATAR } from "@/shared/avatar";
-import type { ClientMessage, ServerMessage } from "@/shared/protocol";
+import {
+  CLOSE_ROOM_GONE,
+  PING,
+  PONG,
+  type ClientMessage,
+  type ServerMessage,
+} from "@/shared/protocol";
 import type { LobbyView } from "@/shared/views";
+import { UNTIL_DROP_DEADLINE_MS } from "./connection";
 import { RoomClient } from "./room-client";
 import { seatKey } from "./session";
 
 vi.mock("./sound", () => ({ play: () => {} }));
 vi.mock("./use-avatar", () => ({ loadSavedAvatar: () => null }));
 
-type Listener = (event: { data?: string }) => void;
+type Listener = (event: { data?: string; code?: number }) => void;
 
 class FakeSocket {
   static readonly CONNECTING = 0;
@@ -18,6 +25,7 @@ class FakeSocket {
   static readonly made: Array<FakeSocket> = [];
 
   readyState = FakeSocket.CONNECTING;
+  answersPings = true;
   readonly sent: Array<ClientMessage> = [];
   private readonly listeners = new Map<string, Array<Listener>>();
 
@@ -30,6 +38,16 @@ class FakeSocket {
   }
 
   send(data: string): void {
+    if (data === PING) {
+      if (this.answersPings) {
+        this.listeners
+          .get("message")
+          ?.forEach((listener) => listener({ data: PONG }));
+      }
+
+      return;
+    }
+
     const message: unknown = JSON.parse(data);
 
     if (typeof message === "object" && message !== null && "event" in message) {
@@ -47,9 +65,9 @@ class FakeSocket {
     this.listeners.get("open")?.forEach((listener) => listener({}));
   }
 
-  drop(): void {
+  drop(code?: number): void {
     this.readyState = FakeSocket.CLOSED;
-    this.listeners.get("close")?.forEach((listener) => listener({}));
+    this.listeners.get("close")?.forEach((listener) => listener({ code }));
   }
 
   deliver(message: ServerMessage): void {
@@ -154,6 +172,12 @@ describe("RoomClient joining a room", () => {
 
   it("shows the seat only once the token from the join's answer is saved", async () => {
     const socket = lastSocket();
+    const tokenWhenSeated: Array<string | undefined> = [];
+    const stopWatching = client.subscribe(() => {
+      if (client.getSnapshot().status === "seated") {
+        tokenWhenSeated.push(storage.get(seatKey(code)));
+      }
+    });
 
     client.join("Ansel");
     socket.deliver({ type: "state", view: lobby(["Wren", "Ansel"]) });
@@ -169,7 +193,9 @@ describe("RoomClient joining a room", () => {
     });
     await settle();
 
-    expect(storage.get(seatKey(code))).toBe("seat-token");
+    stopWatching();
+
+    expect(tokenWhenSeated[0]).toBe("seat-token");
     expect(client.getSnapshot().status).toBe("seated");
     expect(client.getSnapshot().view?.players.map((p) => p.name)).toEqual([
       "Wren",
@@ -244,5 +270,77 @@ describe("RoomClient joining a room", () => {
     expect(client.getSnapshot().status).toBe("needs_name");
     expect(client.getSnapshot().error?.code).toBe("OFFLINE");
     expect(storage.get(seatKey(code))).toBeUndefined();
+  });
+
+  it("abandons a join whose answer never comes on a live socket, then reconnects", async () => {
+    const socket = lastSocket();
+
+    client.join("Ansel");
+    socket.deliver({
+      type: "ack",
+      id: 999,
+      result: {
+        ok: false,
+        error: { code: "NOT_ALLOWED", message: "Not now." },
+      },
+    });
+    await vi.advanceTimersByTimeAsync(UNTIL_DROP_DEADLINE_MS - 1000);
+
+    expect(client.getSnapshot().joining).toBe(true);
+    expect(socket.readyState).toBe(FakeSocket.OPEN);
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(client.getSnapshot().joining).toBe(false);
+    expect(client.getSnapshot().status).toBe("needs_name");
+    expect(client.getSnapshot().error?.code).toBe("OFFLINE");
+    expect(socket.readyState).toBe(FakeSocket.CLOSING);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    const next = lastSocket();
+
+    expect(next).not.toBe(socket);
+
+    next.open();
+    client.join("Ansel");
+
+    expect(next.joins()).toHaveLength(1);
+    expect(client.getSnapshot().joining).toBe(true);
+  });
+
+  it("keeps the expired screen when the room closes during a join", async () => {
+    const socket = lastSocket();
+
+    client.join("Ansel");
+    socket.deliver({ type: "closed", reason: "expired" });
+    socket.drop(CLOSE_ROOM_GONE);
+    await settle();
+
+    expect(client.getSnapshot().status).toBe("closed");
+    expect(client.getSnapshot().closedReason).toBe("expired");
+    expect(client.getSnapshot().joining).toBe(false);
+    expect(storage.get(seatKey(code))).toBeUndefined();
+  });
+
+  it("reconnects as soon as the heartbeat finds the socket silent, before it reports closing", async () => {
+    const socket = lastSocket();
+
+    socket.answersPings = false;
+    await vi.advanceTimersByTimeAsync(15_000);
+    client.join("Ansel");
+    await vi.advanceTimersByTimeAsync(25_000);
+
+    expect(socket.readyState).toBe(FakeSocket.CLOSING);
+    expect(client.getSnapshot().joining).toBe(false);
+    expect(client.getSnapshot().online).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(FakeSocket.made).toHaveLength(2);
+
+    socket.drop();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(FakeSocket.made).toHaveLength(2);
   });
 });

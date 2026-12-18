@@ -115,20 +115,6 @@ esac
 
 reconfirm() {
   local changed=0 folder number info rc
-  if [ "$publish" = true ]; then
-    if ! info=$(pr_info "$PR"); then
-      echo "Could not read the state of #$PR again: keeping the earlier check"
-    elif [ "${info%% *}" != open ]; then
-      publish=false
-      changed=1
-    fi
-  fi
-  if [ "$own_closed" = true ]; then
-    if ! info=$(pr_info "$PR") || [ "${info%% *}" != closed ]; then
-      own_closed=false
-      changed=1
-    fi
-  fi
   for folder in "${stale[@]}"; do
     number=${folder#pr-}
     [ "$number" != "$PR" ] || continue
@@ -147,6 +133,23 @@ reconfirm() {
       changed=1
     fi
   done
+  if [ "$publish" = true ]; then
+    if ! info=$(pr_info "$PR"); then
+      echo "Could not read the state of #$PR right before the push: publishing nothing" >&2
+      echo "published=false" >> "${GITHUB_OUTPUT:-/dev/null}"
+      exit 1
+    fi
+    if [ "${info%% *}" != open ]; then
+      publish=false
+      changed=1
+    fi
+  fi
+  if [ "$own_closed" = true ]; then
+    if ! info=$(pr_info "$PR") || [ "${info%% *}" != closed ]; then
+      own_closed=false
+      changed=1
+    fi
+  fi
 
   return "$changed"
 }

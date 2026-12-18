@@ -16,8 +16,10 @@ import { ALL, GAME_GROUPS, GROUPS, WIDTHS } from "../e2e/evidence-map.ts";
 
 const VISUAL = /^src\/(client|components|styles|routes\/(?!api\/))/;
 const MAP_FILE = "e2e/evidence-map.ts";
+const SELECTOR = "scripts/evidence-select.mjs";
 const MAP_RESHAPED = "the map changed in a way that touches every group";
 const MAP_UNCOMPARED = "the map changed and its old version was not compared";
+const UNLISTED = "Git could not list the changed files";
 const RUNS_EVERYTHING = new Set([
   "shared by every screen",
   "not in the map",
@@ -107,6 +109,12 @@ export function selectGroups(
   edit = null,
 ) {
   const names = Object.keys(map.groups);
+  const before = (file) => (file === SELECTOR ? undefined : map.before);
+  const shared = (file) => [...map.all, ...(before(file)?.all ?? [])];
+  const globsOf = (name, file) => [
+    ...map.groups[name],
+    ...(before(file)?.groups?.[name] ?? []),
+  ];
   const why = [];
   const mapped = new Set();
   let everything = null;
@@ -119,8 +127,10 @@ export function selectGroups(
     if (file === MAP_FILE) {
       const groups = edit && !edit.everything ? edit.groups : names;
 
-      for (const name of groups) {
-        mapped.add(name);
+      if (edit) {
+        for (const name of edit.groups) {
+          mapped.add(name);
+        }
       }
 
       why.push({ file, groups, reason: mapReason(edit) });
@@ -133,14 +143,14 @@ export function selectGroups(
     }
 
     const hit = names.filter((name) =>
-      map.groups[name].some((glob) => matches(glob, file)),
+      globsOf(name, file).some((glob) => matches(glob, file)),
     );
 
     for (const name of hit) {
       mapped.add(name);
     }
 
-    if (map.all.some((glob) => matches(glob, file))) {
+    if (shared(file).some((glob) => matches(glob, file))) {
       why.push({ file, groups: names, reason: "shared by every screen" });
       everything ??= file;
       continue;
@@ -204,9 +214,11 @@ export function summarize({ groups, why, everything }) {
   }
 
   const lines = [
-    everything
-      ? `Every group ran: \`${everything}\` ${why.find((w) => w.file === everything)?.reason}.`
-      : `Groups run: ${groups.map((g) => `\`${g}\``).join(", ")}.`,
+    everything && !why.some((w) => w.file === everything)
+      ? `Every group ran: ${everything}.`
+      : everything
+        ? `Every group ran: \`${everything}\` ${why.find((w) => w.file === everything)?.reason}.`
+        : `Groups run: ${groups.map((g) => `\`${g}\``).join(", ")}.`,
     "",
     "<details><summary>Changed files that chose them</summary>",
     "",
@@ -270,26 +282,63 @@ export function changedFiles(base, cwd = process.cwd()) {
   ].toSorted((a, b) => a.localeCompare(b));
 }
 
-async function comparedMap(base) {
+const warnEveryGroup = (what, error) =>
+  console.warn(
+    `${what}, so every group runs: ${error instanceof Error ? error.message : String(error)}`,
+  );
+
+export function everyGroup(why = UNLISTED) {
+  const groups = Object.keys(GROUPS);
+
+  return { groups, direct: [], why: [], everything: why };
+}
+
+export async function selectFor(base, cwd = process.cwd()) {
+  let files;
+  let mergeBase;
+
   try {
-    return mapEdit(await mapAt(mergeBaseOf(base)), {
+    mergeBase = mergeBaseOf(base, cwd);
+    files = changedFiles(base, cwd);
+  } catch (error) {
+    warnEveryGroup(UNLISTED, error);
+
+    return everyGroup();
+  }
+
+  const head = { all: ALL, groups: GROUPS };
+
+  if (!files.includes(MAP_FILE)) {
+    return selectGroups(files, head);
+  }
+
+  try {
+    const before = await mapAt(mergeBase, cwd);
+    const edit = mapEdit(before, {
       ...(await import(new URL(`../${MAP_FILE}`, import.meta.url).href)),
     });
+
+    return selectGroups(
+      files,
+      before
+        ? { ...head, before: { all: before.ALL, groups: before.GROUPS } }
+        : head,
+      edit,
+    );
   } catch (error) {
-    console.warn(
-      `Could not compare ${MAP_FILE} with its version at the merge base, so every group runs: ${error instanceof Error ? error.message : String(error)}`,
+    warnEveryGroup(
+      `Could not compare ${MAP_FILE} with its version at the merge base`,
+      error,
     );
 
-    return null;
+    return selectGroups(files, head);
   }
 }
 
 async function main(argv) {
   const at = argv.indexOf("--base");
   const base = at === -1 ? "origin/main" : argv[at + 1];
-  const files = changedFiles(base);
-  const edit = files.includes(MAP_FILE) ? await comparedMap(base) : null;
-  const selection = selectGroups(files, { all: ALL, groups: GROUPS }, edit);
+  const selection = await selectFor(base);
   const grep = grepFor(selection.groups);
   const summary = summarize(selection);
 

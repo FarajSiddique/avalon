@@ -1,10 +1,12 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 
 const SOURCE = /\.(ts|tsx|mjs|css)$/;
 const UNIT_TEST = /\.test\.(ts|tsx|mjs)$/;
-const SPECIFIER =
-  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|@import\s+)["']([^"']+)["']/g;
+const CSS_COMMENT = /\/\*[\s\S]*?\*\//g;
+const CSS_IMPORT =
+  /@import\s+(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)|"([^"]*)"|'([^']*)')/g;
 const EXTENSIONS = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"];
 
 function walk(root, dir) {
@@ -19,7 +21,20 @@ function walk(root, dir) {
   });
 }
 
-function resolve(root, from, specifier) {
+export function specifiersIn(file, source) {
+  if (file.endsWith(".css")) {
+    return [...source.replaceAll(CSS_COMMENT, "").matchAll(CSS_IMPORT)].map(
+      (match) => match.slice(1).find((part) => part !== undefined) ?? "",
+    );
+  }
+
+  return ts
+    .preProcessFile(source, true, true)
+    .importedFiles.map((imported) => imported.fileName);
+}
+
+function resolve(root, from, written) {
+  const specifier = written.replace(/[?#].*$/, "");
   let base;
 
   if (specifier.startsWith("@/")) {
@@ -51,7 +66,7 @@ export function importGraph(root = process.cwd(), dir = "src") {
     const source = readFileSync(path.join(root, file), "utf8");
     const imports = new Set();
 
-    for (const [, specifier] of source.matchAll(SPECIFIER)) {
+    for (const specifier of specifiersIn(file, source)) {
       const target = resolve(root, file, specifier);
 
       if (target) {

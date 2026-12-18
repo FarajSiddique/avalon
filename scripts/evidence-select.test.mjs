@@ -19,7 +19,7 @@ import {
   selectGroups,
   summarize,
 } from "./evidence-select.mjs";
-import { importGraph, reachedFrom } from "./lib/import-graph.mjs";
+import { importGraph, reachedFrom, specifiersIn } from "./lib/import-graph.mjs";
 
 const MAP = { ALL, GAME_GROUPS, GROUPS, WIDTHS };
 
@@ -345,6 +345,62 @@ describe("a change to the map", () => {
     expect(picked.everything).toBe("e2e/evidence-map.ts");
   });
 
+  test("a file the base map shared with every screen still runs every group after the PR drops it", () => {
+    const head = { all: ALL, groups: GROUPS };
+    const before = { all: [...ALL, "e2e/old-helper.ts"], groups: GROUPS };
+    const edit = { groups: [], everything: false };
+
+    expect(
+      selectGroups(["e2e/evidence-map.ts", "e2e/old-helper.ts"], head, edit)
+        .groups,
+    ).toEqual([]);
+    const picked = selectGroups(
+      ["e2e/evidence-map.ts", "e2e/old-helper.ts"],
+      { ...head, before },
+      edit,
+    );
+
+    expect(picked.groups).toEqual(EVERY);
+    expect(picked.everything).toBe("e2e/old-helper.ts");
+  });
+
+  test("a file a group listed at the base still runs that group after the PR drops the glob", () => {
+    const before = {
+      all: ALL,
+      groups: { ...GROUPS, "@vale": [...GROUPS["@vale"], "e2e/old-vale.ts"] },
+    };
+    const picked = selectGroups(
+      ["e2e/old-vale.ts"],
+      { all: ALL, groups: GROUPS, before },
+      { groups: [], everything: false },
+    );
+
+    expect(picked.groups).toEqual(["@vale"]);
+    expect(picked.direct).toEqual(["@vale"]);
+  });
+
+  test("the selector stays exempt even where the base map shared it", () => {
+    const before = {
+      all: [...ALL, "scripts/evidence-select.mjs"],
+      groups: GROUPS,
+    };
+
+    expect(
+      selectGroups(
+        ["scripts/evidence-select.mjs"],
+        { all: ALL, groups: GROUPS, before },
+        { groups: [], everything: false },
+      ).groups,
+    ).toEqual([]);
+  });
+
+  test("an unknown map that runs every group marks only the groups other files map to as direct", () => {
+    const picked = selectGroups(["e2e/evidence-map.ts", "e2e/vale.shots.ts"]);
+
+    expect(picked.groups).toEqual(EVERY);
+    expect(picked.direct).toEqual(["@vale"]);
+  });
+
   test("an edit that removes a group alone runs nothing", () => {
     const picked = selectGroups(["e2e/evidence-map.ts"], undefined, {
       groups: [],
@@ -606,9 +662,15 @@ describe("mapAt", () => {
   });
 });
 
+const LAYOUTS = [
+  "src/router.tsx",
+  "src/routes/__root.tsx",
+  "src/routes/_app/route.tsx",
+];
 const LANDING_PAGE = "src/routes/_app/index.tsx";
 const ROOM_PAGE = "src/routes/_app/room.$code.tsx";
-const BOTH_PAGES = [LANDING_PAGE, ROOM_PAGE];
+const BOTH_PAGES = [...LAYOUTS, LANDING_PAGE, ROOM_PAGE];
+const ROOM_ONLY = [...LAYOUTS, ROOM_PAGE];
 
 const PAGES_SHOWN = {
   "@landing": BOTH_PAGES,
@@ -625,8 +687,8 @@ const PAGES_SHOWN = {
   "@200-figures": BOTH_PAGES,
   "@look-menu": BOTH_PAGES,
   "@vale": BOTH_PAGES,
-  "@stats": [LANDING_PAGE],
-  "@8-recovery": [ROOM_PAGE],
+  "@stats": BOTH_PAGES,
+  "@8-recovery": ROOM_ONLY,
   "@199-lighting": BOTH_PAGES,
   "@203-framing": BOTH_PAGES,
   "@7-timer": BOTH_PAGES,
@@ -636,6 +698,79 @@ const PAGES_SHOWN = {
   "@203-combined-scene": BOTH_PAGES,
   "@203-combined-motion": BOTH_PAGES,
 };
+
+describe("the import scanner", () => {
+  test("reads every module form, backtick dynamic imports and query suffixes included", () => {
+    expect(
+      specifiersIn(
+        "a.tsx",
+        [
+          'import a from "./a?url";',
+          "const b = import(`./b`);",
+          'export * from "./c";',
+          'import type { D } from "./d";',
+          'import "./e.css";',
+          'const f = await import("./f");',
+          "// import g from './g';",
+        ].join("\n"),
+      ),
+    ).toEqual(["./a?url", "./b", "./c", "./d", "./e.css", "./f"]);
+  });
+
+  test("reads every CSS @import form and skips commented ones", () => {
+    expect(
+      specifiersIn(
+        "a.css",
+        [
+          '@import "./a.css";',
+          "@import './b.css' layer(base);",
+          "@import url(./c.css);",
+          '@import url( "./d.css" ) screen;',
+          "@import url('./e.css');",
+          '/* @import "./f.css"; */',
+          '@import "tailwindcss";',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "./a.css",
+      "./b.css",
+      "./c.css",
+      "./d.css",
+      "./e.css",
+      "tailwindcss",
+    ]);
+  });
+
+  test("resolves query suffixes and CSS imports to files in the graph", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "import-graph-"));
+
+    const write = (file, text) => {
+      mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+      writeFileSync(path.join(root, file), text);
+    };
+
+    write(
+      "src/routes/root.tsx",
+      'import css from "../styles/app.css?url";\nconst m = import(`@/client/late`);\n',
+    );
+    write("src/styles/app.css", '@import url("./tokens.css");\n');
+    write("src/styles/tokens.css", "");
+    write("src/client/late.ts", "");
+
+    const graph = importGraph(root);
+
+    expect(
+      [...reachedFrom(graph, ["src/routes/root.tsx"])].toSorted((a, b) =>
+        a.localeCompare(b),
+      ),
+    ).toEqual([
+      "src/client/late.ts",
+      "src/routes/root.tsx",
+      "src/styles/app.css",
+      "src/styles/tokens.css",
+    ]);
+  });
+});
 
 describe("the client files and the screens that import them", () => {
   const graph = importGraph();
@@ -655,6 +790,8 @@ describe("the client files and the screens that import them", () => {
 
     expect(reached["@203-combined"].has("src/client/use-wide.ts")).toBe(true);
     expect(reached["@stats"].has("src/client/use-hydrated.ts")).toBe(true);
+    expect(reached["@stats"].has("src/client/room-client.ts")).toBe(true);
+    expect(reached["@8-recovery"].has("src/styles/tokens.css")).toBe(true);
   });
 
   test("a client file runs every group whose pages import it, directly or through other files", () => {
@@ -674,49 +811,104 @@ describe("the client files and the screens that import them", () => {
   });
 });
 
+function commandLine({ base, change, baseRef = "main", setup = () => {} }) {
+  const repo = mkdtempSync(path.join(tmpdir(), "evidence-cli-"));
+  const output = path.join(repo, "github-output");
+
+  const write = (files) => {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(path.join(repo, path.dirname(file)), { recursive: true });
+      writeFileSync(path.join(repo, file), text);
+    }
+  };
+
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "config", "user.email", "test@example.com");
+  git(repo, "config", "user.name", "test");
+  write(base);
+  git(repo, "add", ".");
+  git(repo, "commit", "-q", "-m", "base");
+  git(repo, "checkout", "-q", "-b", "change");
+  write(change);
+  git(repo, "add", ".");
+  git(repo, "commit", "-q", "-m", "change");
+  setup(repo);
+  writeFileSync(output, "");
+
+  const run = spawnSync(
+    process.execPath,
+    [path.resolve("scripts/evidence-select.mjs"), "--base", baseRef],
+    {
+      cwd: repo,
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_OUTPUT: output },
+    },
+  );
+
+  return { run, written: readFileSync(output, "utf8"), repo };
+}
+
 describe("the command line", () => {
-  test("a base map that cannot be loaded still writes the matrix, with every group", () => {
-    const repo = mkdtempSync(path.join(tmpdir(), "evidence-cli-"));
-    const output = path.join(repo, "github-output");
-
-    git(repo, "init", "-q", "-b", "main");
-    git(repo, "config", "user.email", "test@example.com");
-    git(repo, "config", "user.name", "test");
-    mkdirSync(path.join(repo, "e2e"));
-    writeFileSync(
-      path.join(repo, "e2e", "groups.ts"),
-      'export const NAMES = ["@a"];\n',
-    );
-    writeFileSync(
-      path.join(repo, "e2e", "evidence-map.ts"),
-      'import { NAMES } from "./groups.ts";\nexport const GROUPS = { [NAMES[0]]: ["x"] };\n',
-    );
-    git(repo, "add", ".");
-    git(repo, "commit", "-q", "-m", "base");
-    git(repo, "checkout", "-q", "-b", "change");
-    writeFileSync(
-      path.join(repo, "e2e", "evidence-map.ts"),
-      'export const GROUPS = { "@a": ["y"] };\n',
-    );
-    git(repo, "commit", "-q", "-am", "change");
-    writeFileSync(output, "");
-
-    const run = spawnSync(
-      process.execPath,
-      [path.resolve("scripts/evidence-select.mjs"), "--base", "main"],
-      {
-        cwd: repo,
-        encoding: "utf8",
-        env: { ...process.env, GITHUB_OUTPUT: output },
+  test("a base map that cannot be loaded still writes the matrix, with every group, direct only where a file maps", () => {
+    const { run, written } = commandLine({
+      base: {
+        "e2e/groups.ts": 'export const NAMES = ["@a"];\n',
+        "e2e/evidence-map.ts":
+          'import { NAMES } from "./groups.ts";\nexport const GROUPS = { [NAMES[0]]: ["x"] };\n',
       },
-    );
-    const written = readFileSync(output, "utf8");
+      change: {
+        "e2e/evidence-map.ts": 'export const GROUPS = { "@a": ["y"] };\n',
+        "e2e/vale.shots.ts": "",
+      },
+    });
 
     expect(run.status, run.stderr).toBe(0);
     expect(run.stderr).toContain("Could not compare e2e/evidence-map.ts");
     expect(written).toContain(`grep=${grepFor(EVERY)}\n`);
     expect(written).toContain(
-      `runners=${JSON.stringify(runnersFor(EVERY, EVERY))}\n`,
+      `runners=${JSON.stringify(runnersFor(EVERY, ["@vale"]))}\n`,
+    );
+  });
+
+  test("a helper dropped from the shared list and changed in the same PR runs every group", () => {
+    const { run, written } = commandLine({
+      base: {
+        "e2e/evidence-map.ts": `export const ALL = ["e2e/old-helper.ts"];\nexport const GROUPS = ${JSON.stringify(GROUPS)};\nexport const GAME_GROUPS = ${JSON.stringify(GAME_GROUPS)};\nexport const WIDTHS = ${JSON.stringify(WIDTHS)};\n`,
+        "e2e/old-helper.ts": "",
+      },
+      change: {
+        "e2e/evidence-map.ts": "",
+        "e2e/old-helper.ts": "export {};\n",
+      },
+    });
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toContain(
+      "Every group ran: `e2e/old-helper.ts` shared by every screen.",
+    );
+    expect(written).toContain(`grep=${grepFor(EVERY)}\n`);
+  });
+
+  test("a base with no history in common still writes the matrix, with every group and none direct", () => {
+    const { run, written } = commandLine({
+      base: { "README.md": "" },
+      change: { "e2e/vale.shots.ts": "" },
+      baseRef: "unrelated",
+      setup: (repo) => {
+        git(repo, "checkout", "-q", "--orphan", "unrelated");
+        git(repo, "commit", "-q", "--allow-empty", "-m", "unrelated");
+        git(repo, "checkout", "-q", "change");
+      },
+    });
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stderr).toContain("Git could not list the changed files");
+    expect(run.stdout).toContain(
+      "Every group ran: Git could not list the changed files.",
+    );
+    expect(written).toContain(`grep=${grepFor(EVERY)}\n`);
+    expect(written).toContain(
+      `runners=${JSON.stringify(runnersFor(EVERY, []))}\n`,
     );
   });
 });

@@ -125,6 +125,12 @@ export class RoomClient {
         this.heldView = null;
         this.set({ joining: false });
 
+        if (this.store.getState().status === "closed") {
+          this.tookSeat = false;
+
+          return;
+        }
+
         if (result.ok) {
           saveToken(result.data.code, result.data.token);
 

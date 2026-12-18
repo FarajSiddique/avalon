@@ -21,6 +21,8 @@ import {
   createRoom,
   joinRoom,
   newPlayer,
+  onStage,
+  players,
   resize,
   sendRequest,
   watchViews,
@@ -216,6 +218,7 @@ test(
       sent.set(guest.page, watchViews(guest.page));
       await joinRoom(guest.page, code, name);
       guests.push(guest);
+      await expect(players(guest.page)).toHaveCount(guests.length + 1);
     }
 
     await expect(startButton(host.page)).toBeDisabled();
@@ -444,6 +447,12 @@ test("host and guest see every look option at 320, 390 and 1440px", async ({
   for (const viewport of viewports) {
     for (const { page } of [host, guest]) {
       await resize(page, viewport);
+
+      if (viewport.width >= 1024) {
+        await page.reload();
+        await onStage(page, "lobby");
+      }
+
       await openPicker(page);
       await expect(picker(page)).toBeVisible();
       await expectEveryOption(page);
@@ -650,11 +659,11 @@ test("at 410x280, 320x568 and 390x844 every headwear scroll arrow press leaves k
   });
 
   await createRoom(page, "Wren");
-  await openPicker(page);
   const sheet = picker(page);
 
   for (const viewport of viewports) {
     await resize(page, viewport);
+    await openPicker(page);
     await showLookPart(sheet, "headwear");
     const row = sheet.locator('[data-scroller="headwear"]');
     const track = row.locator(".sl-look-scroll__track");
@@ -689,6 +698,9 @@ test("at 410x280, 320x568 and 390x844 every headwear scroll arrow press leaves k
         ).toBeInViewport({ ratio: 0.5 });
       }
     }
+
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await expect(sheet).toHaveCount(0);
   }
 });
 
@@ -757,11 +769,11 @@ test("on short landscape screens the look sheet docks beside the character and e
   const { page } = await newPlayer(browser, { viewport: viewports[0] });
 
   await createRoom(page, "Wren");
-  await openPicker(page);
   const sheet = picker(page);
 
   for (const viewport of viewports) {
     await resize(page, viewport);
+    await openPicker(page);
     const done = sheet.getByRole("button", { name: "Done" });
 
     await expect(done).toBeInViewport({ ratio: 1 });
@@ -819,6 +831,9 @@ test("on short landscape screens the look sheet docks beside the character and e
         ).toBeGreaterThanOrEqual(43.5);
       }
     }
+
+    await done.click();
+    await expect(sheet).toHaveCount(0);
   }
 });
 

@@ -172,8 +172,23 @@ test("lobby:avatar changes a seated guest's look; an invalid one is refused", as
     { event: "room:join", payload: { name: "Ansel", avatar: look } },
     { event: "lobby:avatar", payload: { avatar: changed } },
     { event: "lobby:avatar", payload: { avatar: { ...look, skin: "plaid" } } },
+    {
+      event: "lobby:avatar",
+      payload: { avatar: { ...look, cloak: "crimson" } },
+    },
+    {
+      event: "lobby:avatar",
+      payload: { avatar: { ...look, headwear: "crown" } },
+    },
   ]);
 
-  expect(codes).toEqual(["NOT_IN_ROOM", "OK", "OK", "INVALID_PAYLOAD"]);
+  expect(codes).toEqual([
+    "NOT_IN_ROOM",
+    "OK",
+    "OK",
+    "INVALID_PAYLOAD",
+    "INVALID_PAYLOAD",
+    "INVALID_PAYLOAD",
+  ]);
   await expect.poll(() => lastLookOf(seen, "Ansel")).toEqual(changed);
 });

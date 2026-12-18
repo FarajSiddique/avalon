@@ -40,24 +40,39 @@ function filesInOrder(tests) {
   return [...new Set(tests.map((test) => test.file))];
 }
 
-export function planShards(tests, durations, total) {
+export const keptApart = [["scene-cost.e2e.ts", "vote.e2e.ts"]];
+
+function clashes(shard, file, apart) {
+  return apart.some(
+    (pair) =>
+      pair.includes(file) &&
+      pair.some((other) => other !== file && shard.names.has(other)),
+  );
+}
+
+export function planShards(tests, durations, total, apart = keptApart) {
   const estimate = estimateFor(durations);
   const files = filesInOrder(tests);
   const shards = Array.from({ length: total }, () => ({
     seconds: 0,
     files: [],
+    names: new Set(),
   }));
   const heaviestFirst = files
     .map((file, index) => ({ file, index, seconds: estimate(file) }))
     .toSorted((a, b) => b.seconds - a.seconds || a.index - b.index);
 
   for (const entry of heaviestFirst) {
-    const lightest = shards.reduce((best, shard) =>
-      shard.seconds < best.seconds ? shard : best,
+    const allowed = shards.filter(
+      (shard) => !clashes(shard, entry.file, apart),
+    );
+    const lightest = (allowed.length ? allowed : shards).reduce(
+      (best, shard) => (shard.seconds < best.seconds ? shard : best),
     );
 
     lightest.seconds += entry.seconds;
     lightest.files.push(entry);
+    lightest.names.add(entry.file);
   }
 
   return shards.map((shard) => {

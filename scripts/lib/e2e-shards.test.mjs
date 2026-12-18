@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
   currentDurations,
   durationsFromRuns,
   estimateFor,
   fileFilter,
+  keptApart,
   listedTests,
   parseArgs,
   parseShard,
@@ -108,6 +110,47 @@ describe("planShards", () => {
     const shards = planShards(tests, durations, 4);
 
     expect(shardOf(shards, "e2e:v1")).toBe(shardOf(shards, "e2e:v2"));
+  });
+
+  test("files kept apart never share a shard, even when that shard is lightest", () => {
+    const together = planShards(tests, durations, 2, []);
+    const apart = planShards(tests, durations, 2, [
+      ["c.e2e.ts", "vote.e2e.ts"],
+    ]);
+
+    expect(shardOf(together, "e2e:c1")).toBe(shardOf(together, "e2e:v1"));
+    expect(shardOf(apart, "e2e:c1")).not.toBe(shardOf(apart, "e2e:v1"));
+    expect(planProblems(tests, apart)).toEqual([]);
+  });
+
+  test("the 10-seat scene cost and the timed vote games get their own CI shards", () => {
+    const measured = JSON.parse(
+      readFileSync(
+        new URL("../../e2e/durations.json", import.meta.url),
+        "utf8",
+      ),
+    );
+    const ciTests = Object.keys(measured).map((file) => ({
+      id: `e2e:${file}`,
+      file,
+    }));
+    const shards = planShards(ciTests, measured, 4);
+    const shardOfFile = (file) =>
+      shards.findIndex((shard) => shard.files.includes(file));
+
+    expect(keptApart).toContainEqual(["scene-cost.e2e.ts", "vote.e2e.ts"]);
+    expect(shardOfFile("scene-cost.e2e.ts")).not.toBe(
+      shardOfFile("vote.e2e.ts"),
+    );
+  });
+
+  test("one shard still runs files that are kept apart", () => {
+    const [only] = planShards(tests, durations, 1, [
+      ["c.e2e.ts", "vote.e2e.ts"],
+    ]);
+
+    expect(only.files).toContain("c.e2e.ts");
+    expect(only.files).toContain("vote.e2e.ts");
   });
 
   test("more shards than files leaves a shard empty rather than splitting one", () => {

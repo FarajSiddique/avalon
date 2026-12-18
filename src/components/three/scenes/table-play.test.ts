@@ -1,43 +1,18 @@
 import { Color, Group, Vector3 } from "three";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { frameSeconds } from "../frame-clock";
 import { Bin } from "../kit";
-import type { Palette } from "../palette";
+import { paletteFrom } from "../palette";
+import { stubCanvasGlobals } from "../test-canvas";
 import type { Seating, Standing } from "../seating";
 import type { TablePlay } from "../types";
 import { TablePlayView } from "./table-play";
 
-function fakeCanvas() {
-  const ctx = new Proxy(
-    {},
-    {
-      get: (_, key) =>
-        key === "createImageData"
-          ? (w: number, h: number) => ({
-              data: new Uint8ClampedArray(w * h * 4),
-            })
-          : () => undefined,
-      set: () => true,
-    },
-  );
-
-  return { width: 0, height: 0, getContext: () => ctx };
-}
-
 beforeAll(() => {
-  vi.stubGlobal("document", { createElement: fakeCanvas });
-  vi.stubGlobal(
-    "Path2D",
-    class {
-      constructor() {
-        return new Proxy(this, { get: () => () => undefined });
-      }
-    },
-  );
+  stubCanvasGlobals();
 });
 
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in palette: every token reads as white
-const palette = new Proxy({}, { get: () => new Color(1, 1, 1) }) as Palette;
+const palette = paletteFrom(() => new Color(1, 1, 1));
 
 function seat(id: string, x: number): Standing {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- a stand-in seat: the crown reads only where it stands

@@ -34,7 +34,7 @@ import {
 } from "./costume";
 import { isColorMaterial, isMesh, isStandardMaterial } from "./guards";
 import { Bin } from "./kit";
-import type { Palette } from "./palette";
+import { paletteFrom } from "./palette";
 import { settingLimits } from "./scene-settings";
 
 class BlankEmblems extends EmblemTextures {
@@ -43,11 +43,7 @@ class BlankEmblems extends EmblemTextures {
   }
 }
 
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in palette: every token reads as one colour
-const palette = new Proxy(
-  {},
-  { get: () => new Color(0.5, 0.4, 0.3) },
-) as Palette;
+const palette = paletteFrom(() => new Color(0.5, 0.4, 0.3));
 
 const headLimit = settingLimits.find(([key]) => key === "head");
 const HEAD_SIZES = [headLimit?.[1] ?? 1, 1, headLimit?.[2] ?? 1] as const;
@@ -74,11 +70,9 @@ function tokenHue(token: string): number {
   return hash / 997;
 }
 
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in palette: every token reads as its own colour
-const tokenPalette = new Proxy(
-  {},
-  { get: (_, token) => new Color().setHSL(tokenHue(String(token)), 0.6, 0.45) },
-) as Palette;
+const tokenPalette = paletteFrom((token) =>
+  new Color().setHSL(tokenHue(token), 0.6, 0.45),
+);
 
 function drawing(look: Avatar): string {
   const built = figure(tokenPalette, look, new NamedEmblems(new Bin()));

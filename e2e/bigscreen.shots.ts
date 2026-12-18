@@ -156,6 +156,37 @@ const HOLD = {
   ending: ENDING_OPENING.strike + ENDING_BRANCH.end,
 } as const;
 
+const FINAL_STATE_FILMED_MS = 2500;
+
+function filmFrames() {
+  let filmedUpTo = 0;
+
+  return {
+    start: async (page: Page): Promise<void> => {
+      await page.screencast.start({
+        onFrame: ({ timestamp }) => {
+          filmedUpTo = Math.max(filmedUpTo, timestamp);
+        },
+      });
+    },
+    holdFinalState: async (): Promise<void> => {
+      const shownAt = Date.now();
+
+      await expect
+        .poll(() => filmedUpTo, STAGE_TIMEOUT)
+        .toBeGreaterThanOrEqual(shownAt + FINAL_STATE_FILMED_MS);
+    },
+  };
+}
+
+async function saveFilm(page: Page, outputDir: string): Promise<void> {
+  const video = page.video();
+
+  expect(video).not.toBeNull();
+  await video?.saveAs(path.join(outputDir, "video.webm"));
+  await video?.delete();
+}
+
 const CLOCK_STEP_MS = 2000;
 const PONG_AGE_LIMIT_MS = HEARTBEAT_EVERY_MS + HEARTBEAT_GRACE_MS;
 const PONG_AGE_MARGIN_MS = 4000;
@@ -420,6 +451,7 @@ test.describe("game 1440", { tag: "@6e-watch-game" }, () => {
 
   test("reveals move on by themselves", async ({ browser }, info) => {
     test.setTimeout(600_000);
+    const film = filmFrames();
     const table = await watchGameTable(
       browser,
       {
@@ -431,96 +463,101 @@ test.describe("game 1440", { tag: "@6e-watch-game" }, () => {
         },
       },
       { ladyOfTheLake: false },
+      film.start,
     );
     const { screen, seats } = table;
 
-    await table.start();
-    await table.confirm(seats);
-    await expectStep(screen, "team_building");
-    const team = await table.propose();
-
-    await table.vote("approve");
-    await through(screen, "vote");
-    await expectStep(screen, "quest");
-    await table.play(team);
-    await through(screen, "quest");
-    await expectStep(screen, "team_building");
-    await expect(screen.getByTestId("watch-title")).toHaveText(
-      /is choosing a team of 3\.$/,
-    );
-
-    const video = screen.video();
-
-    await screen.context().close();
-    expect(video).not.toBeNull();
-    await video?.saveAs(path.join(info.outputDir, "video.webm"));
-    await video?.delete();
-  });
-
-  test("quest three before the ending", async ({ browser }, info) => {
-    test.setTimeout(600_000);
-    const table = await watchGameTable(
-      browser,
-      {
-        viewport: { width: 1440, height: 900 },
-        reducedMotion: "no-preference",
-        recordVideo: {
-          dir: info.outputPath("raw"),
-          size: { width: 1440, height: 900 },
-        },
-      },
-      { ladyOfTheLake: false },
-    );
-    const { screen, seats } = table;
-    const root = watchRoot(screen);
-
-    await table.start();
-    await table.confirm(seats);
-
-    for (let quest = 0; quest < 3; quest += 1) {
+    try {
+      await table.start();
+      await table.confirm(seats);
       await expectStep(screen, "team_building");
       const team = await table.propose();
 
       await table.vote("approve");
       await through(screen, "vote");
       await expectStep(screen, "quest");
-
-      if (quest === 2) {
-        await recordReveals(screen);
-      }
-
       await table.play(team);
-
-      if (quest < 2) {
-        await through(screen, "quest");
-      }
+      await through(screen, "quest");
+      await expectStep(screen, "team_building");
+      await expect(screen.getByTestId("watch-title")).toHaveText(
+        /is choosing a team of 3\.$/,
+      );
+      await film.holdFinalState();
+    } finally {
+      await screen.screencast.stop();
+      await screen.context().close();
     }
 
-    await expect(root).toHaveAttribute(
-      "data-big-screen-reveal",
-      "quest",
-      STAGE_TIMEOUT,
+    await saveFilm(screen, info.outputDir);
+  });
+
+  test("quest three before the ending", async ({ browser }, info) => {
+    test.setTimeout(600_000);
+    const film = filmFrames();
+    const table = await watchGameTable(
+      browser,
+      {
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: "no-preference",
+        recordVideo: {
+          dir: info.outputPath("raw"),
+          size: { width: 1440, height: 900 },
+        },
+      },
+      { ladyOfTheLake: false },
+      film.start,
     );
-    await table.assassinate();
-    await expectStep(screen, "game_over");
-    await expect(root).toHaveAttribute("data-big-screen-reveal", "quest");
-    await capture(screen, "14-quest-three-before-ending", 1440, QUICK_FRAMES);
-    await expect
-      .poll(() => reveals(screen), STAGE_TIMEOUT)
-      .toContainEqual(expect.objectContaining({ kind: "none" }));
-    const seen = await reveals(screen);
-    const [quest, ending] = seen.map((r) => r.at);
+    const { screen, seats } = table;
+    const root = watchRoot(screen);
 
-    expect(seen.map((r) => r.kind)).toEqual(["quest", "ending", "none"]);
-    expect((ending ?? 0) - (quest ?? 0)).toBeGreaterThanOrEqual(
-      BIG_SCREEN_REVEAL.quest - 100,
-    );
+    try {
+      await table.start();
+      await table.confirm(seats);
 
-    const video = screen.video();
+      for (let quest = 0; quest < 3; quest += 1) {
+        await expectStep(screen, "team_building");
+        const team = await table.propose();
 
-    await screen.context().close();
-    expect(video).not.toBeNull();
-    await video?.saveAs(path.join(info.outputDir, "video.webm"));
-    await video?.delete();
+        await table.vote("approve");
+        await through(screen, "vote");
+        await expectStep(screen, "quest");
+
+        if (quest === 2) {
+          await recordReveals(screen);
+        }
+
+        await table.play(team);
+
+        if (quest < 2) {
+          await through(screen, "quest");
+        }
+      }
+
+      await expect(root).toHaveAttribute(
+        "data-big-screen-reveal",
+        "quest",
+        STAGE_TIMEOUT,
+      );
+      await table.assassinate();
+      await expectStep(screen, "game_over");
+      await expect(root).toHaveAttribute("data-big-screen-reveal", "quest");
+      await capture(screen, "14-quest-three-before-ending", 1440, QUICK_FRAMES);
+      await expect
+        .poll(() => reveals(screen), STAGE_TIMEOUT)
+        .toContainEqual(expect.objectContaining({ kind: "none" }));
+      const seen = await reveals(screen);
+      const [quest, ending] = seen.map((r) => r.at);
+
+      expect(seen.map((r) => r.kind)).toEqual(["quest", "ending", "none"]);
+      expect((ending ?? 0) - (quest ?? 0)).toBeGreaterThanOrEqual(
+        BIG_SCREEN_REVEAL.quest - 100,
+      );
+      await film.holdFinalState();
+    } finally {
+      await screen.screencast.stop();
+      await screen.context().close();
+    }
+
+    await saveFilm(screen, info.outputDir);
   });
 });

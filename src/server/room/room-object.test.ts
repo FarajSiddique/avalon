@@ -178,18 +178,25 @@ function lastView(socket: ReturnType<typeof fakeSocket>): RoomView | null {
 
 function finishedRoomWithHostAway(awayAt: number) {
   const over = finishedRoom(awayAt);
+  const host = fakeSocket("Wren");
   const present = ["Bram", "Cato", "Dov"].map(fakeSocket);
+  const everyone = [host, ...present];
+
+  host.close.mockImplementation(() => {
+    everyone.splice(everyone.indexOf(host), 1);
+  });
+
   const storage = {
     alarmAt: 0,
     saved: withPresence(
       over,
-      new Set(present.map((s) => s.playerId)),
+      new Set(everyone.map((s) => s.playerId)),
       awayAt,
     ) as unknown,
   };
   const ctx = {
     setWebSocketAutoResponse: () => {},
-    getWebSockets: () => present,
+    getWebSockets: () => everyone,
     storage: {
       get: async () => storage.saved,
       put: async (_key: string, value: unknown) => {
@@ -206,7 +213,7 @@ function finishedRoomWithHostAway(awayAt: number) {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- a fake with only the storage and sockets the room touches
   const room = new RoomObject(ctx as unknown as DurableObjectState, {} as Env);
 
-  return { over, room, present, storage };
+  return { over, room, host, present, storage };
 }
 
 describe("a finished game whose host goes away", () => {
@@ -223,9 +230,20 @@ describe("a finished game whose host goes away", () => {
   });
 
   it("hands the host to the next connected guest when the alarm fires, and that guest can go back to the lobby", async () => {
-    const { over, room, present, storage } = finishedRoomWithHostAway(awayAt);
+    const { over, room, host, present, storage } =
+      finishedRoomWithHostAway(awayAt);
 
     expect(over.game?.phase.name).toBe("game_over");
+    expect(storage.saved).toMatchObject({ hostAwaySince: null });
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- a fake socket with only an attachment and send
+    await room.webSocketClose(host as unknown as WebSocket);
+
+    expect(storage.saved).toMatchObject({
+      hostId: "Wren",
+      hostAwaySince: awayAt,
+    });
+    expect(storage.alarmAt).toBe(awayAt + HOST_AWAY_MS);
 
     vi.setSystemTime(awayAt + HOST_AWAY_MS - 1);
     await room.alarm();

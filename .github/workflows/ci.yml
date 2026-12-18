@@ -180,8 +180,10 @@ jobs:
           raw="https://raw.githubusercontent.com/$GH_REPO/ci-evidence/$dir"
           files=$(ls -1 "$IN" | grep -E '^[a-z0-9]+--[a-z0-9-]+--(390|1440)\.(jpg|gif|webm)$' | sort || true)
           [ -n "$files" ] || { echo "No evidence files"; exit 1; }
-          DIR="$dir" FILES="$files" bash "$GITHUB_WORKSPACE/scripts/evidence-branch.sh" publish
+          DIR="$dir" FILES="$files" PUBLISHED="$RUNNER_TEMP/published.txt" \
+            bash "$GITHUB_WORKSPACE/scripts/evidence-branch.sh" publish
           grep -qx 'published=true' "$GITHUB_OUTPUT" || exit 0
+          files=$(cat "$RUNNER_TEMP/published.txt")
 
           mkdir "$RUNNER_TEMP/pub" && cd "$RUNNER_TEMP/pub"
           has() { grep -qx "$1" <<< "$files"; }
@@ -192,14 +194,16 @@ jobs:
           }
           clip() {
             if has "$1--$2.gif"; then
-              echo "<a href=\"$raw/$1--$2.webm\"><img src=\"$raw/$1--$2.gif\" width=\"$4\" alt=\"$3, ${2}px, video\"></a>"
+              video="$raw/$1--$2.webm"
+              has "$1--$2.webm" || video=$ZIP
+              echo "<a href=\"$video\"><img src=\"$raw/$1--$2.gif\" width=\"$4\" alt=\"$3, ${2}px, video\"></a>"
             fi
           }
           {
             echo "<!-- avalon-evidence -->"
             echo "### Evidence for $sha7"
             echo
-            echo "The screens this pull request's files affect, from \`pnpm screenshots\` at 390px and 1440px. Each GIF is the start of that run: click it for the full video. Fallback: [every file in the run's artifacts]($ZIP) (GitHub sign-in needed)."
+            echo "The screens this pull request's files affect, from \`pnpm screenshots\` at 390px and 1440px. Each GIF is the start of that run: click it for the full video (a video over 10 MB is not published, so its GIF links to the run's artifacts). Fallback: [every file in the run's artifacts]($ZIP) (GitHub sign-in needed)."
             echo
             echo "$SUMMARY"
             for key in $(sed -E 's/--(390|1440)\.[a-z]+$//' <<< "$files" | sort -u); do
@@ -266,13 +270,14 @@ jobs:
             printf '%s\n### Evidence for %s\n\n%s\n' "$marker" "${SHA:0:7}" "$SUMMARY" > "$BODY_FILE"
           fi
           jq -n --rawfile body "$BODY_FILE" '{body: $body}' > "$PAYLOAD"
+          ids=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id")
+          id=$(head -n 1 <<< "$ids")
           state=$(gh api "repos/$GH_REPO/pulls/$PR" --jq '.state')
           if [ "$state" != open ]; then
             echo "#$PR is $state: posting nothing"
             exit 0
           fi
-          id=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" --input "$PAYLOAD" > /dev/null
           else

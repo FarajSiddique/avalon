@@ -145,6 +145,10 @@ async function ask(raw: Raw, event: string, payload: unknown) {
   return ack.result;
 }
 
+async function heardEverythingSoFar(raw: Raw): Promise<void> {
+  expect((await ask(raw, "room:watch", {})).error?.code).toBe("NOT_ALLOWED");
+}
+
 async function watch(raw: Raw, token?: string) {
   const result = await ask(raw, "room:watch", token ? { token } : {});
 
@@ -450,6 +454,7 @@ test("a screen that asks and hangs up tells only the host", async ({
       .toEqual([]);
   }
 
+  await heardEverythingSoFar(guestSeat);
   expect(await guestStates()).toBe(guestBefore);
 });
 
@@ -585,7 +590,13 @@ test("a second socket with the same screen token replaces the first, and the sea
   await expect
     .poll(async () => (await lastView(guestSeat))?.bigScreen)
     .toBe(true);
-  const guestBefore = (await frames(guestSeat)).length;
+  await expect
+    .poll(async () => (await lastView(hostSeat))?.bigScreen)
+    .toBe(true);
+  await heardEverythingSoFar(guestSeat);
+  await heardEverythingSoFar(hostSeat);
+  const guestBefore = await states(guestSeat);
+  const hostViewBefore = await lastView(hostSeat);
   const copies: Array<Raw> = [];
 
   for (let i = 0; i < 5; i += 1) {
@@ -613,8 +624,12 @@ test("a second socket with the same screen token replaces the first, and the sea
   }
 
   expect(await closedWith(last)).toBeNull();
-  expect((await frames(guestSeat)).length).toBe(guestBefore);
+  await heardEverythingSoFar(guestSeat);
+  await heardEverythingSoFar(hostSeat);
+  expect(await states(guestSeat)).toBe(guestBefore);
+  expect(await lastView(hostSeat)).toEqual(hostViewBefore);
   expect((await lastView(guestSeat))?.bigScreen).toBe(true);
+  expect((await lastView(hostSeat))?.bigScreen).toBe(true);
 });
 
 test("an admitted screen that reconnects in a burst sends the seats a few updates that end on the truth", async ({

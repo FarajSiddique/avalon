@@ -1112,8 +1112,10 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
   software (the room needs WebGL, see the 3D gate), which is several times
   slower on a 4-vCPU runner than on a laptop, so `e2e` splits the suite into
   four parallel jobs with `pnpm test:e2e:shard N/4`. Playwright's own
-  `--shard` (with `fullyParallel`) cuts the test list, in file order, into
-  runs of equal test count, so it balances counts, not time. On runs based
+  `--shard` (with `fullyParallel`) walks the test groups in file order (a
+  test is its own group unless a `serial` suite keeps several together),
+  aiming at an equal test count per shard and putting each whole group in
+  the shard where it starts, so it balances counts, not time. On runs based
   on `main` in December 2026 the three `scene-cost` tests (about seven
   minutes between them) landed in one shard with `long-table` and
   `realtime`, and that shard ran 12 to 13.6 minutes while the others took 5
@@ -1125,9 +1127,12 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
   Whole files keep `serial` suites and shared `beforeAll` state together,
   and no test is picked by its title. Before running, it lists what the
   filters select and fails unless that is exactly the planned tests: none
-  missing, none extra, none twice, and not zero (unless `--allow-empty`). It
-  refuses options that would change or split the selection (`--shard`,
-  `--grep`, file arguments, ...). A file missing from `durations.json`
+  missing, none extra, none twice, and not zero (unless `--allow-empty`),
+  listing with exactly the arguments it then runs with. It forwards only
+  options that cannot change the selection (`--reporter`, `--workers`,
+  `--trace`, `--output` as `--name=value`, and `--headed`, `--forbid-only`,
+  `--fail-on-flaky-tests`, `--quiet`) and refuses everything else, such as
+  `--shard`, `--grep`, `--shuffle`, `--repeat-each` or a file argument. A file missing from `durations.json`
   counts as the median file. Refresh it with `pnpm e2e:durations <run id>...`
   (a few recent CI runs whose `e2e` jobs passed) when files are added or get
   slower; it refuses to write when the runs measured nothing. `--list`

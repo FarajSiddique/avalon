@@ -57,6 +57,7 @@ export interface RequestOptions {
 export class RoomConnection {
   private socket: WebSocket | null = null;
   private stopped = true;
+  private ended = false;
   private nextId = 1;
   private retryMs = RETRY_MIN_MS;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -70,7 +71,7 @@ export class RoomConnection {
   ) {}
 
   start(): void {
-    if (!this.stopped) {
+    if (!this.stopped || this.ended) {
       return;
     }
 
@@ -178,8 +179,7 @@ export class RoomConnection {
       }
 
       if (event.code === CLOSE_ROOM_GONE) {
-        this.teardown();
-        this.stopped = true;
+        this.end();
 
         return;
       }
@@ -224,10 +224,16 @@ export class RoomConnection {
 
         return;
       case "closed":
+        this.end();
         this.events.onClosed(message.reason);
 
         return;
     }
+  }
+
+  private end(): void {
+    this.ended = true;
+    this.stop();
   }
 
   private teardown(): void {

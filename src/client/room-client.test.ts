@@ -322,6 +322,66 @@ describe("RoomClient joining a room", () => {
     expect(storage.get(seatKey(code))).toBeUndefined();
   });
 
+  it("never reopens a room whose closed message came before a late socket close", async () => {
+    const socket = lastSocket();
+
+    client.join("Ansel");
+    await vi.advanceTimersByTimeAsync(UNTIL_DROP_DEADLINE_MS - 1000);
+    socket.deliver({ type: "closed", reason: "expired" });
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(FakeSocket.made).toHaveLength(1);
+    expect(client.getSnapshot().status).toBe("closed");
+    expect(client.getSnapshot().closedReason).toBe("expired");
+    expect(client.getSnapshot().joining).toBe(false);
+
+    socket.drop(CLOSE_ROOM_GONE);
+    client.subscribe(() => {})();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(FakeSocket.made).toHaveLength(1);
+    expect(client.getSnapshot().status).toBe("closed");
+  });
+
+  it("takes the resumed seat when a join races a seat token saved by another tab", async () => {
+    lastSocket().drop();
+    storage.set(seatKey(code), "other-tab-token");
+    await vi.advanceTimersByTimeAsync(1000);
+    const socket = lastSocket();
+
+    socket.open();
+    client.join("Ansel");
+    const resume = socket.sent.find(
+      (message) => message.event === "room:resume",
+    );
+
+    if (!resume) {
+      throw new Error("no resume was sent");
+    }
+
+    socket.deliver({
+      type: "ack",
+      id: resume.id,
+      result: { ok: true, data: { code, token: "other-tab-token" } },
+    });
+    socket.deliver({ type: "state", view: lobby(["Wren", "Ansel"]) });
+    socket.deliver({
+      type: "ack",
+      id: joinId(socket),
+      result: {
+        ok: false,
+        error: { code: "NAME_TAKEN", message: "That name is taken." },
+      },
+    });
+    await settle();
+
+    expect(client.getSnapshot().joining).toBe(false);
+    expect(client.getSnapshot().status).toBe("seated");
+    expect(client.getSnapshot().error).toBeNull();
+    expect(client.getSnapshot().view?.you.id).toBe("Ansel");
+    expect(storage.get(seatKey(code))).toBe("other-tab-token");
+  });
+
   it("reconnects as soon as the heartbeat finds the socket silent, before it reports closing", async () => {
     const socket = lastSocket();
 

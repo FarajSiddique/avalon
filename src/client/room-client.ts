@@ -137,6 +137,9 @@ export class RoomClient {
           if (seatedView) {
             this.onState(seatedView);
           }
+        } else if (seatedView && result.error.code !== "OFFLINE") {
+          this.tookSeat = false;
+          this.onState(seatedView);
         } else {
           const gone = result.error.code === "ROOM_NOT_FOUND";
 

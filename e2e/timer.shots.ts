@@ -1,6 +1,12 @@
 import { mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type Page,
+  type Video,
+} from "@playwright/test";
 import { REVEAL_GRACE_MS, type TurnTimer } from "../src/shared/constants";
 import type { GameView, PlayerId, TurnTimeout } from "../src/shared/views";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
@@ -269,6 +275,24 @@ type StandIns = ReturnType<typeof timeoutStandIns>;
 
 const pongs = new WeakMap<Page, () => void>();
 const shownViews = new WeakMap<Page, GameView>();
+const pinnedViews = new WeakSet<Page>();
+const realTimeouts = new WeakMap<Page, Array<TurnTimeout>>();
+
+function expectNoRealTimeout(page: Page): void {
+  const seen = realTimeouts.get(page);
+
+  if (seen) {
+    throw new Error(
+      `A real turn timeout reached the page before its view was pinned: ${JSON.stringify(seen)}`,
+    );
+  }
+}
+
+async function pinView(page: Page): Promise<void> {
+  expectNoRealTimeout(page);
+  pinnedViews.add(page);
+  await pauseSoon(page);
+}
 
 function shownOn(page: Page) {
   const view = shownViews.get(page);
@@ -304,6 +328,14 @@ async function shaped(page: Page, standIns: StandIns): Promise<void> {
         return;
       }
 
+      if (pinnedViews.has(page)) {
+        return;
+      }
+
+      if (parsed.view.timeouts.length > 0) {
+        realTimeouts.set(page, parsed.view.timeouts);
+      }
+
       const view = standIns.reshape(parsed.view);
 
       if (view) {
@@ -327,6 +359,7 @@ function capturesFor(viewport: Viewport) {
   const still = capturer(viewport.width, true);
 
   return async (page: Page, name: string) => {
+    expectNoRealTimeout(page);
     await still(page, name);
     await full(page, name);
   };
@@ -557,16 +590,24 @@ async function dismissRevealOn(page: Page): Promise<void> {
   const round = page.getByRole("region", { name: "The round" });
 
   for (let step = 0; step < 4; step += 1) {
-    const reveal = page.locator("[data-vote-reveal], [data-quest-reveal]");
+    const reveal = page
+      .locator("[data-vote-reveal], [data-quest-reveal]")
+      .first();
 
     if ((await reveal.count()) === 0) {
       return;
     }
 
+    const kind = await reveal.evaluate((element) =>
+      element.hasAttribute("data-vote-reveal")
+        ? "[data-vote-reveal]"
+        : "[data-quest-reveal]",
+    );
+
     await round
       .getByRole("button", { name: "Continue", exact: true })
       .click(STAGE_TIMEOUT);
-    await page.waitForTimeout(300);
+    await expect(page.locator(kind)).toHaveCount(0, STAGE_TIMEOUT);
   }
 }
 
@@ -596,6 +637,7 @@ for (const viewport of VIEWPORTS) {
         const page = await seat.context.newPage();
 
         await shaped(page, standIns);
+        await page.clock.install();
         await page.goto(`/room/${t.code}`);
         await onStage(page);
         await expect(
@@ -650,6 +692,8 @@ for (const viewport of VIEWPORTS) {
 
         await expect(line).toContainText("at random", { timeout: 1000 });
       }).toPass(STAGE_TIMEOUT);
+      await pinView(watcherPage);
+      await expect(line).toContainText("at random");
       await capture(watcherPage, "timer-lady-random");
     });
 
@@ -840,7 +884,11 @@ for (const viewport of VIEWPORTS) {
       await expect(
         watch.locator("[data-quest-reveal] [data-score]"),
       ).toBeVisible(TIMEOUT_WAIT);
-      await watch.waitForTimeout(1500);
+      await expect(watch.locator("[data-quest-reveal]")).toHaveAttribute(
+        "data-motion",
+        "still",
+        TIMEOUT_WAIT,
+      );
       await capture(watch, "timer-notice-quest");
 
       await phase("team_building");
@@ -859,6 +907,10 @@ for (const viewport of VIEWPORTS) {
         TIMEOUT_WAIT,
       );
       await expect(watch.locator("[data-timeout-notice='lead']")).toBeVisible();
+
+      for (const page of [mate, watch]) {
+        await pinView(page);
+      }
 
       const passedOn = async (page: Page) => {
         expect(shownOn(page)).toEqual({
@@ -957,6 +1009,7 @@ for (const viewport of VIEWPORTS) {
           TIMEOUT_WAIT,
         );
         await expect(page.locator("[data-verdict-line]")).toBeVisible();
+        await pinView(page);
       }
 
       await capture(slow, "timer-fifth-rejection-you");
@@ -994,32 +1047,40 @@ test.describe(`timer clips ${PHONE.width}`, { tag: "@7-timer" }, () => {
         reducedMotion: "no-preference",
         recordVideo: { dir: test.info().outputPath("video"), size: PHONE },
       });
-      const page = await filmed.newPage();
       let filmedUpTo = 0;
+      let video: Video | null = null;
 
-      await page.screencast.start({
-        onFrame: ({ timestamp }) => {
-          filmedUpTo = Math.max(filmedUpTo, timestamp);
-        },
-      });
-      await shaped(page, standIns);
-      await page.goto(`/room/${code}`);
-      await onStage(page, "table");
-      await until(page, async () => {
-        await expect(
-          page.getByRole("timer").first().locator("[data-timer-clock]"),
-        ).toHaveText(/^0+:00$/, TIMEOUT_WAIT);
-        await timesOut();
-      });
-      const shownAt = Date.now();
+      try {
+        const page = await filmed.newPage();
 
-      await expect
-        .poll(() => filmedUpTo, TIMEOUT_WAIT)
-        .toBeGreaterThanOrEqual(shownAt + NOTICE_HOLD_MS);
-      await page.screencast.stop();
-      const video = page.video();
+        video = page.video();
+        await page.screencast.start({
+          onFrame: ({ timestamp }) => {
+            filmedUpTo = Math.max(filmedUpTo, timestamp);
+          },
+        });
 
-      await filmed.close();
+        try {
+          await shaped(page, standIns);
+          await page.goto(`/room/${code}`);
+          await onStage(page, "table");
+          await until(page, async () => {
+            await expect(
+              page.getByRole("timer").first().locator("[data-timer-clock]"),
+            ).toHaveText(/^0+:00$/, TIMEOUT_WAIT);
+            await timesOut();
+          });
+          const shownAt = Date.now();
+
+          await expect
+            .poll(() => filmedUpTo, TIMEOUT_WAIT)
+            .toBeGreaterThanOrEqual(shownAt + NOTICE_HOLD_MS);
+        } finally {
+          await page.screencast.stop();
+        }
+      } finally {
+        await filmed.close();
+      }
 
       if (video) {
         mkdirSync(CLIPS, { recursive: true });

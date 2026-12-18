@@ -125,21 +125,21 @@ export function fileFilter(rootDir, file) {
 
 const ownFlags = new Set(["--list", "--allow-empty"]);
 
-const selectionFlags = new Set([
-  "--config",
-  "--grep",
-  "--grep-invert",
-  "--last-failed",
-  "--list",
-  "--only-changed",
-  "--project",
-  "--shard",
-  "--test-list",
-  "--test-list-invert",
-  "--ui",
-  "-c",
-  "-g",
+const valueOptions = new Set([
+  "--output",
+  "--reporter",
+  "--trace",
+  "--workers",
 ]);
+
+const switchOptions = new Set([
+  "--fail-on-flaky-tests",
+  "--forbid-only",
+  "--headed",
+  "--quiet",
+]);
+
+export const forwardable = [...valueOptions, ...switchOptions].sort();
 
 export function parseArgs(args) {
   const forwarded = [];
@@ -155,13 +155,26 @@ export function parseArgs(args) {
       );
     }
 
-    const name = arg.split("=")[0];
+    const separator = arg.indexOf("=");
+    const name = separator === -1 ? arg : arg.slice(0, separator);
 
-    if (selectionFlags.has(name)) {
-      throw new Error(`${name} would change which tests the shard runs`);
+    if (valueOptions.has(name)) {
+      if (separator === -1 || separator === arg.length - 1) {
+        throw new Error(`${name} takes its value as ${name}=value`);
+      }
+
+      forwarded.push(arg);
+      continue;
     }
 
-    forwarded.push(arg);
+    if (switchOptions.has(arg)) {
+      forwarded.push(arg);
+      continue;
+    }
+
+    throw new Error(
+      `${arg}: the shard forwards only ${forwardable.join(", ")} (values as --name=value)`,
+    );
   }
 
   return {

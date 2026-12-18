@@ -166,12 +166,40 @@ describe("fileFilter", () => {
 
 describe("parseArgs", () => {
   test("forwards options that do not change the selection", () => {
-    expect(parseArgs(["--workers=2", "--reporter=list", "--list"])).toEqual({
+    expect(
+      parseArgs([
+        "--workers=2",
+        "--reporter=list",
+        "--trace=on",
+        "--output=out",
+        "--headed",
+        "--forbid-only",
+        "--fail-on-flaky-tests",
+        "--quiet",
+        "--list",
+      ]),
+    ).toEqual({
       list: true,
       allowEmpty: false,
-      forwarded: ["--workers=2", "--reporter=list"],
+      forwarded: [
+        "--workers=2",
+        "--reporter=list",
+        "--trace=on",
+        "--output=out",
+        "--headed",
+        "--forbid-only",
+        "--fail-on-flaky-tests",
+        "--quiet",
+      ],
     });
   });
+
+  test.each(["--workers", "--reporter", "--workers=", "--trace"])(
+    "wants %s with an explicit =value",
+    (arg) => {
+      expect(() => parseArgs([arg, "2"])).toThrow(/=value/);
+    },
+  );
 
   test("reads --allow-empty as its own", () => {
     expect(parseArgs(["--allow-empty"]).allowEmpty).toBe(true);
@@ -186,6 +214,17 @@ describe("parseArgs", () => {
     "--project=screenshots",
     "--last-failed",
     "--only-changed",
+    "--shuffle",
+    "--shuffle=42",
+    "--repeat-each=2",
+    "-Gcontext-loss",
+    "-j2",
+    "--retries=1",
+    "--timeout=0",
+    "--max-failures=1",
+    "-x",
+    "--headed=true",
+    "--update-snapshots",
     "vote.e2e.ts",
     "2",
   ])("refuses %s", (arg) => {

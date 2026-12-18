@@ -17,11 +17,11 @@ const { current, total } = parseShard(shardArg);
 const { list, allowEmpty, forwarded } = parseArgs(rest);
 const playwright = ["exec", "playwright", "test", "--project=e2e"];
 
-function listReport(filters) {
+function listReport(args) {
   return JSON.parse(
     execFileSync(
       "pnpm",
-      [...playwright, "--list", "--reporter=json", ...filters],
+      [...playwright, ...args, "--list", "--reporter=json"],
       { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
     ),
   );
@@ -74,19 +74,20 @@ if (shard.tests.length === 0) {
   fail("no tests planned (pass --allow-empty if that is expected)");
 }
 
-const filters = shard.files.map((file) =>
-  fileFilter(full.config.rootDir, file),
-);
+const runArgs = [
+  ...forwarded,
+  ...shard.files.map((file) => fileFilter(full.config.rootDir, file)),
+];
 const selected = selectionProblems(
   shard.tests,
-  listedTests(listReport(filters)),
+  listedTests(listReport(runArgs)),
 );
 
 if (selected.length) {
   fail(`the files select other tests than planned:\n${selected.join("\n")}`);
 }
 
-const run = spawnSync("pnpm", [...playwright, ...forwarded, ...filters], {
+const run = spawnSync("pnpm", [...playwright, ...runArgs], {
   stdio: "inherit",
 });
 

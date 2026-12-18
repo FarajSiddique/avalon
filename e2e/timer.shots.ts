@@ -276,6 +276,8 @@ type StandIns = ReturnType<typeof timeoutStandIns>;
 const pongs = new WeakMap<Page, () => void>();
 const shownViews = new WeakMap<Page, GameView>();
 const pinnedViews = new WeakSet<Page>();
+const heldStates = new WeakMap<Page, StateMessage>();
+const forwarders = new WeakMap<Page, (message: StateMessage) => void>();
 const realTimeouts = new WeakMap<Page, Array<TurnTimeout>>();
 
 function expectNoRealTimeout(page: Page): void {
@@ -296,6 +298,19 @@ function keepView(page: Page): void {
 async function pinView(page: Page): Promise<void> {
   keepView(page);
   await pauseSoon(page);
+}
+
+async function releaseView(page: Page): Promise<void> {
+  pinnedViews.delete(page);
+  const held = heldStates.get(page);
+
+  heldStates.delete(page);
+
+  if (held) {
+    forwarders.get(page)?.(held);
+  }
+
+  await page.clock.resume();
 }
 
 async function endingPlayed(page: Page): Promise<void> {
@@ -323,7 +338,21 @@ async function shaped(page: Page, standIns: StandIns): Promise<void> {
   await page.routeWebSocket(/\/api\/socket\//, (socket) => {
     const server = socket.connectToServer();
 
+    const forward = (message: StateMessage) => {
+      if (message.view.timeouts.length > 0) {
+        realTimeouts.set(page, message.view.timeouts);
+      }
+
+      const view = standIns.reshape(message.view);
+
+      if (view) {
+        shownViews.set(page, view);
+        socket.send(JSON.stringify({ ...message, view }));
+      }
+    };
+
     pongs.set(page, () => socket.send("pong"));
+    forwarders.set(page, forward);
     socket.onMessage((message) => server.send(message));
     server.onMessage((message) => {
       const text = String(message);
@@ -343,19 +372,12 @@ async function shaped(page: Page, standIns: StandIns): Promise<void> {
       }
 
       if (pinnedViews.has(page)) {
+        heldStates.set(page, parsed);
+
         return;
       }
 
-      if (parsed.view.timeouts.length > 0) {
-        realTimeouts.set(page, parsed.view.timeouts);
-      }
-
-      const view = standIns.reshape(parsed.view);
-
-      if (view) {
-        shownViews.set(page, view);
-        socket.send(JSON.stringify({ ...parsed, view }));
-      }
+      forward(parsed);
     });
   });
 }
@@ -706,10 +728,9 @@ for (const viewport of VIEWPORTS) {
           });
         }).toPass(STAGE_TIMEOUT);
         await expect(page.getByRole("timer").first()).toBeVisible();
+        keepView(page);
       }
 
-      await capture(holderPage, "timer-lady-holder");
-      await capture(watcherPage, "timer-lady-other");
       const [target] = await t.eligible();
 
       if (!target) {
@@ -727,6 +748,14 @@ for (const viewport of VIEWPORTS) {
       );
       await t.act(holder, { type: "lady_examine", targetId: target.id });
       await t.phase("team_building");
+
+      for (const page of [holderPage, watcherPage]) {
+        await pinView(page);
+      }
+
+      await capture(holderPage, "timer-lady-holder");
+      await capture(watcherPage, "timer-lady-other");
+      await releaseView(watcherPage);
 
       const line = watcherPage.locator("[data-lady-line]");
 

@@ -19,9 +19,10 @@ export interface ConnectionEvents {
   onClosed: (reason: RoomClosedReason) => void;
 }
 
+export const HEARTBEAT_EVERY_MS = 20_000;
+export const HEARTBEAT_GRACE_MS = 8000;
+
 const REQUEST_TIMEOUT_MS = 8000;
-const HEARTBEAT_EVERY_MS = 20_000;
-const HEARTBEAT_GRACE_MS = 8000;
 const RETRY_MIN_MS = 400;
 const RETRY_MAX_MS = 8000;
 

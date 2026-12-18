@@ -7,7 +7,11 @@ import {
   ENDING_BRANCH,
   ENDING_OPENING,
 } from "../src/components/table/timelines";
-import { PING, PONG, SOCKET_PATH } from "../src/shared/protocol";
+import {
+  HEARTBEAT_EVERY_MS,
+  HEARTBEAT_GRACE_MS,
+} from "../src/client/connection";
+import { PONG, SOCKET_PATH } from "../src/shared/protocol";
 import { closePlayers, holdSeat, STAGE_TIMEOUT } from "./room-helpers";
 import { expectSceneBudget } from "./scene-budget";
 import { expectStep, watchGameTable, watchRoot } from "./watch-game-table";
@@ -153,23 +157,19 @@ const HOLD = {
 } as const;
 
 const CLOCK_STEP_MS = 2000;
+const PONG_AGE_LIMIT_MS = HEARTBEAT_EVERY_MS + HEARTBEAT_GRACE_MS;
+const PONG_AGE_MARGIN_MS = 4000;
+const PONG_AGE_BEFORE_STEP_MS =
+  PONG_AGE_LIMIT_MS - PONG_AGE_MARGIN_MS - CLOCK_STEP_MS;
 
 interface RoomSocketWords {
-  ping: string;
   pong: string;
   path: string;
 }
 
 function watchRoomSocket(words: RoomSocketWords): void {
   const Real = window.WebSocket;
-  const seen = { made: 0, pingsInFlight: 0 };
-
-  const show = () => {
-    const root = document.documentElement;
-
-    root.dataset.roomSockets = String(seen.made);
-    root.dataset.pingsInFlight = String(seen.pingsInFlight);
-  };
+  let made = 0;
 
   window.WebSocket = class extends Real {
     constructor(url: string | URL, protocols?: string | Array<string>) {
@@ -179,47 +179,92 @@ function watchRoomSocket(words: RoomSocketWords): void {
         return;
       }
 
-      seen.made += 1;
-      seen.pingsInFlight = 0;
-      show();
-      this.addEventListener("message", (event) => {
-        if (event.data === words.pong) {
-          seen.pingsInFlight = 0;
-          show();
-        }
-      });
-    }
+      made += 1;
+      document.documentElement.dataset.roomSockets = String(made);
 
-    override send(data: string): void {
-      if (data === words.ping) {
-        seen.pingsInFlight += 1;
-        show();
+      if (made > 1) {
+        return;
       }
 
-      super.send(data);
+      document.documentElement.dataset.firstSocket = "connecting";
+      this.addEventListener("open", () => {
+        document.documentElement.dataset.firstSocket = "open";
+        document.documentElement.dataset.firstSocketHeardAt = String(
+          Date.now(),
+        );
+      });
+      this.addEventListener("message", (event) => {
+        if (event.data === words.pong) {
+          document.documentElement.dataset.firstSocketHeardAt = String(
+            Date.now(),
+          );
+        }
+      });
+      this.addEventListener("close", () => {
+        document.documentElement.dataset.firstSocket = "closed";
+      });
     }
   };
 }
 
 async function installClock(page: Page): Promise<void> {
-  await page.addInitScript(watchRoomSocket, {
-    ping: PING,
-    pong: PONG,
-    path: SOCKET_PATH,
-  });
+  await page.addInitScript(watchRoomSocket, { pong: PONG, path: SOCKET_PATH });
   await page.clock.install();
 }
 
-async function expectOneRoomSocket(page: Page): Promise<void> {
-  await expect(page.locator("html")).toHaveAttribute("data-room-sockets", "1");
+async function firstRoomSocket(page: Page) {
+  return page.evaluate(() => {
+    const { roomSockets, firstSocket } = document.documentElement.dataset;
+
+    return { roomSockets, firstSocket };
+  });
+}
+
+async function expectFirstRoomSocketOpen(page: Page): Promise<void> {
+  expect(await firstRoomSocket(page)).toEqual({
+    roomSockets: "1",
+    firstSocket: "open",
+  });
+}
+
+async function pongAgeOnceFresh(page: Page): Promise<number> {
+  const waited = await page.waitForFunction(
+    (fresh) => {
+      const { firstSocket, firstSocketHeardAt } =
+        document.documentElement.dataset;
+
+      if (firstSocket === "closed") {
+        return { closed: true, age: 0 };
+      }
+
+      const age = Date.now() - Number(firstSocketHeardAt);
+
+      return firstSocket === "open" && age <= fresh
+        ? { closed: false, age }
+        : false;
+    },
+    PONG_AGE_BEFORE_STEP_MS,
+    { polling: 100, ...STAGE_TIMEOUT },
+  );
+  const fresh = await waited.jsonValue();
+
+  if (!fresh || fresh.closed) {
+    throw new Error("The first room socket closed during a reveal hold.");
+  }
+
+  return fresh.age;
 }
 
 async function skipHold(page: Page, kind: keyof typeof HOLD) {
-  const html = page.locator("html");
-
   for (let left = HOLD[kind]; left > 0; left -= CLOCK_STEP_MS) {
-    await expect(html).not.toHaveAttribute("data-pings-in-flight", /[1-9]/);
-    await page.clock.fastForward(Math.min(CLOCK_STEP_MS, left));
+    const step = Math.min(CLOCK_STEP_MS, left);
+    const age = await pongAgeOnceFresh(page);
+
+    expect(
+      age + step,
+      "pong age the heartbeat can measure after this step",
+    ).toBeLessThanOrEqual(PONG_AGE_LIMIT_MS - PONG_AGE_MARGIN_MS);
+    await page.clock.fastForward(step);
   }
 
   await expect(watchRoot(page)).not.toHaveAttribute("data-big-screen-reveal");
@@ -335,7 +380,7 @@ for (const size of SCREENS) {
       await skipThrough(screen, "ending");
       await expect(screen.locator("[data-roles]")).toBeVisible();
       await capture(screen, "12-game-over-roles", width);
-      await expectOneRoomSocket(screen);
+      await expectFirstRoomSocketOpen(screen);
     });
   });
 }
@@ -370,7 +415,7 @@ test.describe("game 1440", { tag: "@6e-watch-game" }, () => {
     await expect(notice).toBeVisible(LEAD_TIMEOUT);
     await expect(notice).toContainText("That was the fifth rejection.");
     await capture(screen, "13-fifth-rejection-lead-timed-out", 1440);
-    await expectOneRoomSocket(screen);
+    await expectFirstRoomSocketOpen(screen);
   });
 
   test("reveals move on by themselves", async ({ browser }, info) => {

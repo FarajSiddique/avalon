@@ -44,6 +44,7 @@ const TURN_SECONDS = 120;
 const QUEST_SECONDS = 18;
 const NOTICE_SECONDS = 60;
 const CLIP_SECONDS = 30;
+const NOTICE_HOLD_MS = 2500;
 const SERVER_SECONDS = { 30: 90, 60: 120 } as const;
 
 type Viewport = (typeof VIEWPORTS)[number];
@@ -994,7 +995,13 @@ test.describe(`timer clips ${PHONE.width}`, { tag: "@7-timer" }, () => {
         recordVideo: { dir: test.info().outputPath("video"), size: PHONE },
       });
       const page = await filmed.newPage();
+      let filmedUpTo = 0;
 
+      await page.screencast.start({
+        onFrame: ({ timestamp }) => {
+          filmedUpTo = Math.max(filmedUpTo, timestamp);
+        },
+      });
       await shaped(page, standIns);
       await page.goto(`/room/${code}`);
       await onStage(page, "table");
@@ -1004,7 +1011,12 @@ test.describe(`timer clips ${PHONE.width}`, { tag: "@7-timer" }, () => {
         ).toHaveText(/^0+:00$/, TIMEOUT_WAIT);
         await timesOut();
       });
-      await page.waitForTimeout(2500);
+      const shownAt = Date.now();
+
+      await expect
+        .poll(() => filmedUpTo, TIMEOUT_WAIT)
+        .toBeGreaterThanOrEqual(shownAt + NOTICE_HOLD_MS);
+      await page.screencast.stop();
       const video = page.video();
 
       await filmed.close();

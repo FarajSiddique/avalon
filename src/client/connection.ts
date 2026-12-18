@@ -20,6 +20,8 @@ export interface ConnectionEvents {
 }
 
 const REQUEST_TIMEOUT_MS = 8000;
+
+export const UNTIL_DROP_DEADLINE_MS = 30_000;
 const HEARTBEAT_EVERY_MS = 20_000;
 const HEARTBEAT_GRACE_MS = 8000;
 const RETRY_MIN_MS = 400;
@@ -108,7 +110,11 @@ export class RoomConnection {
 
     return new Promise((resolve) => {
       const timer = options.untilDrop
-        ? null
+        ? setTimeout(() => {
+            if (this.socket === socket) {
+              this.retire();
+            }
+          }, UNTIL_DROP_DEADLINE_MS)
         : setTimeout(() => {
             this.pending.delete(id);
             resolve(offline);
@@ -171,21 +177,26 @@ export class RoomConnection {
         return;
       }
 
-      this.teardown();
-
-      if (this.stopped) {
-        return;
-      }
-
       if (event.code === CLOSE_ROOM_GONE) {
+        this.teardown();
         this.stopped = true;
 
         return;
       }
 
-      this.events.onDrop();
-      this.scheduleRetry();
+      this.retire();
     });
+  }
+
+  private retire(): void {
+    this.teardown();
+
+    if (this.stopped) {
+      return;
+    }
+
+    this.events.onDrop();
+    this.scheduleRetry();
   }
 
   private receive(message: ServerMessage): void {
@@ -265,7 +276,7 @@ export class RoomConnection {
     }
 
     if (Date.now() - this.lastPong > HEARTBEAT_EVERY_MS + HEARTBEAT_GRACE_MS) {
-      socket.close();
+      this.retire();
 
       return;
     }

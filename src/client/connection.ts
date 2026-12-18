@@ -286,7 +286,7 @@ export class RoomConnection {
 
     this.wentOffline = false;
 
-    if (handshakeFromBeforeOutage && !this.stopped && !document.hidden) {
+    if (handshakeFromBeforeOutage && !this.stopped) {
       this.teardown();
     }
 

@@ -37,13 +37,19 @@ class FakeSocket {
 
 function fakeBrowser() {
   const windowListeners = new Map<string, Set<() => void>>();
+  const visibilityListeners = new Set<() => void>();
+  const fakeDocument = {
+    hidden: false,
+    addEventListener: (_type: string, fn: () => void) => {
+      visibilityListeners.add(fn);
+    },
+    removeEventListener: (_type: string, fn: () => void) => {
+      visibilityListeners.delete(fn);
+    },
+  };
 
   vi.stubGlobal("WebSocket", FakeSocket);
-  vi.stubGlobal("document", {
-    hidden: false,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  });
+  vi.stubGlobal("document", fakeDocument);
   vi.stubGlobal("window", {
     location: { protocol: "http:", host: "localhost" },
     addEventListener: (type: string, fn: () => void) => {
@@ -60,6 +66,10 @@ function fakeBrowser() {
   return {
     fire(type: "online" | "offline") {
       windowListeners.get(type)?.forEach((fn) => fn());
+    },
+    setHidden(hidden: boolean) {
+      fakeDocument.hidden = hidden;
+      visibilityListeners.forEach((fn) => fn());
     },
   };
 }
@@ -114,6 +124,30 @@ describe("RoomConnection when the network returns", () => {
     expect(FakeSocket.made).toHaveLength(2);
     vi.advanceTimersByTime(60_000);
     expect(FakeSocket.made).toHaveLength(2);
+  });
+
+  it("retires a stale handshake while hidden and reconnects once the player returns", () => {
+    const browser = fakeBrowser();
+
+    connection = new RoomConnection("ABCD", events);
+    connection.start();
+    const stale = lastSocket();
+
+    browser.setHidden(true);
+    browser.fire("offline");
+    browser.fire("online");
+
+    expect(stale.closeCalls).toBe(1);
+    expect(FakeSocket.made).toHaveLength(1);
+
+    stale.emit("close");
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.made).toHaveLength(1);
+
+    browser.setHidden(false);
+
+    expect(FakeSocket.made).toHaveLength(2);
+    expect(lastSocket().readyState).toBe(FakeSocket.CONNECTING);
   });
 
   it("keeps a handshake begun after the network returned", () => {

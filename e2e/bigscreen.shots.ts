@@ -7,10 +7,6 @@ import {
   ENDING_BRANCH,
   ENDING_OPENING,
 } from "../src/components/table/timelines";
-import {
-  HEARTBEAT_EVERY_MS,
-  HEARTBEAT_GRACE_MS,
-} from "../src/client/connection";
 import { PONG, SOCKET_PATH } from "../src/shared/protocol";
 import { closePlayers, holdSeat, STAGE_TIMEOUT } from "./room-helpers";
 import { expectSceneBudget } from "./scene-budget";
@@ -188,6 +184,8 @@ async function saveFilm(page: Page, outputDir: string): Promise<void> {
 }
 
 const CLOCK_STEP_MS = 2000;
+const HEARTBEAT_EVERY_MS = 20_000;
+const HEARTBEAT_GRACE_MS = 8000;
 const PONG_AGE_LIMIT_MS = HEARTBEAT_EVERY_MS + HEARTBEAT_GRACE_MS;
 const PONG_AGE_MARGIN_MS = 4000;
 const PONG_AGE_BEFORE_STEP_MS =

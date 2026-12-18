@@ -173,6 +173,8 @@ export const GROUPS = {
   "@203-framing": [
     "e2e/framing.shots.ts",
     "e2e/game-capture.ts",
+    "src/components/landing/**",
+    "src/routes/_app/index.tsx",
     "src/components/three/scenes/table-shots.ts",
     "src/components/lobby/{lobby-screen,look-picker}.tsx",
   ],

@@ -15,14 +15,17 @@ import { pathToFileURL } from "node:url";
 import { ALL, GAME_GROUPS, GROUPS, WIDTHS } from "../e2e/evidence-map.ts";
 
 const VISUAL = /^src\/(client|components|styles|routes\/(?!api\/))/;
+const SHOTS = /^e2e\/[^/]+\.shots\.ts$/;
 const MAP_FILE = "e2e/evidence-map.ts";
 const SELECTOR = "scripts/evidence-select.mjs";
 const MAP_RESHAPED = "the map changed in a way that touches every group";
 const MAP_UNCOMPARED = "the map changed and its old version was not compared";
 const UNLISTED = "Git could not list the changed files";
+const GROUP_GONE = "its group left the map";
 const RUNS_EVERYTHING = new Set([
   "shared by every screen",
   "not in the map",
+  GROUP_GONE,
   MAP_RESHAPED,
   MAP_UNCOMPARED,
 ]);
@@ -115,6 +118,12 @@ export function selectGroups(
     ...map.groups[name],
     ...(before(file)?.groups?.[name] ?? []),
   ];
+  const goneHit = (file) =>
+    Object.entries(before(file)?.groups ?? {}).some(
+      ([name, globs]) =>
+        !Object.hasOwn(map.groups, name) &&
+        globs.some((glob) => matches(glob, file)),
+    );
   const why = [];
   const mapped = new Set();
   let everything = null;
@@ -156,9 +165,12 @@ export function selectGroups(
       continue;
     }
 
-    if (hit.length > 0) {
+    if (goneHit(file)) {
+      why.push({ file, groups: names, reason: GROUP_GONE });
+      everything ??= file;
+    } else if (hit.length > 0) {
       why.push({ file, groups: hit, reason: "mapped" });
-    } else if (VISUAL.test(file)) {
+    } else if (VISUAL.test(file) || SHOTS.test(file)) {
       why.push({ file, groups: names, reason: "not in the map" });
       everything ??= file;
     }

@@ -184,7 +184,7 @@ describe("selectGroups", () => {
         "src/components/role/role-screen.tsx",
         "src/routes/_app/index.tsx",
       ]).groups,
-    ).toEqual(["@landing", "@3a-role", "@3e-long-names"]);
+    ).toEqual(["@landing", "@3a-role", "@3e-long-names", "@203-framing"]);
   });
 });
 
@@ -401,6 +401,40 @@ describe("a change to the map", () => {
     expect(picked.direct).toEqual(["@vale"]);
   });
 
+  test("a removed group's spec, retagged and changed with its fixture, runs every group", () => {
+    const { "@8-recovery": _, ...kept } = GROUPS;
+    const edit = mapEdit(MAP, { ...MAP, GROUPS: kept });
+    const head = { all: ALL, groups: kept };
+    const picked = selectGroups(
+      [
+        "e2e/evidence-map.ts",
+        "e2e/recovery.shots.ts",
+        "src/components/table/table-fixtures.ts",
+      ],
+      { ...head, before: { all: ALL, groups: GROUPS } },
+      edit,
+    );
+
+    expect(edit).toEqual({ groups: [], everything: false });
+    expect(picked.groups).toEqual(Object.keys(kept));
+    expect(picked.everything).toBe("e2e/recovery.shots.ts");
+    expect(
+      picked.why.find((w) => w.file === "e2e/recovery.shots.ts")?.reason,
+    ).toBe("its group left the map");
+  });
+
+  test("a file only a removed group listed runs every group", () => {
+    const { "@stats": _, ...kept } = GROUPS;
+    const picked = selectGroups(
+      ["e2e/evidence-map.ts", "e2e/scene-stats.ts"],
+      { all: ALL, groups: kept, before: { all: ALL, groups: GROUPS } },
+      { groups: [], everything: false },
+    );
+
+    expect(picked.groups).toEqual(Object.keys(kept));
+    expect(picked.everything).toBe("e2e/scene-stats.ts");
+  });
+
   test("an edit that removes a group alone runs nothing", () => {
     const picked = selectGroups(["e2e/evidence-map.ts"], undefined, {
       groups: [],
@@ -438,6 +472,7 @@ function listShots(...args) {
       const groups = spec.tags.map((tag) => `@${tag}`);
 
       specs.push({
+        file: `e2e/${path.basename(spec.file)}`,
         test: `${spec.file}:${spec.line} ${spec.title}`,
         groups,
         grepTitle: ["", "screenshots", ...titles, spec.title, ...groups].join(
@@ -465,6 +500,29 @@ describe("the map and the shots tests", () => {
     expect(
       specs.filter((s) => s.groups.filter((g) => g in GROUPS).length !== 1),
     ).toEqual([]);
+  });
+
+  test("each shots spec selects every group it declares", () => {
+    const files = [...new Set(specs.map((s) => s.file))];
+    const missed = files.flatMap((file) => {
+      const chosen = new Set(selectGroups([file]).groups);
+
+      return specs
+        .filter((s) => s.file === file)
+        .flatMap((s) => s.groups)
+        .filter((g) => !chosen.has(g))
+        .map((g) => `${file} ${g}`);
+    });
+
+    expect(files).toContain("e2e/framing.shots.ts");
+    expect([...new Set(missed)]).toEqual([]);
+  });
+
+  test("a shots spec no group lists runs every group", () => {
+    const picked = selectGroups(["e2e/new-screen.shots.ts"]);
+
+    expect(picked.groups).toEqual(EVERY);
+    expect(picked.everything).toBe("e2e/new-screen.shots.ts");
   });
 
   test("every group in the map has a test", () => {
@@ -672,6 +730,8 @@ const ROOM_PAGE = "src/routes/_app/room.$code.tsx";
 const BOTH_PAGES = [...LAYOUTS, LANDING_PAGE, ROOM_PAGE];
 const ROOM_ONLY = [...LAYOUTS, ROOM_PAGE];
 
+const FILMS_LANDING = ["@landing", "@203-framing"];
+
 const PAGES_SHOWN = {
   "@landing": BOTH_PAGES,
   "@room": BOTH_PAGES,
@@ -807,6 +867,24 @@ describe("the client files and the screens that import them", () => {
     });
 
     expect(clientFiles.length).toBeGreaterThan(0);
+    expect(missed).toEqual([]);
+  });
+
+  test("a landing component runs every group that films the landing page", () => {
+    const fromLanding = reachedFrom(graph, [LANDING_PAGE]);
+    const landingFiles = [...graph.keys()].filter(
+      (file) =>
+        file.startsWith("src/components/landing/") && fromLanding.has(file),
+    );
+    const missed = landingFiles.flatMap((file) => {
+      const chosen = new Set(selectGroups([file]).groups);
+
+      return FILMS_LANDING.flatMap((g) =>
+        chosen.has(g) ? [] : [`${file} ${g}`],
+      );
+    });
+
+    expect(landingFiles).toContain("src/components/landing/start-form.tsx");
     expect(missed).toEqual([]);
   });
 });

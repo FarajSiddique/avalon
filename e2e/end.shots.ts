@@ -4,6 +4,7 @@ import {
   test,
   type Browser,
   type BrowserContext,
+  type Locator,
   type Page,
 } from "@playwright/test";
 import { z } from "zod";
@@ -20,6 +21,7 @@ import { endingView } from "../src/components/table/table-fixtures";
 import { mockedRoom, startEnding } from "./mock-room";
 import {
   closePlayers,
+  holdClock,
   newPlayer,
   onStage,
   openGamePage,
@@ -30,6 +32,90 @@ import {
 test.afterEach(closePlayers);
 
 type Viewport = (typeof VIEWPORTS)[number];
+
+const HALF_HOLD_MS = 500;
+const HOLD_PROPERTY = "--hold-progress";
+
+async function freezeHoldFillAt(button: Locator, ms: number): Promise<void> {
+  await button.evaluate(
+    (node: HTMLElement, { at, property }) => {
+      node.addEventListener("transitionrun", (event) => {
+        if (event.target !== node || event.propertyName !== property) {
+          return;
+        }
+
+        for (const animation of node.getAnimations()) {
+          if (
+            "transitionProperty" in animation &&
+            animation.transitionProperty === property
+          ) {
+            animation.pause();
+            animation.currentTime = at;
+          }
+        }
+      });
+    },
+    { at: ms, property: HOLD_PROPERTY },
+  );
+}
+
+async function settleHoldButton(button: Locator, ms: number): Promise<void> {
+  await button.evaluate(
+    (node: HTMLElement, { at, property }) => {
+      const running = () =>
+        node
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation.playState === "running");
+
+      for (let pending = running(); pending.length > 0; pending = running()) {
+        for (const animation of pending) {
+          if (
+            "transitionProperty" in animation &&
+            animation.transitionProperty === property
+          ) {
+            animation.pause();
+            animation.currentTime = at;
+          } else {
+            animation.finish();
+          }
+        }
+      }
+    },
+    { at: ms, property: HOLD_PROPERTY },
+  );
+}
+
+async function holdFill(
+  button: Locator,
+): Promise<{ progress: string; paused: boolean }> {
+  return button.evaluate(
+    (node: HTMLElement, property) => ({
+      progress: getComputedStyle(node).getPropertyValue(property),
+      paused: node
+        .getAnimations()
+        .some(
+          (animation) =>
+            "transitionProperty" in animation &&
+            animation.transitionProperty === property &&
+            animation.playState === "paused",
+        ),
+    }),
+    HOLD_PROPERTY,
+  );
+}
+
+async function finiteAnimationsRunning(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.playState === "running" &&
+            animation.effect?.getComputedTiming().endTime !== Infinity,
+        ).length,
+  );
+}
 
 const BEATS = [
   [600, "rise"],
@@ -261,18 +347,42 @@ for (const viewport of VIEWPORTS) {
       }
 
       holdBack = true;
+      await hit.clock.install();
 
       for (const capture of [still, full]) {
         if (capture === full) {
           await hit.emulateMedia({ reducedMotion: "no-preference" });
-          await hit.waitForTimeout(1200);
+          await expect.poll(() => finiteAnimationsRunning(hit)).toBe(0);
         }
 
-        await hit.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await hit.mouse.down();
-        await hit.waitForTimeout(400);
-        await capture(hit, "31-end-assassin-role-hold", async () => {});
-        await hit.mouse.up();
+        await holdClock(hit);
+
+        try {
+          await freezeHoldFillAt(name, HALF_HOLD_MS);
+          await hit.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await hit.mouse.down();
+          await expect(name).toHaveAttribute("data-holding", "", STAGE_TIMEOUT);
+          await hit.clock.fastForward(HALF_HOLD_MS);
+          await settleHoldButton(name, HALF_HOLD_MS);
+
+          if (capture === still) {
+            await expect(name).toContainText("Hold… 50%");
+          } else {
+            await expect
+              .poll(() => holdFill(name))
+              .toEqual({ progress: "50%", paused: true });
+          }
+
+          await capture(hit, "31-end-assassin-role-hold", async () => {});
+          await expect(name).toHaveAttribute("data-holding", "");
+        } finally {
+          try {
+            await hit.mouse.up();
+          } finally {
+            await hit.clock.resume();
+          }
+        }
+
         await expect(name).toBeVisible(STAGE_TIMEOUT);
         await expect(name).not.toHaveAttribute("data-holding");
       }

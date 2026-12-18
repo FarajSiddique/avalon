@@ -596,7 +596,8 @@ test("a second socket with the same screen token replaces the first, and the sea
   await heardEverythingSoFar(guestSeat);
   await heardEverythingSoFar(hostSeat);
   const guestBefore = await states(guestSeat);
-  const hostViewBefore = await lastView(hostSeat);
+  const hostFramesBefore = await frames(hostSeat);
+  const hostViewBefore = hostFramesBefore.findLast((f) => f.type === "state");
   const copies: Array<Raw> = [];
 
   for (let i = 0; i < 5; i += 1) {
@@ -627,7 +628,15 @@ test("a second socket with the same screen token replaces the first, and the sea
   await heardEverythingSoFar(guestSeat);
   await heardEverythingSoFar(hostSeat);
   expect(await states(guestSeat)).toBe(guestBefore);
-  expect(await lastView(hostSeat)).toEqual(hostViewBefore);
+
+  const hostAfter = (await frames(hostSeat))
+    .slice(hostFramesBefore.length)
+    .filter((f) => f.type === "state");
+
+  for (const frame of hostAfter) {
+    expect(frame).toEqual(hostViewBefore);
+  }
+
   expect((await lastView(guestSeat))?.bigScreen).toBe(true);
   expect((await lastView(hostSeat))?.bigScreen).toBe(true);
 });

@@ -14,7 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BODIES, CLOAKS, DEFAULT_AVATAR, HEADWEAR } from "@/shared/avatar";
 import { isMesh, isStandardMaterial } from "../guards";
 import { Bin } from "../kit";
-import type { Palette } from "../palette";
+import { paletteFrom } from "../palette";
+import { stubCanvasGlobals } from "../test-canvas";
 import {
   defaults,
   type SceneSettings,
@@ -68,8 +69,6 @@ function createElement() {
   return canvas;
 }
 
-const colours = new Map<string, Color>();
-
 function tokenColour(name: string): Color {
   let hash = 7;
 
@@ -80,20 +79,7 @@ function tokenColour(name: string): Color {
   return new Color().setHSL(hash / 1000, 0.6, 0.5);
 }
 
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in palette: each token reads as its own colour
-const palette = new Proxy(
-  {},
-  {
-    get: (_, key) => {
-      const name = String(key);
-      const found = colours.get(name) ?? tokenColour(name);
-
-      colours.set(name, found);
-
-      return found;
-    },
-  },
-) as Palette;
+const palette = paletteFrom(tokenColour);
 
 interface Disposable {
   dispose(): void;
@@ -498,23 +484,6 @@ const SEAT_ANGLES = Array.from(
 const TALLEST_STONE = 2.1;
 const HEM_CLEARANCE = 0.05;
 
-function figureCanvas() {
-  const drawing = new Proxy(
-    {},
-    {
-      get: (_, key) =>
-        key === "createImageData"
-          ? (w: number, h: number) => ({
-              data: new Uint8ClampedArray(w * h * 4),
-            })
-          : () => undefined,
-      set: () => true,
-    },
-  );
-
-  return { width: 0, height: 0, getContext: () => drawing };
-}
-
 function placedStones() {
   const ring = waystoneRing(new Bin(), palette, SEAT_ANGLES.length);
 
@@ -623,15 +592,7 @@ function furthestReach(below: number, sway: number): number {
 
 describe("the waystones around the seated figures", () => {
   beforeEach(() => {
-    vi.stubGlobal("document", { createElement: figureCanvas });
-    vi.stubGlobal(
-      "Path2D",
-      class {
-        constructor() {
-          return new Proxy(this, { get: () => () => undefined });
-        }
-      },
-    );
+    stubCanvasGlobals();
   });
 
   it("keeps every stone set into the Vale's flat play area", () => {

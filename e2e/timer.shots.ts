@@ -288,10 +288,24 @@ function expectNoRealTimeout(page: Page): void {
   }
 }
 
-async function pinView(page: Page): Promise<void> {
+function keepView(page: Page): void {
   expectNoRealTimeout(page);
   pinnedViews.add(page);
+}
+
+async function pinView(page: Page): Promise<void> {
+  keepView(page);
   await pauseSoon(page);
+}
+
+async function endingPlayed(page: Page): Promise<void> {
+  await expect(page.locator("[data-verdict]")).toHaveAttribute(
+    "data-motion",
+    "still",
+    TIMEOUT_WAIT,
+  );
+  await expect(page.locator("[data-verdict-line]")).toBeVisible();
+  await expect(page.locator("[data-roles]")).toBeVisible();
 }
 
 function shownOn(page: Page) {
@@ -358,10 +372,41 @@ function capturesFor(viewport: Viewport) {
   const full = capturer(viewport.width, false);
   const still = capturer(viewport.width, true);
 
-  return async (page: Page, name: string) => {
+  return async (
+    page: Page,
+    name: string,
+    settle?: (page: Page) => Promise<void>,
+  ) => {
     expectNoRealTimeout(page);
     await still(page, name);
-    await full(page, name);
+
+    if (!settle) {
+      await full(page, name);
+
+      return;
+    }
+
+    const switched = await page.evaluateHandle(() => {
+      const seen = { change: false };
+
+      window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener(
+        "change",
+        () => {
+          seen.change = true;
+        },
+        { once: true },
+      );
+
+      return seen;
+    });
+
+    await full(page, name, async () => {
+      await page.waitForFunction((seen) => seen.change, switched, {
+        polling: "raf",
+        ...STAGE_TIMEOUT,
+      });
+      await settle(page);
+    });
   };
 }
 
@@ -889,7 +934,13 @@ for (const viewport of VIEWPORTS) {
         "still",
         TIMEOUT_WAIT,
       );
-      await capture(watch, "timer-notice-quest");
+      await capture(watch, "timer-notice-quest", async (page) => {
+        await expect(page.locator("[data-quest-reveal]")).toHaveAttribute(
+          "data-motion",
+          "still",
+          TIMEOUT_WAIT,
+        );
+      });
 
       await phase("team_building");
 
@@ -1009,11 +1060,11 @@ for (const viewport of VIEWPORTS) {
           TIMEOUT_WAIT,
         );
         await expect(page.locator("[data-verdict-line]")).toBeVisible();
-        await pinView(page);
+        keepView(page);
       }
 
-      await capture(slow, "timer-fifth-rejection-you");
-      await capture(watch, "timer-fifth-rejection");
+      await capture(slow, "timer-fifth-rejection-you", endingPlayed);
+      await capture(watch, "timer-fifth-rejection", endingPlayed);
     });
   });
 }

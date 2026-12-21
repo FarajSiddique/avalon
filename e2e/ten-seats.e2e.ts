@@ -1,10 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { drawFrames } from "./frames";
 import {
   closePlayers,
   confirmAll,
   currentView,
   openGamePage,
+  resize,
   sendRequest,
   STAGE_TIMEOUT,
   startHeldGame,
@@ -34,14 +34,6 @@ const SIZES = [
 ];
 
 const PHONE = { width: 390, height: 667 };
-
-async function resize(
-  page: Page,
-  viewport: { width: number; height: number },
-): Promise<void> {
-  await page.setViewportSize(viewport);
-  await drawFrames(page, 2);
-}
 
 async function expectReachable(page: Page, button: Locator): Promise<void> {
   await expect(button).toBeVisible();

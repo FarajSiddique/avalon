@@ -21,6 +21,9 @@ import {
   createRoom,
   joinRoom,
   newPlayer,
+  onStage,
+  players,
+  resize,
   sendRequest,
   watchViews,
   type SentView,
@@ -215,6 +218,7 @@ test(
       sent.set(guest.page, watchViews(guest.page));
       await joinRoom(guest.page, code, name);
       guests.push(guest);
+      await expect(players(guest.page)).toHaveCount(guests.length + 1);
     }
 
     await expect(startButton(host.page)).toBeDisabled();
@@ -426,21 +430,29 @@ async function expectEveryOption(page: Page) {
   expect(heights.size, "the sheet keeps its size between parts").toBe(1);
 }
 
-for (const viewport of [
-  { width: 320, height: 568 },
-  { width: 390, height: 844 },
-  { width: 1440, height: 900 },
-]) {
-  test(`host and guest see every look option at ${viewport.width}px`, async ({
-    browser,
-  }) => {
-    const host = await newPlayer(browser, { viewport });
-    const code = await createRoom(host.page, "Wren");
-    const guest = await newPlayer(browser, { viewport });
+test("host and guest see every look option at 320, 390 and 1440px", async ({
+  browser,
+}) => {
+  const viewports = [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ];
+  const host = await newPlayer(browser, { viewport: viewports[0] });
+  const code = await createRoom(host.page, "Wren");
+  const guest = await newPlayer(browser, { viewport: viewports[0] });
 
-    await joinRoom(guest.page, code, "Ansel");
+  await joinRoom(guest.page, code, "Ansel");
 
+  for (const viewport of viewports) {
     for (const { page } of [host, guest]) {
+      await resize(page, viewport);
+
+      if (viewport.width >= 1024) {
+        await page.reload();
+        await onStage(page, "lobby");
+      }
+
       await openPicker(page);
       await expect(picker(page)).toBeVisible();
       await expectEveryOption(page);
@@ -457,7 +469,10 @@ for (const viewport of [
           return body ? body.scrollHeight - body.clientHeight : -1;
         });
 
-        expect(unseen, "the whole wardrobe fits without scrolling").toBe(0);
+        expect(
+          unseen,
+          `the whole wardrobe fits without scrolling at ${viewport.width}px`,
+        ).toBe(0);
       }
 
       const portrait = await page
@@ -480,8 +495,8 @@ for (const viewport of [
       await done.click();
       await expect(picker(page)).toHaveCount(0);
     }
-  });
-}
+  }
+});
 
 test("on a phone the look sheet shows one part at a time, scrolls to Wizard and undoes one change per press", async ({
   browser,
@@ -630,23 +645,25 @@ test("on a wide screen the headwear row scrolls with its arrows and keeps Wizard
   expect(await page.evaluate(() => window.scrollX)).toBe(0);
 });
 
-for (const viewport of [
-  { width: 410, height: 280 },
-  { width: 320, height: 568 },
-  { width: 390, height: 844 },
-]) {
-  test(`at ${viewport.width}x${viewport.height} every headwear scroll arrow press leaves keyboard focus on a tile in view`, async ({
-    browser,
-  }) => {
-    const { page } = await newPlayer(browser, {
-      viewport,
-      reducedMotion: "reduce",
-    });
+test("at 410x280, 320x568 and 390x844 every headwear scroll arrow press leaves keyboard focus on a tile in view", async ({
+  browser,
+}) => {
+  const viewports = [
+    { width: 410, height: 280 },
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+  ];
+  const { page } = await newPlayer(browser, {
+    reducedMotion: "reduce",
+    viewport: viewports[0],
+  });
 
-    await createRoom(page, "Wren");
+  await createRoom(page, "Wren");
+  const sheet = picker(page);
+
+  for (const viewport of viewports) {
+    await resize(page, viewport);
     await openPicker(page);
-    const sheet = picker(page);
-
     await showLookPart(sheet, "headwear");
     const row = sheet.locator('[data-scroller="headwear"]');
     const track = row.locator(".sl-look-scroll__track");
@@ -657,7 +674,10 @@ for (const viewport of [
       start: sheet.locator(`[data-look="headwear:${HEADWEAR.at(-1)}"]`),
     };
 
-    expect(room, "the headwear row overflows").toBeGreaterThan(0);
+    expect(
+      room,
+      `the headwear row overflows at ${viewport.width}x${viewport.height}`,
+    ).toBeGreaterThan(0);
 
     for (let from = 0; from <= room; from += 6) {
       for (const side of ["end", "start"] as const) {
@@ -674,12 +694,15 @@ for (const viewport of [
         await row.locator(`.sl-look-scroll__nudge--${side}`).click();
         await expect(
           focused,
-          `the ${side} arrow from ${from}px leaves focus in view`,
+          `the ${side} arrow from ${from}px at ${viewport.width}x${viewport.height} leaves focus in view`,
         ).toBeInViewport({ ratio: 0.5 });
       }
     }
-  });
-}
+
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await expect(sheet).toHaveCount(0);
+  }
+});
 
 test("a scroll arrow moves keyboard focus to a tile it leaves in view", async ({
   browser,
@@ -733,22 +756,24 @@ test("a scroll arrow keeps focus on a tile it brings fully into view", async ({
   await expect(first).toBeInViewport({ ratio: 1 });
 });
 
-for (const viewport of [
-  { width: 390, height: 260 },
-  { width: 480, height: 300 },
-  { width: 563, height: 260 },
-  { width: 667, height: 256 },
-  { width: 844, height: 390 },
-]) {
-  test(`on a short landscape screen at ${viewport.width}x${viewport.height} the look sheet docks beside the character and every option stays tappable`, async ({
-    browser,
-  }) => {
-    const { page } = await newPlayer(browser, { viewport });
+test("on short landscape screens the look sheet docks beside the character and every option stays tappable", async ({
+  browser,
+}) => {
+  const viewports = [
+    { width: 390, height: 260 },
+    { width: 480, height: 300 },
+    { width: 563, height: 260 },
+    { width: 667, height: 256 },
+    { width: 844, height: 390 },
+  ];
+  const { page } = await newPlayer(browser, { viewport: viewports[0] });
 
-    await createRoom(page, "Wren");
+  await createRoom(page, "Wren");
+  const sheet = picker(page);
+
+  for (const viewport of viewports) {
+    await resize(page, viewport);
     await openPicker(page);
-    const sheet = picker(page);
-
     const done = sheet.getByRole("button", { name: "Done" });
 
     await expect(done).toBeInViewport({ ratio: 1 });
@@ -806,8 +831,11 @@ for (const viewport of [
         ).toBeGreaterThanOrEqual(43.5);
       }
     }
-  });
-}
+
+    await done.click();
+    await expect(sheet).toHaveCount(0);
+  }
+});
 
 test("the look picker works from the keyboard and hands focus back", async ({
   browser,

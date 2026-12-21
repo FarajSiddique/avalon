@@ -5,6 +5,7 @@ import {
   LAST_HEARD_VOLUME_STORAGE_KEY,
   SAVED_LOOK_KEY,
   SCENE_SETTINGS_KEY,
+  SCREEN_KEY_PREFIX,
   SEAT_KEY_PREFIX,
   SOUND_STORAGE_KEY,
   TIER_STORAGE_KEY,
@@ -57,6 +58,13 @@ describe("a storage key is written in one module", () => {
     expect(
       copiesOf(SEAT_KEY_PREFIX, "src/client/storage-keys.ts"),
       `Use seatKey from @/client/session. The prefix ${SEAT_KEY_PREFIX} is written only in src/client/storage-keys.ts.`,
+    ).toEqual([]);
+  });
+
+  it("screen tokens go through screenKey", () => {
+    expect(
+      copiesOf(SCREEN_KEY_PREFIX, "src/client/storage-keys.ts"),
+      `Use screenKey from @/client/screen-token. The prefix ${SCREEN_KEY_PREFIX} is written only in src/client/storage-keys.ts.`,
     ).toEqual([]);
   });
 

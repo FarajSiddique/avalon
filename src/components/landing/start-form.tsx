@@ -12,7 +12,7 @@ import {
 } from "@/components/stage/stage-context";
 import type { FlightPath } from "@/components/three/types";
 import { NoWebGLNotice } from "@/components/ui/no-webgl-notice";
-import { IconArrowRight, IconStar } from "@/components/ui/icons";
+import { IconArrowRight, IconScreen, IconStar } from "@/components/ui/icons";
 import { createRoom } from "@/functions/rooms";
 import {
   ROOM_CODE_LENGTH,
@@ -37,6 +37,10 @@ export function StartForm() {
   const hintId = useId();
   const createErrorId = useId();
   const joinErrorId = useId();
+  const screenCodeId = useId();
+  const screenHintId = useId();
+  const screenErrorId = useId();
+  const [screenError, setScreenError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -125,6 +129,22 @@ export function StartForm() {
 
     setJoinError(null);
     fly("join", code);
+  }
+
+  function onShow(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const code = normalizeRoomCode(field(form, "screen-code"));
+
+    if (!ROOM_CODE_PATTERN.test(code)) {
+      setScreenError(`A room code is ${ROOM_CODE_LENGTH} letters.`);
+      focusField(form, "screen-code");
+
+      return;
+    }
+
+    setScreenError(null);
+    void navigate({ to: "/room/$code/watch", params: { code } });
   }
 
   if (gate === "none" || stageFailed) {
@@ -230,6 +250,64 @@ export function StartForm() {
           className="text-fail mt-2 text-sm empty:mt-0"
         >
           {joinError}
+        </p>
+      </form>
+
+      <div className="flex items-center gap-3" aria-hidden="true">
+        <span className="border-line h-px flex-1 border-t border-dashed" />
+        <span className="text-ink-muted text-base font-semibold">
+          or play on a TV
+        </span>
+        <span className="border-line h-px flex-1 border-t border-dashed" />
+      </div>
+
+      <form noValidate onSubmit={onShow}>
+        <label htmlFor={screenCodeId} className="sl-label">
+          Show a room on a big screen
+        </label>
+        <div className="flex gap-2.5">
+          <input
+            id={screenCodeId}
+            name="screen-code"
+            type="text"
+            className="sl-input sl-input--code min-w-0 flex-1"
+            placeholder="KNGT"
+            maxLength={ROOM_CODE_LENGTH + 2}
+            inputMode="text"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            enterKeyHint="go"
+            aria-describedby={`${screenHintId} ${screenErrorId}`}
+            aria-invalid={screenError !== null}
+            required
+            onInput={() => {
+              if (screenError) {
+                setScreenError(null);
+              }
+            }}
+          />
+          <button
+            type="submit"
+            className="sl-btn sl-btn--ghost flex-none"
+            disabled={!hydrated}
+          >
+            <IconScreen size={18} />
+            Show
+          </button>
+        </div>
+        <p
+          id={screenHintId}
+          className="text-ink-muted mt-2 text-base leading-snug"
+        >
+          On a laptop or TV, enter the code from a phone that made the room.
+        </p>
+        <p
+          id={screenErrorId}
+          role="alert"
+          className="text-fail mt-2 text-sm empty:mt-0"
+        >
+          {screenError}
         </p>
       </form>
     </div>

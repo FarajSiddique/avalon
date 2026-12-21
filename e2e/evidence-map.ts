@@ -85,6 +85,12 @@ export const GROUPS = {
     "src/components/room/**",
     "src/routes/_app/room.$code.tsx",
   ],
+  "@6d-watch": [
+    "e2e/watch.shots.ts",
+    "src/components/watch/**",
+    "src/routes/_app/room.$code_.watch.tsx",
+    "src/components/room/screen-request-sheet.tsx",
+  ],
   "@3a-role": [
     "e2e/game.shots.ts",
     "e2e/game-capture.ts",

@@ -991,6 +991,45 @@
     white-space: nowrap;
   }
 
+  .sl-watch-join {
+    font-family: var(--display-font);
+    font-size: var(--watch-join-size);
+    font-weight: var(--display-weight);
+    line-height: 1.1;
+    color: var(--ink);
+  }
+
+  .sl-watch-code {
+    font-family: var(--display-font);
+    font-size: var(--watch-code-size);
+    font-weight: var(--display-weight);
+    line-height: 1;
+    letter-spacing: var(--code-tracking);
+    color: var(--accent-strong);
+  }
+
+  .sl-watch-title {
+    font-family: var(--display-font);
+    font-size: var(--watch-title-size);
+    font-weight: var(--display-weight);
+    line-height: 1.05;
+    color: var(--ink);
+  }
+
+  .sl-watch-status {
+    font-size: var(--watch-status-size);
+    line-height: 1.3;
+    color: var(--ink);
+  }
+
+  .sl-watch-qr {
+    display: block;
+    width: var(--watch-qr-size);
+    height: var(--watch-qr-size);
+    border-radius: var(--corner-md);
+    background: var(--qr-light);
+  }
+
   .sl-toast {
     animation: sl-toast 5s var(--ease-out) both;
   }

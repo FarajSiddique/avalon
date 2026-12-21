@@ -179,4 +179,41 @@ describe("the heartbeat", () => {
     expect(next.pings).toBe(1);
     connection.stop();
   });
+
+  it("pings as soon as the page is shown again and retires a socket that stays silent past the grace", () => {
+    const { connection, socket } = connect();
+    const shown = vi
+      .mocked(document.addEventListener)
+      .mock.calls.find(([type]) => type === "visibilitychange")?.[1];
+
+    if (typeof shown !== "function") {
+      throw new Error("no visibility listener");
+    }
+
+    shown(new Event("visibilitychange"));
+    expect(socket.pings).toBe(1);
+    expect(socket.closed).toBe(false);
+
+    vi.advanceTimersByTime(HEARTBEAT_GRACE_MS);
+    expect(socket.closed).toBe(true);
+    connection.stop();
+  });
+
+  it("keeps a socket that answers the ping sent when the page is shown again", () => {
+    const { connection, socket } = connect();
+    const shown = vi
+      .mocked(document.addEventListener)
+      .mock.calls.find(([type]) => type === "visibilitychange")?.[1];
+
+    if (typeof shown !== "function") {
+      throw new Error("no visibility listener");
+    }
+
+    shown(new Event("visibilitychange"));
+    socket.pong();
+    vi.advanceTimersByTime(HEARTBEAT_GRACE_MS);
+
+    expect(socket.closed).toBe(false);
+    connection.stop();
+  });
 });

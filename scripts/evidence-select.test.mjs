@@ -757,6 +757,7 @@ const PAGES_SHOWN = {
   "@room": BOTH_PAGES,
   "@6d-watch": [...BOTH_PAGES, WATCH_PAGE],
   "@6e-watch-game": [...BOTH_PAGES, WATCH_PAGE],
+  "@6f-controller": [...BOTH_PAGES, WATCH_PAGE],
   "@3a-role": BOTH_PAGES,
   "@3b-vote": BOTH_PAGES,
   "@3c-quest": BOTH_PAGES,

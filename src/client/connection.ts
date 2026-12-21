@@ -62,6 +62,7 @@ export class RoomConnection {
   private retryMs = RETRY_MIN_MS;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
+  private wakeCheck: ReturnType<typeof setTimeout> | null = null;
   private wentOffline = false;
   private pingSentAt: number | null = null;
   private readonly pending = new Map<number, Pending>();
@@ -244,7 +245,12 @@ export class RoomConnection {
       clearInterval(this.heartbeat);
     }
 
+    if (this.wakeCheck) {
+      clearTimeout(this.wakeCheck);
+    }
+
     this.heartbeat = null;
+    this.wakeCheck = null;
     const socket = this.socket;
 
     this.socket = null;
@@ -298,8 +304,34 @@ export class RoomConnection {
     }
   };
 
+  private checkAwake(socket: WebSocket): void {
+    if (this.wakeCheck || socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    this.pingSentAt ??= Date.now();
+    socket.send(PING);
+    this.wakeCheck = setTimeout(() => {
+      this.wakeCheck = null;
+
+      if (
+        this.socket === socket &&
+        this.pingSentAt !== null &&
+        Date.now() - this.pingSentAt >= HEARTBEAT_GRACE_MS
+      ) {
+        this.retire();
+      }
+    }, HEARTBEAT_GRACE_MS);
+  }
+
   private readonly onVisible = (): void => {
-    if (this.stopped || document.hidden || this.socket) {
+    if (this.stopped || document.hidden) {
+      return;
+    }
+
+    if (this.socket) {
+      this.checkAwake(this.socket);
+
       return;
     }
 

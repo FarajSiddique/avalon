@@ -15,4 +15,4 @@ export {
   subscribe,
 } from "./engine";
 export type { CueHandle } from "./engine";
-export { useAmbience, useSoundToggle } from "./use-sound";
+export { useAmbience, useQuiet, useSoundToggle } from "./use-sound";

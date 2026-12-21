@@ -16,7 +16,7 @@ import {
 import { IconArrowRight, IconRing, IconStar } from "@/components/ui/icons";
 import { normalizeName } from "@/shared/constants";
 import { ConnectionStatus } from "./connection-status";
-import { GameScreen } from "./game-screen";
+import { GameLayout } from "./game-layout";
 import { HostNotice } from "./host-notice";
 import { ScreenRequestSheet } from "./screen-request-sheet";
 import { closedMessage } from "@/shared/copy";
@@ -115,7 +115,7 @@ function RoomSession({ code }: { code: RoomCode }) {
   if (seated && view?.stage === "game") {
     return (
       <>
-        <GameScreen
+        <GameLayout
           view={view}
           link={room.link}
           client={room.client}

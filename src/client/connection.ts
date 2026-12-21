@@ -57,6 +57,7 @@ export class RoomConnection {
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private wakeCheck: ReturnType<typeof setTimeout> | null = null;
   private awaitingPong = false;
+  private wentOffline = false;
   private readonly pending = new Map<number, Pending>();
 
   constructor(
@@ -71,14 +72,16 @@ export class RoomConnection {
 
     this.stopped = false;
     document.addEventListener("visibilitychange", this.onVisible);
-    window.addEventListener("online", this.onVisible);
+    window.addEventListener("offline", this.onOffline);
+    window.addEventListener("online", this.onOnline);
     this.open();
   }
 
   stop(): void {
     this.stopped = true;
     document.removeEventListener("visibilitychange", this.onVisible);
-    window.removeEventListener("online", this.onVisible);
+    window.removeEventListener("offline", this.onOffline);
+    window.removeEventListener("online", this.onOnline);
 
     if (this.retryTimer) {
       clearTimeout(this.retryTimer);
@@ -300,5 +303,22 @@ export class RoomConnection {
     this.retryTimer = null;
     this.retryMs = RETRY_MIN_MS;
     this.open();
+  };
+
+  private readonly onOffline = (): void => {
+    this.wentOffline = true;
+  };
+
+  private readonly onOnline = (): void => {
+    const handshakeFromBeforeOutage =
+      this.wentOffline && this.socket?.readyState === WebSocket.CONNECTING;
+
+    this.wentOffline = false;
+
+    if (handshakeFromBeforeOutage && !this.stopped) {
+      this.teardown();
+    }
+
+    this.onVisible();
   };
 }

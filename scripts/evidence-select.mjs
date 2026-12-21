@@ -8,6 +8,7 @@ import { ALL, GAME_GROUPS, GROUPS, WIDTHS } from "../e2e/evidence-map.ts";
 
 const VISUAL = /^src\/(components|styles|routes\/(?!api\/))/;
 const UNIT_TEST = /\.test\.(ts|tsx|mjs)$/;
+const UNIT_FIXTURE = new Set(["src/components/three/test-canvas.ts"]);
 const WIDE = 1440;
 
 const escape = (text) => text.replaceAll(/[.+?^$()|[\]\\]/g, String.raw`\$&`);
@@ -51,7 +52,7 @@ export function selectGroups(files, map = { all: ALL, groups: GROUPS }) {
   let everything = null;
 
   for (const file of files) {
-    if (UNIT_TEST.test(file)) {
+    if (UNIT_TEST.test(file) || UNIT_FIXTURE.has(file)) {
       continue;
     }
 

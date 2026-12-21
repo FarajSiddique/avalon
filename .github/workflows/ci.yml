@@ -130,19 +130,27 @@ jobs:
           RUNNER: ${{ matrix.runner.name }}
         run: |
           mkdir -p evidence
+          clip() {
+            cp "$1" "$2.webm"
+            ffmpeg -loglevel error -t 6 -i "$1" \
+              -vf "fps=6,scale='min(480,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse" \
+              -loop 0 "$2.gif"
+          }
           for f in docs/design/screenshots/*/*.jpg; do
             set=$(basename "$(dirname "$f")")
             name=$(basename "$f" .jpg)
             cp "$f" "evidence/${set}--${name%-*}--${name##*-}.jpg"
           done
+          for v in docs/design/screenshots/*/*.webm; do
+            [ -e "$v" ] || continue
+            set=$(basename "$(dirname "$v")")
+            name=$(basename "$v" .webm)
+            clip "$v" "evidence/${set}--${name%-*}--${name##*-}"
+          done
           for v in test-results/*/video.webm; do
             dir=$(basename "$(dirname "$v")")
             if [[ $dir =~ ^[a-z]+\.shots\.ts-([a-z]+)-(390|1440)-(.+)-screenshots$ ]]; then
-              out="evidence/${BASH_REMATCH[1]}--${BASH_REMATCH[3]}--${BASH_REMATCH[2]}"
-              cp "$v" "$out.webm"
-              ffmpeg -loglevel error -t 6 -i "$v" \
-                -vf "fps=6,scale='min(480,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse" \
-                -loop 0 "$out.gif"
+              clip "$v" "evidence/${BASH_REMATCH[1]}--${BASH_REMATCH[3]}--${BASH_REMATCH[2]}"
             fi
           done
           if [ "$DIRECT" = "true" ]; then

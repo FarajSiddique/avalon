@@ -17,7 +17,12 @@ import {
 } from "../src/components/table/timelines";
 import type { GameView } from "../src/shared/views";
 import { finishTransitions, mockedRoom } from "./mock-room";
-import { closePlayers, newPlayer, STAGE_TIMEOUT } from "./room-helpers";
+import {
+  closePlayers,
+  holdClock,
+  newPlayer,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
 
 test.afterEach(closePlayers);
 
@@ -363,6 +368,7 @@ for (const width of [390, 1440] as const) {
       });
 
       await page.getByRole("button", { name: "Approve", exact: true }).click();
+      await holdClock(page);
       room.send(tableViews.reveal);
       const result = page.locator("[data-vote-reveal='approved']");
 

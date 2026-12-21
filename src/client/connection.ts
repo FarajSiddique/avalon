@@ -21,7 +21,7 @@ export interface ConnectionEvents {
 
 const REQUEST_TIMEOUT_MS = 8000;
 const HEARTBEAT_EVERY_MS = 20_000;
-const HEARTBEAT_GRACE_MS = 8000;
+const WAKE_GRACE_MS = 8000;
 const RETRY_MIN_MS = 400;
 const RETRY_MAX_MS = 8000;
 
@@ -55,7 +55,8 @@ export class RoomConnection {
   private retryMs = RETRY_MIN_MS;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
-  private lastPong = 0;
+  private wakeCheck: ReturnType<typeof setTimeout> | null = null;
+  private awaitingPong = false;
   private wentOffline = false;
   private readonly pending = new Map<number, Pending>();
 
@@ -139,7 +140,7 @@ export class RoomConnection {
       }
 
       this.retryMs = RETRY_MIN_MS;
-      this.lastPong = Date.now();
+      this.awaitingPong = false;
       this.heartbeat = setInterval(this.beat, HEARTBEAT_EVERY_MS);
       this.events.onOpen();
     });
@@ -150,7 +151,7 @@ export class RoomConnection {
       }
 
       if (event.data === PONG) {
-        this.lastPong = Date.now();
+        this.awaitingPong = false;
 
         return;
       }
@@ -216,7 +217,12 @@ export class RoomConnection {
       clearInterval(this.heartbeat);
     }
 
+    if (this.wakeCheck) {
+      clearTimeout(this.wakeCheck);
+    }
+
     this.heartbeat = null;
+    this.wakeCheck = null;
     const socket = this.socket;
 
     this.socket = null;
@@ -253,17 +259,40 @@ export class RoomConnection {
       return;
     }
 
-    if (Date.now() - this.lastPong > HEARTBEAT_EVERY_MS + HEARTBEAT_GRACE_MS) {
+    if (this.awaitingPong) {
       socket.close();
 
       return;
     }
 
+    this.awaitingPong = true;
     socket.send(PING);
   };
 
+  private checkAwake(socket: WebSocket): void {
+    if (this.wakeCheck || socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    this.awaitingPong = true;
+    socket.send(PING);
+    this.wakeCheck = setTimeout(() => {
+      this.wakeCheck = null;
+
+      if (this.socket === socket && this.awaitingPong) {
+        socket.close();
+      }
+    }, WAKE_GRACE_MS);
+  }
+
   private readonly onVisible = (): void => {
-    if (this.stopped || document.hidden || this.socket) {
+    if (this.stopped || document.hidden) {
+      return;
+    }
+
+    if (this.socket) {
+      this.checkAwake(this.socket);
+
       return;
     }
 

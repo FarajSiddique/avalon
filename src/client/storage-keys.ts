@@ -15,3 +15,5 @@ export const LAST_HEARD_VOLUME_STORAGE_KEY = "avalon:last-heard-volume";
 export const TIER_STORAGE_KEY = "avalon:quality-tier:v1";
 
 export const SCENE_SETTINGS_KEY = "avalon:star-table:v1";
+
+export const TABLE_HERE_KEY = "avalon:table-here";

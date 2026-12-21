@@ -45,6 +45,7 @@ const lastPlayed = new Map<string, number>();
 const listeners = new Set<() => void>();
 let ambienceWanted = 0;
 let ambience: AmbienceHandle | null = null;
+let quiet = 0;
 
 function inBrowser(): boolean {
   return typeof window !== "undefined" && typeof navigator !== "undefined";
@@ -314,7 +315,40 @@ export function setVolume(value: number): void {
 
 const CUE_EVENT = "avalon:cue";
 
+function buzz(cue: CueName, delay: number): void {
+  const pattern = CUES[cue].vibrate;
+
+  if (
+    pattern &&
+    delay === 0 &&
+    isEnabled() &&
+    typeof navigator.vibrate === "function"
+  ) {
+    navigator.vibrate([...pattern]);
+  }
+}
+
+export function holdQuiet(): () => void {
+  if (!inBrowser()) {
+    return () => {};
+  }
+
+  quiet += 1;
+  syncAmbience();
+
+  return () => {
+    quiet = Math.max(0, quiet - 1);
+    syncAmbience();
+  };
+}
+
 export function play(cue: CueName, options: CueOptions = {}): CueHandle {
+  if (quiet > 0) {
+    buzz(cue, options.delay ?? 0);
+
+    return SILENT_HANDLE;
+  }
+
   if (typeof window !== "undefined") {
     window.dispatchEvent(
       new CustomEvent(CUE_EVENT, {
@@ -395,7 +429,8 @@ export function play(cue: CueName, options: CueOptions = {}): CueHandle {
 }
 
 function syncAmbience(): void {
-  const want = ambienceWanted > 0 && isEnabled() && !document.hidden;
+  const want =
+    ambienceWanted > 0 && quiet === 0 && isEnabled() && !document.hidden;
 
   try {
     if (want && !ambience) {

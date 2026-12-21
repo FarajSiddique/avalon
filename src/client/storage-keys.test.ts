@@ -2,11 +2,13 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  LAST_HEARD_VOLUME_STORAGE_KEY,
   SAVED_LOOK_KEY,
   SCENE_SETTINGS_KEY,
   SEAT_KEY_PREFIX,
   SOUND_STORAGE_KEY,
   TIER_STORAGE_KEY,
+  VOLUME_STORAGE_KEY,
 } from "./storage-keys";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -69,6 +71,20 @@ describe("a storage key is written in one module", () => {
     expect(
       copiesOf(SOUND_STORAGE_KEY, "src/client/storage-keys.ts"),
       `Import SOUND_STORAGE_KEY from @/client/storage-keys instead of writing ${SOUND_STORAGE_KEY} by hand.`,
+    ).toEqual([]);
+  });
+
+  it("the volume goes through VOLUME_STORAGE_KEY", () => {
+    expect(
+      copiesOf(VOLUME_STORAGE_KEY, "src/client/storage-keys.ts"),
+      `Import VOLUME_STORAGE_KEY from @/client/storage-keys instead of writing ${VOLUME_STORAGE_KEY} by hand.`,
+    ).toEqual([]);
+  });
+
+  it("the last audible volume goes through LAST_HEARD_VOLUME_STORAGE_KEY", () => {
+    expect(
+      copiesOf(LAST_HEARD_VOLUME_STORAGE_KEY, "src/client/storage-keys.ts"),
+      `Import LAST_HEARD_VOLUME_STORAGE_KEY from @/client/storage-keys instead of writing ${LAST_HEARD_VOLUME_STORAGE_KEY} by hand.`,
     ).toEqual([]);
   });
 

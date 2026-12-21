@@ -16,8 +16,6 @@ export const ALL: ReadonlyArray<string> = [
   "public/**",
   "e2e/room-helpers.ts",
   "e2e/no-webgl.ts",
-  "e2e/evidence-map.ts",
-  "scripts/evidence-select.mjs",
   "playwright.config.ts",
   "vite.config.ts",
   "package.json",
@@ -143,7 +141,15 @@ export const GROUPS = {
   ],
   "@200-figures": [
     "e2e/figures.shots.ts",
-    "src/components/lobby/{lobby-screen,look-picker,avatar-maker}.tsx",
+    "src/components/lobby/{lobby-screen,look-picker,avatar-maker,look-scroller,look-icon}.tsx",
+    "src/components/lobby/{look-picker.css,look-parts.ts}",
+    "e2e/look-helpers.ts",
+  ],
+  "@look-menu": [
+    "e2e/wardrobe.shots.ts",
+    "e2e/look-helpers.ts",
+    "src/components/lobby/{look-picker,avatar-maker,look-scroller,look-icon}.tsx",
+    "src/components/lobby/{look-picker.css,look-parts.ts}",
   ],
   "@vale": ["e2e/vale.shots.ts"],
   "@stats": [
@@ -167,6 +173,8 @@ export const GROUPS = {
   "@203-framing": [
     "e2e/framing.shots.ts",
     "e2e/game-capture.ts",
+    "src/components/landing/**",
+    "src/routes/_app/index.tsx",
     "src/components/three/scenes/table-shots.ts",
     "src/components/lobby/{lobby-screen,look-picker}.tsx",
   ],
@@ -201,6 +209,7 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@203-combined",
   "@203-combined-scene",
   "@203-combined-motion",
+  "@look-menu",
 ];
 
 export const WIDTHS = [390, 1440] as const;

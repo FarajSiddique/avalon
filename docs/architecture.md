@@ -529,8 +529,8 @@ A player who reconnects simply sees the current state.
 
 **Turn timer** (issue 143, [ADR 0014](adr/0014-turn-timer.md)). Off by
 default. With `settings.turnTimer` set (30, 60, 90 or 120 seconds),
-`team_building`, `team_vote` and `quest` each store an absolute `deadline`
-when they open; role reveal, the Lady and the assassination are untimed. A
+`team_building`, `team_vote`, `quest` and `lady` each store an absolute
+`deadline` when they open; role reveal and the assassination are untimed. A
 phase that opens behind a vote or quest reveal gets `REVEAL_GRACE_MS` (5 s)
 more. The engine never reads a clock: `applyAction` and `expireTurn` take
 `now`. The room's one alarm covers the deadline (`nextDue`), and on waking
@@ -540,10 +540,13 @@ more. The engine never reads a clock: `applyAction` and `expireTurn` take
 - **Quest:** missing cards count as Success.
 - **Leader:** the lead passes to the next seat and counts as one rejection; the
   fifth in a row ends the game for Evil.
+- **Lady:** a random eligible player is examined for the holder, using the
+  injected `Rng` the alarm passes in. The holder sees the answer and the token
+  passes as usual.
 
 Each timeout is added to the public `timeouts` log (`vote` with the players
-counted as Approve, `lead` with `fromId` and `toId`, `quest` with only the
-quest index). Nothing in the engine needs the room object to stay awake: the
+counted as Approve, `lead` and `lady` with `fromId` and `toId`, `quest` with
+only the quest index). Nothing in the engine needs the room object to stay awake: the
 deadline is in storage, so a restart neither loses nor restarts it.
 
 ## Room and session state
@@ -1049,12 +1052,39 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
 `wrangler preview` by hand.
 
 - **A merge to `main` deploys.** The owner merging is the approval. In
-  `.github/workflows/ci.yml`, after `check` and `e2e` pass:
+  `.github/workflows/ci.yml`, after `static`, `check` and `e2e` pass:
 
   ```
-  check ─┐
-  e2e ───┴─ deploy ── live-smoke ── cpu-check
+  static ─┬─ check ─┐
+          └─ e2e ───┴─ deploy ── live-smoke ── cpu-check
   ```
+
+  - `static` is the early gate: format, lint, structure lint, typecheck,
+    unit tests, a build and the route-tree diff, with no browser. `check`,
+    the `e2e` shards and, on a pull request, the `evidence` matrix all wait
+    for it, so a failing lint or unit test stops the run before the browser
+    jobs start: `e2e` and `evidence` are skipped and `check` fails at its
+    first step. `evidence` runs only on pull requests (`evidence-select` is
+    skipped on a push to `main`, and `evidence` with it). It also waits for
+    `evidence-select` and `ffmpeg`, which run beside `static`. Both usually
+    take seconds, but `evidence` starts when the last of the three finishes,
+    so a slow `ffmpeg` (a cache miss that downloads its packages, or a wait
+    for a runner) holds it past `static`.
+    Re-running a failed `static` also re-runs `check`, which depends on it,
+    and the jobs skipped behind it.
+  - `check` is the required merge check: the repository's `main` ruleset
+    requires the status check named `check`. It is the restart job: it
+    builds and runs `pnpm test:restart`. It is queued the moment `static`
+    finishes, together with the `e2e` and `evidence` jobs rather than behind
+    them, so a merge waits for `static` and the restart test only. It
+    runs with `if: always()`, because a job skipped by its `if` reports
+    success to a required check, and its first step fails unless `static`
+    succeeded. A pull request whose restart test fails, or whose `static`
+    failed, cannot merge. A restart failure is unlike a `static` failure:
+    only `check` fails, and `e2e` and `evidence` still run, so the evidence
+    comment is still published. `e2e` is not part of the required check, as
+    it was never required for merging. On `main`, `deploy` needs `static`,
+    `check` and every `e2e` shard.
 
   - `deploy` builds, then runs `wrangler deploy` through
     `scripts/cloudflare-retry.mjs`: when a request to the Cloudflare API
@@ -1080,9 +1110,34 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
 
 - **Browser tests run in four shards.** Every test draws the 3D table in
   software (the room needs WebGL, see the 3D gate), which is several times
-  slower on a 4-vCPU runner than on a laptop, so `e2e` splits the suite with
-  `--shard=N/4` into parallel jobs. `live-smoke` and `preview-smoke` run only
-  the `@smoke` tests.
+  slower on a 4-vCPU runner than on a laptop, so `e2e` splits the suite into
+  four parallel jobs with `pnpm test:e2e:shard N/4`. Playwright's own
+  `--shard` (with `fullyParallel`) walks the test groups in file order (a
+  test is its own group unless a `serial` suite keeps several together),
+  aiming at an equal test count per shard and putting each whole group in
+  the shard where it starts, so it balances counts, not time. On runs based
+  on `main` in December 2026 the three `scene-cost` tests (about seven
+  minutes between them) landed in one shard with `long-table` and
+  `realtime`, and that shard ran 12 to 13.6 minutes while the others took 5
+  to 9; where the boundary falls moves as tests are added (on one Phase 6
+  run the ten-seat test sat in the next shard). The script instead deals
+  whole test files, slowest first, to the shard with the least time so far,
+  from the median CI time of each file in `e2e/durations.json`, and runs
+  its shard by passing those files to Playwright as anchored path filters.
+  Whole files keep `serial` suites and shared `beforeAll` state together,
+  and no test is picked by its title. Before running, it lists what the
+  filters select and fails unless that is exactly the planned tests: none
+  missing, none extra, none twice, and not zero (unless `--allow-empty`),
+  listing with exactly the arguments it then runs with. It forwards only
+  options that cannot change the selection (`--reporter`, `--workers`,
+  `--trace`, `--output` as `--name=value`, and `--headed`, `--forbid-only`,
+  `--fail-on-flaky-tests`, `--quiet`) and refuses everything else, such as
+  `--shard`, `--grep`, `--shuffle`, `--repeat-each` or a file argument. A file missing from `durations.json`
+  counts as the median file. Refresh it with `pnpm e2e:durations <run id>...`
+  (a few recent CI runs whose `e2e` jobs passed) when files are added or get
+  slower; it refuses to write when the runs measured nothing. `--list`
+  prints the plan.
+  `live-smoke` and `preview-smoke` run only the `@smoke` tests.
 - **Every pull request from a branch in this repo gets a preview.**
   `.github/workflows/preview.yml` uploads a preview named `pr-<number>`,
   comments its address on the pull request, and `preview-smoke` runs the

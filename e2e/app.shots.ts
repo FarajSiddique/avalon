@@ -1,6 +1,8 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { holdJoinAnswer } from "./hold-join";
+import { pickLook } from "./look-helpers";
 import { SEAT_KEY_PREFIX } from "../src/client/storage-keys";
 import { withoutWebGL } from "./no-webgl";
 
@@ -147,6 +149,32 @@ for (const viewport of VIEWPORTS) {
       expect(errors, "console errors").toEqual([]);
     });
 
+    test("01-landing-sound", { tag: "@landing" }, async ({ page }) => {
+      test.setTimeout(180_000);
+      const errors = watchErrors(page);
+
+      await page.goto("/");
+      const stage = page.locator("[data-stage-host]");
+      const sound = page.getByRole("button", { name: "Sound", exact: true });
+      const soundSwitch = page.getByRole("switch", { name: "Sound" });
+      const volume = page.getByRole("slider", { name: "Volume" });
+
+      await expect(stage).toHaveAttribute("data-stage", "hero", STAGE_TIMEOUT);
+      await sound.click();
+      await soundSwitch.click();
+      await volume.fill("35");
+      await expect(sound).toContainText("35%");
+      await capture(page, "01-landing-sound-open", viewport.width, {
+        fullPage: false,
+      });
+      await soundSwitch.click();
+      await expect(soundSwitch).toHaveAttribute("aria-checked", "false");
+      await capture(page, "01-landing-sound-muted", viewport.width, {
+        fullPage: false,
+      });
+      expect(errors, "console errors").toEqual([]);
+    });
+
     test("02-landing-no-webgl", { tag: "@landing" }, async ({ page }) => {
       await withoutWebGL(page);
       await page.goto("/");
@@ -179,6 +207,7 @@ for (const viewport of VIEWPORTS) {
       await capture(page, "03-room-link-copied", viewport.width);
 
       const guest = await guestPage(browser);
+      const held = await holdJoinAnswer(guest.context());
 
       await guest.goto(`/room/${await code.innerText()}`);
       await expect(guest.locator("[data-stage-host]")).toHaveAttribute(
@@ -193,6 +222,16 @@ for (const viewport of VIEWPORTS) {
       await guest.getByLabel("Your name").fill("Ansel");
       await guest.getByRole("button", { name: "Join room" }).click();
       await expect(players).toHaveCount(2);
+      await held.stateSent;
+      await expect(
+        guest.getByRole("button", { name: "Join room" }),
+      ).toBeDisabled();
+      await capture(guest, "06-room-join-pending-reduced", viewport.width);
+      await guest.emulateMedia({ reducedMotion: "no-preference" });
+      await capture(guest, "06-room-join-pending", viewport.width);
+      await guest.emulateMedia({ reducedMotion: "reduce" });
+      held.release();
+      await expect(guest.getByTestId("player")).toHaveCount(2);
       await expect(players.nth(1)).toHaveAttribute("data-connected", "true");
       await capture(page, "04-room-two-players", viewport.width);
       await capture(guest, "07-lobby-guest", viewport.width);
@@ -327,12 +366,7 @@ for (const viewport of VIEWPORTS) {
       );
       await capture(page, "10-lobby-look-open", viewport.width);
 
-      const choose = async (look: string) => {
-        const option = picker.locator(`[data-look="${look}"]`);
-
-        await option.click();
-        await expect(option).toHaveAttribute("aria-pressed", "true");
-      };
+      const choose = (look: string) => pickLook(picker, look);
 
       await choose("headwear:wizard");
       await capture(page, "10-lobby-look-wizard", viewport.width);
@@ -407,6 +441,8 @@ for (const viewport of VIEWPORTS) {
       const opener = page.getByRole("button", { name: /^Your look/ });
       const picker = page.getByRole("dialog", { name: "Your look" });
       const sound = page.getByRole("button", { name: "Sound", exact: true });
+      const soundSwitch = page.getByRole("switch", { name: "Sound" });
+      const volume = page.getByRole("slider", { name: "Volume" });
       const panelState = () =>
         panel.evaluate((el) => ({
           opacity: getComputedStyle(el).opacity,
@@ -428,8 +464,14 @@ for (const viewport of VIEWPORTS) {
       await opener.click();
       await expect(picker).toBeVisible();
       await sound.click();
-      await expect(sound).toHaveAttribute("aria-pressed", "true");
+      await soundSwitch.click();
+      await expect(soundSwitch).toHaveAttribute("aria-checked", "true");
       await settleOn("portrait");
+      await page.keyboard.press("Tab");
+      await expect(volume).toBeFocused();
+      await capture(page, "11-lobby-look-sound-open", viewport.width);
+      await page.keyboard.press("Escape");
+      await expect(sound).toBeFocused();
       await capture(page, "11-lobby-look-sound", viewport.width);
       await page.keyboard.press("Escape");
       await expect(picker).toHaveCount(0);
@@ -443,7 +485,9 @@ for (const viewport of VIEWPORTS) {
       await expect(picker).toBeVisible();
       await settleOn("portrait");
       await sound.click();
-      await expect(sound).toHaveAttribute("aria-pressed", "false");
+      await soundSwitch.click();
+      await expect(soundSwitch).toHaveAttribute("aria-checked", "false");
+      await sound.click();
       await expect
         .poll(panelState, STAGE_TIMEOUT)
         .toEqual({ opacity: "0", running: 0 });

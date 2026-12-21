@@ -1,7 +1,17 @@
-import { SOUND_STORAGE_KEY } from "@/client/storage-keys";
+import {
+  LAST_HEARD_VOLUME_STORAGE_KEY,
+  SOUND_STORAGE_KEY,
+  VOLUME_STORAGE_KEY,
+} from "@/client/storage-keys";
 import { startAmbience, type AmbienceHandle } from "./ambience";
 import { CUES, renderCue, type CueName, type CueOptions } from "./cues";
-import { createMasterChain } from "./master";
+import { createMasterChain, MASTER_LEVEL } from "./master";
+import {
+  clampVolume,
+  parseVolume,
+  volumeGain,
+  volumeToRestore,
+} from "./volume";
 
 const MAX_VOICES = 12;
 const DOUBLE_TRIGGER = 0.04;
@@ -25,6 +35,8 @@ type ActivationNavigator = Navigator & {
 };
 
 let enabled: boolean | null = null;
+let volume: number | null = null;
+let lastHeard: number | null = null;
 let context: AudioContext | null = null;
 let master: GainNode | null = null;
 let masterBorn = 0;
@@ -49,6 +61,35 @@ function readStored(): boolean {
 function writeStored(on: boolean): void {
   try {
     window.localStorage.setItem(SOUND_STORAGE_KEY, on ? "on" : "off");
+  } catch {}
+}
+
+function readVolume(key: string): number {
+  try {
+    return parseVolume(window.localStorage.getItem(key));
+  } catch {
+    return parseVolume(null);
+  }
+}
+
+function writeVolume(key: string, value: number): void {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {}
+}
+
+function masterLevel(): number {
+  return MASTER_LEVEL * volumeGain(getVolume());
+}
+
+function rampMaster(): void {
+  if (!context || !master) {
+    return;
+  }
+
+  try {
+    master.gain.cancelScheduledValues(context.currentTime);
+    master.gain.setTargetAtTime(masterLevel(), context.currentTime, 0.03);
   } catch {}
 }
 
@@ -83,6 +124,7 @@ function audio(): { context: AudioContext; master: GainNode } | null {
   if (!master) {
     try {
       master = createMasterChain(context);
+      master.gain.value = masterLevel();
       masterBorn = context.currentTime;
     } catch {
       return null;
@@ -170,7 +212,7 @@ export function isEnabled(): boolean {
   }
 
   if (enabled === null) {
-    enabled = readStored();
+    enabled = readStored() && getVolume() > 0;
   }
 
   return enabled;
@@ -184,24 +226,90 @@ export function subscribe(listener: () => void): () => void {
   };
 }
 
-export function setEnabled(on: boolean): void {
+export function getVolume(): number {
   if (!inBrowser()) {
-    return;
+    return parseVolume(null);
   }
 
+  if (volume === null) {
+    volume = readVolume(VOLUME_STORAGE_KEY);
+  }
+
+  return volume;
+}
+
+function storeVolume(value: number): void {
+  const previous = getVolume();
+
+  if (value === 0 && previous > 0) {
+    lastHeard = previous;
+    writeVolume(LAST_HEARD_VOLUME_STORAGE_KEY, previous);
+  }
+
+  volume = value;
+  writeVolume(VOLUME_STORAGE_KEY, value);
+}
+
+function switchSound(on: boolean, announce: boolean): void {
   enabled = on;
   writeStored(on);
 
   try {
     if (on) {
-      play("sound-on");
+      if (announce) {
+        play("sound-on");
+      }
+
       syncAmbience();
     } else {
       silence();
     }
   } catch {}
+}
 
+function notify(): void {
   listeners.forEach((listener) => listener());
+}
+
+export function setEnabled(on: boolean): void {
+  if (!inBrowser()) {
+    return;
+  }
+
+  if (on && getVolume() === 0) {
+    const restored = volumeToRestore(
+      0,
+      lastHeard ?? readVolume(LAST_HEARD_VOLUME_STORAGE_KEY),
+    );
+
+    storeVolume(restored);
+  }
+
+  switchSound(on, true);
+  notify();
+}
+
+export function setVolume(value: number): void {
+  if (!inBrowser()) {
+    return;
+  }
+
+  const next = clampVolume(value);
+  const wasEnabled = isEnabled();
+
+  storeVolume(next);
+
+  if (next === 0) {
+    if (wasEnabled) {
+      switchSound(false, false);
+    }
+  } else if (wasEnabled) {
+    rampMaster();
+  } else {
+    switchSound(true, false);
+  }
+
+  notify();
 }
 
 const CUE_EVENT = "avalon:cue";

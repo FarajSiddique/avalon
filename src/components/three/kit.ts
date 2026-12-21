@@ -74,6 +74,14 @@ export function fbm2(x: number, y: number, octaves = 4): number {
   return sum / (1 - 0.5 ** octaves);
 }
 
+export const SKY_MOON = {
+  direction: new Vector3(-0.245, 0.238, -1).normalize(),
+  radius: 0.045,
+} as const;
+
+const glslVec3 = (v: Vector3) =>
+  `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})`;
+
 const GLSL_NOISE = /* glsl */ `
 float hash21(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -418,7 +426,7 @@ export function skyDome(
             c += mix(uCloud, uRose, 0.28) * band * smoothstep(0.32, 0.84, vapour) * 0.52;
             float cloud = baked.g;
             c += uCloud * smoothstep(0.48, 0.8, cloud) * band * 0.36;
-            vec3 moon = normalize(vec3(-0.245, 0.238, -1.0));
+            vec3 moon = ${glslVec3(SKY_MOON.direction)};
             float r = distance(d,moon);
             float cut = distance(d,normalize(moon + vec3(0.019, 0.012, 0.0)));
             float silver = (1.0 - smoothstep(0.043, 0.045, r)) * smoothstep(0.039, 0.041, cut);

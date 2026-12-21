@@ -2,7 +2,7 @@ import { Box3, Vector3 } from "three";
 import { isMesh } from "../guards";
 import { HEAD, type Standing, STAND } from "../seating";
 import type { Layout, Pointer, TableShot } from "../types";
-import { PLINTH_RADIUS } from "./round-table";
+import { PLINTH_RADIUS, WAYSTONE_RING } from "./round-table";
 
 export interface Pose {
   az: number;
@@ -338,6 +338,22 @@ const TABLE_RIM: ReadonlyArray<FitPoint> = Array.from(
   },
 );
 
+const WAYSTONE_HALF_WIDTH = 0.55;
+const WAYSTONE_TOP = 1.25;
+const WAYSTONE_RIM: ReadonlyArray<FitPoint> = [0, WAYSTONE_TOP].flatMap((y) =>
+  Array.from({ length: RIM_POINTS }, (_, i) => {
+    const a = (i * Math.PI * 2) / RIM_POINTS;
+    const r = WAYSTONE_RING + WAYSTONE_HALF_WIDTH;
+
+    return {
+      p: new Vector3(Math.sin(a) * r, y, Math.cos(a) * r),
+      top: 12,
+      bottom: 12,
+      side: 12,
+    };
+  }),
+);
+
 const TAG_H = 22;
 const TAG_HALF_W = 46;
 
@@ -365,9 +381,14 @@ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
     }
 
     case "table": {
-      const figures = figurePoints(standing, () => true);
+      const figures = [
+        ...figurePoints(standing, () => true),
+        ...bodyPoints(standing),
+      ];
       const points =
-        phone || layout.aspect < 1 ? [...figures, ...TABLE_RIM] : figures;
+        phone || layout.aspect < 1
+          ? [...figures, ...TABLE_RIM]
+          : [...figures, ...WAYSTONE_RIM];
 
       return fitPose(out, points, {
         layout,
@@ -486,6 +507,27 @@ export function shotPose(out: Pose, shot: TableShot, input: ShotInput): Pose {
 }
 
 const TABLE_Y = 1.12;
+const BODY_MARGIN = { top: 6, bottom: 16, side: 12 };
+const BODY_RING: ReadonlyArray<Vector3> = [0, HEAD].flatMap((y) =>
+  Array.from({ length: 8 }, (_, i) => {
+    const a = (i * Math.PI * 2) / 8;
+
+    return new Vector3(
+      Math.cos(a) * RESTING.reach,
+      y,
+      Math.sin(a) * RESTING.reach,
+    );
+  }),
+);
+
+function bodyPoints(standing: ReadonlyArray<Standing>): Array<FitPoint> {
+  return standing.flatMap((s) =>
+    BODY_RING.map((offset) => ({
+      p: offset.clone().add(s.at),
+      ...BODY_MARGIN,
+    })),
+  );
+}
 
 interface FitPoint {
   p: Vector3;

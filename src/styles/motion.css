@@ -10,11 +10,14 @@
       backwards;
   }
 
-  .sl-soundtoggle {
+  .sl-sound {
     position: absolute;
     top: calc(2.75rem + 0.625rem - 6px);
     right: 1rem;
     z-index: 40;
+  }
+
+  .sl-soundtoggle {
     display: inline-flex;
     align-items: center;
     min-width: 44px;
@@ -53,27 +56,165 @@
     outline-offset: 2px;
   }
 
-  .sl-soundtoggle:hover .sl-soundtoggle__pill {
+  .sl-soundtoggle:hover .sl-soundtoggle__pill,
+  .sl-soundtoggle[aria-expanded="true"] .sl-soundtoggle__pill {
     border-color: var(--ink);
     background: var(--surface);
   }
 
   .sl-soundtoggle__state {
-    min-width: 1.6em;
+    min-width: 2.4em;
     color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
   }
 
-  .sl-soundtoggle[aria-pressed="true"] .sl-soundtoggle__pill {
+  .sl-soundtoggle[data-on] .sl-soundtoggle__pill {
     border-color: var(--accent);
   }
 
-  .sl-soundtoggle[aria-pressed="true"] svg,
-  .sl-soundtoggle[aria-pressed="true"] .sl-soundtoggle__state {
+  .sl-soundtoggle[data-on] svg,
+  .sl-soundtoggle[data-on] .sl-soundtoggle__state {
     color: var(--accent);
   }
 
+  .sl-sound__panel {
+    position: absolute;
+    top: calc(100% - 2px);
+    right: 0;
+    width: 15.5rem;
+    padding: 0.75rem 0.875rem 0.5rem;
+    border: 1px solid var(--panel-border);
+    border-radius: var(--corner-md);
+    background: var(--panel-bg);
+    box-shadow: var(--panel-shadow);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-4px) scale(0.94);
+    transform-origin: top right;
+    transition:
+      opacity 180ms var(--ease-out),
+      transform var(--dur-control) var(--ease-out);
+  }
+
+  .sl-sound__panel[data-open] {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+
+  .sl-sound__head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.8125rem;
+    font-weight: 800;
+  }
+
+  .sl-sound__level {
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sl-sound__level[data-on] {
+    color: var(--accent);
+  }
+
+  .sl-sound__row {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+  }
+
+  .sl-sound__mute {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--well);
+    color: var(--ink-muted);
+    cursor: pointer;
+    transition:
+      border-color var(--dur-control) var(--ease-out),
+      color var(--dur-control) var(--ease-out);
+  }
+
+  .sl-sound__mute[data-on] {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .sl-sound__range {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    appearance: none;
+  }
+
+  .sl-sound__range::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--line);
+  }
+
+  .sl-sound__range[data-on]::-webkit-slider-runnable-track {
+    background: linear-gradient(
+      90deg,
+      var(--accent) 0 var(--fill),
+      var(--line) var(--fill) 100%
+    );
+  }
+
+  .sl-sound__range::-moz-range-track {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--line);
+  }
+
+  .sl-sound__range[data-on]::-moz-range-progress {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--accent);
+  }
+
+  .sl-sound__range::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+    margin-top: -9px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ink-muted);
+    appearance: none;
+  }
+
+  .sl-sound__range::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ink-muted);
+  }
+
+  .sl-sound__range[data-on]::-webkit-slider-thumb {
+    background: var(--accent-strong);
+    box-shadow: var(--glow-star);
+  }
+
+  .sl-sound__range[data-on]::-moz-range-thumb {
+    background: var(--accent-strong);
+    box-shadow: var(--glow-star);
+  }
+
+  .sl-sound__range:focus-visible {
+    outline-offset: 0;
+  }
+
   @media (min-width: 640px) {
-    .sl-soundtoggle {
+    .sl-sound {
       position: fixed;
       top: 0;
       right: 0.75rem;

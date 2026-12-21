@@ -61,6 +61,23 @@ describe("the countdown", () => {
     expect(timerLabel(view, "quest", true, 0)).toBe("Time's up");
   });
 
+  it("labels the Lady's turn for the holder and for everyone else", () => {
+    const lady: GameView = { ...view, ladyHolderId: ids.mira };
+
+    expect(timerLabel(lady, "lady", true, 40)).toBe(
+      "left to choose who to examine",
+    );
+    expect(timerLabel(lady, "lady", false, 40)).toBe(
+      "for Mira to use the Lady",
+    );
+    expect(timerLabel(lady, "lady", true, 9)).toBe(
+      "Last 10 seconds · choose now",
+    );
+    expect(announceLine("lady", true)).toBe(
+      "10 seconds left to choose who the Lady examines.",
+    );
+  });
+
   it("announces once in words", () => {
     expect(announceLine("team_vote", true)).toBe("10 seconds left to vote.");
     expect(announceLine("quest", false)).toBe("10 seconds left.");

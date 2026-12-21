@@ -36,8 +36,9 @@ function expectedMarks(
     mordred: (s) => s.role !== "oberon",
   };
   const sees = seen[viewer.role];
+  const allies = sees ? others.flatMap((s) => (sees(s) ? [s.id] : [])) : [];
 
-  return sees ? others.flatMap((s) => (sees(s) ? [s.id] : [])).toSorted() : [];
+  return [...allies, ...(evil(viewer) ? [viewer.id] : [])].toSorted();
 }
 
 async function markedTags(page: Page): Promise<Array<string>> {
@@ -53,7 +54,13 @@ async function markedRows(page: Page): Promise<Array<string>> {
     .locator("[data-team-list] [data-known-evil]")
     .evaluateAll((rows) =>
       rows
-        .map((row) => row.textContent?.replace(", Evil", "").trim() ?? "")
+        .map(
+          (row) =>
+            row.textContent
+              ?.replace(", Evil", "")
+              .replace(" (you)", "")
+              .trim() ?? "",
+        )
         .toSorted(),
     );
 }
@@ -153,10 +160,15 @@ test("each player's table marks exactly the Evil players they know, and keeps th
 
     if (["assassin", "morgana", "mordred"].includes(seat.role)) {
       expect(expected).not.toContain(oberon.id);
-      expect(expected).toHaveLength(2);
+      expect(expected).toHaveLength(3);
+      expect(expected).toContain(seat.id);
     }
 
-    if (["percival", "servant", "oberon"].includes(seat.role)) {
+    if (seat.role === "oberon") {
+      expect(expected).toEqual([seat.id]);
+    }
+
+    if (["percival", "servant"].includes(seat.role)) {
       expect(expected).toEqual([]);
     }
 

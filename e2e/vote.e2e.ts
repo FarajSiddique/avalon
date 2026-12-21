@@ -15,7 +15,7 @@ import {
 
 test.afterEach(closePlayers);
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "serial", lock: "vote-timing" });
 
 const NAMES = ["Wren", "Ansel", "Bram", "Cora", "Dov"];
 

@@ -130,11 +130,13 @@ table.
 
 - Creating a room is a server function, `createRoom` (`src/functions/rooms.ts`).
 - Everything else is a request on the room's WebSocket (`/api/socket/CODE`):
-  `room:join`, `room:resume`, `room:watch`, `room:leave`, `lobby:ready`,
-  `lobby:settings`, `lobby:kick`, `lobby:start`, `game:action`, `room:reset`. Each is
+  `room:join`, `room:resume`, `room:watch`, `screen:admit`, `room:leave`,
+  `lobby:ready`, `lobby:settings`, `lobby:kick`, `lobby:start`, `game:action`,
+  `room:reset`. Each is
   `{ id, event, payload }` and is answered by one `{ type: "ack", id, result }`.
 - `game:action` carries a `GameAction`: `confirm_role`, `draft_team`,
   `propose_team`, `vote`, `play_card`, `lady_examine`, `assassinate`.
-- The room pushes `{ type: "state", view }` (a full `RoomView` for that one player)
-  and `{ type: "closed", reason }`. There are no partial updates and no message sent
-  to every socket.
+- The room pushes `{ type: "state", view }` (a full `RoomView` for that one player,
+  or the one public `WatchView` to an admitted big screen) and
+  `{ type: "closed", reason }`. There are no partial updates, and the watch view is
+  the only message sent to more than one socket (ADR 0016).

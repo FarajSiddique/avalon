@@ -65,7 +65,7 @@ interface ScreenRecord {
 
 - A waiting screen is sent nothing but its ack. It never receives a view.
 - A waiting screen lives only in its socket's attachment (`{ playerId: null, screen: { id, tokenHash, admitted } }`). Nothing about a stranger's request is written to storage.
-- At most `MAX_SCREENS` (4) screen sockets per room, waiting and attached together. One more gets `SCREENS_FULL`. A waiting screen that is neither admitted nor refused can be refused by the host, or goes when its socket closes.
+- At most `MAX_SCREENS` (4) admitted screens per room; waiting screens do not count, and a matching token always resumes. At most `MAX_SCREEN_REQUESTS` (4) screens wait at once; one more replaces the oldest waiting one. Only the host is sent a new state when a waiting screen comes or goes. A waiting screen that is neither admitted nor refused can be refused by the host, or goes when its socket closes.
 - The big screen stores its token in `localStorage` under `avalon:screen:CODE` and sends it on every socket open, so a laptop that sleeps, reloads or loses the network comes back without asking the host again.
 - Screens survive `room:reset` (play again keeps the big screen). They go with the room.
 - The host's view lists waiting screens (`screenRequests: ScreenId[]`, in `you`, host only). Every seat's view gets `bigScreen: boolean`: true while at least one admitted screen socket is open. It is read from the live sockets on every `publish`, never stored.
@@ -201,7 +201,7 @@ One screen: the room code and the player's name at the top, one action in the mi
 **Checks**
 
 1. **The watch view leaks nothing** (`project-view`, slice 6b): for every phase, with the timer on and off, the serialised watch view never contains a role or alignment before `game_over`, a vote before the reveal, a quest card, `playedIds`, `assassinId`, `candidateIds`, a Lady answer, `you` or a token.
-2. **Admission** (`state.test.ts` and a raw socket, 6b): a waiting screen gets no view; the host admits, refuses and removes; a seated non-host gets `NOT_HOST`; a fifth screen socket gets `SCREENS_FULL`; a screen token resumes without asking; a wrong token waits again; `upgradeRoom` loads a room saved before screens.
+2. **Admission** (`state.test.ts` and a raw socket, 6b): a waiting screen gets no view; the host admits, refuses and removes; a seated non-host gets `NOT_HOST`; an admitted screen resumes and a new screen still reaches the host while every waiting place is taken; a screen token resumes without asking; a wrong token waits again; `upgradeRoom` loads a room saved before screens.
 3. **Hand-over pauses** (`state.test.ts`, 6c): with a game in progress and a big screen attached the host keeps the role past 60 seconds; when either ends, the host gets a fresh 60 seconds; the lobby and game over are unchanged.
 4. **The empty-room clock holds** (`state.test.ts`, 6c): with a game in progress and a big screen attached the room outlives 10 minutes with no seat connected; the clock starts when the last screen socket closes; the lobby, game over, the idle rule and the maximum age are unchanged.
 5. **Eight seconds of grace** (engine, 6a): a phase that opens behind a vote or quest reveal gets 8 s; a timed-out lead gets none.

@@ -1,7 +1,14 @@
 import type { Avatar } from "./avatar";
 import type { TurnTimer } from "./constants";
 import type { OptionalRole } from "./roles";
-import type { PlayerId, QuestCard, RoomCode, RoomView, Vote } from "./views";
+import type {
+  PlayerId,
+  QuestCard,
+  RoomCode,
+  ScreenId,
+  ServerView,
+  Vote,
+} from "./views";
 
 export type ErrorCode =
   | "INVALID_PAYLOAD"
@@ -15,6 +22,7 @@ export type ErrorCode =
   | "NOT_ALLOWED"
   | "GAME_NOT_STARTABLE"
   | "RATE_LIMITED"
+  | "SCREENS_FULL"
   | "OFFLINE";
 
 export interface ProtocolError {
@@ -48,6 +56,21 @@ export interface ResumeInput {
   token: string;
 }
 
+export interface WatchInput {
+  token?: string;
+}
+
+export interface WatchGrant {
+  screenId: ScreenId;
+  token: string;
+  admitted: boolean;
+}
+
+export interface ScreenAdmitInput {
+  screenId: ScreenId;
+  allow: boolean;
+}
+
 export interface KickInput {
   playerId: string;
 }
@@ -70,7 +93,8 @@ export type GameAction =
 export interface RoomRequests {
   "room:join": { input: JoinRoomInput; output: SeatGrant };
   "room:resume": { input: ResumeInput; output: SeatGrant };
-  "room:watch": { input: null; output: null };
+  "room:watch": { input: WatchInput; output: WatchGrant };
+  "screen:admit": { input: ScreenAdmitInput; output: null };
   "room:leave": { input: null; output: null };
   "lobby:ready": { input: { ready: boolean }; output: null };
   "lobby:settings": { input: SettingsInput; output: null };
@@ -83,7 +107,8 @@ export interface RoomRequests {
 
 export type RoomEvent = keyof RoomRequests;
 
-export type RoomClosedReason = "not_found" | "expired" | "kicked" | "left";
+export type RoomClosedReason =
+  "not_found" | "expired" | "kicked" | "left" | "refused" | "replaced";
 
 export interface ClientMessage {
   id: number;
@@ -93,7 +118,7 @@ export interface ClientMessage {
 
 export type ServerMessage =
   | { type: "ack"; id: number; result: Result<unknown> }
-  | { type: "state"; view: RoomView }
+  | { type: "state"; view: ServerView }
   | { type: "closed"; reason: RoomClosedReason };
 
 export const SOCKET_PATH = "/api/socket";

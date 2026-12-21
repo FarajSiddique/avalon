@@ -6,13 +6,19 @@ import {
 } from "@/shared/constants";
 import { ROLES } from "@/shared/roles";
 import type {
+  GameSettings,
   GameView,
   LobbyView,
   PhaseView,
   PlayerId,
+  PublicGameView,
+  PublicPhase,
+  PublicPhaseView,
   QuestView,
   RoomView,
+  ScreenId,
   SeatView,
+  WatchView,
 } from "@/shared/views";
 import {
   assassinationCandidates,
@@ -22,8 +28,15 @@ import {
   turnDeadline,
 } from "../game/engine";
 import { knowledgeFor } from "../game/knowledge";
-import type { GameState } from "../game/state";
+import type { GameState, Phase } from "../game/state";
 import { startBlockers, type RoomState } from "./state";
+
+export interface LiveScreens {
+  bigScreen: boolean;
+  screenRequests: ReadonlyArray<ScreenId>;
+}
+
+type GamePhase<N extends Phase["name"]> = Extract<Phase, { name: N }>;
 
 function seatViews(
   state: RoomState,
@@ -78,60 +91,125 @@ function turnView(game: GameState, now: number): GameView["turn"] {
   return endsAt === null ? null : { endsAt, serverNow: now };
 }
 
+function roleRevealView(
+  phase: GamePhase<"role_reveal">,
+): PublicPhase<"role_reveal"> {
+  return { name: "role_reveal", confirmedIds: [...phase.confirmedIds] };
+}
+
+function teamBuildingView(
+  game: GameState,
+  phase: GamePhase<"team_building">,
+): PublicPhase<"team_building"> {
+  return {
+    name: "team_building",
+    teamSize: teamSize(game),
+    draftIds: [...phase.draftIds],
+  };
+}
+
+function teamVoteView(
+  game: GameState,
+  phase: GamePhase<"team_vote">,
+): PublicPhase<"team_vote"> {
+  return {
+    name: "team_vote",
+    teamIds: [...phase.teamIds],
+    votedIds: game.playerIds.filter((id) => phase.votes[id]),
+  };
+}
+
+function playedIds(phase: GamePhase<"quest">): Array<PlayerId> {
+  return phase.teamIds.filter((id) => phase.cards[id]);
+}
+
+function questView(phase: GamePhase<"quest">): PublicPhase<"quest"> {
+  return {
+    name: "quest",
+    teamIds: [...phase.teamIds],
+    playedCount: playedIds(phase).length,
+  };
+}
+
+function ladyView(game: GameState): PublicPhase<"lady"> {
+  return {
+    name: "lady",
+    holderId: game.lady?.holderId ?? "",
+    eligibleIds: ladyEligible(game),
+  };
+}
+
+function gameOverView(
+  game: GameState,
+  phase: GamePhase<"game_over">,
+): PublicPhase<"game_over"> {
+  return {
+    name: "game_over",
+    winner: phase.winner,
+    reason: phase.reason,
+    roles: { ...game.roles },
+    assassinTargetId: phase.assassinTargetId,
+  };
+}
+
+function publicPhaseView(game: GameState): PublicPhaseView {
+  const { phase } = game;
+
+  switch (phase.name) {
+    case "role_reveal":
+      return roleRevealView(phase);
+    case "team_building":
+      return teamBuildingView(game, phase);
+    case "team_vote":
+      return teamVoteView(game, phase);
+    case "quest":
+      return questView(phase);
+    case "lady":
+      return ladyView(game);
+    case "assassination":
+      return { name: "assassination" };
+    case "game_over":
+      return gameOverView(game, phase);
+  }
+}
+
 function phaseView(game: GameState, viewerId: PlayerId): PhaseView {
   const { phase } = game;
 
   switch (phase.name) {
     case "role_reveal": {
       return {
-        name: "role_reveal",
-        confirmedIds: [...phase.confirmedIds],
+        ...roleRevealView(phase),
         youConfirmed: phase.confirmedIds.includes(viewerId),
       };
     }
 
-    case "team_building": {
-      return {
-        name: "team_building",
-        teamSize: teamSize(game),
-        draftIds: [...phase.draftIds],
-      };
-    }
+    case "team_building":
+      return teamBuildingView(game, phase);
 
     case "team_vote": {
       return {
-        name: "team_vote",
-        teamIds: [...phase.teamIds],
-        votedIds: game.playerIds.filter((id) => phase.votes[id]),
+        ...teamVoteView(game, phase),
         yourVote: phase.votes[viewerId] ?? null,
       };
     }
 
     case "quest": {
-      const played = phase.teamIds.filter((id) => phase.cards[id]);
-
       const view: Extract<PhaseView, { name: "quest" }> = {
-        name: "quest",
-        teamIds: [...phase.teamIds],
-        playedCount: played.length,
+        ...questView(phase),
         onTeam: phase.teamIds.includes(viewerId),
         yourCard: phase.cards[viewerId] ?? null,
       };
 
       if (game.settings.turnTimer === null) {
-        view.playedIds = played;
+        view.playedIds = playedIds(phase);
       }
 
       return view;
     }
 
-    case "lady": {
-      return {
-        name: "lady",
-        holderId: game.lady?.holderId ?? "",
-        eligibleIds: ladyEligible(game),
-      };
-    }
+    case "lady":
+      return ladyView(game);
 
     case "assassination": {
       if (game.roles[viewerId] !== "assassin") {
@@ -145,55 +223,37 @@ function phaseView(game: GameState, viewerId: PlayerId): PhaseView {
       };
     }
 
-    case "game_over": {
-      return {
-        name: "game_over",
-        winner: phase.winner,
-        reason: phase.reason,
-        roles: { ...game.roles },
-        assassinTargetId: phase.assassinTargetId,
-      };
-    }
+    case "game_over":
+      return gameOverView(game, phase);
   }
 }
 
-function gameView(
+function settingsView(settings: GameSettings): GameSettings {
+  return {
+    optionalRoles: [...settings.optionalRoles],
+    ladyOfTheLake: settings.ladyOfTheLake,
+    turnTimer: settings.turnTimer,
+  };
+}
+
+function gameSeats(
   state: RoomState,
   game: GameState,
-  viewerId: PlayerId,
   connected: ReadonlySet<PlayerId>,
-  now: number,
-): GameView {
-  const role = game.roles[viewerId];
-
-  if (!role) {
-    throw new Error("That player has no seat in this game.");
-  }
-
+): Array<SeatView> {
   const seats = seatViews(state, connected);
+
+  return game.playerIds.flatMap((id) => {
+    const seat = seats.find((s) => s.id === id);
+
+    return seat ? [{ ...seat, ready: true }] : [];
+  });
+}
+
+function publicGameView(game: GameState, now: number): PublicGameView {
   const outcomes = game.quests.map((q) => q.outcome);
 
   return {
-    stage: "game",
-    code: state.code,
-    players: game.playerIds.flatMap((id) => {
-      const seat = seats.find((s) => s.id === id);
-
-      return seat ? [{ ...seat, ready: true }] : [];
-    }),
-    settings: {
-      optionalRoles: [...game.settings.optionalRoles],
-      ladyOfTheLake: game.settings.ladyOfTheLake,
-      turnTimer: game.settings.turnTimer,
-    },
-    you: {
-      id: viewerId,
-      isHost: viewerId === state.hostId,
-      role,
-      alignment: ROLES[role].alignment,
-      knowledge: knowledgeFor(game, viewerId),
-      ladyResults: (game.ladyResults[viewerId] ?? []).map((r) => ({ ...r })),
-    },
     quests: questViews(game),
     questIndex: game.questIndex,
     leaderId: leaderId(game),
@@ -202,7 +262,6 @@ function gameView(
       good: outcomes.filter((o) => o === "success").length,
       evil: outcomes.filter((o) => o === "fail").length,
     },
-    phase: phaseView(game, viewerId),
     proposals: game.proposals.map((p) => ({
       ...p,
       team: [...p.team],
@@ -214,6 +273,48 @@ function gameView(
       t.kind === "vote" ? { ...t, playerIds: [...t.playerIds] } : { ...t },
     ),
     turn: turnView(game, now),
+  };
+}
+
+function screenRequestsFor(
+  state: RoomState,
+  viewerId: PlayerId,
+  live: LiveScreens,
+): Array<ScreenId> {
+  return viewerId === state.hostId ? [...live.screenRequests] : [];
+}
+
+function gameView(
+  state: RoomState,
+  game: GameState,
+  viewerId: PlayerId,
+  connected: ReadonlySet<PlayerId>,
+  now: number,
+  live: LiveScreens,
+): GameView {
+  const role = game.roles[viewerId];
+
+  if (!role) {
+    throw new Error("That player has no seat in this game.");
+  }
+
+  return {
+    stage: "game",
+    code: state.code,
+    players: gameSeats(state, game, connected),
+    settings: settingsView(game.settings),
+    bigScreen: live.bigScreen,
+    you: {
+      id: viewerId,
+      isHost: viewerId === state.hostId,
+      screenRequests: screenRequestsFor(state, viewerId, live),
+      role,
+      alignment: ROLES[role].alignment,
+      knowledge: knowledgeFor(game, viewerId),
+      ladyResults: (game.ladyResults[viewerId] ?? []).map((r) => ({ ...r })),
+    },
+    ...publicGameView(game, now),
+    phase: phaseView(game, viewerId),
   };
 }
 
@@ -237,23 +338,52 @@ export function projectView(
   viewerId: PlayerId,
   connected: ReadonlySet<PlayerId>,
   now: number,
+  live: LiveScreens,
 ): RoomView {
   if (state.game) {
-    return gameView(state, state.game, viewerId, connected, now);
+    return gameView(state, state.game, viewerId, connected, now, live);
   }
 
   const view: LobbyView = {
     stage: "lobby",
     code: state.code,
     players: seatViews(state, connected),
-    settings: {
-      optionalRoles: [...state.settings.optionalRoles],
-      ladyOfTheLake: state.settings.ladyOfTheLake,
-      turnTimer: state.settings.turnTimer,
+    settings: settingsView(state.settings),
+    bigScreen: live.bigScreen,
+    you: {
+      id: viewerId,
+      isHost: viewerId === state.hostId,
+      screenRequests: screenRequestsFor(state, viewerId, live),
     },
-    you: { id: viewerId, isHost: viewerId === state.hostId },
     startBlockers: startBlockers(state, connected),
   };
 
   return view;
+}
+
+export function projectWatchView(
+  state: RoomState,
+  connected: ReadonlySet<PlayerId>,
+  now: number,
+): WatchView {
+  const { game } = state;
+
+  if (!game) {
+    return {
+      stage: "watch",
+      code: state.code,
+      players: seatViews(state, connected),
+      settings: settingsView(state.settings),
+      startBlockers: startBlockers(state, connected),
+      game: null,
+    };
+  }
+
+  return {
+    stage: "watch",
+    code: state.code,
+    players: gameSeats(state, game, connected),
+    settings: settingsView(game.settings),
+    game: { ...publicGameView(game, now), phase: publicPhaseView(game) },
+  };
 }

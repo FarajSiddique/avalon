@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closePlayers, startGame } from "./room-helpers";
+import { closePlayers, startHeldGame } from "./room-helpers";
 
 test.describe.configure({ lock: "vote-timing" });
 
@@ -30,20 +30,9 @@ async function stubWakeLock(page: Page): Promise<void> {
 test("a phone asks for a screen wake lock once its game starts", async ({
   browser,
 }) => {
-  const table = await startGame(
-    browser,
-    NAMES,
-    undefined,
-    undefined,
-    stubWakeLock,
-  );
-  const [host] = table.players;
+  const { hostPage } = await startHeldGame(browser, NAMES, {}, stubWakeLock);
 
-  if (!host) {
-    throw new Error("No host");
-  }
-
-  await expect(host.page.locator("html")).toHaveAttribute(
+  await expect(hostPage.locator("html")).toHaveAttribute(
     "data-wake-requests",
     "1",
   );

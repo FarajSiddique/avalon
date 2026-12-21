@@ -85,6 +85,10 @@ export function closedMessage(reason: RoomClosedReason | null): string {
       return "The host removed you from this room.";
     case "left":
       return "You left the room.";
+    case "refused":
+      return "The host did not allow this big screen.";
+    case "replaced":
+      return "This big screen opened in another window.";
     case "expired":
     case "not_found":
     case null:

@@ -33,6 +33,7 @@ export interface RoomSnapshot {
   view: RoomView | null;
   error: ProtocolError | null;
   online: boolean;
+  joining: boolean;
   closedReason: RoomClosedReason | null;
   notice: { text: string; id: number } | null;
   link: number;
@@ -43,6 +44,7 @@ const initial: RoomSnapshot = {
   view: null,
   error: null,
   online: false,
+  joining: false,
   closedReason: null,
   notice: null,
   link: 0,
@@ -55,6 +57,7 @@ export class RoomClient {
   private readonly removed: boolean;
   private opened = 0;
   private tookSeat = false;
+  private heldView: RoomView | null = null;
 
   constructor(private readonly code: RoomCode) {
     this.removed = wasKicked(code);
@@ -104,15 +107,39 @@ export class RoomClient {
   readonly getServerSnapshot = (): RoomSnapshot => initial;
 
   readonly join = (name: string): void => {
-    this.set({ error: null });
+    if (this.store.getState().joining) {
+      return;
+    }
+
+    this.set({ error: null, joining: true });
     this.tookSeat = true;
     const avatar = loadSavedAvatar();
 
     void this.connection
-      .request("room:join", avatar ? { name, avatar } : { name })
+      .request("room:join", avatar ? { name, avatar } : { name }, {
+        untilDrop: true,
+      })
       .then((result) => {
+        const seatedView = this.heldView;
+
+        this.heldView = null;
+        this.set({ joining: false });
+
+        if (this.store.getState().status === "closed") {
+          this.tookSeat = false;
+
+          return;
+        }
+
         if (result.ok) {
           saveToken(result.data.code, result.data.token);
+
+          if (seatedView) {
+            this.onState(seatedView);
+          }
+        } else if (seatedView && result.error.code !== "OFFLINE") {
+          this.tookSeat = false;
+          this.onState(seatedView);
         } else {
           const gone = result.error.code === "ROOM_NOT_FOUND";
 
@@ -198,6 +225,12 @@ export class RoomClient {
   }
 
   private readonly onState = (view: RoomView): void => {
+    if (this.store.getState().joining) {
+      this.heldView = view;
+
+      return;
+    }
+
     const { view: before, notice, link } = this.store.getState();
     const text = hostChangeNotice(before, view);
     const tookSeat = takeNewSeat(this.code) || this.tookSeat;

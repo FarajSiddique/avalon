@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   HOST_AWAY_MS,
   LOBBY_IDLE_TTL_MS,
+  MESSAGE_BURST,
   ROOM_MAX_AGE_MS,
 } from "@/shared/constants";
 import type { ServerMessage } from "@/shared/protocol";
@@ -57,9 +58,16 @@ function wakeStoredRoom() {
     alarmAt: createdAt + ROOM_MAX_AGE_MS,
     saved: legacy as unknown,
   };
+
+  interface Attached {
+    value: unknown;
+  }
+  const attached: Attached = { value: { playerId: guestId } };
   const socket = {
-    deserializeAttachment: () => ({ playerId: guestId }),
-    serializeAttachment: () => {},
+    deserializeAttachment: () => attached.value,
+    serializeAttachment: (next: unknown) => {
+      attached.value = next;
+    },
     send: vi.fn(),
     close: vi.fn(),
   };
@@ -82,7 +90,16 @@ function wakeStoredRoom() {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- a fake with only the storage the room touches
   const room = new RoomObject(ctx as unknown as DurableObjectState, {} as Env);
 
-  return { room, socket, storage };
+  return { room, socket, storage, attached };
+}
+
+function tokensLeft(attachment: unknown): number | null {
+  return typeof attachment === "object" &&
+    attachment !== null &&
+    "tokens" in attachment &&
+    typeof attachment.tokens === "number"
+    ? attachment.tokens
+    : null;
 }
 
 describe("a room stored before the idle-lobby cap (issue 152)", () => {
@@ -126,6 +143,51 @@ describe("a room stored before the idle-lobby cap (issue 152)", () => {
     expect(socket.close).not.toHaveBeenCalled();
     expect(storage.saved).toMatchObject({ lastActivityAt: wokenAt });
     expect(storage.alarmAt).toBeGreaterThan(wokenAt);
+  });
+});
+
+describe("the message budget of a room socket", () => {
+  const sentAt = createdAt + 5000;
+
+  beforeEach(() => {
+    vi.stubGlobal("WebSocketRequestResponsePair", class {});
+    vi.useFakeTimers({ now: sentAt, toFake: ["Date"] });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("charges one token for every unreadable frame, so the next request is refused", async () => {
+    const { room, socket, attached } = wakeStoredRoom();
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- a fake socket with only an attachment and send
+    const live = socket as unknown as WebSocket;
+    const left: Array<number | null> = [];
+
+    for (let frame = 0; frame < MESSAGE_BURST; frame += 1) {
+      await room.webSocketMessage(live, "not json");
+      left.push(tokensLeft(attached.value));
+    }
+
+    expect(left).toEqual(
+      Array.from(
+        { length: MESSAGE_BURST },
+        (_, frame) => MESSAGE_BURST - frame - 1,
+      ),
+    );
+    expect(socket.send).not.toHaveBeenCalled();
+
+    await room.webSocketMessage(
+      live,
+      JSON.stringify({ id: 7, event: "lobby:ready", payload: { ready: true } }),
+    );
+
+    expect(socket.send).toHaveBeenCalledTimes(1);
+    expect(socket.send.mock.calls[0]?.[0]).toContain('"code":"RATE_LIMITED"');
   });
 });
 

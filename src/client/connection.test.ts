@@ -1,88 +1,60 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RoomConnection, type ConnectionEvents } from "./connection";
+import { PING, PONG } from "@/shared/protocol";
+import {
+  HEARTBEAT_EVERY_MS,
+  HEARTBEAT_GRACE_MS,
+  RoomConnection,
+} from "./connection";
 
-type Listener = (event: { code?: number }) => void;
+type Listener = (event: { data?: string; code?: number }) => void;
 
 class FakeSocket {
-  static readonly CONNECTING = 0;
   static readonly OPEN = 1;
-  static readonly CLOSING = 2;
-  static readonly CLOSED = 3;
-  static readonly made: Array<FakeSocket> = [];
-
-  readyState = FakeSocket.CONNECTING;
-  closeCalls = 0;
+  static instances: Array<FakeSocket> = [];
+  readyState = 0;
+  sent: Array<string> = [];
+  closed = false;
   private readonly listeners = new Map<string, Array<Listener>>();
 
   constructor(readonly url: string) {
-    FakeSocket.made.push(this);
+    FakeSocket.instances.push(this);
   }
 
   addEventListener(type: string, listener: Listener): void {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
   }
 
-  send(): void {}
+  send(data: string): void {
+    this.sent.push(data);
+  }
 
   close(): void {
-    this.closeCalls += 1;
-    this.readyState = FakeSocket.CLOSING;
+    this.closed = true;
+    this.readyState = 3;
   }
 
-  emit(type: "open" | "close", event: { code?: number } = {}): void {
-    this.readyState = type === "open" ? FakeSocket.OPEN : FakeSocket.CLOSED;
-    this.listeners.get(type)?.forEach((listener) => listener(event));
+  emit(type: string, event: { data?: string; code?: number } = {}): void {
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(event);
+    }
+  }
+
+  open(): void {
+    this.readyState = FakeSocket.OPEN;
+    this.emit("open");
+  }
+
+  pong(): void {
+    this.emit("message", { data: PONG });
+  }
+
+  get pings(): number {
+    return this.sent.filter((message) => message === PING).length;
   }
 }
 
-function fakeBrowser() {
-  const windowListeners = new Map<string, Set<() => void>>();
-  const visibilityListeners = new Set<() => void>();
-  const fakeDocument = {
-    hidden: false,
-    addEventListener: (_type: string, fn: () => void) => {
-      visibilityListeners.add(fn);
-    },
-    removeEventListener: (_type: string, fn: () => void) => {
-      visibilityListeners.delete(fn);
-    },
-  };
-
-  vi.stubGlobal("WebSocket", FakeSocket);
-  vi.stubGlobal("document", fakeDocument);
-  vi.stubGlobal("window", {
-    location: { protocol: "http:", host: "localhost" },
-    addEventListener: (type: string, fn: () => void) => {
-      windowListeners.set(
-        type,
-        new Set([...(windowListeners.get(type) ?? []), fn]),
-      );
-    },
-    removeEventListener: (type: string, fn: () => void) => {
-      windowListeners.get(type)?.delete(fn);
-    },
-  });
-
-  return {
-    fire(type: "online" | "offline") {
-      windowListeners.get(type)?.forEach((fn) => fn());
-    },
-    setHidden(hidden: boolean) {
-      fakeDocument.hidden = hidden;
-      visibilityListeners.forEach((fn) => fn());
-    },
-  };
-}
-
-const events: ConnectionEvents = {
-  onOpen: () => {},
-  onDrop: () => {},
-  onState: () => {},
-  onClosed: () => {},
-};
-
-function lastSocket(): FakeSocket {
-  const socket = FakeSocket.made.at(-1);
+function latestSocket(): FakeSocket {
+  const socket = FakeSocket.instances.at(-1);
 
   if (!socket) {
     throw new Error("no socket was opened");
@@ -91,105 +63,120 @@ function lastSocket(): FakeSocket {
   return socket;
 }
 
-describe("RoomConnection when the network returns", () => {
-  let connection: RoomConnection;
+function connect() {
+  const connection = new RoomConnection("ABCD", {
+    onOpen: vi.fn(),
+    onDrop: vi.fn(),
+    onState: vi.fn(),
+    onClosed: vi.fn(),
+  });
 
+  connection.start();
+  const socket = latestSocket();
+
+  socket.open();
+
+  return { connection, socket };
+}
+
+describe("the heartbeat", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    FakeSocket.made.length = 0;
+    FakeSocket.instances = [];
+    vi.stubGlobal("WebSocket", FakeSocket);
+    vi.stubGlobal("window", {
+      location: { protocol: "http:", host: "localhost" },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    vi.stubGlobal("document", {
+      hidden: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
   });
 
   afterEach(() => {
-    connection.stop();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
-  it("retires a handshake begun before the outage when online comes before its close", () => {
-    const browser = fakeBrowser();
+  it("pings on every beat while pongs come back", () => {
+    const { connection, socket } = connect();
 
-    connection = new RoomConnection("ABCD", events);
-    connection.start();
-    const stale = lastSocket();
+    for (let beat = 1; beat <= 3; beat += 1) {
+      vi.advanceTimersByTime(HEARTBEAT_EVERY_MS);
+      socket.pong();
+    }
 
-    browser.fire("offline");
-    browser.fire("online");
-
-    expect(stale.closeCalls).toBe(1);
-    expect(FakeSocket.made).toHaveLength(2);
-    expect(lastSocket().readyState).toBe(FakeSocket.CONNECTING);
-
-    stale.emit("close");
-
-    expect(FakeSocket.made).toHaveLength(2);
-    vi.advanceTimersByTime(60_000);
-    expect(FakeSocket.made).toHaveLength(2);
+    expect(socket.pings).toBe(3);
+    expect(socket.closed).toBe(false);
+    connection.stop();
   });
 
-  it("retires a stale handshake while hidden and reconnects once the player returns", () => {
-    const browser = fakeBrowser();
+  it("closes a socket whose ping stays unanswered past the grace", () => {
+    const { connection, socket } = connect();
 
-    connection = new RoomConnection("ABCD", events);
-    connection.start();
-    const stale = lastSocket();
+    vi.advanceTimersByTime(HEARTBEAT_EVERY_MS);
+    expect(socket.pings).toBe(1);
+    expect(socket.closed).toBe(false);
 
-    browser.setHidden(true);
-    browser.fire("offline");
-    browser.fire("online");
-
-    expect(stale.closeCalls).toBe(1);
-    expect(FakeSocket.made).toHaveLength(1);
-
-    stale.emit("close");
-    vi.advanceTimersByTime(60_000);
-    expect(FakeSocket.made).toHaveLength(1);
-
-    browser.setHidden(false);
-
-    expect(FakeSocket.made).toHaveLength(2);
-    expect(lastSocket().readyState).toBe(FakeSocket.CONNECTING);
+    vi.advanceTimersByTime(HEARTBEAT_EVERY_MS);
+    expect(socket.closed).toBe(true);
+    connection.stop();
   });
 
-  it("keeps a handshake begun after the network returned", () => {
-    const browser = fakeBrowser();
+  it("does not close on a beat that runs late with no ping outstanding", () => {
+    const { connection, socket } = connect();
 
-    connection = new RoomConnection("ABCD", events);
-    connection.start();
-    browser.fire("offline");
-    browser.fire("online");
-    const fresh = lastSocket();
+    vi.setSystemTime(Date.now() + 2 * HEARTBEAT_EVERY_MS);
+    vi.advanceTimersByTime(HEARTBEAT_EVERY_MS);
 
-    browser.fire("online");
-
-    expect(fresh.closeCalls).toBe(0);
-    expect(FakeSocket.made).toHaveLength(2);
+    expect(socket.closed).toBe(false);
+    expect(socket.pings).toBe(1);
+    connection.stop();
   });
 
-  it("keeps a handshake when online comes without an outage", () => {
-    const browser = fakeBrowser();
+  it("does not close while the outstanding ping is younger than the grace", () => {
+    const { connection, socket } = connect();
 
-    connection = new RoomConnection("ABCD", events);
-    connection.start();
-    const socket = lastSocket();
+    vi.advanceTimersByTime(HEARTBEAT_EVERY_MS);
+    vi.setSystemTime(
+      Date.now() - (HEARTBEAT_EVERY_MS - HEARTBEAT_GRACE_MS + 1),
+    );
+    vi.advanceTimersByTime(HEARTBEAT_EVERY_MS);
 
-    browser.fire("online");
-
-    expect(socket.closeCalls).toBe(0);
-    expect(FakeSocket.made).toHaveLength(1);
+    expect(socket.pings).toBe(1);
+    expect(socket.closed).toBe(false);
+    connection.stop();
   });
 
-  it("keeps an open socket when the network returns", () => {
-    const browser = fakeBrowser();
+  it("clears the outstanding ping when its pong arrives", () => {
+    const { connection, socket } = connect();
 
-    connection = new RoomConnection("ABCD", events);
-    connection.start();
-    const socket = lastSocket();
+    vi.advanceTimersByTime(HEARTBEAT_EVERY_MS);
+    socket.pong();
+    vi.setSystemTime(Date.now() + HEARTBEAT_GRACE_MS * 3);
+    vi.advanceTimersByTime(HEARTBEAT_EVERY_MS);
 
-    socket.emit("open");
-    browser.fire("offline");
-    browser.fire("online");
+    expect(socket.closed).toBe(false);
+    expect(socket.pings).toBe(2);
+    connection.stop();
+  });
 
-    expect(socket.closeCalls).toBe(0);
-    expect(FakeSocket.made).toHaveLength(1);
+  it("starts clean on a reconnect", () => {
+    const { connection, socket } = connect();
+
+    vi.advanceTimersByTime(HEARTBEAT_EVERY_MS);
+    socket.emit("close", { code: 1006 });
+    vi.advanceTimersByTime(10_000);
+    const next = latestSocket();
+
+    next.open();
+    vi.advanceTimersByTime(HEARTBEAT_EVERY_MS);
+
+    expect(next.closed).toBe(false);
+    expect(next.pings).toBe(1);
+    connection.stop();
   });
 });

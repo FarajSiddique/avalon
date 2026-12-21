@@ -17,6 +17,8 @@
     "typecheck": "wrangler types && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test --project=e2e",
+    "test:e2e:shard": "node scripts/e2e-shard.mjs",
+    "e2e:durations": "node scripts/e2e-durations.mjs",
     "test:smoke": "playwright test --project=e2e --grep @smoke",
     "test:restart": "node scripts/restart-check.mjs",
     "test:cpu": "node scripts/cpu-check.mjs",

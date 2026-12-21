@@ -392,7 +392,7 @@ What it does:
 | `create(code, name, avatar)` | Called by the `createRoom` server function | Claims the object for a new room and returns the host's seat token. Returns null if the code is taken.                                                              |
 | `fetch(request)`             | A browser opens `/api/socket/CODE`         | Accepts the WebSocket. If there is no room, says so and closes with code 4004.                                                                                      |
 | `webSocketMessage`           | A browser sends a request                  | Spends one token of the socket's message budget, validates the envelope and the payload, runs the handler, answers with an `ack` (`RATE_LIMITED` when over budget). |
-| `webSocketClose`             | A socket goes away                         | Tells everyone else, and notes the moment if the room is now empty or the host is now away.                                                                         |
+| `webSocketClose`             | A socket goes away                         | Tells everyone else, and notes the moment if the room is now empty or the host is now away (a seat closing, or the last big screen mid-game).                       |
 | `alarm`                      | Expiry, a hand-over or a turn may be due   | Deletes an expired room, hands the host role over, applies a turn timeout, or sets the next check.                                                                  |
 
 Pure logic stays out of this file. `state.ts` holds the rules (create, join,
@@ -605,7 +605,9 @@ interface PlayerRecord {
   "José"/"Jose" clash, while "Иван"/"Ivan", "シン"/"ジン" and
   "Ўладзімер"/"Уладзімер" do not. Names are shown as typed.
 - **Expiry.** A room with nobody connected for 10 minutes is deleted, and any
-  room is deleted after 12 hours. A room with no game in progress (the lobby,
+  room is deleted after 12 hours. While a game is in progress and a big
+  screen is attached, the 10 minute rule does not run (see "A big screen
+  holds the clocks" below). A room with no game in progress (the lobby,
   or a game that is over) is also deleted when no seated player has acted for
   30 minutes (`LOBBY_IDLE_TTL_MS`), even if a socket stays open, such as a
   background tab that keeps sending pings. `lastActivityAt` is set when the
@@ -740,6 +742,31 @@ Host hand-over (decided in issue 19):
   turn deadline, which counts as due at once once it has passed. A
   server restart drops every socket, so the host's clock starts and is
   cancelled when the host reconnects a few seconds later.
+
+A big screen holds the clocks (Phase 6, slice 6c, [ADR 0016](adr/0016-group-play.md)):
+
+- While a game is in progress (`game` is not null and its phase is not
+  `game_over`) and a big screen is attached (an admitted screen socket is
+  open now, read from the live sockets like `connected`), neither the
+  60 second hand-over clock nor the 10 minute empty-room clock runs.
+  `withPresence` keeps `hostAwaySince` and `emptySince` at null, so it never
+  hands over, and `nextDue` leaves both deadlines out. Both take
+  `screenAttached` as an argument.
+- When either stops being true (the last screen socket closes, the host
+  removes the screen, or a move or a timeout ends the game) and the host is
+  still away, the next `withPresence` sets `hostAwaySince` to that moment, so
+  the host gets a full 60 seconds from then. With no seat connected,
+  `emptySince` is set to that moment the same way.
+- The lobby and game over are unchanged, as are the 30 minute idle rule and
+  the 12 hour maximum.
+- So no path forgets it, every save in the room object goes through
+  `withPresence` with the live `screenAttached` (`present`, then `commit`,
+  or `refresh` where nothing else changed): a screen resuming or closing,
+  admission, a move, start, back to lobby, a seat joining or closing, and
+  the alarm (after any turn timeout). `scheduleAlarm` and the alarm's expiry
+  check pass `screenAttached` to `nextDue`.
+- A restart drops every socket. The first seat to resume starts the host's
+  clock; the screen resuming with its token stops it again.
 
 Message budget (decided in issue 20):
 
@@ -966,6 +993,9 @@ seat that shows the table to a room of players. The host admits it.
   may turn false). A waiting screen arriving or leaving changes only the
   host's view, so only the host's sockets are sent a new state. These host updates go at most once every `HOST_UPDATE_GAP_MS` (250 ms): a change inside the gap sets the room's alarm for the end of the gap, which sends the latest list. An admitted screen opening or closing gets its own watch view and changes the seats' views only when `bigScreen` flips; those updates share the same gap, and the alarm sends every seat the latest view. The room ending or expiring closes screen sockets like any
   other.
+- An attached big screen holds the host hand-over and the empty-room clocks
+  while a game is in progress (see "A big screen holds the clocks" under
+  Host hand-over).
 
 ## Client
 
@@ -1114,12 +1144,39 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
 `wrangler preview` by hand.
 
 - **A merge to `main` deploys.** The owner merging is the approval. In
-  `.github/workflows/ci.yml`, after `check` and `e2e` pass:
+  `.github/workflows/ci.yml`, after `static`, `check` and `e2e` pass:
 
   ```
-  check ─┐
-  e2e ───┴─ deploy ── live-smoke ── cpu-check
+  static ─┬─ check ─┐
+          └─ e2e ───┴─ deploy ── live-smoke ── cpu-check
   ```
+
+  - `static` is the early gate: format, lint, structure lint, typecheck,
+    unit tests, a build and the route-tree diff, with no browser. `check`,
+    the `e2e` shards and, on a pull request, the `evidence` matrix all wait
+    for it, so a failing lint or unit test stops the run before the browser
+    jobs start: `e2e` and `evidence` are skipped and `check` fails at its
+    first step. `evidence` runs only on pull requests (`evidence-select` is
+    skipped on a push to `main`, and `evidence` with it). It also waits for
+    `evidence-select` and `ffmpeg`, which run beside `static`. Both usually
+    take seconds, but `evidence` starts when the last of the three finishes,
+    so a slow `ffmpeg` (a cache miss that downloads its packages, or a wait
+    for a runner) holds it past `static`.
+    Re-running a failed `static` also re-runs `check`, which depends on it,
+    and the jobs skipped behind it.
+  - `check` is the required merge check: the repository's `main` ruleset
+    requires the status check named `check`. It is the restart job: it
+    builds and runs `pnpm test:restart`. It is queued the moment `static`
+    finishes, together with the `e2e` and `evidence` jobs rather than behind
+    them, so a merge waits for `static` and the restart test only. It
+    runs with `if: always()`, because a job skipped by its `if` reports
+    success to a required check, and its first step fails unless `static`
+    succeeded. A pull request whose restart test fails, or whose `static`
+    failed, cannot merge. A restart failure is unlike a `static` failure:
+    only `check` fails, and `e2e` and `evidence` still run, so the evidence
+    comment is still published. `e2e` is not part of the required check, as
+    it was never required for merging. On `main`, `deploy` needs `static`,
+    `check` and every `e2e` shard.
 
   - `deploy` builds, then runs `wrangler deploy` through
     `scripts/cloudflare-retry.mjs`: when a request to the Cloudflare API
@@ -1145,9 +1202,34 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
 
 - **Browser tests run in four shards.** Every test draws the 3D table in
   software (the room needs WebGL, see the 3D gate), which is several times
-  slower on a 4-vCPU runner than on a laptop, so `e2e` splits the suite with
-  `--shard=N/4` into parallel jobs. `live-smoke` and `preview-smoke` run only
-  the `@smoke` tests.
+  slower on a 4-vCPU runner than on a laptop, so `e2e` splits the suite into
+  four parallel jobs with `pnpm test:e2e:shard N/4`. Playwright's own
+  `--shard` (with `fullyParallel`) walks the test groups in file order (a
+  test is its own group unless a `serial` suite keeps several together),
+  aiming at an equal test count per shard and putting each whole group in
+  the shard where it starts, so it balances counts, not time. On runs based
+  on `main` in December 2026 the three `scene-cost` tests (about seven
+  minutes between them) landed in one shard with `long-table` and
+  `realtime`, and that shard ran 12 to 13.6 minutes while the others took 5
+  to 9; where the boundary falls moves as tests are added (on one Phase 6
+  run the ten-seat test sat in the next shard). The script instead deals
+  whole test files, slowest first, to the shard with the least time so far,
+  from the median CI time of each file in `e2e/durations.json`, and runs
+  its shard by passing those files to Playwright as anchored path filters.
+  Whole files keep `serial` suites and shared `beforeAll` state together,
+  and no test is picked by its title. Before running, it lists what the
+  filters select and fails unless that is exactly the planned tests: none
+  missing, none extra, none twice, and not zero (unless `--allow-empty`),
+  listing with exactly the arguments it then runs with. It forwards only
+  options that cannot change the selection (`--reporter`, `--workers`,
+  `--trace`, `--output` as `--name=value`, and `--headed`, `--forbid-only`,
+  `--fail-on-flaky-tests`, `--quiet`) and refuses everything else, such as
+  `--shard`, `--grep`, `--shuffle`, `--repeat-each` or a file argument. A file missing from `durations.json`
+  counts as the median file. Refresh it with `pnpm e2e:durations <run id>...`
+  (a few recent CI runs whose `e2e` jobs passed) when files are added or get
+  slower; it refuses to write when the runs measured nothing. `--list`
+  prints the plan.
+  `live-smoke` and `preview-smoke` run only the `@smoke` tests.
 - **Every pull request from a branch in this repo gets a preview.**
   `.github/workflows/preview.yml` uploads a preview named `pr-<number>`,
   comments its address on the pull request, and `preview-smoke` runs the
@@ -1237,7 +1319,7 @@ step in `load`, or a deploy at a time when no rooms exist (rooms live at most
 | Engine (next run)   | Vitest (`src/server/game/*.test.ts`)              | Every phase transition and rule as table-driven cases. Seeded random full games that must always finish and never throw.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | View projection     | Vitest                                            | The knowledge matrix for every role. A leak test: for every viewer at every step of a seeded game, the serialized view contains no other player's role, no unrevealed vote and no quest card but their own.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Room object and app | Playwright (`e2e/*.e2e.ts`)                       | Separate browser contexts as separate phones, against the built Worker in Cloudflare's local runtime, with software WebGL. Now: create, join, presence, drop, return, kick and leave, a message flood refused with `RATE_LIMITED`, looks on `room:join` and `lobby:avatar`, that each browser is only ever sent its own view, the 3D gate, the flight from `/` into the room, the look picker (one `lobby:avatar` on close, the portrait shot, kept on reload and in the next room), five players readying up against Start, and the host-change notice. Next run: a full five-player game with a fixed seed (`AVALON_SEED`), at a phone viewport. |
-| Restart             | `pnpm test:restart` (`scripts/restart-check.mjs`) | A room and its seats survive the server process being stopped and started, with no page reload, and so do a guest's ready and look. A host hand-over pending at the restart still lands 60 seconds after the host left.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Restart             | `pnpm test:restart` (`scripts/restart-check.mjs`) | A room and its seats survive the server process being stopped and started, with no page reload, and so do a guest's ready and look. A host hand-over pending at the restart still lands 60 seconds after the host left. A big screen resumes from its token into a game in progress, and holds the away host's role.                                                                                                                                                                                                                                                                                                                               |
 | HTTP                | Bruno (`bruno/`)                                  | The health endpoint.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Design              | Playwright (`e2e/*.shots.ts`)                     | Screenshots of every screen (landing, gate notice, join form, lobby as host and guest, look picker) at 390px and 1440px, with no console errors and no sideways scrolling.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
@@ -1514,7 +1596,9 @@ decisions of 15 December 2026, is `docs/plans/08-phase-6-group-play.md`.
 Issues 212 and 213 are fixed first.
 
 Slice 6b (the server side) is built: see [Big screens](#big-screens) and
-[ADR 0016](adr/0016-group-play.md).
+[ADR 0016](adr/0016-group-play.md). Slice 6c (the two room rules that read
+"a big screen is attached") is built: see "A big screen holds the clocks"
+under Host hand-over.
 
 - Admission: a room is still created on a phone. `room:watch` from a browser
   with no screen token puts its socket in a waiting state with no view. The
@@ -1542,8 +1626,8 @@ Slice 6b (the server side) is built: see [Big screens](#big-screens) and
   `CLAUDE.md` to say: only the output of `projectView` and
   `projectWatchView` may be sent. Every seat's view gets `bigScreen`, true
   while an admitted screen socket is open, read from the live sockets.
-- Room rules: while a game is in progress and a big screen is attached, the
-  60 second host hand-over and the 10 minute empty-room rule do not run;
+- Room rules (built in 6c): while a game is in progress and a big screen is
+  attached, the 60 second host hand-over and the 10 minute empty-room rule do not run;
   each clock restarts from the moment that stops being true. The lobby,
   game over, the 30 minute idle rule and the 12 hour maximum are unchanged.
   `REVEAL_GRACE_MS` grows from 5 s to 8 s in every room, so the big screen's

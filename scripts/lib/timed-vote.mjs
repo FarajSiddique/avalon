@@ -2,13 +2,22 @@ import { must, openSeat, viewWhere } from "./play-to-reset.mjs";
 
 export const TURN_TIMER_S = 30;
 
-export async function seatTimedTable(base, code, hostToken) {
+export function seatTimedTable(base, code, hostToken) {
+  return seatTable(base, code, hostToken, TURN_TIMER_S, [
+    "Bors",
+    "Kay",
+    "Lynet",
+    "Gareth",
+  ]);
+}
+
+export async function seatTable(base, code, hostToken, turnTimer, names) {
   const host = await openSeat(base, code);
 
   await must(host, "room:resume", { token: hostToken });
   const seats = [{ seat: host, token: hostToken }];
 
-  for (const name of ["Bors", "Kay", "Lynet", "Gareth"]) {
+  for (const name of names) {
     const seat = await openSeat(base, code);
     const grant = await must(seat, "room:join", { name });
 
@@ -19,9 +28,9 @@ export async function seatTimedTable(base, code, hostToken) {
   await must(host, "lobby:settings", {
     optionalRoles: [],
     ladyOfTheLake: false,
-    turnTimer: TURN_TIMER_S,
+    turnTimer,
   });
-  await viewWhere(host, (v) => v.settings.turnTimer === TURN_TIMER_S);
+  await viewWhere(host, (v) => v.settings.turnTimer === turnTimer);
   await must(host, "lobby:start", null);
 
   for (const { seat } of seats) {

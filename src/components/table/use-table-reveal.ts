@@ -242,13 +242,13 @@ type Opened =
       draft: string;
     };
 
-type Open = Opened & {
+export type Open = Opened & {
   before: Before;
   clock: Clock;
   skipped: boolean;
 };
 
-interface Held {
+export interface Held {
   seen: GameView;
   link: number;
   open: Open | null;
@@ -496,6 +496,21 @@ function keyedSkip(skip: () => void): (change: () => void) => () => void {
   };
 }
 
+export function relinked(held: Held, view: GameView, link: number): Held {
+  if (view.phase.name !== "game_over") {
+    return {
+      ...held,
+      seen: view,
+      link,
+      missed: [...held.missed, ...answerIn(held.seen, view)],
+    };
+  }
+
+  return held.seen.phase.name === "game_over"
+    ? { ...held, seen: view, link }
+    : { seen: view, link, open: null, queue: [], missed: [] };
+}
+
 export function useTableReveal(view: GameView, link: number): Reveal | null {
   const still = useReducedMotion();
   const down = useSceneDown();
@@ -509,24 +524,7 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
   let current = held;
 
   if (held.link !== link) {
-    const playing =
-      held.open?.kind === "ending" && held.seen.phase.name === "game_over";
-
-    current =
-      view.phase.name === "game_over"
-        ? {
-            seen: view,
-            link,
-            open: playing ? held.open : null,
-            queue: [],
-            missed: [],
-          }
-        : {
-            ...held,
-            seen: view,
-            link,
-            missed: [...held.missed, ...answerIn(held.seen, view)],
-          };
+    current = relinked(held, view, link);
     setHeld(current);
   } else if (
     held.seen.proposals.length !== view.proposals.length ||

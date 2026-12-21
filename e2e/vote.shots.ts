@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { REVEAL_TIMELINE } from "../src/components/table/timelines";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import {
   passReveal,
   closePlayers,
   confirmAll,
   currentView,
+  holdClock,
   holdSeat,
   openGamePage,
   sendRequest,
@@ -77,6 +79,29 @@ for (const viewport of VIEWPORTS) {
 
       const lead = await openGamePage(leader, code);
       const watch = await openGamePage(watcher, code);
+      const pages = [watch, lead];
+
+      const holdPages = () => Promise.all(pages.map(holdClock));
+
+      const settlePages = async () => {
+        for (const page of pages) {
+          await expect(page.locator("[data-vote-reveal]")).toBeVisible(
+            STAGE_TIMEOUT,
+          );
+          await page.clock.fastForward(REVEAL_TIMELINE.end);
+        }
+      };
+
+      const releasePages = () =>
+        Promise.all(
+          pages.map(async (page) => {
+            await page.clock.resume();
+            await expect(page.locator("[data-vote-reveal]")).toHaveCount(
+              0,
+              STAGE_TIMEOUT,
+            );
+          }),
+        );
       const sleeping = await openGamePage(sleeper, code);
 
       await sleeper.held.close();
@@ -143,6 +168,7 @@ for (const viewport of VIEWPORTS) {
       sleeper.held = (await holdSeat(sleeper.context, code)).page;
 
       await watch.emulateMedia({ reducedMotion: "no-preference" });
+      await holdPages();
 
       for (const player of players) {
         if (player === watcher) {
@@ -164,6 +190,7 @@ for (const viewport of VIEWPORTS) {
         "rejected",
         STAGE_TIMEOUT,
       );
+      await settlePages();
       await expect(card).toHaveAttribute("data-motion", "still");
       await expect(card).toContainText("One more rejection and Evil wins.");
       await expect(lead.locator("[data-vote-reveal]")).toHaveAttribute(
@@ -173,8 +200,8 @@ for (const viewport of VIEWPORTS) {
       await full(watch, "16-reveal-rejected");
       await still(lead, "16-reveal-rejected");
 
-      await dismissReveal(watch);
-      await dismissReveal(lead);
+      await releasePages();
+      await holdPages();
       await voteTeams(table.asTable(), ["approve"]);
 
       await watch.emulateMedia({ reducedMotion: "no-preference" });
@@ -183,6 +210,7 @@ for (const viewport of VIEWPORTS) {
         "approved",
         STAGE_TIMEOUT,
       );
+      await settlePages();
       await expect(card).toHaveAttribute("data-motion", "still");
       await expect(lead.locator("[data-vote-reveal]")).toHaveAttribute(
         "data-vote-reveal",
@@ -191,7 +219,7 @@ for (const viewport of VIEWPORTS) {
       await full(watch, "17-reveal-approved");
       await still(lead, "17-reveal-approved");
 
-      await dismissReveal(watch);
+      await releasePages();
       const history = watch.locator('[data-section="history"]');
       const summary = history.locator("button.sl-disclosure__summary");
 

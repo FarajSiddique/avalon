@@ -14,38 +14,14 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      pull-requests: read
     steps:
-      - name: Remove pr-<N>/ from the ci-evidence branch
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+      - name: Remove pr-<N>/ and every closed pull request's folder from the ci-evidence branch
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          mkdir "$RUNNER_TEMP/pub" && cd "$RUNNER_TEMP/pub"
-          git init -q
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
-          for attempt in 1 2 3 4 5; do
-            rm -f .git/index
-            if ! git fetch -q --depth=1 origin ci-evidence 2> /dev/null; then
-              echo "No ci-evidence branch"
-              exit 0
-            fi
-            old=$(git rev-parse FETCH_HEAD)
-            git read-tree FETCH_HEAD
-
-            if [ -z "$(git ls-files "pr-$PR")" ]; then
-              echo "Nothing to prune for #$PR"
-              exit 0
-            fi
-
-            git rm -r -q --cached "pr-$PR"
-            commit=$(git commit-tree "$(git write-tree)" -m "Prune evidence for #$PR")
-            if git push -q --force-with-lease="refs/heads/ci-evidence:$old" origin "$commit:refs/heads/ci-evidence"; then
-              exit 0
-            fi
-            [ "$attempt" -lt 5 ] || exit 1
-            sleep $((attempt * 3))
-          done
+        run: bash scripts/evidence-branch.sh prune

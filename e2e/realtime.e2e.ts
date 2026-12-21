@@ -1,7 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
+import { seatKey } from "../src/client/session";
+import { holdJoinAnswer } from "./hold-join";
 import {
   closePlayers,
+  createRoom,
   field,
   newPlayer,
   onStage,
@@ -167,6 +170,13 @@ test("a malformed room code shows the not-found page", async ({ page }) => {
   await expect(page.getByTestId("room-code")).toHaveCount(0);
 });
 
+function storedSeat(page: Page, code: string) {
+  return page.evaluate(
+    (key) => window.localStorage.getItem(key),
+    seatKey(code),
+  );
+}
+
 async function sendReady(page: Page, code: string, ready: boolean) {
   const { result, view } = await sendRequest(page, code, "lobby:ready", {
     ready,
@@ -218,6 +228,39 @@ test("a guest readies up, and the host cannot", async ({ browser }) => {
     ["Wren", false],
     ["Ansel", false],
   ]);
+});
+
+function drawn(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }),
+  );
+}
+
+test("a joining player is shown the lobby only once their seat is saved", async ({
+  browser,
+}) => {
+  const { page: host } = await newPlayer(browser);
+  const { page: guest, context } = await newPlayer(browser);
+  const held = await holdJoinAnswer(context);
+  const code = await createRoom(host, "Wren");
+
+  await guest.goto(`/room/${code}`);
+  await onStage(guest, "lobby");
+  await field(guest, "Your name").fill("Ansel");
+  await guest.getByRole("button", { name: "Join room" }).click();
+  await expect(players(host)).toHaveCount(2);
+  await held.stateSent;
+  await drawn(guest);
+
+  expect(await players(guest).count()).toBe(0);
+  expect(await storedSeat(guest, code)).toBeNull();
+
+  held.release();
+  await expect(players(guest)).toHaveCount(2);
+  expect(await storedSeat(guest, code)).not.toBeNull();
 });
 
 test("the host saves any role mix, and too many Evil roles block Start", async ({

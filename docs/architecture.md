@@ -1052,12 +1052,39 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
 `wrangler preview` by hand.
 
 - **A merge to `main` deploys.** The owner merging is the approval. In
-  `.github/workflows/ci.yml`, after `check` and `e2e` pass:
+  `.github/workflows/ci.yml`, after `static`, `check` and `e2e` pass:
 
   ```
-  check ─┐
-  e2e ───┴─ deploy ── live-smoke ── cpu-check
+  static ─┬─ check ─┐
+          └─ e2e ───┴─ deploy ── live-smoke ── cpu-check
   ```
+
+  - `static` is the early gate: format, lint, structure lint, typecheck,
+    unit tests, a build and the route-tree diff, with no browser. `check`,
+    the `e2e` shards and, on a pull request, the `evidence` matrix all wait
+    for it, so a failing lint or unit test stops the run before the browser
+    jobs start: `e2e` and `evidence` are skipped and `check` fails at its
+    first step. `evidence` runs only on pull requests (`evidence-select` is
+    skipped on a push to `main`, and `evidence` with it). It also waits for
+    `evidence-select` and `ffmpeg`, which run beside `static`. Both usually
+    take seconds, but `evidence` starts when the last of the three finishes,
+    so a slow `ffmpeg` (a cache miss that downloads its packages, or a wait
+    for a runner) holds it past `static`.
+    Re-running a failed `static` also re-runs `check`, which depends on it,
+    and the jobs skipped behind it.
+  - `check` is the required merge check: the repository's `main` ruleset
+    requires the status check named `check`. It is the restart job: it
+    builds and runs `pnpm test:restart`. It is queued the moment `static`
+    finishes, together with the `e2e` and `evidence` jobs rather than behind
+    them, so a merge waits for `static` and the restart test only. It
+    runs with `if: always()`, because a job skipped by its `if` reports
+    success to a required check, and its first step fails unless `static`
+    succeeded. A pull request whose restart test fails, or whose `static`
+    failed, cannot merge. A restart failure is unlike a `static` failure:
+    only `check` fails, and `e2e` and `evidence` still run, so the evidence
+    comment is still published. `e2e` is not part of the required check, as
+    it was never required for merging. On `main`, `deploy` needs `static`,
+    `check` and every `e2e` shard.
 
   - `deploy` builds, then runs `wrangler deploy` through
     `scripts/cloudflare-retry.mjs`: when a request to the Cloudflare API

@@ -65,8 +65,10 @@ jobs:
       summary: ${{ steps.select.outputs.summary }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
+      - name: Fetch the history for the merge base, without file contents
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git fetch -q --filter=blob:none --no-tags --unshallow origin "$BASE"
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -150,6 +152,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      pull-requests: read
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -175,32 +180,12 @@ jobs:
           raw="https://raw.githubusercontent.com/$GH_REPO/ci-evidence/$dir"
           files=$(ls -1 "$IN" | grep -E '^[a-z0-9]+--[a-z0-9-]+--(390|1440)\.(jpg|gif|webm)$' | sort || true)
           [ -n "$files" ] || { echo "No evidence files"; exit 1; }
+          DIR="$dir" FILES="$files" PUBLISHED="$RUNNER_TEMP/published.txt" \
+            bash "$GITHUB_WORKSPACE/scripts/evidence-branch.sh" publish
+          grep -qx 'published=true' "$GITHUB_OUTPUT" || exit 0
+          files=$(cat "$RUNNER_TEMP/published.txt")
 
           mkdir "$RUNNER_TEMP/pub" && cd "$RUNNER_TEMP/pub"
-          git init -q
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
-          for attempt in 1 2 3 4 5; do
-            rm -f .git/index
-            old=""
-            if git fetch -q --depth=1 origin ci-evidence 2> /dev/null; then
-              old=$(git rev-parse FETCH_HEAD)
-              git read-tree FETCH_HEAD
-            fi
-            git rm -r -q --cached --ignore-unmatch "pr-$PR" > /dev/null
-            for f in $files; do
-              [ "$(stat -c %s "$IN/$f")" -le 10000000 ] || continue
-              git update-index --add --cacheinfo 100644 "$(git hash-object -w "$IN/$f")" "$dir/$f"
-            done
-            commit=$(git commit-tree "$(git write-tree)" -m "Evidence for #$PR at $sha7")
-            if git push -q --force-with-lease="refs/heads/ci-evidence:$old" origin "$commit:refs/heads/ci-evidence"; then
-              break
-            fi
-            [ "$attempt" -lt 5 ] || exit 1
-            sleep $((attempt * 3))
-          done
-
           has() { grep -qx "$1" <<< "$files"; }
           shot() {
             if has "$1--$2.jpg"; then
@@ -209,14 +194,16 @@ jobs:
           }
           clip() {
             if has "$1--$2.gif"; then
-              echo "<a href=\"$raw/$1--$2.webm\"><img src=\"$raw/$1--$2.gif\" width=\"$4\" alt=\"$3, ${2}px, video\"></a>"
+              video="$raw/$1--$2.webm"
+              has "$1--$2.webm" || video=$ZIP
+              echo "<a href=\"$video\"><img src=\"$raw/$1--$2.gif\" width=\"$4\" alt=\"$3, ${2}px, video\"></a>"
             fi
           }
           {
             echo "<!-- avalon-evidence -->"
             echo "### Evidence for $sha7"
             echo
-            echo "The screens this pull request's files affect, from \`pnpm screenshots\` at 390px and 1440px. Each GIF is the start of that run: click it for the full video. Fallback: [every file in the run's artifacts]($ZIP) (GitHub sign-in needed)."
+            echo "The screens this pull request's files affect, from \`pnpm screenshots\` at 390px and 1440px. Each GIF is the start of that run: click it for the full video (a video over 10 MB is not published, so its GIF links to the run's artifacts). Fallback: [every file in the run's artifacts]($ZIP) (GitHub sign-in needed)."
             echo
             echo "$SUMMARY"
             for key in $(sed -E 's/--(390|1440)\.[a-z]+$//' <<< "$files" | sort -u); do
@@ -240,7 +227,8 @@ jobs:
           cat "$IN"/direct-*.txt 2> /dev/null | sort -u > direct.txt || true
           node "$GITHUB_WORKSPACE/scripts/evidence-comment.mjs" --body body.md --direct direct.txt \
             --folder "$GITHUB_SERVER_URL/$GH_REPO/tree/ci-evidence/$dir" --out comment.md
-      - uses: actions/upload-artifact@v7
+      - if: steps.publish.outputs.published == 'true'
+        uses: actions/upload-artifact@v7
         with:
           name: evidence-body
           path: ${{ runner.temp }}/pub/comment.md
@@ -254,14 +242,14 @@ jobs:
       always() &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       needs.evidence-select.result == 'success' &&
-      (needs.evidence-publish.result == 'success' ||
+      ((needs.evidence-publish.result == 'success' && needs.evidence-publish.outputs.published == 'true') ||
       (needs.evidence-publish.result == 'skipped' && needs.evidence-select.outputs.grep == ''))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       pull-requests: write
     steps:
-      - if: needs.evidence-publish.result == 'success'
+      - if: needs.evidence-publish.outputs.published == 'true'
         uses: actions/download-artifact@v8
         with:
           name: evidence-body
@@ -282,8 +270,14 @@ jobs:
             printf '%s\n### Evidence for %s\n\n%s\n' "$marker" "${SHA:0:7}" "$SUMMARY" > "$BODY_FILE"
           fi
           jq -n --rawfile body "$BODY_FILE" '{body: $body}' > "$PAYLOAD"
-          id=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
+          ids=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id")
+          id=$(head -n 1 <<< "$ids")
+          state=$(gh api "repos/$GH_REPO/pulls/$PR" --jq '.state')
+          if [ "$state" != open ]; then
+            echo "#$PR is $state: posting nothing"
+            exit 0
+          fi
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" --input "$PAYLOAD" > /dev/null
           else

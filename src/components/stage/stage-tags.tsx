@@ -28,6 +28,7 @@ type SeatStatus =
   | "played"
   | "choosing"
   | "named"
+  | "ready"
   | "away";
 
 const STATUS: Record<
@@ -42,6 +43,7 @@ const STATUS: Record<
   played: { label: "Played", tone: "text-ink", icon: IconCheck },
   choosing: { label: "Choosing", tone: "text-ink-muted", icon: IconRing },
   named: { label: "Named", tone: "text-fail", icon: IconTarget },
+  ready: { label: "Ready", tone: "text-success", icon: IconCheck },
   away: { label: "Away", tone: "text-ink-muted", icon: IconMoon },
 };
 

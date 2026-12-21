@@ -12,7 +12,13 @@ import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { ALL, GAME_GROUPS, GROUPS, WIDTHS } from "../e2e/evidence-map.ts";
+import {
+  ALL,
+  GAME_GROUPS,
+  GROUPS,
+  SHARED_RUNNERS,
+  WIDTHS,
+} from "../e2e/evidence-map.ts";
 
 const VISUAL = /^src\/(client|components|styles|routes\/(?!api\/))/;
 const SHOTS = /^e2e\/[^/]+\.shots\.ts$/;
@@ -68,6 +74,14 @@ export function matches(glob, file) {
 
 const json = (value) => JSON.stringify(value ?? null);
 
+function runnerOf(map, name) {
+  return (
+    Object.entries(map.SHARED_RUNNERS ?? {}).find(([, set]) =>
+      set.includes(name),
+    )?.[0] ?? null
+  );
+}
+
 export function mapEdit(before, after) {
   const names = Object.keys(after.GROUPS);
 
@@ -75,7 +89,7 @@ export function mapEdit(before, after) {
     return { groups: names, everything: false };
   }
 
-  const known = new Set(["ALL", "GROUPS", "GAME_GROUPS"]);
+  const known = new Set(["ALL", "GROUPS", "GAME_GROUPS", "SHARED_RUNNERS"]);
   const exports = new Set([...Object.keys(before), ...Object.keys(after)]);
   const reshaped = [...exports].some(
     (name) => !known.has(name) && json(before[name]) !== json(after[name]),
@@ -92,7 +106,8 @@ export function mapEdit(before, after) {
     groups: names.filter(
       (name) =>
         json(before.GROUPS[name]) !== json(after.GROUPS[name]) ||
-        wasGame.has(name) !== isGame.has(name),
+        wasGame.has(name) !== isGame.has(name) ||
+        runnerOf(before, name) !== runnerOf(after, name),
     ),
     everything: false,
   };
@@ -195,7 +210,28 @@ export function runnersFor(
   direct = [],
   { gameGroups = GAME_GROUPS, widths = WIDTHS } = {},
 ) {
-  const pages = groups.filter((g) => !gameGroups.includes(g));
+  const placed = new Set([
+    ...gameGroups,
+    ...Object.values(SHARED_RUNNERS).flat(),
+  ]);
+  const shared = [
+    ["pages", groups.filter((g) => !placed.has(g))],
+    ...Object.entries(SHARED_RUNNERS).map(([name, set]) => [
+      name,
+      groups.filter((g) => set.includes(g) && !gameGroups.includes(g)),
+    ]),
+  ].flatMap(([name, set]) =>
+    set.length === 0
+      ? []
+      : [
+          {
+            name,
+            grep: grepFor(set),
+            workers: 2,
+            direct: set.some((g) => direct.includes(g)),
+          },
+        ],
+  );
   const games = groups
     .filter((g) => gameGroups.includes(g))
     .flatMap((g) =>
@@ -207,17 +243,7 @@ export function runnersFor(
       })),
     );
 
-  return pages.length === 0
-    ? games
-    : [
-        {
-          name: "pages",
-          grep: grepFor(pages),
-          workers: 2,
-          direct: pages.some((g) => direct.includes(g)),
-        },
-        ...games,
-      ];
+  return [...shared, ...games];
 }
 
 export function summarize({ groups, why, everything }) {

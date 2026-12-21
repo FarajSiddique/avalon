@@ -9,7 +9,13 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { ALL, GAME_GROUPS, GROUPS, WIDTHS } from "../e2e/evidence-map.ts";
+import {
+  ALL,
+  GAME_GROUPS,
+  GROUPS,
+  SHARED_RUNNERS,
+  WIDTHS,
+} from "../e2e/evidence-map.ts";
 import {
   changedFiles,
   grepFor,
@@ -21,7 +27,7 @@ import {
 } from "./evidence-select.mjs";
 import { importGraph, reachedFrom, specifiersIn } from "./lib/import-graph.mjs";
 
-const MAP = { ALL, GAME_GROUPS, GROUPS, WIDTHS };
+const MAP = { ALL, GAME_GROUPS, GROUPS, SHARED_RUNNERS, WIDTHS };
 
 const EVERY = Object.keys(GROUPS);
 
@@ -211,6 +217,16 @@ describe("a change to the map", () => {
     });
 
     expect(edit).toEqual({ groups: ["@new"], everything: false });
+  });
+
+  test("a group moved between shared runners chooses only that group", () => {
+    const edit = editMap((m) => {
+      m.SHARED_RUNNERS.scenes = m.SHARED_RUNNERS.scenes.filter(
+        (g) => g !== "@vale",
+      );
+    });
+
+    expect(edit).toEqual({ groups: ["@vale"], everything: false });
   });
 
   test("a removed group chooses nothing extra", () => {
@@ -543,9 +559,12 @@ describe("the map and the shots tests", () => {
 describe("runnersFor", () => {
   const runners = runnersFor(EVERY);
 
-  test("each game screen gets a runner per width, and the other screens share one", () => {
+  test("each game screen gets a runner per width, and the other screens share a few", () => {
     expect(runners.map((r) => r.name)).toEqual([
       "pages",
+      "scenes",
+      "6d-watch",
+      "6e-watch-game",
       "3a-role-390",
       "3a-role-1440",
       "3b-vote-390",
@@ -640,14 +659,14 @@ describe("runnersFor", () => {
     ).toEqual(["200-figures-390", "200-figures-1440"]);
   });
 
-  test("the Vale's spec runs only its own screens, directly, on the pages runner at both widths", () => {
+  test("the Vale's spec runs only its own screens, directly, on the scenes runner at both widths", () => {
     const picked = selectGroups(["e2e/vale.shots.ts"]);
     const [runner, ...rest] = runnersFor(picked.groups, picked.direct);
 
     expect(picked.groups).toEqual(["@vale"]);
     expect(picked.direct).toEqual(["@vale"]);
     expect(rest).toEqual([]);
-    expect(runner).toMatchObject({ name: "pages", direct: true });
+    expect(runner).toMatchObject({ name: "scenes", direct: true });
     const vale = matching(runner?.grep ?? "");
 
     for (const width of [" 390 ", " 1440 "]) {
@@ -737,6 +756,7 @@ const PAGES_SHOWN = {
   "@landing": BOTH_PAGES,
   "@room": BOTH_PAGES,
   "@6d-watch": [...BOTH_PAGES, WATCH_PAGE],
+  "@6e-watch-game": [...BOTH_PAGES, WATCH_PAGE],
   "@3a-role": BOTH_PAGES,
   "@3b-vote": BOTH_PAGES,
   "@3c-quest": BOTH_PAGES,

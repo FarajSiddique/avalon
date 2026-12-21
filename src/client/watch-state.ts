@@ -15,6 +15,7 @@ export interface WatchSnapshot {
   closedReason: RoomClosedReason | null;
   error: ProtocolError | null;
   online: boolean;
+  link: number;
 }
 
 export const initialWatch: WatchSnapshot = {
@@ -24,6 +25,7 @@ export const initialWatch: WatchSnapshot = {
   closedReason: null,
   error: null,
   online: false,
+  link: 0,
 };
 
 export function afterStart(snapshot: WatchSnapshot): WatchSnapshot {
@@ -65,12 +67,13 @@ export function afterGrant(
 export function afterState(
   snapshot: WatchSnapshot,
   view: ServerView,
+  link: number = snapshot.link,
 ): WatchSnapshot {
   if (view.stage !== "watch" || snapshot.status === "closed") {
     return snapshot;
   }
 
-  return { ...snapshot, status: "watching", view, error: null };
+  return { ...snapshot, status: "watching", view, error: null, link };
 }
 
 export function afterClosed(

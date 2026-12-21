@@ -49,6 +49,12 @@ describe("the watch state", () => {
     expect(watching.view).toBe(lobby);
   });
 
+  it("marks each view with the socket it came on", () => {
+    expect(initialWatch.link).toBe(0);
+    expect(afterState(waiting, lobby, 2).link).toBe(2);
+    expect(afterState(afterState(waiting, lobby, 2), lobby).link).toBe(2);
+  });
+
   it("waits for the view after an admitted ack, and keeps drawing when it was already there", () => {
     const grant = { screenId: "47", token: "KNGT.secret", admitted: true };
 

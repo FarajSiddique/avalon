@@ -20,8 +20,10 @@ export interface ConnectionEvents {
 }
 
 const REQUEST_TIMEOUT_MS = 8000;
-const HEARTBEAT_EVERY_MS = 20_000;
-const HEARTBEAT_GRACE_MS = 8000;
+
+export const UNTIL_DROP_DEADLINE_MS = 30_000;
+export const HEARTBEAT_EVERY_MS = 20_000;
+export const HEARTBEAT_GRACE_MS = 8000;
 const RETRY_MIN_MS = 400;
 const RETRY_MAX_MS = 8000;
 
@@ -45,17 +47,22 @@ function isServerMessage(value: unknown): value is ServerMessage {
 
 interface Pending {
   resolve: (result: Result<unknown>) => void;
-  timer: ReturnType<typeof setTimeout>;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+export interface RequestOptions {
+  untilDrop?: boolean;
 }
 
 export class RoomConnection {
   private socket: WebSocket | null = null;
   private stopped = true;
+  private ended = false;
   private nextId = 1;
   private retryMs = RETRY_MIN_MS;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
-  private lastPong = 0;
+  private pingSentAt: number | null = null;
   private readonly pending = new Map<number, Pending>();
 
   constructor(
@@ -64,7 +71,7 @@ export class RoomConnection {
   ) {}
 
   start(): void {
-    if (!this.stopped) {
+    if (!this.stopped || this.ended) {
       return;
     }
 
@@ -90,6 +97,7 @@ export class RoomConnection {
   request<E extends RoomEvent>(
     event: E,
     payload: RoomRequests[E]["input"],
+    options: RequestOptions = {},
   ): Promise<Result<RoomRequests[E]["output"]>> {
     const socket = this.socket;
 
@@ -102,10 +110,16 @@ export class RoomConnection {
     this.nextId += 1;
 
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        resolve(offline);
-      }, REQUEST_TIMEOUT_MS);
+      const timer = options.untilDrop
+        ? setTimeout(() => {
+            if (this.socket === socket) {
+              this.retire();
+            }
+          }, UNTIL_DROP_DEADLINE_MS)
+        : setTimeout(() => {
+            this.pending.delete(id);
+            resolve(offline);
+          }, REQUEST_TIMEOUT_MS);
 
       this.pending.set(id, {
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- protocol boundary, typed by RoomRequests
@@ -136,7 +150,7 @@ export class RoomConnection {
       }
 
       this.retryMs = RETRY_MIN_MS;
-      this.lastPong = Date.now();
+      this.pingSentAt = null;
       this.heartbeat = setInterval(this.beat, HEARTBEAT_EVERY_MS);
       this.events.onOpen();
     });
@@ -147,7 +161,7 @@ export class RoomConnection {
       }
 
       if (event.data === PONG) {
-        this.lastPong = Date.now();
+        this.pingSentAt = null;
 
         return;
       }
@@ -164,21 +178,25 @@ export class RoomConnection {
         return;
       }
 
-      this.teardown();
-
-      if (this.stopped) {
-        return;
-      }
-
       if (event.code === CLOSE_ROOM_GONE) {
-        this.stopped = true;
+        this.end();
 
         return;
       }
 
-      this.events.onDrop();
-      this.scheduleRetry();
+      this.retire();
     });
+  }
+
+  private retire(): void {
+    this.teardown();
+
+    if (this.stopped) {
+      return;
+    }
+
+    this.events.onDrop();
+    this.scheduleRetry();
   }
 
   private receive(message: ServerMessage): void {
@@ -191,7 +209,11 @@ export class RoomConnection {
         }
 
         this.pending.delete(message.id);
-        clearTimeout(pending.timer);
+
+        if (pending.timer) {
+          clearTimeout(pending.timer);
+        }
+
         pending.resolve(message.result);
 
         return;
@@ -202,10 +224,16 @@ export class RoomConnection {
 
         return;
       case "closed":
+        this.end();
         this.events.onClosed(message.reason);
 
         return;
     }
+  }
+
+  private end(): void {
+    this.ended = true;
+    this.stop();
   }
 
   private teardown(): void {
@@ -223,7 +251,10 @@ export class RoomConnection {
     }
 
     for (const [id, pending] of this.pending) {
-      clearTimeout(pending.timer);
+      if (pending.timer) {
+        clearTimeout(pending.timer);
+      }
+
       pending.resolve(offline);
       this.pending.delete(id);
     }
@@ -250,13 +281,18 @@ export class RoomConnection {
       return;
     }
 
-    if (Date.now() - this.lastPong > HEARTBEAT_EVERY_MS + HEARTBEAT_GRACE_MS) {
-      socket.close();
+    const now = Date.now();
+
+    if (this.pingSentAt === null) {
+      this.pingSentAt = now;
+      socket.send(PING);
 
       return;
     }
 
-    socket.send(PING);
+    if (now - this.pingSentAt >= HEARTBEAT_GRACE_MS) {
+      this.retire();
+    }
   };
 
   private readonly onVisible = (): void => {

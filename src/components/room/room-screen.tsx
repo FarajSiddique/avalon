@@ -1,6 +1,7 @@
 import { Link, Navigate } from "@tanstack/react-router";
 import { useId, useRef, useState } from "react";
 import { focusField, nameProblem } from "@/client/form-field";
+import { useHydrated } from "@/client/use-hydrated";
 import { useAmbience } from "@/client/sound";
 import { useRoom } from "@/client/use-room";
 import { useWebGLGate } from "@/client/use-webgl-gate";
@@ -38,6 +39,7 @@ export function RoomScreen({ code }: { code: RoomCode }) {
 
 function RoomSession({ code }: { code: RoomCode }) {
   const room = useRoom(code);
+  const hydrated = useHydrated();
   const stageFailed = useStageStatus() === "failed";
   const seated = room.status === "seated" && room.view !== null;
   const behind = useRef<HTMLDivElement>(null);
@@ -231,7 +233,11 @@ function RoomSession({ code }: { code: RoomCode }) {
               }}
             />
           </div>
-          <button type="submit" className="sl-btn sl-btn--primary w-full">
+          <button
+            type="submit"
+            className="sl-btn sl-btn--primary w-full"
+            disabled={!hydrated || room.joining}
+          >
             Join room
             <IconArrowRight size={18} />
           </button>

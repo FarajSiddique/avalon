@@ -5,9 +5,11 @@ import {
   confirmAll,
   currentView,
   holdClock,
+  openGamePage,
   sendRequest,
   STAGE_TIMEOUT,
   startGame,
+  startHeldGame,
   type Table,
 } from "./room-helpers";
 
@@ -399,10 +401,23 @@ test("an offline pick falls back to the room's draft, and a reconnect replays no
   browser,
 }) => {
   test.setTimeout(300_000);
-  const table = await startGame(browser, NAMES, { reducedMotion: "reduce" });
+  const game = await startHeldGame(browser, NAMES, { reducedMotion: "reduce" });
+  const table = game.asTable();
 
+  await game.hostPage.close();
   await confirmAll(table);
-  const seats = await seatsAtTable(table);
+  const seats: Array<Seat> = [];
+
+  for (const player of game.players) {
+    const view = await currentView(player.held, table.code);
+
+    if (!view) {
+      throw new Error(`No view for ${player.name}`);
+    }
+
+    seats.push({ id: view.you.id, name: player.name, page: player.held });
+  }
+
   const leader = await leaderOf(table, seats);
   const sleeper = seats.find((s) => s !== leader);
 
@@ -411,10 +426,15 @@ test("an offline pick falls back to the room's draft, and a reconnect replays no
   }
 
   for (const seat of [leader, sleeper]) {
-    const player = table.players.find((p) => p.page === seat.page);
+    const player = game.players.find((p) => p.name === seat.name);
 
-    await player?.context.addInitScript(socketSwitch);
-    await seat.page.reload();
+    if (!player) {
+      throw new Error(`No player ${seat.name}`);
+    }
+
+    await player.context.addInitScript(socketSwitch);
+    seat.page = await openGamePage(player, table.code);
+    await player.held.close();
     await expect(
       seat.page.locator("main[data-step='team_building']"),
     ).toBeVisible(STAGE_TIMEOUT);

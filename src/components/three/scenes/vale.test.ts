@@ -11,7 +11,7 @@ import {
   Triangle,
   Vector3,
 } from "three";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type Avatar, DEFAULT_AVATAR } from "@/shared/avatar";
 import { EmblemTextures, figure } from "../avatar";
 import {
@@ -793,6 +793,10 @@ function build(lite: boolean): Vale {
 describe("the moonlit vale", () => {
   const high = build(false);
   const lite = build(true);
+
+  beforeAll(() => {
+    tableShots();
+  }, 60_000);
 
   it("draws the same landscape from the same seeds", () => {
     const again = build(false);

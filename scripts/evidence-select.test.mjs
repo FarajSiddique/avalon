@@ -1,16 +1,27 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { GROUPS } from "../e2e/evidence-map.ts";
+import { ALL, GAME_GROUPS, GROUPS, WIDTHS } from "../e2e/evidence-map.ts";
 import {
   changedFiles,
   grepFor,
+  mapAt,
+  mapEdit,
   runnersFor,
   selectGroups,
   summarize,
 } from "./evidence-select.mjs";
+import { importGraph, reachedFrom, specifiersIn } from "./lib/import-graph.mjs";
+
+const MAP = { ALL, GAME_GROUPS, GROUPS, WIDTHS };
 
 const EVERY = Object.keys(GROUPS);
 
@@ -130,13 +141,307 @@ describe("selectGroups", () => {
     ).toContain("@3a-role");
   });
 
+  test("every client hook runs every group, since the landing form and the live table reach almost every screen", () => {
+    for (const file of [
+      "src/client/use-hydrated.ts",
+      "src/client/form-field.ts",
+      "src/client/use-webgl-gate.ts",
+      "src/client/use-wide.ts",
+      "src/client/use-reduced-motion.ts",
+      "src/client/use-hold-to-reveal.ts",
+      "src/client/room-cues.ts",
+    ]) {
+      const picked = selectGroups([file]);
+
+      expect(picked.groups).toEqual(EVERY);
+      expect(picked.everything).toBe(file);
+    }
+  });
+
+  test("the room store and the connection still run every group", () => {
+    for (const file of [
+      "src/client/use-room.ts",
+      "src/client/connection.ts",
+      "src/client/dev-store.ts",
+    ]) {
+      expect(selectGroups([file]).everything).toBe(file);
+    }
+  });
+
+  test("a new client file runs every group", () => {
+    const file = "src/client/use-new-thing.ts";
+
+    expect(selectGroups([file]).everything).toBe(file);
+  });
+
+  test("a change to the selector script alone runs nothing", () => {
+    expect(selectGroups(["scripts/evidence-select.mjs"]).groups).toEqual([]);
+  });
+
   test("files for two screens run every group that shows them, in the map's order", () => {
     expect(
       selectGroups([
         "src/components/role/role-screen.tsx",
         "src/routes/_app/index.tsx",
       ]).groups,
-    ).toEqual(["@landing", "@3a-role", "@3e-long-names"]);
+    ).toEqual(["@landing", "@3a-role", "@3e-long-names", "@203-framing"]);
+  });
+});
+
+const editMap = (change) => {
+  const after = structuredClone({ ...MAP });
+
+  change(after);
+
+  return mapEdit({ ...MAP }, after);
+};
+
+describe("a change to the map", () => {
+  test("an edited group's globs choose only that group", () => {
+    const edit = editMap((m) => {
+      m.GROUPS["@vale"].push("src/components/landing/new.tsx");
+    });
+
+    expect(edit).toEqual({ groups: ["@vale"], everything: false });
+  });
+
+  test("an added group is chosen", () => {
+    const edit = editMap((m) => {
+      m.GROUPS["@new"] = ["e2e/new.shots.ts"];
+    });
+
+    expect(edit).toEqual({ groups: ["@new"], everything: false });
+  });
+
+  test("a removed group chooses nothing extra", () => {
+    expect(
+      editMap((m) => {
+        delete m.GROUPS["@vale"];
+      }),
+    ).toEqual({ groups: [], everything: false });
+  });
+
+  test("an edit to the shared list chooses nothing on its own", () => {
+    expect(
+      editMap((m) => {
+        m.ALL.push("src/new/**");
+      }),
+    ).toEqual({ groups: [], everything: false });
+  });
+
+  test("a group moved onto its own runners is chosen", () => {
+    expect(
+      editMap((m) => {
+        m.GAME_GROUPS = m.GAME_GROUPS.filter((g) => g !== "@look-menu");
+      }).groups,
+    ).toEqual(["@look-menu"]);
+  });
+
+  test("a renamed group is chosen under its new name, on runners named after it", () => {
+    const after = structuredClone({ ...MAP });
+
+    after.GROUPS = Object.fromEntries(
+      Object.entries(after.GROUPS).map(([name, globs]) => [
+        name === "@look-menu"
+          ? "@wardrobe"
+          : name === "@vale"
+            ? "@valley"
+            : name,
+        globs,
+      ]),
+    );
+    after.GAME_GROUPS = after.GAME_GROUPS.map((g) =>
+      g === "@look-menu" ? "@wardrobe" : g,
+    );
+    const edit = mapEdit({ ...MAP }, after);
+
+    expect(edit).toEqual({
+      groups: ["@wardrobe", "@valley"],
+      everything: false,
+    });
+    const picked = selectGroups(
+      ["e2e/evidence-map.ts"],
+      { all: after.ALL, groups: after.GROUPS },
+      edit,
+    );
+
+    expect(picked.groups).toEqual(["@wardrobe", "@valley"]);
+    expect(
+      runnersFor(picked.groups, picked.direct, {
+        gameGroups: after.GAME_GROUPS,
+      }).map(({ name, grep }) => [name, grep]),
+    ).toEqual([
+      ["pages", String.raw`(@valley)(?=\s|$)`],
+      ["wardrobe-390", String.raw`^(?=.* 390 )(?=.*@wardrobe(?:\s|$))`],
+      ["wardrobe-1440", String.raw`^(?=.* 1440 )(?=.*@wardrobe(?:\s|$))`],
+    ]);
+  });
+
+  test("a group moved off its own runners lands on the shared pages runner", () => {
+    const after = structuredClone({ ...MAP });
+
+    after.GAME_GROUPS = after.GAME_GROUPS.filter((g) => g !== "@look-menu");
+    const edit = mapEdit({ ...MAP }, after);
+
+    expect(edit).toEqual({ groups: ["@look-menu"], everything: false });
+    expect(
+      runnersFor(edit.groups, edit.groups, {
+        gameGroups: after.GAME_GROUPS,
+      }).map(({ name, grep, direct }) => [name, grep, direct]),
+    ).toEqual([["pages", String.raw`(@look-menu)(?=\s|$)`, true]]);
+  });
+
+  test("a group moved onto its own runners gets one per width", () => {
+    const after = structuredClone({ ...MAP });
+
+    after.GAME_GROUPS = [...after.GAME_GROUPS, "@vale"];
+    const edit = mapEdit({ ...MAP }, after);
+
+    expect(edit).toEqual({ groups: ["@vale"], everything: false });
+    expect(
+      runnersFor(edit.groups, edit.groups, {
+        gameGroups: after.GAME_GROUPS,
+      }).map(({ name, grep, workers }) => [name, grep, workers]),
+    ).toEqual([
+      ["vale-390", String.raw`^(?=.* 390 )(?=.*@vale(?:\s|$))`, 2],
+      ["vale-1440", String.raw`^(?=.* 1440 )(?=.*@vale(?:\s|$))`, 1],
+    ]);
+  });
+
+  test("a change to the widths runs every group", () => {
+    expect(
+      editMap((m) => {
+        m.WIDTHS = [390];
+      }),
+    ).toEqual({ groups: EVERY, everything: true });
+  });
+
+  test("with no map at the base, every group is new", () => {
+    expect(mapEdit(null, { ...MAP })).toEqual({
+      groups: EVERY,
+      everything: false,
+    });
+  });
+
+  test("the map file chooses the groups its edit names, directly, beside other files", () => {
+    const picked = selectGroups(
+      ["e2e/evidence-map.ts", "src/components/table/played-cards.tsx"],
+      undefined,
+      { groups: ["@vale"], everything: false },
+    );
+
+    expect(picked.groups).toEqual(["@3c-quest", "@vale"]);
+    expect(picked.direct).toEqual(["@3c-quest", "@vale"]);
+    expect(picked.everything).toBeNull();
+    expect(summarize(picked)).toContain(
+      "- `e2e/evidence-map.ts`: `@vale` (its map entry changed or was added)",
+    );
+  });
+
+  test("the map file runs every group when its old version was not compared", () => {
+    const picked = selectGroups(["e2e/evidence-map.ts"]);
+
+    expect(picked.groups).toEqual(EVERY);
+    expect(picked.everything).toBe("e2e/evidence-map.ts");
+  });
+
+  test("a file the base map shared with every screen still runs every group after the PR drops it", () => {
+    const head = { all: ALL, groups: GROUPS };
+    const before = { all: [...ALL, "e2e/old-helper.ts"], groups: GROUPS };
+    const edit = { groups: [], everything: false };
+
+    expect(
+      selectGroups(["e2e/evidence-map.ts", "e2e/old-helper.ts"], head, edit)
+        .groups,
+    ).toEqual([]);
+    const picked = selectGroups(
+      ["e2e/evidence-map.ts", "e2e/old-helper.ts"],
+      { ...head, before },
+      edit,
+    );
+
+    expect(picked.groups).toEqual(EVERY);
+    expect(picked.everything).toBe("e2e/old-helper.ts");
+  });
+
+  test("a file a group listed at the base still runs that group after the PR drops the glob", () => {
+    const before = {
+      all: ALL,
+      groups: { ...GROUPS, "@vale": [...GROUPS["@vale"], "e2e/old-vale.ts"] },
+    };
+    const picked = selectGroups(
+      ["e2e/old-vale.ts"],
+      { all: ALL, groups: GROUPS, before },
+      { groups: [], everything: false },
+    );
+
+    expect(picked.groups).toEqual(["@vale"]);
+    expect(picked.direct).toEqual(["@vale"]);
+  });
+
+  test("the selector stays exempt even where the base map shared it", () => {
+    const before = {
+      all: [...ALL, "scripts/evidence-select.mjs"],
+      groups: GROUPS,
+    };
+
+    expect(
+      selectGroups(
+        ["scripts/evidence-select.mjs"],
+        { all: ALL, groups: GROUPS, before },
+        { groups: [], everything: false },
+      ).groups,
+    ).toEqual([]);
+  });
+
+  test("an unknown map that runs every group marks only the groups other files map to as direct", () => {
+    const picked = selectGroups(["e2e/evidence-map.ts", "e2e/vale.shots.ts"]);
+
+    expect(picked.groups).toEqual(EVERY);
+    expect(picked.direct).toEqual(["@vale"]);
+  });
+
+  test("a removed group's spec, retagged and changed with its fixture, runs every group", () => {
+    const { "@8-recovery": _, ...kept } = GROUPS;
+    const edit = mapEdit(MAP, { ...MAP, GROUPS: kept });
+    const head = { all: ALL, groups: kept };
+    const picked = selectGroups(
+      [
+        "e2e/evidence-map.ts",
+        "e2e/recovery.shots.ts",
+        "src/components/table/table-fixtures.ts",
+      ],
+      { ...head, before: { all: ALL, groups: GROUPS } },
+      edit,
+    );
+
+    expect(edit).toEqual({ groups: [], everything: false });
+    expect(picked.groups).toEqual(Object.keys(kept));
+    expect(picked.everything).toBe("e2e/recovery.shots.ts");
+    expect(
+      picked.why.find((w) => w.file === "e2e/recovery.shots.ts")?.reason,
+    ).toBe("its group left the map");
+  });
+
+  test("a file only a removed group listed runs every group", () => {
+    const { "@stats": _, ...kept } = GROUPS;
+    const picked = selectGroups(
+      ["e2e/evidence-map.ts", "e2e/scene-stats.ts"],
+      { all: ALL, groups: kept, before: { all: ALL, groups: GROUPS } },
+      { groups: [], everything: false },
+    );
+
+    expect(picked.groups).toEqual(Object.keys(kept));
+    expect(picked.everything).toBe("e2e/scene-stats.ts");
+  });
+
+  test("an edit that removes a group alone runs nothing", () => {
+    const picked = selectGroups(["e2e/evidence-map.ts"], undefined, {
+      groups: [],
+      everything: false,
+    });
+
+    expect(picked.groups).toEqual([]);
   });
 });
 
@@ -167,6 +472,7 @@ function listShots(...args) {
       const groups = spec.tags.map((tag) => `@${tag}`);
 
       specs.push({
+        file: `e2e/${path.basename(spec.file)}`,
         test: `${spec.file}:${spec.line} ${spec.title}`,
         groups,
         grepTitle: ["", "screenshots", ...titles, spec.title, ...groups].join(
@@ -194,6 +500,29 @@ describe("the map and the shots tests", () => {
     expect(
       specs.filter((s) => s.groups.filter((g) => g in GROUPS).length !== 1),
     ).toEqual([]);
+  });
+
+  test("each shots spec selects every group it declares", () => {
+    const files = [...new Set(specs.map((s) => s.file))];
+    const missed = files.flatMap((file) => {
+      const chosen = new Set(selectGroups([file]).groups);
+
+      return specs
+        .filter((s) => s.file === file)
+        .flatMap((s) => s.groups)
+        .filter((g) => !chosen.has(g))
+        .map((g) => `${file} ${g}`);
+    });
+
+    expect(files).toContain("e2e/framing.shots.ts");
+    expect([...new Set(missed)]).toEqual([]);
+  });
+
+  test("a shots spec no group lists runs every group", () => {
+    const picked = selectGroups(["e2e/new-screen.shots.ts"]);
+
+    expect(picked.groups).toEqual(EVERY);
+    expect(picked.everything).toBe("e2e/new-screen.shots.ts");
   });
 
   test("every group in the map has a test", () => {
@@ -365,5 +694,299 @@ describe("changedFiles", () => {
       "src/components/table/résumé.tsx",
       "src/components/table/staged é.tsx",
     ]);
+  });
+});
+
+describe("mapAt", () => {
+  test("loads the map as it was at a revision, or nothing where it did not exist", async () => {
+    const repo = mkdtempSync(path.join(tmpdir(), "evidence-map-at-"));
+
+    git(repo, "init", "-q", "-b", "main");
+    git(repo, "config", "user.email", "test@example.com");
+    git(repo, "config", "user.name", "test");
+    writeFileSync(path.join(repo, "README.md"), "");
+    git(repo, "add", ".");
+    git(repo, "commit", "-q", "-m", "empty");
+    mkdirSync(path.join(repo, "e2e"));
+    writeFileSync(
+      path.join(repo, "e2e", "evidence-map.ts"),
+      'export const GROUPS: Record<string, ReadonlyArray<string>> = { "@a": ["x"] };\n',
+    );
+    git(repo, "add", ".");
+    git(repo, "commit", "-q", "-m", "map");
+
+    expect(await mapAt("HEAD~1", repo)).toBeNull();
+    expect((await mapAt("HEAD", repo))?.GROUPS).toEqual({ "@a": ["x"] });
+  });
+});
+
+const LAYOUTS = [
+  "src/router.tsx",
+  "src/routes/__root.tsx",
+  "src/routes/_app/route.tsx",
+];
+const LANDING_PAGE = "src/routes/_app/index.tsx";
+const ROOM_PAGE = "src/routes/_app/room.$code.tsx";
+const BOTH_PAGES = [...LAYOUTS, LANDING_PAGE, ROOM_PAGE];
+const ROOM_ONLY = [...LAYOUTS, ROOM_PAGE];
+
+const FILMS_LANDING = ["@landing", "@203-framing"];
+
+const PAGES_SHOWN = {
+  "@landing": BOTH_PAGES,
+  "@room": BOTH_PAGES,
+  "@3a-role": BOTH_PAGES,
+  "@3b-vote": BOTH_PAGES,
+  "@3c-quest": BOTH_PAGES,
+  "@3d-ten": BOTH_PAGES,
+  "@3e-long-names": BOTH_PAGES,
+  "@4c-end": BOTH_PAGES,
+  "@4c-end-more": BOTH_PAGES,
+  "@4c-charm": BOTH_PAGES,
+  "@5c-lady": BOTH_PAGES,
+  "@200-figures": BOTH_PAGES,
+  "@look-menu": BOTH_PAGES,
+  "@vale": BOTH_PAGES,
+  "@stats": BOTH_PAGES,
+  "@8-recovery": ROOM_ONLY,
+  "@199-lighting": BOTH_PAGES,
+  "@203-framing": BOTH_PAGES,
+  "@7-timer": BOTH_PAGES,
+  "@7-timeout": BOTH_PAGES,
+  "@201-finish": BOTH_PAGES,
+  "@203-combined": BOTH_PAGES,
+  "@203-combined-scene": BOTH_PAGES,
+  "@203-combined-motion": BOTH_PAGES,
+};
+
+describe("the import scanner", () => {
+  test("reads every module form, backtick dynamic imports and query suffixes included", () => {
+    expect(
+      specifiersIn(
+        "a.tsx",
+        [
+          'import a from "./a?url";',
+          "const b = import(`./b`);",
+          'export * from "./c";',
+          'import type { D } from "./d";',
+          'import "./e.css";',
+          'const f = await import("./f");',
+          "// import g from './g';",
+        ].join("\n"),
+      ),
+    ).toEqual(["./a?url", "./b", "./c", "./d", "./e.css", "./f"]);
+  });
+
+  test("reads every CSS @import form and skips commented ones", () => {
+    expect(
+      specifiersIn(
+        "a.css",
+        [
+          '@import "./a.css";',
+          "@import './b.css' layer(base);",
+          "@import url(./c.css);",
+          '@import url( "./d.css" ) screen;',
+          "@import url('./e.css');",
+          '/* @import "./f.css"; */',
+          '@import "tailwindcss";',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "./a.css",
+      "./b.css",
+      "./c.css",
+      "./d.css",
+      "./e.css",
+      "tailwindcss",
+    ]);
+  });
+
+  test("resolves query suffixes and CSS imports to files in the graph", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "import-graph-"));
+
+    const write = (file, text) => {
+      mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+      writeFileSync(path.join(root, file), text);
+    };
+
+    write(
+      "src/routes/root.tsx",
+      'import css from "../styles/app.css?url";\nconst m = import(`@/client/late`);\n',
+    );
+    write("src/styles/app.css", '@import url("./tokens.css");\n');
+    write("src/styles/tokens.css", "");
+    write("src/client/late.ts", "");
+
+    const graph = importGraph(root);
+
+    expect(
+      [...reachedFrom(graph, ["src/routes/root.tsx"])].toSorted((a, b) =>
+        a.localeCompare(b),
+      ),
+    ).toEqual([
+      "src/client/late.ts",
+      "src/routes/root.tsx",
+      "src/styles/app.css",
+      "src/styles/tokens.css",
+    ]);
+  });
+});
+
+describe("the client files and the screens that import them", () => {
+  const graph = importGraph();
+  const reached = Object.fromEntries(
+    Object.entries(PAGES_SHOWN).map(([group, pages]) => [
+      group,
+      reachedFrom(graph, pages, (file) => file === "src/routeTree.gen.ts"),
+    ]),
+  );
+
+  test("every group says which pages its shots open", () => {
+    expect(Object.keys(PAGES_SHOWN).toSorted()).toEqual(EVERY.toSorted());
+
+    for (const page of BOTH_PAGES) {
+      expect(graph.has(page)).toBe(true);
+    }
+
+    expect(reached["@203-combined"].has("src/client/use-wide.ts")).toBe(true);
+    expect(reached["@stats"].has("src/client/use-hydrated.ts")).toBe(true);
+    expect(reached["@stats"].has("src/client/room-client.ts")).toBe(true);
+    expect(reached["@8-recovery"].has("src/styles/tokens.css")).toBe(true);
+  });
+
+  test("a client file runs every group whose pages import it, directly or through other files", () => {
+    const clientFiles = [...graph.keys()].filter((file) =>
+      file.startsWith("src/client/"),
+    );
+    const missed = clientFiles.flatMap((file) => {
+      const chosen = new Set(selectGroups([file]).groups);
+
+      return EVERY.filter((g) => reached[g].has(file) && !chosen.has(g)).map(
+        (g) => `${file} ${g}`,
+      );
+    });
+
+    expect(clientFiles.length).toBeGreaterThan(0);
+    expect(missed).toEqual([]);
+  });
+
+  test("a landing component runs every group that films the landing page", () => {
+    const fromLanding = reachedFrom(graph, [LANDING_PAGE]);
+    const landingFiles = [...graph.keys()].filter(
+      (file) =>
+        file.startsWith("src/components/landing/") && fromLanding.has(file),
+    );
+    const missed = landingFiles.flatMap((file) => {
+      const chosen = new Set(selectGroups([file]).groups);
+
+      return FILMS_LANDING.flatMap((g) =>
+        chosen.has(g) ? [] : [`${file} ${g}`],
+      );
+    });
+
+    expect(landingFiles).toContain("src/components/landing/start-form.tsx");
+    expect(missed).toEqual([]);
+  });
+});
+
+function commandLine({ base, change, baseRef = "main", setup = () => {} }) {
+  const repo = mkdtempSync(path.join(tmpdir(), "evidence-cli-"));
+  const output = path.join(repo, "github-output");
+
+  const write = (files) => {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(path.join(repo, path.dirname(file)), { recursive: true });
+      writeFileSync(path.join(repo, file), text);
+    }
+  };
+
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "config", "user.email", "test@example.com");
+  git(repo, "config", "user.name", "test");
+  write(base);
+  git(repo, "add", ".");
+  git(repo, "commit", "-q", "-m", "base");
+  git(repo, "checkout", "-q", "-b", "change");
+  write(change);
+  git(repo, "add", ".");
+  git(repo, "commit", "-q", "-m", "change");
+  setup(repo);
+  writeFileSync(output, "");
+
+  const run = spawnSync(
+    process.execPath,
+    [path.resolve("scripts/evidence-select.mjs"), "--base", baseRef],
+    {
+      cwd: repo,
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_OUTPUT: output },
+    },
+  );
+
+  return { run, written: readFileSync(output, "utf8"), repo };
+}
+
+describe("the command line", () => {
+  test("a base map that cannot be loaded still writes the matrix, with every group, direct only where a file maps", () => {
+    const { run, written } = commandLine({
+      base: {
+        "e2e/groups.ts": 'export const NAMES = ["@a"];\n',
+        "e2e/evidence-map.ts":
+          'import { NAMES } from "./groups.ts";\nexport const GROUPS = { [NAMES[0]]: ["x"] };\n',
+      },
+      change: {
+        "e2e/evidence-map.ts": 'export const GROUPS = { "@a": ["y"] };\n',
+        "e2e/vale.shots.ts": "",
+      },
+    });
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stderr).toContain("Could not compare e2e/evidence-map.ts");
+    expect(written).toContain(`grep=${grepFor(EVERY)}\n`);
+    expect(written).toContain(
+      `runners=${JSON.stringify(runnersFor(EVERY, ["@vale"]))}\n`,
+    );
+  });
+
+  test("a helper dropped from the shared list and changed in the same PR runs every group", () => {
+    const { run, written } = commandLine({
+      base: {
+        "e2e/evidence-map.ts": `export const ALL = ["e2e/old-helper.ts"];\nexport const GROUPS = ${JSON.stringify(GROUPS)};\nexport const GAME_GROUPS = ${JSON.stringify(GAME_GROUPS)};\nexport const WIDTHS = ${JSON.stringify(WIDTHS)};\n`,
+        "e2e/old-helper.ts": "",
+      },
+      change: {
+        "e2e/evidence-map.ts": "",
+        "e2e/old-helper.ts": "export {};\n",
+      },
+    });
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toContain(
+      "Every group ran: `e2e/old-helper.ts` shared by every screen.",
+    );
+    expect(written).toContain(`grep=${grepFor(EVERY)}\n`);
+  });
+
+  test("a base with no history in common still writes the matrix, with every group and none direct", () => {
+    const { run, written } = commandLine({
+      base: { "README.md": "" },
+      change: { "e2e/vale.shots.ts": "" },
+      baseRef: "unrelated",
+      setup: (repo) => {
+        git(repo, "checkout", "-q", "--orphan", "unrelated");
+        git(repo, "commit", "-q", "--allow-empty", "-m", "unrelated");
+        git(repo, "checkout", "-q", "change");
+      },
+    });
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stderr).toContain("Git could not list the changed files");
+    expect(run.stdout).toContain(
+      "Every group ran: Git could not list the changed files.",
+    );
+    expect(written).toContain(`grep=${grepFor(EVERY)}\n`);
+    expect(written).toContain(
+      `runners=${JSON.stringify(runnersFor(EVERY, []))}\n`,
+    );
   });
 });

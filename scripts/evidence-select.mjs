@@ -4,7 +4,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { ALL, GAME_GROUPS, GROUPS, WIDTHS } from "../e2e/evidence-map.ts";
+import {
+  ALL,
+  GAME_GROUPS,
+  GROUPS,
+  SHARED_RUNNERS,
+  WIDTHS,
+} from "../e2e/evidence-map.ts";
 
 const VISUAL = /^src\/(components|styles|routes\/(?!api\/))/;
 const UNIT_TEST = /\.test\.(ts|tsx|mjs)$/;
@@ -92,7 +98,28 @@ export function grepFor(groups) {
 }
 
 export function runnersFor(groups, direct = []) {
-  const pages = groups.filter((g) => !GAME_GROUPS.includes(g));
+  const placed = new Set([
+    ...GAME_GROUPS,
+    ...Object.values(SHARED_RUNNERS).flat(),
+  ]);
+  const shared = [
+    ["pages", groups.filter((g) => !placed.has(g))],
+    ...Object.entries(SHARED_RUNNERS).map(([name, set]) => [
+      name,
+      groups.filter((g) => set.includes(g)),
+    ]),
+  ].flatMap(([name, set]) =>
+    set.length === 0
+      ? []
+      : [
+          {
+            name,
+            grep: grepFor(set),
+            workers: 2,
+            direct: set.some((g) => direct.includes(g)),
+          },
+        ],
+  );
   const games = groups
     .filter((g) => GAME_GROUPS.includes(g))
     .flatMap((g) =>
@@ -104,17 +131,7 @@ export function runnersFor(groups, direct = []) {
       })),
     );
 
-  return pages.length === 0
-    ? games
-    : [
-        {
-          name: "pages",
-          grep: grepFor(pages),
-          workers: 2,
-          direct: pages.some((g) => direct.includes(g)),
-        },
-        ...games,
-      ];
+  return [...shared, ...games];
 }
 
 export function summarize({ groups, why, everything }) {

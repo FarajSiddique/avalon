@@ -1,20 +1,29 @@
-import { expect, test } from "@playwright/test";
-import { continueFrom, questTableKeeping, round } from "./quest-table";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  continueFrom,
+  questTableKeeping,
+  round,
+  type Phone,
+} from "./quest-table";
 import { closePlayers, STAGE_TIMEOUT } from "./room-helpers";
+import { reconnect, socketSwitch } from "./socket-switch";
 
 test.afterEach(closePlayers);
 
-test("a seat still on the last quest result when the host resets sees the end screen, then the lobby", async ({
-  browser,
-}) => {
-  test.setTimeout(240_000);
-
+async function lateOnLastResult(browser: Browser) {
   const { seats, phones, act, now, voteOn, confirmAll, evil, good, good2 } =
     await questTableKeeping(
       browser,
       { viewport: { width: 390, height: 844 } },
       (seat, all) =>
         seat === all[0] || seat === all.find((s) => s.good && s !== all[0]),
+      {
+        beforeStart: async (_host, players) => {
+          for (const player of players) {
+            await player.context.addInitScript(socketSwitch);
+          }
+        },
+      },
     );
   const [host, late] = phones;
 
@@ -42,12 +51,14 @@ test("a seat still on the last quest result when the host resets sees the end sc
   }
 
   expect((await now()).phase?.name).toBe("game_over");
-
-  const lateScene = late.scene;
-
-  await expect(lateScene.locator("[data-quest-reveal]")).toBeVisible(
+  await expect(late.scene.locator("[data-quest-reveal]")).toBeVisible(
     STAGE_TIMEOUT,
   );
+
+  return { seats, host, late };
+}
+
+async function resetFrom(host: Phone, late: Phone): Promise<void> {
   await round(host.scene)
     .getByRole("button", { name: "Back to lobby" })
     .click(STAGE_TIMEOUT);
@@ -57,28 +68,59 @@ test("a seat still on the last quest result when the host resets sees the end sc
     "lobby",
     STAGE_TIMEOUT,
   );
+}
 
-  await continueFrom(lateScene, "[data-quest-reveal]");
+async function endsThenLobby(page: Page, seats: number): Promise<void> {
+  await continueFrom(page, "[data-quest-reveal]");
 
-  const verdict = lateScene.locator("[data-verdict]");
+  const verdict = page.locator("[data-verdict]");
 
   await expect(verdict).toHaveAttribute("data-verdict", "evil", STAGE_TIMEOUT);
   await expect(verdict).toHaveAttribute("data-reason", "three_quests_failed");
-  await expect(lateScene.locator("[data-tag] [data-role]")).toHaveCount(
-    seats.length,
-  );
+  await expect(page.locator("[data-tag] [data-role]")).toHaveCount(seats);
 
-  const onward = round(lateScene).getByRole("button", {
+  const onward = round(page).getByRole("button", {
     name: "Back to lobby",
   });
 
   await expect(onward).toBeVisible();
   expect((await onward.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await onward.click();
-  await expect(lateScene.locator("[data-stage-host]")).toHaveAttribute(
+  await expect(page.locator("[data-stage-host]")).toHaveAttribute(
     "data-stage",
     "lobby",
     STAGE_TIMEOUT,
   );
-  await expect(lateScene.locator("[data-verdict]")).toHaveCount(0);
+  await expect(page.locator("[data-verdict]")).toHaveCount(0);
+}
+
+test("a seat still on the last quest result when the host resets sees the end screen, then the lobby", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+
+  const { seats, host, late } = await lateOnLastResult(browser);
+
+  await resetFrom(host, late);
+  await endsThenLobby(late.scene, seats.length);
+});
+
+test("a seat on the last quest result keeps it through a reconnect, before and after the host resets", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+
+  const { seats, host, late } = await lateOnLastResult(browser);
+  const card = late.scene.locator("[data-quest-reveal]");
+
+  await reconnect(late.scene);
+  await expect(card).toBeVisible();
+  await expect(late.scene.locator("[data-verdict]")).toHaveCount(0);
+
+  await resetFrom(host, late);
+  await reconnect(late.scene);
+  await expect(card).toBeVisible();
+  await expect(late.scene.locator("[data-verdict]")).toHaveCount(0);
+
+  await endsThenLobby(late.scene, seats.length);
 });

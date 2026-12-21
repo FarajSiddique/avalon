@@ -1,11 +1,12 @@
 import { expect, type Page } from "@playwright/test";
+import { STAGE_TIMEOUT } from "./room-helpers";
 
 export function socketSwitch(): void {
   const Real = window.WebSocket;
   const roomSockets: Array<WebSocket> = [];
   const cutSockets = new Set<WebSocket>();
   const blockedSockets = new Set<WebSocket>();
-  const state = { blocked: false, open: 0 };
+  const state = { blocked: false, open: 0, states: 0 };
 
   const count = (by: number) => {
     state.open += by;
@@ -52,6 +53,15 @@ export function socketSwitch(): void {
         opened = true;
         count(1);
       });
+      this.addEventListener("message", (event) => {
+        if (
+          typeof event.data === "string" &&
+          event.data.startsWith('{"type":"state"')
+        ) {
+          state.states += 1;
+          document.documentElement.dataset.states = String(state.states);
+        }
+      });
       this.addEventListener("close", () => {
         if (opened) {
           count(-1);
@@ -87,4 +97,26 @@ export async function restore(page: Page): Promise<void> {
   );
   await expect(html).toHaveAttribute("data-failing-sockets", "0");
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
+}
+
+async function statesHeard(page: Page): Promise<number> {
+  return Number(
+    (await page.locator("html").getAttribute("data-states")) ?? "0",
+  );
+}
+
+export async function reconnect(page: Page): Promise<void> {
+  await cut(page);
+  await expect(page.locator("html")).toHaveAttribute("data-sockets", "0");
+  const before = await statesHeard(page);
+
+  await restore(page);
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-sockets",
+    "1",
+    STAGE_TIMEOUT,
+  );
+  await expect
+    .poll(() => statesHeard(page), STAGE_TIMEOUT)
+    .toBeGreaterThan(before);
 }

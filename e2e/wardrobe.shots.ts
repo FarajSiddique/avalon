@@ -3,6 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { capturer } from "./game-capture";
 import { pickLook, showLookPart } from "./look-helpers";
 import { closePlayers, createRoom, newPlayer } from "./room-helpers";
+import { SAVED_LOOK_KEY } from "../src/client/storage-keys";
+import { DEFAULT_AVATAR } from "../src/shared/avatar";
 
 test.afterEach(closePlayers);
 
@@ -38,6 +40,14 @@ for (const viewport of [
         recordVideo: { dir: test.info().outputPath("raw"), size: viewport },
       });
 
+      await page.addInitScript(
+        ({ key, look }) => {
+          if (!window.localStorage.getItem(key)) {
+            window.localStorage.setItem(key, look);
+          }
+        },
+        { key: SAVED_LOOK_KEY, look: JSON.stringify(DEFAULT_AVATAR) },
+      );
       await createRoom(page, "Wren");
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await settled(page);

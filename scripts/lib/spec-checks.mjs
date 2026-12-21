@@ -3,7 +3,8 @@ import path from "node:path";
 
 export const LEGACY_SPECS = new Set(["3", "4"]);
 
-const TEST_FILE = /\.(test\.tsx?|test\.mjs|e2e\.ts|shots\.ts)$/;
+const TEST_FILE =
+  /(\.(test\.tsx?|test\.mjs|e2e\.ts|shots\.ts)|restart-check\.mjs)$/;
 const SELF_TEST = path.join("scripts", "lib", "spec-checks.test.mjs");
 const SPEC_TITLE = /^# Phase (\w[\w.]*)\W+spec\b/i;
 const SPEC_LIKE_TITLE = /^# Phase\b.*\bspec\b/i;
@@ -97,7 +98,7 @@ export function problems(specs, tests) {
     for (const number of checks) {
       if (!named.has(number)) {
         found.push(
-          `${spec.path} check ${number} has no test. Add the tag @${id}-check-${number} to the test that proves it (a Playwright tag, or the end of a Vitest title).`,
+          `${spec.path} check ${number} has no test. Add the tag @${id}-check-${number} to the test that proves it (a Playwright tag, the end of a Vitest title, or a step of scripts/restart-check.mjs).`,
         );
       }
     }

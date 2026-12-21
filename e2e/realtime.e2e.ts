@@ -1,12 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
+import { seatKey } from "../src/client/session";
+import { holdJoinAnswer } from "./hold-join";
 import {
   closePlayers,
+  createRoom,
   field,
+  holdSeat,
   newPlayer,
   onStage,
   openLanding,
   players,
+  seatOnPlainPage,
   sendRequest,
 } from "./room-helpers";
 
@@ -167,6 +172,13 @@ test("a malformed room code shows the not-found page", async ({ page }) => {
   await expect(page.getByTestId("room-code")).toHaveCount(0);
 });
 
+function storedSeat(page: Page, code: string) {
+  return page.evaluate(
+    (key) => window.localStorage.getItem(key),
+    seatKey(code),
+  );
+}
+
 async function sendReady(page: Page, code: string, ready: boolean) {
   const { result, view } = await sendRequest(page, code, "lobby:ready", {
     ready,
@@ -220,43 +232,68 @@ test("a guest readies up, and the host cannot", async ({ browser }) => {
   ]);
 });
 
+function drawn(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }),
+  );
+}
+
+test("a joining player is shown the lobby only once their seat is saved", async ({
+  browser,
+}) => {
+  const { page: host } = await newPlayer(browser);
+  const { page: guest, context } = await newPlayer(browser);
+  const held = await holdJoinAnswer(context);
+  const code = await createRoom(host, "Wren");
+
+  await guest.goto(`/room/${code}`);
+  await onStage(guest, "lobby");
+  await field(guest, "Your name").fill("Ansel");
+  await guest.getByRole("button", { name: "Join room" }).click();
+  await expect(players(host)).toHaveCount(2);
+  await held.stateSent;
+  await drawn(guest);
+
+  expect(await players(guest).count()).toBe(0);
+  expect(await storedSeat(guest, code)).toBeNull();
+
+  held.release();
+  await expect(players(guest)).toHaveCount(2);
+  expect(await storedSeat(guest, code)).not.toBeNull();
+});
+
 test("the host saves any role mix, and too many Evil roles block Start", async ({
   browser,
 }) => {
-  const playersInRoom = await Promise.all(
-    Array.from({ length: 5 }, () => newPlayer(browser)),
-  );
-  const pages = playersInRoom.map((player) => player.page);
-  const [host, ...guests] = pages;
+  const host = await newPlayer(browser);
+  const code = await createRoom(host.page, "Wren");
+  const hostSeat = await holdSeat(host.context, code);
+  const guests: Array<Page> = [];
 
-  if (!host) {
-    throw new Error("No host page");
+  for (const name of ["Ansel", "Brin", "Cora", "Dov"]) {
+    const { context } = await newPlayer(browser);
+    const seat = await seatOnPlainPage(context, code, "room:join", name);
+    const ready = await sendRequest(seat.page, code, "lobby:ready", {
+      ready: true,
+    });
+
+    expect(ready.result?.ok, JSON.stringify(ready.result)).toBe(true);
+    guests.push(seat.page);
   }
 
-  await openLanding(host);
-  await field(host, "Your name").fill("Wren");
-  await host.getByRole("button", { name: "Create a room" }).click();
-  await onStage(host, "lobby");
-  await expect(host.getByTestId("room-code")).toHaveText(/^[A-Z]{4}$/);
-  const code = await host.getByTestId("room-code").innerText();
+  const start = host.page.getByRole("button", { name: "Start", exact: true });
 
-  for (const [i, guest] of guests.entries()) {
-    await guest.goto(`/room/${code}`);
-    await onStage(guest, "lobby");
-    await field(guest, "Your name").fill(`Guest${i + 1}`);
-    await guest.getByRole("button", { name: "Join room" }).click();
-    await onStage(guest, "lobby");
-    await expect(players(guest)).toHaveCount(i + 2);
-    await sendReady(guest, code, true);
-  }
+  await expect(start).toBeEnabled();
 
-  const tooMany = await sendRequest(host, code, "lobby:settings", {
+  const tooMany = await sendRequest(hostSeat.page, code, "lobby:settings", {
     optionalRoles: ["morgana", "mordred"],
     ladyOfTheLake: true,
   });
 
   expect(tooMany.result).toEqual({ ok: true, data: null });
-  expect(tooMany.view, "a state frame after the change").not.toBeNull();
   expect(tooMany.view?.settings).toEqual({
     optionalRoles: ["morgana", "mordred"],
     ladyOfTheLake: true,
@@ -265,6 +302,7 @@ test("the host saves any role mix, and too many Evil roles block Start", async (
   expect(tooMany.view?.startBlockers).toEqual([
     { kind: "too_many_evil_roles", allowed: 2 },
   ]);
+  await expect(start).toBeDisabled();
 
   const guest = guests[0];
 
@@ -281,13 +319,14 @@ test("the host saves any role mix, and too many Evil roles block Start", async (
     ok: false,
     error: { code: "NOT_HOST" },
   });
+  await expect(start).toBeDisabled();
 
-  const fits = await sendRequest(host, code, "lobby:settings", {
+  const fits = await sendRequest(hostSeat.page, code, "lobby:settings", {
     optionalRoles: ["morgana"],
     ladyOfTheLake: true,
   });
 
-  expect(fits.view, "a state frame after the change").not.toBeNull();
   expect(fits.view?.startBlockers).toEqual([]);
   expect(fits.view?.players.slice(1).every((p) => p.ready)).toBe(true);
+  await expect(start).toBeEnabled();
 });

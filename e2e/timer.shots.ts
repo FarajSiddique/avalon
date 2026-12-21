@@ -9,7 +9,10 @@ import {
 } from "@playwright/test";
 import { REVEAL_GRACE_MS, type TurnTimer } from "../src/shared/constants";
 import type { GameView, PlayerId, TurnTimeout } from "../src/shared/views";
-import { REVEAL_TIMELINE } from "../src/components/table/timelines";
+import {
+  RESULT_TIMELINE,
+  REVEAL_TIMELINE,
+} from "../src/components/table/timelines";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import { ladyTable, openSection } from "./lady-table";
 import {
@@ -953,10 +956,15 @@ for (const viewport of VIEWPORTS) {
       await lead.clock.resume();
 
       game.standIns.quest(await game.turnOn("quest", 0, seat(1)));
+      await holdClock(watch);
       await act(nextLeader, { type: "play_card", card: "success" });
       await expect(watch.locator("[data-timeout-notice='quest']")).toBeVisible(
         TIMEOUT_WAIT,
       );
+      await expect(watch.locator("[data-quest-reveal]")).toBeVisible(
+        TIMEOUT_WAIT,
+      );
+      await watch.clock.fastForward(RESULT_TIMELINE.end);
       await expect(
         watch.locator("[data-quest-reveal] [data-score]"),
       ).toBeVisible(TIMEOUT_WAIT);
@@ -972,6 +980,7 @@ for (const viewport of VIEWPORTS) {
           TIMEOUT_WAIT,
         );
       });
+      await watch.clock.resume();
 
       await phase("team_building");
 

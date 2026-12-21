@@ -6,7 +6,9 @@ import type { Alignment } from "@/shared/roles";
 
 type GameOver = Extract<GameView["phase"], { name: "game_over" }>;
 
-function nameOf(view: GameView, id: PlayerId | null): string {
+type Seated = Pick<GameView, "players">;
+
+function nameOf(view: Seated, id: PlayerId | null): string {
   return view.players.find((p) => p.id === id)?.name ?? "Unknown";
 }
 
@@ -101,7 +103,7 @@ export function endingCaption(
     : `${named} fooled ${assassin}.`;
 }
 
-export function verdictLine(view: GameView, phase: GameOver): string {
+export function verdictLine(view: Seated, phase: GameOver): string {
   const reasons: Record<WinReason, () => string> = {
     merlin_survived: () =>
       `The Assassin named ${nameOf(view, phase.assassinTargetId)}. Merlin was ${nameOf(view, merlinId(phase))}, and stays hidden.`,
@@ -150,7 +152,7 @@ export interface RoleSide {
   line: string;
 }
 
-export function rolesBySide(view: GameView, phase: GameOver): Array<RoleSide> {
+export function rolesBySide(view: Seated, phase: GameOver): Array<RoleSide> {
   return (["good", "evil"] as const).map((alignment) => {
     const label = alignment === "good" ? "Good" : "Evil";
     const players = view.players.flatMap((p) => {

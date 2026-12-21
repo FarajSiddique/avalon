@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 import { useFullscreenKey } from "@/client/use-fullscreen";
 import { useWatch } from "@/client/use-watch";
 import { useWebGLGate } from "@/client/use-webgl-gate";
@@ -9,13 +9,13 @@ import {
   useStageSlot,
   useStageStatus,
 } from "@/components/stage/stage-context";
-import type { TablePlayer } from "@/components/three/types";
 import { NoWebGLNotice } from "@/components/ui/no-webgl-notice";
 import { closedMessage } from "@/shared/copy";
 import type { RoomCode } from "@/shared/views";
 import { FullscreenButton } from "./fullscreen-button";
 import { StartPanel } from "./start-panel";
-import { WatchHolding } from "./watch-holding";
+import { useWatchPlayers } from "./use-watch-players";
+import { WatchGame } from "./watch-game";
 import { WatchLobby } from "./watch-lobby";
 import { WatchNotice } from "./watch-notice";
 import { unavailableTitle, waitingTitle, WAITING_BODY } from "./watch-words";
@@ -37,26 +37,13 @@ function WatchSession({ code }: { code: RoomCode }) {
   const started = watch.status !== "idle";
   const view = watch.status === "watching" ? watch.view : null;
   const lobby = view?.game === null ? view : null;
-  const seated = view?.players;
-
-  const players = useMemo<Array<TablePlayer>>(
-    () =>
-      (seated ?? []).map((p) => ({
-        id: p.id,
-        name: p.name,
-        avatar: p.avatar,
-        isHost: p.isHost,
-        isYou: false,
-        connected: p.connected,
-        ready: p.isHost || p.ready,
-      })),
-    [seated],
-  );
+  const table = view && view.game !== null ? view : null;
+  const players = useWatchPlayers(view?.players ?? null, table !== null);
 
   useFullscreenKey();
   useAmbience(started && !stageFailed);
   useStageSlot(
-    stageFailed ? null : { mode: "lobby", reveal: "whole", fade: 0 },
+    stageFailed || table ? null : { mode: "lobby", reveal: "whole", fade: 0 },
     focus,
   );
   useStagePlayers(players);
@@ -65,21 +52,47 @@ function WatchSession({ code }: { code: RoomCode }) {
     return <NoWebGLNotice onReload={() => window.location.reload()} />;
   }
 
+  const chrome = (
+    <>
+      {started &&
+      watch.status !== "closed" &&
+      !watch.online &&
+      (view || watch.screenId) ? (
+        <ConnectionStatus
+          online={false}
+          className="fixed bottom-4 left-4 z-40"
+        />
+      ) : null}
+      {started ? (
+        <FullscreenButton className="fixed right-4 bottom-4 z-40" />
+      ) : null}
+    </>
+  );
+
+  if (table) {
+    return (
+      <WatchGame
+        view={table}
+        link={watch.link}
+        players={players}
+        chrome={chrome}
+      />
+    );
+  }
+
   const tableArea = lobby
     ? "pointer-events-none relative order-last h-[26rem] lg:absolute lg:inset-y-0 lg:right-0 lg:left-[calc(var(--watch-side-w)+3rem)] lg:h-auto"
     : "pointer-events-none fixed inset-0 -z-10";
 
   return (
-    <main className="relative z-10 flex min-h-dvh flex-col gap-6 p-4 lg:h-dvh lg:overflow-hidden lg:p-0">
+    <main
+      className="relative z-10 flex min-h-dvh flex-col gap-6 p-4 lg:h-dvh lg:overflow-hidden lg:p-0"
+      data-watch-root=""
+      data-step={lobby ? "lobby" : undefined}
+    >
       <div ref={focus} aria-hidden="true" className={tableArea} />
 
       {lobby ? <WatchLobby view={lobby} /> : null}
-
-      {view && !lobby ? (
-        <div className="flex flex-1 items-center justify-center lg:p-12">
-          <WatchHolding code={code} />
-        </div>
-      ) : null}
 
       {!view ? (
         <div className="flex flex-1 items-center justify-center lg:p-12">
@@ -123,18 +136,7 @@ function WatchSession({ code }: { code: RoomCode }) {
         </div>
       ) : null}
 
-      {started &&
-      watch.status !== "closed" &&
-      !watch.online &&
-      (view || watch.screenId) ? (
-        <ConnectionStatus
-          online={false}
-          className="fixed bottom-4 left-4 z-40"
-        />
-      ) : null}
-      {started ? (
-        <FullscreenButton className="fixed right-4 bottom-4 z-40" />
-      ) : null}
+      {chrome}
     </main>
   );
 }

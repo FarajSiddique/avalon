@@ -7,7 +7,9 @@ files:
 ignores:
   - e2e/frames.ts
 rule:
-  pattern: requestAnimationFrame($$$ARGS)
+  any:
+    - pattern: requestAnimationFrame($$$ARGS)
+    - pattern: window.requestAnimationFrame($$$ARGS)
   inside:
     stopBy: end
     kind: call_expression

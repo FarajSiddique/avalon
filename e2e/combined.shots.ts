@@ -9,21 +9,20 @@ import {
 } from "@playwright/test";
 import { pickLook } from "./look-helpers";
 import { SCENE_SETTINGS_KEY } from "../src/client/storage-keys";
+import {
+  RESULT_TIMELINE,
+  REVEAL_TIMELINE,
+} from "../src/components/table/timelines";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import { isEvil } from "./lady-table";
 import { loseContext, restoreContext } from "./lose-context";
-import {
-  continueFrom,
-  questTableKeeping,
-  roleOf,
-  round,
-  type Seat,
-} from "./quest-table";
+import { questTableKeeping, roleOf, round, type Seat } from "./quest-table";
 import {
   closePlayers,
   confirmAll,
   createRoom,
   field,
+  holdClock,
   newPlayer,
   onStage,
   openGamePage,
@@ -284,6 +283,8 @@ for (const viewport of VIEWPORTS) {
         STAGE_TIMEOUT,
       );
 
+      await holdClock(lead);
+
       for (const seat of t.seats) {
         await t.act(seat, { type: "vote", vote: "approve" });
       }
@@ -291,15 +292,20 @@ for (const viewport of VIEWPORTS) {
       await expect(lead.locator("[data-vote-reveal]")).toBeVisible(
         STAGE_TIMEOUT,
       );
+      await lead.clock.fastForward(REVEAL_TIMELINE.end);
       await expectNoRolesShown(lead);
       await capture(lead, "203-ten-vote");
-      await continueFrom(lead, "[data-vote-reveal]");
+      await lead.clock.fastForward(REVEAL_TIMELINE.rest);
+      await expect(lead.locator("[data-vote-reveal]")).toHaveCount(0);
 
       for (const seat of team) {
         await t.act(seat, { type: "play_card", card: "success" });
       }
 
       const reveal = lead.locator("[data-quest-reveal]");
+
+      await expect(reveal).toBeVisible(STAGE_TIMEOUT);
+      await lead.clock.fastForward(RESULT_TIMELINE.end);
 
       await expect(reveal).toHaveAttribute(
         "data-quest-reveal",

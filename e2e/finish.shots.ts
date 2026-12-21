@@ -2,9 +2,14 @@ import { renameSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { SCENE_SETTINGS_KEY } from "../src/client/storage-keys";
 import { capturer, VIEWPORTS } from "./game-capture";
-import { continueFrom, questTableKeeping, round } from "./quest-table";
+import {
+  RESULT_TIMELINE,
+  REVEAL_TIMELINE,
+} from "../src/components/table/timelines";
+import { questTableKeeping, round } from "./quest-table";
 import {
   closePlayers,
+  holdClock,
   newPlayer,
   onStage,
   openLanding,
@@ -163,12 +168,18 @@ for (const viewport of VIEWPORTS) {
       );
 
       await page.emulateMedia({ reducedMotion: "no-preference" });
+      await holdClock(page);
       await voteOn([good, good2], "approve", { keepOpen: [phone] });
       await expect(page.locator("[data-vote-reveal]")).toBeVisible(
         STAGE_TIMEOUT,
       );
+      await page.clock.fastForward(REVEAL_TIMELINE.end);
       await capture(page, `93-finish-vote-${played}`);
-      await continueFrom(page, "[data-vote-reveal]");
+      await page.clock.resume();
+      await expect(page.locator("[data-vote-reveal]")).toHaveCount(
+        0,
+        STAGE_TIMEOUT,
+      );
 
       const hand = round(page).locator("[data-hand]");
 
@@ -177,8 +188,12 @@ for (const viewport of VIEWPORTS) {
       await hand.getByRole("button", { name: "Show my cards" }).click();
       await hand.getByRole("button", { name: "Success", exact: true }).click();
       await expect(hand).toHaveAttribute("data-hand", "played");
+      await holdClock(page);
       await act(good2, { type: "play_card", card: "success" });
       const reveal = page.locator("[data-quest-reveal]");
+
+      await expect(reveal).toBeVisible(STAGE_TIMEOUT);
+      await page.clock.fastForward(RESULT_TIMELINE.end);
 
       await expect(reveal).toHaveAttribute(
         "data-quest-reveal",

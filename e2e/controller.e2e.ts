@@ -356,6 +356,7 @@ test("a vote result open on a phone finishes its own rest when a big screen atta
 
   await phone.clock.fastForward(REVEAL_TIMELINE.rest - REVEAL_TIMELINE.end);
   await expect(result).toHaveCount(0);
+  await phone.clock.fastForward(BIG_SCREEN_REVEAL.vote - REVEAL_TIMELINE.rest);
   await expectController(phone, "quest");
 });
 

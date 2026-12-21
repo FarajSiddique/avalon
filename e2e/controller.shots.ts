@@ -375,6 +375,9 @@ for (const width of [390, 1440] as const) {
       await shot(page, "attach-result-stays", width);
       await page.clock.fastForward(REVEAL_TIMELINE.rest - REVEAL_TIMELINE.end);
       await expect(result).toHaveCount(0);
+      await page.clock.fastForward(
+        BIG_SCREEN_REVEAL.vote - REVEAL_TIMELINE.rest,
+      );
       await expect(page.getByTestId("controller")).toHaveAttribute(
         "data-controller",
         "quest",

@@ -1,6 +1,20 @@
 import type { RoomClosedReason } from "./protocol";
 import { evilRoleCount, settingsHints, type SettingsHint } from "./settings";
-import type { LobbyView, PlayerId, RoomView, StartBlocker } from "./views";
+import type {
+  GameSettings,
+  LobbyView,
+  PlayerId,
+  RoomView,
+  SeatView,
+  StartBlocker,
+} from "./views";
+
+interface BlockedLobby {
+  players: Array<SeatView>;
+  settings: GameSettings;
+  startBlockers: Array<StartBlocker>;
+  you?: { isHost: boolean };
+}
 
 export function listNames(names: ReadonlyArray<string>): string {
   if (names.length <= 1) {
@@ -16,7 +30,7 @@ export function listNames(names: ReadonlyArray<string>): string {
 
 function describeBlocker(
   blocker: StartBlocker,
-  view: LobbyView,
+  view: BlockedLobby,
   nameOf: (id: PlayerId) => string,
 ): string {
   switch (blocker.kind) {
@@ -36,7 +50,7 @@ function describeBlocker(
 
       const away = `${listNames(names)} ${names.length === 1 ? "is" : "are"} away.`;
 
-      return view.you.isHost
+      return view.you?.isHost
         ? `${away} Wait for them, or remove them to start.`
         : away;
     }
@@ -49,7 +63,7 @@ function describeBlocker(
   }
 }
 
-export function startBlockerMessages(view: LobbyView): Array<string> {
+export function startBlockerMessages(view: BlockedLobby): Array<string> {
   const nameOf = (id: PlayerId): string =>
     view.players.find((p) => p.id === id)?.name ?? "A player";
 
@@ -85,6 +99,10 @@ export function closedMessage(reason: RoomClosedReason | null): string {
       return "The host removed you from this room.";
     case "left":
       return "You left the room.";
+    case "refused":
+      return "The host did not allow this big screen.";
+    case "replaced":
+      return "This big screen opened in another window.";
     case "expired":
     case "not_found":
     case null:

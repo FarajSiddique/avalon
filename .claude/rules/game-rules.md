@@ -92,7 +92,7 @@ turn timer below, a stored deadline run by the room's alarm.
   cards (`quest`) and the Lady's pick (`lady`). Untimed: role reveal and the
   assassination.
 - Each timed phase stores an absolute deadline when it opens. A draft keeps it. A
-  phase that opens behind a vote or quest reveal gets 5 s more (`REVEAL_GRACE_MS`).
+  phase that opens behind a vote or quest reveal gets 8 s more (`REVEAL_GRACE_MS`).
 - On timeout: a missing vote counts as Approve; a missing quest card counts as
   Success; a slow leader's lead passes to the next seat and counts as one
   rejection (the 5th in a row means Evil wins); a slow Lady's holder has a random
@@ -130,11 +130,13 @@ table.
 
 - Creating a room is a server function, `createRoom` (`src/functions/rooms.ts`).
 - Everything else is a request on the room's WebSocket (`/api/socket/CODE`):
-  `room:join`, `room:resume`, `room:watch`, `room:leave`, `lobby:ready`,
-  `lobby:settings`, `lobby:kick`, `lobby:start`, `game:action`, `room:reset`. Each is
+  `room:join`, `room:resume`, `room:watch`, `screen:admit`, `room:leave`,
+  `lobby:ready`, `lobby:settings`, `lobby:kick`, `lobby:start`, `game:action`,
+  `room:reset`. Each is
   `{ id, event, payload }` and is answered by one `{ type: "ack", id, result }`.
 - `game:action` carries a `GameAction`: `confirm_role`, `draft_team`,
   `propose_team`, `vote`, `play_card`, `lady_examine`, `assassinate`.
-- The room pushes `{ type: "state", view }` (a full `RoomView` for that one player)
-  and `{ type: "closed", reason }`. There are no partial updates and no message sent
-  to every socket.
+- The room pushes `{ type: "state", view }` (a full `RoomView` for that one player,
+  or the one public `WatchView` to an admitted big screen) and
+  `{ type: "closed", reason }`. There are no partial updates, and the watch view is
+  the only message sent to more than one socket (ADR 0016).

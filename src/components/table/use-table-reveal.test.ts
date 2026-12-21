@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { CueName } from "@/client/sound";
-import { endingView, type EndingOutcome } from "./table-fixtures";
+import type { GameView } from "@/shared/views";
+import {
+  assassinationView,
+  endingView,
+  tableViews,
+  type EndingOutcome,
+} from "./table-fixtures";
 import {
   endingFrame,
   endingScript,
@@ -10,7 +16,14 @@ import {
   REVEAL_TIMELINE,
   type GameOverPhase,
 } from "./timelines";
-import { EndingClock, REST_AT, type ClockHost } from "./use-table-reveal";
+import {
+  EndingClock,
+  relinked,
+  REST_AT,
+  type ClockHost,
+  type Held,
+  type Open,
+} from "./use-table-reveal";
 
 interface Wait {
   due: number;
@@ -227,5 +240,97 @@ describe("results that close themselves", () => {
       2500,
     );
     expect(LADY_LINE_REST).toBeGreaterThanOrEqual(5000);
+  });
+});
+
+const stillClock = { subscribe: () => () => {}, read: () => -1 };
+
+function lastQuestCard(before: GameView): Open {
+  const quest = endingView("miss").quests[3];
+
+  if (!quest) {
+    throw new Error("No last quest");
+  }
+
+  return {
+    kind: "quest",
+    index: 3,
+    quest,
+    cards: ["success", "success", "success", "success"],
+    turns: [],
+    timedOut: false,
+    before,
+    clock: stillClock,
+    rest: null,
+    skipped: false,
+  };
+}
+
+function endingCard(view: GameView): Open {
+  const phase = phaseOf("miss");
+
+  return {
+    kind: "ending",
+    phase,
+    script: endingScript(phase),
+    elapsed: () => 0,
+    before: view,
+    clock: stillClock,
+    rest: null,
+    skipped: false,
+  };
+}
+
+function heldAt(seen: GameView, open: Open | null, queue: Array<Open>): Held {
+  return { seen, link: 1, open, queue, missed: [] };
+}
+
+describe("a new socket", () => {
+  it("keeps the last quest result open at game_over, with the ending still behind it", () => {
+    const over = endingView("miss");
+    const card = lastQuestCard(assassinationView());
+    const ending = endingCard(over);
+    const back = relinked(heldAt(over, card, [ending]), endingView("miss"), 2);
+
+    expect(back.link).toBe(2);
+    expect(back.open).toBe(card);
+    expect(back.queue).toEqual([ending]);
+  });
+
+  it("lands on the end state at game_over when nothing was open", () => {
+    const over = endingView("miss");
+    const back = relinked(heldAt(over, null, []), endingView("miss"), 2);
+
+    expect(back.link).toBe(2);
+    expect(back.open).toBeNull();
+    expect(back.queue).toEqual([]);
+  });
+
+  it("keeps an ending that is playing", () => {
+    const over = endingView("miss");
+    const ending = endingCard(over);
+    const back = relinked(heldAt(over, ending, []), endingView("miss"), 2);
+
+    expect(back.open).toBe(ending);
+    expect(back.queue).toEqual([]);
+  });
+
+  it("drops a card from before game_over when game_over is first seen on it, and plays no ending", () => {
+    const before = assassinationView();
+    const card = lastQuestCard(tableViews.propose);
+    const back = relinked(heldAt(before, card, []), endingView("miss"), 2);
+
+    expect(back.seen.phase.name).toBe("game_over");
+    expect(back.open).toBeNull();
+    expect(back.queue).toEqual([]);
+  });
+
+  it("keeps the open card before game_over", () => {
+    const before = tableViews.propose;
+    const card = lastQuestCard(before);
+    const back = relinked(heldAt(before, card, []), tableViews.vote, 2);
+
+    expect(back.link).toBe(2);
+    expect(back.open).toBe(card);
   });
 });

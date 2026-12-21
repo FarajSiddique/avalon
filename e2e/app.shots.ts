@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { holdJoinAnswer } from "./hold-join";
 import { pickLook } from "./look-helpers";
 import { SEAT_KEY_PREFIX } from "../src/client/storage-keys";
 import { withoutWebGL } from "./no-webgl";
@@ -130,6 +131,20 @@ for (const viewport of VIEWPORTS) {
       await capture(page, "01-landing-code-missing", viewport.width);
     });
 
+    test("01-landing-big-screen", { tag: "@landing" }, async ({ page }) => {
+      test.setTimeout(180_000);
+      const errors = watchErrors(page);
+
+      await page.goto("/");
+      const stage = page.locator("[data-stage-host]");
+
+      await expect(stage).toHaveAttribute("data-stage", "hero", STAGE_TIMEOUT);
+      await page.getByRole("button", { name: "Show", exact: true }).click();
+      await expect(page.getByText("A room code is 4 letters.")).toBeVisible();
+      await capture(page, "01-landing-big-screen-code-missing", viewport.width);
+      expect(errors, "console errors").toEqual([]);
+    });
+
     test("01-landing-about", { tag: "@landing" }, async ({ page }) => {
       test.setTimeout(180_000);
       const errors = watchErrors(page);
@@ -206,6 +221,7 @@ for (const viewport of VIEWPORTS) {
       await capture(page, "03-room-link-copied", viewport.width);
 
       const guest = await guestPage(browser);
+      const held = await holdJoinAnswer(guest.context());
 
       await guest.goto(`/room/${await code.innerText()}`);
       await expect(guest.locator("[data-stage-host]")).toHaveAttribute(
@@ -220,6 +236,16 @@ for (const viewport of VIEWPORTS) {
       await guest.getByLabel("Your name").fill("Ansel");
       await guest.getByRole("button", { name: "Join room" }).click();
       await expect(players).toHaveCount(2);
+      await held.stateSent;
+      await expect(
+        guest.getByRole("button", { name: "Join room" }),
+      ).toBeDisabled();
+      await capture(guest, "06-room-join-pending-reduced", viewport.width);
+      await guest.emulateMedia({ reducedMotion: "no-preference" });
+      await capture(guest, "06-room-join-pending", viewport.width);
+      await guest.emulateMedia({ reducedMotion: "reduce" });
+      held.release();
+      await expect(guest.getByTestId("player")).toHaveCount(2);
       await expect(players.nth(1)).toHaveAttribute("data-connected", "true");
       await capture(page, "04-room-two-players", viewport.width);
       await capture(guest, "07-lobby-guest", viewport.width);

@@ -117,6 +117,8 @@ const sentViewSchema = z.object({
     .optional(),
   leaderId: z.string().optional(),
   rejections: z.number().optional(),
+  questIndex: z.number().optional(),
+  proposals: z.array(z.object({ questIndex: z.number() })).optional(),
   turn: z
     .object({ endsAt: z.number(), serverNow: z.number() })
     .nullable()
@@ -648,4 +650,17 @@ export async function holdClock(page: Page): Promise<void> {
       }
     }
   }
+}
+
+export async function resize(
+  page: Page,
+  viewport: { width: number; height: number },
+): Promise<void> {
+  await page.setViewportSize(viewport);
+  await page.evaluate(
+    () =>
+      new Promise<void>((drawn) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => drawn()));
+      }),
+  );
 }

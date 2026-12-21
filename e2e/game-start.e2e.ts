@@ -3,11 +3,10 @@ import { ROLES } from "../src/shared/roles";
 import {
   closePlayers,
   confirmAll,
-  holdSeat,
   onStage,
   rejectFiveTeams,
   STAGE_TIMEOUT,
-  startGame,
+  startHeldGame,
 } from "./room-helpers";
 
 test.afterEach(closePlayers);
@@ -78,21 +77,17 @@ test("the role card, confirming, the table shell and five rejections to game ove
   browser,
 }) => {
   test.setTimeout(300_000);
-  const table = await startGame(browser, NAMES, { reducedMotion: "reduce" });
-  const [wren, ansel, bram, cora, dov] = table.players;
+  const game = await startHeldGame(browser, NAMES, { reducedMotion: "reduce" });
+  const table = game.asTable();
+  const [, ...guests] = game.players;
+  const dov = table.players[4];
 
-  if (!wren || !ansel || !bram || !cora || !dov) {
+  if (guests.length !== 4 || !dov) {
     throw new Error("Five players expected");
   }
 
-  const others = [];
-
-  for (const player of [ansel, bram, cora]) {
-    others.push(await holdSeat(player.context, table.code));
-    await player.page.close();
-  }
-
-  const page = wren.page;
+  const others = guests.slice(0, 3);
+  const page = game.hostPage;
   const card = page.getByRole("button", {
     name: "Your role. Press and hold to see it.",
   });
@@ -128,7 +123,7 @@ test("the role card, confirming, the table shell and five rejections to game ove
 
   await confirmAll(
     table,
-    others.map((other) => other.page),
+    others.map((other) => other.held),
   );
   await dov.page.close();
   await expect(status).toHaveText("You’re ready. Waiting for Dov (away).");
@@ -168,10 +163,7 @@ test("the role card, confirming, the table shell and five rejections to game ove
   await expectNoRoleName(page);
 
   const watched = Promise.all([page, back].map(seeFifthRejection));
-  const over = await rejectFiveTeams({
-    code: table.code,
-    players: [wren, ansel, bram, cora, { ...dov, page: back }],
-  });
+  const over = await rejectFiveTeams(table);
 
   expect(over?.phase?.name).toBe("game_over");
 

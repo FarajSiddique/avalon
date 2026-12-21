@@ -4,6 +4,7 @@ import {
   confirmAll,
   currentView,
   openGamePage,
+  resize,
   sendRequest,
   STAGE_TIMEOUT,
   startHeldGame,
@@ -33,19 +34,6 @@ const SIZES = [
 ];
 
 const PHONE = { width: 390, height: 667 };
-
-async function resize(
-  page: Page,
-  viewport: { width: number; height: number },
-): Promise<void> {
-  await page.setViewportSize(viewport);
-  await page.evaluate(
-    () =>
-      new Promise<void>((drawn) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => drawn()));
-      }),
-  );
-}
 
 async function expectReachable(page: Page, button: Locator): Promise<void> {
   await expect(button).toBeVisible();

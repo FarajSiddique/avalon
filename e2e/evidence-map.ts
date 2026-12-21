@@ -16,8 +16,6 @@ export const ALL: ReadonlyArray<string> = [
   "public/**",
   "e2e/room-helpers.ts",
   "e2e/no-webgl.ts",
-  "e2e/evidence-map.ts",
-  "scripts/evidence-select.mjs",
   "playwright.config.ts",
   "vite.config.ts",
   "package.json",
@@ -84,6 +82,27 @@ export const GROUPS = {
     "src/components/lobby/**",
     "src/components/room/**",
     "src/routes/_app/room.$code.tsx",
+  ],
+  "@6d-watch": [
+    "e2e/watch.shots.ts",
+    "src/components/watch/**",
+    "src/routes/_app/room.$code_.watch.tsx",
+    "src/components/room/screen-request-sheet.tsx",
+  ],
+  "@6f-controller": [
+    "e2e/controller.shots.ts",
+    "e2e/mock-room.ts",
+    "src/components/controller/**",
+    "src/components/room/game-layout.tsx",
+    "src/components/table/{table-shell,vote-choices,team-list,quest-hand-panel,lady-pick-list,lady-answer-card,candidate-list,hold-confirm-button}.tsx",
+  ],
+  "@6e-watch-game": [
+    "e2e/bigscreen.shots.ts",
+    "e2e/watch-game-table.ts",
+    "src/components/watch/**",
+    "src/components/stage/stage-tags.tsx",
+    "src/components/table/{end-words,timelines,use-table-reveal,quest-cards,timer-words,track-play,turn-timer,vote-history}.{ts,tsx}",
+    "src/components/table/turn-timer.css",
   ],
   "@3a-role": [
     "e2e/game.shots.ts",
@@ -175,6 +194,8 @@ export const GROUPS = {
   "@203-framing": [
     "e2e/framing.shots.ts",
     "e2e/game-capture.ts",
+    "src/components/landing/**",
+    "src/routes/_app/index.tsx",
     "src/components/three/scenes/table-shots.ts",
     "src/components/lobby/{lobby-screen,look-picker}.tsx",
   ],
@@ -211,5 +232,11 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
   "@203-combined-motion",
   "@look-menu",
 ];
+
+export const SHARED_RUNNERS = {
+  scenes: ["@3d-ten", "@vale", "@stats", "@8-recovery"],
+  "6d-watch": ["@6d-watch"],
+  "6e-watch-game": ["@6e-watch-game"],
+} satisfies Record<string, ReadonlyArray<keyof typeof GROUPS>>;
 
 export const WIDTHS = [390, 1440] as const;

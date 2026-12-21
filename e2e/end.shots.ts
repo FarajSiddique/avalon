@@ -1,5 +1,14 @@
 import { renameSync } from "node:fs";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
+import { z } from "zod";
+import type { RoomView } from "../src/shared/views";
 import { capturer, frameCapturer, VIEWPORTS } from "./game-capture";
 import {
   continueFrom,
@@ -23,6 +32,90 @@ import {
 test.afterEach(closePlayers);
 
 type Viewport = (typeof VIEWPORTS)[number];
+
+const HALF_HOLD_MS = 500;
+const HOLD_PROPERTY = "--hold-progress";
+
+async function freezeHoldFillAt(button: Locator, ms: number): Promise<void> {
+  await button.evaluate(
+    (node: HTMLElement, { at, property }) => {
+      node.addEventListener("transitionrun", (event) => {
+        if (event.target !== node || event.propertyName !== property) {
+          return;
+        }
+
+        for (const animation of node.getAnimations()) {
+          if (
+            "transitionProperty" in animation &&
+            animation.transitionProperty === property
+          ) {
+            animation.pause();
+            animation.currentTime = at;
+          }
+        }
+      });
+    },
+    { at: ms, property: HOLD_PROPERTY },
+  );
+}
+
+async function settleHoldButton(button: Locator, ms: number): Promise<void> {
+  await button.evaluate(
+    (node: HTMLElement, { at, property }) => {
+      const running = () =>
+        node
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation.playState === "running");
+
+      for (let pending = running(); pending.length > 0; pending = running()) {
+        for (const animation of pending) {
+          if (
+            "transitionProperty" in animation &&
+            animation.transitionProperty === property
+          ) {
+            animation.pause();
+            animation.currentTime = at;
+          } else {
+            animation.finish();
+          }
+        }
+      }
+    },
+    { at: ms, property: HOLD_PROPERTY },
+  );
+}
+
+async function holdFill(
+  button: Locator,
+): Promise<{ progress: string; paused: boolean }> {
+  return button.evaluate(
+    (node: HTMLElement, property) => ({
+      progress: getComputedStyle(node).getPropertyValue(property),
+      paused: node
+        .getAnimations()
+        .some(
+          (animation) =>
+            "transitionProperty" in animation &&
+            animation.transitionProperty === property &&
+            animation.playState === "paused",
+        ),
+    }),
+    HOLD_PROPERTY,
+  );
+}
+
+async function finiteAnimationsRunning(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.playState === "running" &&
+            animation.effect?.getComputedTiming().endTime !== Infinity,
+        ).length,
+  );
+}
 
 const BEATS = [
   [600, "rise"],
@@ -198,7 +291,9 @@ async function endTable(browser: Browser, viewport: Viewport) {
 
 for (const viewport of VIEWPORTS) {
   test.describe(`end ${viewport.width}`, { tag: "@4c-end" }, () => {
-    test("4c the Assassin chooses", async ({ browser }) => {
+    test("4c the Assassin chooses, Merlin survives, then back to lobby", async ({
+      browser,
+    }) => {
       test.setTimeout(600_000);
       const t = await endTable(browser, viewport);
       const { code, guest, now, both, still, full } = t;
@@ -252,18 +347,42 @@ for (const viewport of VIEWPORTS) {
       }
 
       holdBack = true;
+      await hit.clock.install();
 
       for (const capture of [still, full]) {
         if (capture === full) {
           await hit.emulateMedia({ reducedMotion: "no-preference" });
-          await hit.waitForTimeout(1200);
+          await expect.poll(() => finiteAnimationsRunning(hit)).toBe(0);
         }
 
-        await hit.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await hit.mouse.down();
-        await hit.waitForTimeout(400);
-        await capture(hit, "31-end-assassin-role-hold", async () => {});
-        await hit.mouse.up();
+        await holdClock(hit);
+
+        try {
+          await freezeHoldFillAt(name, HALF_HOLD_MS);
+          await hit.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await hit.mouse.down();
+          await expect(name).toHaveAttribute("data-holding", "", STAGE_TIMEOUT);
+          await hit.clock.fastForward(HALF_HOLD_MS);
+          await settleHoldButton(name, HALF_HOLD_MS);
+
+          if (capture === still) {
+            await expect(name).toContainText("Hold… 50%");
+          } else {
+            await expect
+              .poll(() => holdFill(name))
+              .toEqual({ progress: "50%", paused: true });
+          }
+
+          await capture(hit, "31-end-assassin-role-hold", async () => {});
+          await expect(name).toHaveAttribute("data-holding", "");
+        } finally {
+          try {
+            await hit.mouse.up();
+          } finally {
+            await hit.clock.resume();
+          }
+        }
+
         await expect(name).toBeVisible(STAGE_TIMEOUT);
         await expect(name).not.toHaveAttribute("data-holding");
       }
@@ -280,45 +399,30 @@ for (const viewport of VIEWPORTS) {
       const allyPage = await t.open(t.withRole("minion"), "assassination");
 
       await both(allyPage, "33-end-assassination-ally");
-    });
+      await allyPage.close();
+      await guestPage.close();
 
-    test("4c Merlin survives, then back to lobby", async ({ browser }) => {
-      test.setTimeout(600_000);
-      const t = await endTable(browser, viewport);
-      const { host, guest, act, both } = t;
+      const hostPage = await t.open(t.host, "assassination");
+      const watcher = await t.open(guest, "assassination");
 
-      await t.confirmAll();
-      await t.quests(t.goodTeams());
-      await t.phase("assassination");
-
-      const merlin = t.withRole("merlin");
-      const wrong = t.goods().find((s) => s !== merlin);
-
-      if (!wrong) {
-        throw new Error("A Good player who is not Merlin");
-      }
-
-      const hostPage = await t.open(host, "assassination");
-      const guestPage = await t.open(guest, "assassination");
-
-      await act(t.withRole("assassin"), {
+      await t.act(killer, {
         type: "assassinate",
         targetId: wrong.id,
       });
       await over(hostPage, "merlin_survived");
-      await over(guestPage, "merlin_survived");
+      await over(watcher, "merlin_survived");
       await both(hostPage, "34-end-merlin-survived-host");
-      await both(guestPage, "35-end-merlin-survived-guest");
+      await both(watcher, "35-end-merlin-survived-guest");
 
-      await guestPage.reload();
-      await over(guestPage, "merlin_survived");
-      await both(guestPage, "36-end-reload");
+      await watcher.reload();
+      await over(watcher, "merlin_survived");
+      await both(watcher, "36-end-reload");
 
       await round(hostPage)
         .getByRole("button", { name: "Back to lobby" })
         .click();
 
-      for (const page of [hostPage, guestPage]) {
+      for (const page of [hostPage, watcher]) {
         await expect(page.locator("[data-stage-host]")).toHaveAttribute(
           "data-stage",
           "lobby",
@@ -327,7 +431,7 @@ for (const viewport of VIEWPORTS) {
       }
 
       await both(hostPage, "37-end-lobby-reset-host");
-      await both(guestPage, "38-end-lobby-reset-guest");
+      await both(watcher, "38-end-lobby-reset-guest");
     });
 
     test("4c the ending plays with Skip, then lands with no replay", async ({
@@ -532,6 +636,8 @@ for (const viewport of VIEWPORTS) {
       test.setTimeout(600_000);
       const t = await endTable(browser, viewport);
 
+      const hosting = await handOverEarly(t.guest.context);
+
       await t.confirmAll();
 
       for (let count = 0; count < 5; count++) {
@@ -545,9 +651,11 @@ for (const viewport of VIEWPORTS) {
       );
 
       await t.host.held.close();
+      await expect.poll(hosting.hostAway, STAGE_TIMEOUT).toBe(true);
+      const toast = hosting.handOver();
       const notice = watcher.getByTestId("notice");
 
-      await expect(notice).toContainText(/now the host/, { timeout: 120_000 });
+      await expect(notice).toHaveText(toast, STAGE_TIMEOUT);
       await notice.evaluate((node) => {
         for (const animation of node.getAnimations()) {
           animation.pause();
@@ -600,6 +708,133 @@ for (const viewport of VIEWPORTS) {
       });
     }
   });
+}
+
+const stateMessage = z.object({
+  type: z.literal("state"),
+  view: z.custom<RoomView>(
+    (value) =>
+      typeof value === "object" &&
+      value !== null &&
+      "players" in value &&
+      "you" in value,
+  ),
+});
+
+interface HandOver {
+  fromId: string;
+  to: { id: string; name: string };
+}
+
+function nextHost(view: RoomView): HandOver | null {
+  const from = view.players.findIndex((p) => p.isHost);
+  const fromSeat = view.players[from];
+  const others = [
+    ...view.players.slice(from + 1),
+    ...view.players.slice(0, from),
+  ];
+  const to = others.find((p) => p.connected) ?? others[0];
+
+  return fromSeat && to
+    ? { fromId: fromSeat.id, to: { id: to.id, name: to.name } }
+    : null;
+}
+
+function handedOver(view: RoomView, handOver: HandOver): RoomView {
+  const next = structuredClone(view);
+
+  for (const player of next.players) {
+    player.isHost = player.id === handOver.to.id;
+  }
+
+  next.you.isHost = next.you.id === handOver.to.id;
+
+  return next;
+}
+
+async function handOverEarly(context: BrowserContext): Promise<{
+  hostAway: () => boolean;
+  handOver: () => string;
+}> {
+  const sockets: Array<{
+    send: (message: string) => void;
+    last: RoomView | null;
+  }> = [];
+  let handed: HandOver | null = null;
+
+  const deliver = (
+    page: (typeof sockets)[number],
+    message: string,
+    view: RoomView,
+  ) => {
+    const stillOld =
+      handed !== null &&
+      view.players.find((p) => p.isHost)?.id === handed.fromId;
+
+    page.send(
+      handed && stillOld
+        ? JSON.stringify({ type: "state", view: handedOver(view, handed) })
+        : message,
+    );
+  };
+
+  await context.routeWebSocket(/\/api\/socket\//, (socket) => {
+    const server = socket.connectToServer();
+    const page: (typeof sockets)[number] = {
+      send: (message) => socket.send(message),
+      last: null,
+    };
+
+    sockets.push(page);
+    server.onMessage((message) => {
+      const parsed =
+        typeof message === "string" && message.startsWith("{")
+          ? stateMessage.safeParse(JSON.parse(message))
+          : null;
+
+      if (typeof message !== "string" || !parsed?.success) {
+        socket.send(message);
+
+        return;
+      }
+
+      page.last = parsed.data.view;
+      deliver(page, message, parsed.data.view);
+    });
+  });
+
+  const last = () => sockets.findLast((page) => page.last)?.last ?? null;
+
+  return {
+    hostAway: () =>
+      sockets.some(
+        (page) => page.last?.players.find((p) => p.isHost)?.connected === false,
+      ),
+    handOver: () => {
+      const view = last();
+      const plan = view ? nextHost(view) : null;
+
+      if (!view || !plan) {
+        throw new Error("A room view with a host to hand over from");
+      }
+
+      handed = plan;
+
+      for (const page of sockets) {
+        if (page.last) {
+          deliver(
+            page,
+            JSON.stringify({ type: "state", view: page.last }),
+            page.last,
+          );
+        }
+      }
+
+      return plan.to.id === view.you.id
+        ? "You are now the host"
+        : `${plan.to.name} is now the host`;
+    },
+  };
 }
 
 async function finishDrawing(page: Page): Promise<void> {

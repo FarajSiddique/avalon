@@ -1,4 +1,10 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { capturer, VIEWPORTS } from "./game-capture";
 import {
   droppingAfterExamine,
@@ -43,6 +49,77 @@ async function holding(
     await capture(page, name, () => page.waitForTimeout(400));
     await page.mouse.up();
   }
+}
+
+const HALF_HOLD_MS = 500;
+const HOLD_PROPERTY = "--hold-progress";
+
+async function freezeHoldFillAt(button: Locator, ms: number): Promise<void> {
+  await button.evaluate(
+    (node: HTMLElement, { at, property }) => {
+      node.addEventListener("transitionrun", (event) => {
+        if (event.target !== node || event.propertyName !== property) {
+          return;
+        }
+
+        for (const animation of node.getAnimations()) {
+          if (
+            "transitionProperty" in animation &&
+            animation.transitionProperty === property
+          ) {
+            animation.pause();
+            animation.currentTime = at;
+          }
+        }
+      });
+    },
+    { at: ms, property: HOLD_PROPERTY },
+  );
+}
+
+async function settleHoldButton(button: Locator, ms: number): Promise<void> {
+  await button.evaluate(
+    (node: HTMLElement, { at, property }) => {
+      const running = () =>
+        node
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation.playState === "running");
+
+      for (let pending = running(); pending.length > 0; pending = running()) {
+        for (const animation of pending) {
+          if (
+            "transitionProperty" in animation &&
+            animation.transitionProperty === property
+          ) {
+            animation.pause();
+            animation.currentTime = at;
+          } else {
+            animation.finish();
+          }
+        }
+      }
+    },
+    { at: ms, property: HOLD_PROPERTY },
+  );
+}
+
+async function holdFill(
+  button: Locator,
+): Promise<{ progress: string; paused: boolean }> {
+  return button.evaluate(
+    (node: HTMLElement, property) => ({
+      progress: getComputedStyle(node).getPropertyValue(property),
+      paused: node
+        .getAnimations()
+        .some(
+          (animation) =>
+            "transitionProperty" in animation &&
+            animation.transitionProperty === property &&
+            animation.playState === "paused",
+        ),
+    }),
+    HOLD_PROPERTY,
+  );
 }
 
 async function ladyShots(browser: Browser, viewport: Viewport) {
@@ -151,10 +228,9 @@ for (const viewport of VIEWPORTS) {
       await both(hit, "48-lady-holder-pick");
       await pick(hit);
       await both(hit, "49-lady-holder-picked");
-      await hit.close();
 
       for (const capture of [still, full]) {
-        const page = await heldBack();
+        const page = capture === still ? hit : await heldBack();
 
         await pick(page);
 
@@ -170,11 +246,39 @@ for (const viewport of VIEWPORTS) {
           throw new Error("No Examine button");
         }
 
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await page.mouse.down();
-        await page.waitForTimeout(500);
-        await capture(page, "50-lady-holder-confirm", async () => {});
-        await page.mouse.up();
+        await page.clock.install();
+        await holdClock(page);
+
+        try {
+          await freezeHoldFillAt(button, HALF_HOLD_MS);
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await page.mouse.down();
+          await expect(button).toHaveAttribute(
+            "data-holding",
+            "",
+            STAGE_TIMEOUT,
+          );
+          await page.clock.fastForward(HALF_HOLD_MS);
+          await settleHoldButton(button, HALF_HOLD_MS);
+
+          if (capture === still) {
+            await expect(button).toContainText("Hold… 50%");
+          } else {
+            await expect
+              .poll(() => holdFill(button))
+              .toEqual({ progress: "50%", paused: true });
+          }
+
+          await capture(page, "50-lady-holder-confirm", async () => {});
+          await expect(button).toHaveAttribute("data-holding", "");
+        } finally {
+          try {
+            await page.mouse.up();
+          } finally {
+            await page.clock.resume();
+          }
+        }
+
         await page.close();
       }
 

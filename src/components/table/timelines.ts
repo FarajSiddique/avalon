@@ -40,6 +40,11 @@ export const REVEAL_TIMELINE = {
 
 export const LADY_LINE_REST = 6000;
 
+export const BIG_SCREEN_REVEAL = {
+  vote: 6000,
+  quest: 7000,
+} as const;
+
 export type GameOverPhase = Extract<GameView["phase"], { name: "game_over" }>;
 
 export const ENDING_OPENING = {

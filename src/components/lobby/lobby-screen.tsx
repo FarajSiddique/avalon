@@ -18,6 +18,7 @@ import { OPTIONAL_ROLES, type OptionalRole } from "@/shared/roles";
 import { avatarKey, type Avatar } from "@/shared/avatar";
 import type { ProtocolError } from "@/shared/protocol";
 import type { LobbyView } from "@/shared/views";
+import { BigScreenHint } from "./big-screen-hint";
 import { Disclosure } from "./disclosure";
 import { HostSettings } from "./host-settings";
 import { LobbyActions } from "./lobby-actions";
@@ -177,6 +178,9 @@ export function LobbyScreen({
           </p>
         </div>
         {wide ? <RoomCode code={view.code} /> : null}
+        {wide && !view.bigScreen ? (
+          <BigScreenHint className="sl-over-scene lg:max-w-[26rem]" />
+        ) : null}
         <ConnectionStatus
           online={online}
           className="mt-2 lg:mt-0 lg:self-start"
@@ -206,6 +210,9 @@ export function LobbyScreen({
               {short}
             </p>
           </div>
+        )}
+        {wide || view.bigScreen ? null : (
+          <BigScreenHint className="px-4 pt-2" />
         )}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 lg:px-5 lg:pt-3">
           <Disclosure

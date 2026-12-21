@@ -31,6 +31,7 @@ import type { CardReveal, TableReveal } from "./use-table-reveal";
 import { VoteRevealCard } from "./vote-reveal-card";
 import { tallyOf } from "./vote-history";
 import { TimeoutNotice } from "./timeout-notice";
+import { VoteChoices } from "./vote-choices";
 import { TurnTimer } from "./turn-timer";
 import { PanelFoldBar } from "./panel-fold-bar";
 import { usePanelFold } from "./use-panel-fold";
@@ -202,37 +203,6 @@ function PrimaryButton({
       {children}
       <IconArrowRight size={18} />
     </button>
-  );
-}
-
-function VoteChoices({
-  disabled,
-  onVote,
-}: {
-  disabled: boolean;
-  onVote: (vote: Vote) => void;
-}) {
-  return (
-    <div className="flex gap-3" data-vote-choices="">
-      <button
-        type="button"
-        className="sl-choice sl-choice--approve"
-        disabled={disabled}
-        onClick={() => onVote("approve")}
-      >
-        <IconApprove size={28} />
-        Approve
-      </button>
-      <button
-        type="button"
-        className="sl-choice sl-choice--reject"
-        disabled={disabled}
-        onClick={() => onVote("reject")}
-      >
-        <IconReject size={28} />
-        Reject
-      </button>
-    </div>
   );
 }
 

@@ -8,7 +8,13 @@ import type {
   RoomEvent,
   RoomRequests,
 } from "@/shared/protocol";
-import type { GameSettings, RoomCode, RoomView } from "@/shared/views";
+import type {
+  GameSettings,
+  RoomCode,
+  RoomView,
+  ScreenId,
+  ServerView,
+} from "@/shared/views";
 import { RoomConnection } from "./connection";
 import { hostChangeNotice } from "@/shared/copy";
 import { createDevStore } from "./dev-store";
@@ -22,6 +28,7 @@ import {
 } from "./session";
 import { roomCues } from "./room-cues";
 import { play } from "./sound";
+import { isController, readTableHere } from "./table-here";
 import { loadSavedAvatar } from "./use-avatar";
 
 export type ActOutcome = "ok" | "refused" | "offline";
@@ -33,6 +40,7 @@ export interface RoomSnapshot {
   view: RoomView | null;
   error: ProtocolError | null;
   online: boolean;
+  joining: boolean;
   closedReason: RoomClosedReason | null;
   notice: { text: string; id: number } | null;
   link: number;
@@ -43,6 +51,7 @@ const initial: RoomSnapshot = {
   view: null,
   error: null,
   online: false,
+  joining: false,
   closedReason: null,
   notice: null,
   link: 0,
@@ -55,6 +64,7 @@ export class RoomClient {
   private readonly removed: boolean;
   private opened = 0;
   private tookSeat = false;
+  private heldView: RoomView | null = null;
 
   constructor(private readonly code: RoomCode) {
     this.removed = wasKicked(code);
@@ -104,15 +114,39 @@ export class RoomClient {
   readonly getServerSnapshot = (): RoomSnapshot => initial;
 
   readonly join = (name: string): void => {
-    this.set({ error: null });
+    if (this.store.getState().joining) {
+      return;
+    }
+
+    this.set({ error: null, joining: true });
     this.tookSeat = true;
     const avatar = loadSavedAvatar();
 
     void this.connection
-      .request("room:join", avatar ? { name, avatar } : { name })
+      .request("room:join", avatar ? { name, avatar } : { name }, {
+        untilDrop: true,
+      })
       .then((result) => {
+        const seatedView = this.heldView;
+
+        this.heldView = null;
+        this.set({ joining: false });
+
+        if (this.store.getState().status === "closed") {
+          this.tookSeat = false;
+
+          return;
+        }
+
         if (result.ok) {
           saveToken(result.data.code, result.data.token);
+
+          if (seatedView) {
+            this.onState(seatedView);
+          }
+        } else if (seatedView && result.error.code !== "OFFLINE") {
+          this.tookSeat = false;
+          this.onState(seatedView);
         } else {
           const gone = result.error.code === "ROOM_NOT_FOUND";
 
@@ -145,6 +179,11 @@ export class RoomClient {
   readonly start = (): void => {
     void this.send("lobby:start", null);
   };
+
+  readonly admitScreen = (
+    screenId: ScreenId,
+    allow: boolean,
+  ): Promise<boolean> => this.send("screen:admit", { screenId, allow });
 
   readonly reset = (): void => {
     void this.send("room:reset", null);
@@ -197,7 +236,17 @@ export class RoomClient {
     });
   }
 
-  private readonly onState = (view: RoomView): void => {
+  private readonly onState = (view: ServerView): void => {
+    if (view.stage === "watch") {
+      return;
+    }
+
+    if (this.store.getState().joining) {
+      this.heldView = view;
+
+      return;
+    }
+
     const { view: before, notice, link } = this.store.getState();
     const text = hostChangeNotice(before, view);
     const tookSeat = takeNewSeat(this.code) || this.tookSeat;
@@ -210,6 +259,11 @@ export class RoomClient {
       notice: text ? { text, id: (notice?.id ?? 0) + 1 } : notice,
       link: this.opened,
     });
+
+    if (isController(view, readTableHere())) {
+      return;
+    }
+
     roomCues(before, view, {
       relinked: link !== this.opened,
       tookSeat,

@@ -1,9 +1,11 @@
 import { Link, Navigate } from "@tanstack/react-router";
 import { useId, useRef, useState } from "react";
 import { focusField, nameProblem } from "@/client/form-field";
+import { useHydrated } from "@/client/use-hydrated";
 import { useAmbience } from "@/client/sound";
 import { useRoom } from "@/client/use-room";
 import { useWebGLGate } from "@/client/use-webgl-gate";
+import { useWakeLock } from "@/client/wake-lock";
 import { useStageSlot, useStageStatus } from "@/components/stage/stage-context";
 import { NoWebGLNotice } from "@/components/ui/no-webgl-notice";
 import { LobbyScreen } from "@/components/lobby/lobby-screen";
@@ -14,8 +16,9 @@ import {
 import { IconArrowRight, IconRing, IconStar } from "@/components/ui/icons";
 import { normalizeName } from "@/shared/constants";
 import { ConnectionStatus } from "./connection-status";
-import { GameScreen } from "./game-screen";
+import { GameLayout } from "./game-layout";
 import { HostNotice } from "./host-notice";
+import { ScreenRequestSheet } from "./screen-request-sheet";
 import { closedMessage } from "@/shared/copy";
 import type { GameView, RoomCode } from "@/shared/views";
 
@@ -36,6 +39,7 @@ export function RoomScreen({ code }: { code: RoomCode }) {
 
 function RoomSession({ code }: { code: RoomCode }) {
   const room = useRoom(code);
+  const hydrated = useHydrated();
   const stageFailed = useStageStatus() === "failed";
   const seated = room.status === "seated" && room.view !== null;
   const behind = useRef<HTMLDivElement>(null);
@@ -67,6 +71,9 @@ function RoomSession({ code }: { code: RoomCode }) {
     reset && waiting ? () => setKept({ view: reset, left: true }) : undefined;
 
   useAmbience(seated && !stageFailed);
+  useWakeLock(
+    seated && live?.stage === "game" && live.phase.name !== "game_over",
+  );
 
   useStageSlot(
     seated || stageFailed ? null : { mode: "lobby", reveal: "whole", fade: 0 },
@@ -89,14 +96,26 @@ function RoomSession({ code }: { code: RoomCode }) {
     return <NoWebGLNotice onReload={() => window.location.reload()} />;
   }
 
+  const requests = seated ? (view?.you.screenRequests ?? []) : [];
+  const [asking] = requests;
   const notice = (
-    <HostNotice notice={room.notice} onDone={room.client.dismissNotice} />
+    <>
+      <HostNotice notice={room.notice} onDone={room.client.dismissNotice} />
+      {asking ? (
+        <ScreenRequestSheet
+          key={asking}
+          screenId={asking}
+          more={requests.length - 1}
+          onAnswer={(allow) => room.client.admitScreen(asking, allow)}
+        />
+      ) : null}
+    </>
   );
 
   if (seated && view?.stage === "game") {
     return (
       <>
-        <GameScreen
+        <GameLayout
           view={view}
           link={room.link}
           client={room.client}
@@ -214,7 +233,11 @@ function RoomSession({ code }: { code: RoomCode }) {
               }}
             />
           </div>
-          <button type="submit" className="sl-btn sl-btn--primary w-full">
+          <button
+            type="submit"
+            className="sl-btn sl-btn--primary w-full"
+            disabled={!hydrated || room.joining}
+          >
             Join room
             <IconArrowRight size={18} />
           </button>

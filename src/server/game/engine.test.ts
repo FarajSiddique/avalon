@@ -3,6 +3,7 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   QUEST_TEAM_SIZES,
+  REVEAL_GRACE_MS,
   TEAM_BALANCE,
   isPlayerCount,
 } from "@/shared/constants";
@@ -1350,7 +1351,7 @@ describe("the Lady of the Lake", () => {
 describe("the turn timer (issue 143)", () => {
   const TIMED: GameSettings = { ...NO_OPTIONS, turnTimer: 30 };
   const DEADLINE = NOW + 30_000;
-  const GRACE = 5000;
+  const GRACE = REVEAL_GRACE_MS;
 
   function timed(phase: Phase, over: Partial<GameState> = {}): GameState {
     return game(phase, { settings: TIMED, ...over });
@@ -1413,7 +1414,48 @@ describe("the turn timer (issue 143)", () => {
     expect(turnDeadline(voting)).toBe(NOW + 2000 + 30_000);
   });
 
-  it("adds reveal grace to the phase after a vote or a quest, not after the roles", () => {
+  it("gives 8 seconds of grace after a vote reveal and after a quest reveal @6-check-5", () => {
+    expect(REVEAL_GRACE_MS).toBe(8000);
+
+    const afterVote = allVote(
+      timed({
+        name: "team_vote",
+        teamIds: ["p1", "p2"],
+        votes: {},
+        deadline: DEADLINE,
+      }),
+      {
+        p1: "approve",
+        p2: "approve",
+        p3: "approve",
+        p4: "reject",
+        p5: "reject",
+      },
+    );
+
+    expect(turnDeadline(afterVote)).toBe(NOW + 8000 + 30_000);
+
+    const afterQuest = expectOk(
+      applyAction(
+        timed(
+          {
+            name: "quest",
+            teamIds: ["p1", "p4"],
+            cards: { p1: "success" },
+            deadline: DEADLINE,
+          },
+          { leaderIndex: 1 },
+        ),
+        "p4",
+        { type: "play_card", card: "success" },
+        NOW,
+      ),
+    );
+
+    expect(turnDeadline(afterQuest)).toBe(NOW + 8000 + 30_000);
+  });
+
+  it("adds reveal grace to the phase after a vote or a quest, not after the roles @6-check-5", () => {
     const voting = timed({
       name: "team_vote",
       teamIds: ["p1", "p2"],
@@ -1555,7 +1597,7 @@ describe("the turn timer (issue 143)", () => {
     expect(s.quests[0]).toMatchObject({ failCount: 0, outcome: "success" });
   });
 
-  it("passes a slow leader's lead on as one rejection, with no grace", () => {
+  it("passes a slow leader's lead on as one rejection, with no grace @6-check-5", () => {
     const s = expireTurn(
       timed(
         { name: "team_building", draftIds: ["p2"], deadline: DEADLINE },

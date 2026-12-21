@@ -39,7 +39,8 @@ export async function mockedRoom(
   {
     clock = false,
     stats = false,
-  }: { clock?: boolean | "frozen"; stats?: boolean } = {},
+    scene = true,
+  }: { clock?: boolean | "frozen"; stats?: boolean; scene?: boolean } = {},
 ): Promise<Mocked> {
   let send: ((view: RoomView) => void) | null = null;
 
@@ -106,13 +107,18 @@ export async function mockedRoom(
 
   await page.goto(`/room/${CODE}${stats ? "?stats=1" : ""}`);
   await expect(
-    page.locator("main[data-step], main[data-role-stage]"),
+    page.locator(
+      "main[data-step], main[data-role-stage], main[data-controller]",
+    ),
   ).toBeVisible(STAGE_TIMEOUT);
 
   if (clock === "frozen") {
-    await expect(page.locator("[data-stage-host] canvas")).toBeVisible(
-      STAGE_TIMEOUT,
-    );
+    if (scene) {
+      await expect(page.locator("[data-stage-host] canvas")).toBeVisible(
+        STAGE_TIMEOUT,
+      );
+    }
+
     await page.evaluate(async () => {
       await Promise.all([...document.fonts].map((face) => face.load()));
     });

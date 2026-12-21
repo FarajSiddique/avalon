@@ -1,0 +1,135 @@
+@layer components {
+  .sl-watch-eyebrow {
+    font-size: var(--watch-eyebrow-size);
+    font-weight: var(--eyebrow-weight);
+    letter-spacing: var(--eyebrow-tracking);
+    line-height: 1.2;
+    text-transform: uppercase;
+    color: var(--accent-cool);
+  }
+
+  .sl-watch-head {
+    font-family: var(--display-font);
+    font-size: var(--watch-head-size);
+    font-weight: var(--display-weight);
+    line-height: 1.05;
+    color: var(--ink);
+  }
+
+  .sl-watch-lead {
+    font-size: var(--watch-lead-size);
+    line-height: 1.3;
+    color: var(--ink);
+  }
+
+  .sl-watch-line {
+    font-size: var(--watch-body-size);
+    line-height: 1.3;
+    color: var(--ink);
+  }
+
+  .sl-watch-line[data-muted] {
+    color: var(--ink-muted);
+  }
+
+  .sl-watch-count {
+    font-family: var(--display-font);
+    font-size: var(--watch-count-size);
+    font-weight: var(--display-weight);
+    line-height: 1.1;
+    color: var(--ink);
+  }
+
+  .sl-watch-label {
+    font-size: var(--watch-label-size);
+    font-weight: var(--label-weight);
+    line-height: 1.25;
+  }
+
+  .sl-watch-icon {
+    flex: none;
+    width: 1em;
+    height: 1em;
+  }
+
+  .sl-watch-panel {
+    width: var(--watch-panel-w);
+  }
+
+  .sl-watch-table {
+    right: calc(var(--watch-panel-w) + 3rem);
+  }
+
+  .sl-watch-tags .sl-name-tag.sl-seat-tag {
+    max-width: 18em;
+    gap: 0.35em;
+    padding: 0.15em 0.6em;
+    font-size: var(--watch-tag-size);
+  }
+
+  .sl-watch-tags .sl-name-tag svg {
+    width: 1em;
+    height: 1em;
+  }
+
+  .sl-watch-tags .sl-lady-tag,
+  .sl-watch-tags .sl-name-tag__you {
+    font-size: 0.85em;
+  }
+
+  .sl-watch-track {
+    --moon-size: var(--watch-moon-size);
+  }
+
+  .sl-watch-track .sl-moon {
+    font-size: calc(var(--watch-moon-size) * 0.42);
+  }
+
+  .sl-watch-track .sl-moon__badge {
+    width: calc(var(--watch-moon-size) * 0.42);
+    height: calc(var(--watch-moon-size) * 0.42);
+  }
+
+  .sl-watch-track .sl-moon__badge svg {
+    width: 70%;
+    height: 70%;
+  }
+
+  .sl-watch-track .sl-pip {
+    width: calc(var(--watch-label-size) * 0.9);
+    height: calc(var(--watch-label-size) * 0.9);
+  }
+
+  .sl-watch-top .sl-turn-timer {
+    gap: 0.75em;
+    padding: 0.5em 0.85em 1em;
+    font-size: var(--watch-body-size);
+  }
+
+  .sl-watch-top .sl-turn-timer__glass {
+    width: 1.1em;
+    height: 1.1em;
+  }
+
+  .sl-watch-top .sl-turn-timer__clock {
+    min-width: 3.2em;
+    font-size: var(--watch-count-size);
+  }
+
+  .sl-watch-top .sl-turn-timer__label {
+    font-size: var(--watch-body-size);
+  }
+
+  .sl-watch-top .sl-timeout-notice {
+    gap: 0.6em;
+    padding: 0.6em 0.8em;
+    font-size: var(--watch-body-size);
+  }
+
+  .sl-watch-cards .sl-card-chip {
+    gap: 0.4em;
+    min-height: 2em;
+    padding: 0 0.7em;
+    font-size: var(--watch-body-size);
+  }
+}

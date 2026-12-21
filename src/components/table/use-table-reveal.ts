@@ -67,7 +67,7 @@ const VOTE_MARKS = [
   REVEAL_TIMELINE.end,
 ];
 
-function voteClock(approved: boolean): RevealClock {
+export function voteClock(approved: boolean): RevealClock {
   const opening: Array<TimedCue> = [
     { cue: "suspense", at: 0 },
     { cue: "votes-turn", at: REVEAL_TIMELINE.turn },
@@ -86,7 +86,7 @@ function voteClock(approved: boolean): RevealClock {
   );
 }
 
-function questClock(
+export function questClock(
   cards: ReadonlyArray<QuestCard>,
   turns: ReadonlyArray<number>,
   failed: boolean,
@@ -252,14 +252,14 @@ interface Rest {
   at: number;
 }
 
-type Open = Opened & {
+export type Open = Opened & {
   before: Before;
   clock: Clock;
   rest: Rest | null;
   skipped: boolean;
 };
 
-interface Held {
+export interface Held {
   seen: GameView;
   link: number;
   open: Open | null;
@@ -531,7 +531,26 @@ function keyedSkip(skip: () => void): (change: () => void) => () => void {
   };
 }
 
-export function useTableReveal(view: GameView, link: number): Reveal | null {
+export function relinked(held: Held, view: GameView, link: number): Held {
+  if (view.phase.name !== "game_over") {
+    return {
+      ...held,
+      seen: view,
+      link,
+      missed: [...held.missed, ...answerIn(held.seen, view)],
+    };
+  }
+
+  return held.seen.phase.name === "game_over"
+    ? { ...held, seen: view, link }
+    : { seen: view, link, open: null, queue: [], missed: [] };
+}
+
+export function useTableReveal(
+  view: GameView,
+  link: number,
+  muted = false,
+): Reveal | null {
   const still = useReducedMotion();
   const down = useSceneDown();
   const [held, setHeld] = useState<Held>(() => ({
@@ -543,25 +562,19 @@ export function useTableReveal(view: GameView, link: number): Reveal | null {
   }));
   let current = held;
 
-  if (held.link !== link) {
-    const playing =
-      held.open?.kind === "ending" && held.seen.phase.name === "game_over";
-
-    current =
-      view.phase.name === "game_over"
-        ? {
-            seen: view,
-            link,
-            open: playing ? held.open : null,
-            queue: [],
-            missed: [],
-          }
-        : {
-            ...held,
-            seen: view,
-            link,
-            missed: [...held.missed, ...answerIn(held.seen, view)],
-          };
+  if (muted) {
+    if (
+      held.seen !== view ||
+      held.link !== link ||
+      held.open ||
+      held.queue.length > 0 ||
+      held.missed.length > 0
+    ) {
+      current = { seen: view, link, open: null, queue: [], missed: [] };
+      setHeld(current);
+    }
+  } else if (held.link !== link) {
+    current = relinked(held, view, link);
     setHeld(current);
   } else if (
     held.seen.proposals.length !== view.proposals.length ||

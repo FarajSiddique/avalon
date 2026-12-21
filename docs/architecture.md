@@ -375,10 +375,12 @@ next one. Three rules follow, and every change to this file must keep them:
 1. **The room is saved after every change.** `RoomState` is plain JSON under
    one storage key. Fields on the class are only a cache of storage.
 2. **Each socket remembers its own seat** in its attachment
-   (`{ playerId, tokens, refilledAt, limited }`: the seat and its message
-   budget, read and written through one helper so binding a seat never
-   resets the budget). Who is connected is read from the
-   live sockets (`ctx.getWebSockets()`), never stored.
+   (`{ playerId, screen, tokens, refilledAt, limited }`: the seat, the big
+   screen it is (`{ id, tokenHash, admitted }` or `null`, see
+   [Big screens](#big-screens)) and its message budget, read and written
+   through one helper so binding a seat never resets the budget). Who is
+   connected, and whether a big screen is attached, is read from the live
+   sockets (`ctx.getWebSockets()`), never stored.
 3. **Anything that must happen later is an alarm**, not a `setTimeout`. One
    object has one alarm, so one function works out the earliest moment
    something is due: room expiry, the host hand-over or the turn deadline.
@@ -390,7 +392,7 @@ What it does:
 | `create(code, name, avatar)` | Called by the `createRoom` server function | Claims the object for a new room and returns the host's seat token. Returns null if the code is taken.                                                              |
 | `fetch(request)`             | A browser opens `/api/socket/CODE`         | Accepts the WebSocket. If there is no room, says so and closes with code 4004.                                                                                      |
 | `webSocketMessage`           | A browser sends a request                  | Spends one token of the socket's message budget, validates the envelope and the payload, runs the handler, answers with an `ack` (`RATE_LIMITED` when over budget). |
-| `webSocketClose`             | A socket goes away                         | Tells everyone else, and notes the moment if the room is now empty or the host is now away.                                                                         |
+| `webSocketClose`             | A socket goes away                         | Tells everyone else, and notes the moment if the room is now empty or the host is now away (a seat closing, or the last big screen mid-game).                       |
 | `alarm`                      | Expiry, a hand-over or a turn may be due   | Deletes an expired room, hands the host role over, applies a turn timeout, or sets the next check.                                                                  |
 
 Pure logic stays out of this file. `state.ts` holds the rules (create, join,
@@ -531,7 +533,7 @@ A player who reconnects simply sees the current state.
 default. With `settings.turnTimer` set (30, 60, 90 or 120 seconds),
 `team_building`, `team_vote`, `quest` and `lady` each store an absolute
 `deadline` when they open; role reveal and the assassination are untimed. A
-phase that opens behind a vote or quest reveal gets `REVEAL_GRACE_MS` (5 s)
+phase that opens behind a vote or quest reveal gets `REVEAL_GRACE_MS` (8 s)
 more. The engine never reads a clock: `applyAction` and `expireTurn` take
 `now`. The room's one alarm covers the deadline (`nextDue`), and on waking
 `expireRoomTurn` applies `expireTurn`:
@@ -563,6 +565,13 @@ interface RoomState {
   hostAwaySince: number | null; // when the host's last socket closed
   lastActivityAt: number; // last request from a seated player that changed the room
   game: GameState | null; // null means "in the lobby" (typed as null until the engine lands)
+  screens: ScreenRecord[]; // admitted big screens, at most MAX_SCREENS (4)
+}
+
+interface ScreenRecord {
+  id: ScreenId; // two digits, 10 to 99, shown on the screen and to the host
+  tokenHash: string; // SHA-256 of the screen secret, hex
+  admittedAt: number;
 }
 
 interface PlayerRecord {
@@ -596,16 +605,21 @@ interface PlayerRecord {
   "José"/"Jose" clash, while "Иван"/"Ivan", "シン"/"ジン" and
   "Ўладзімер"/"Уладзімер" do not. Names are shown as typed.
 - **Expiry.** A room with nobody connected for 10 minutes is deleted, and any
-  room is deleted after 12 hours. A room with no game in progress (the lobby,
+  room is deleted after 12 hours. While a game is in progress and a big
+  screen is attached, the 10 minute rule does not run (see "A big screen
+  holds the clocks" below). A room with no game in progress (the lobby,
   or a game that is over) is also deleted when no seated player has acted for
   30 minutes (`LOBBY_IDLE_TTL_MS`), even if a socket stays open, such as a
   background tab that keeps sending pings. `lastActivityAt` is set when the
   room is created and whenever a seated player's request changes the room:
   join, resume, leave, kick, ready, look, settings, start, a game action or
   back to lobby (`recordActivity`, through `commitIntent` in the room
-  object). Pings, `room:watch`, sockets closing and alarms do not count. Its
+  object). Pings, `room:watch`, `screen:admit`, sockets closing and alarms do not count. Its
   sockets get `closed` with reason `expired`, and the page says the room has
   ended and offers a new one. The room's one alarm does all of this.
+- **Big screens** (Phase 6, [ADR 0016](adr/0016-group-play.md)). See
+  [Big screens](#big-screens). Screens survive `room:reset` and go with the
+  room.
 - **Storage.** One key per room in the room object's own storage. There is no
   other database. `upgradeRoom` (in `state.ts`) runs on every load and fills
   fields added after a room was saved, so older rooms load as they are.
@@ -729,6 +743,31 @@ Host hand-over (decided in issue 19):
   server restart drops every socket, so the host's clock starts and is
   cancelled when the host reconnects a few seconds later.
 
+A big screen holds the clocks (Phase 6, slice 6c, [ADR 0016](adr/0016-group-play.md)):
+
+- While a game is in progress (`game` is not null and its phase is not
+  `game_over`) and a big screen is attached (an admitted screen socket is
+  open now, read from the live sockets like `connected`), neither the
+  60 second hand-over clock nor the 10 minute empty-room clock runs.
+  `withPresence` keeps `hostAwaySince` and `emptySince` at null, so it never
+  hands over, and `nextDue` leaves both deadlines out. Both take
+  `screenAttached` as an argument.
+- When either stops being true (the last screen socket closes, the host
+  removes the screen, or a move or a timeout ends the game) and the host is
+  still away, the next `withPresence` sets `hostAwaySince` to that moment, so
+  the host gets a full 60 seconds from then. With no seat connected,
+  `emptySince` is set to that moment the same way.
+- The lobby and game over are unchanged, as are the 30 minute idle rule and
+  the 12 hour maximum.
+- So no path forgets it, every save in the room object goes through
+  `withPresence` with the live `screenAttached` (`present`, then `commit`,
+  or `refresh` where nothing else changed): a screen resuming or closing,
+  admission, a move, start, back to lobby, a seat joining or closing, and
+  the alarm (after any turn timeout). `scheduleAlarm` and the alarm's expiry
+  check pass `screenAttached` to `nextDue`.
+- A restart drops every socket. The first seat to resume starts the host's
+  clock; the screen resuming with its token stops it again.
+
 Message budget (decided in issue 20):
 
 - Each socket has a token bucket: up to `MESSAGE_BURST` (20) messages at
@@ -747,7 +786,7 @@ Message budget (decided in issue 20):
   seat id, event). Nothing more is logged until the socket is back under
   budget.
 - The bucket lives in the socket's attachment
-  (`{ playerId, tokens, refilledAt, limited }`), written after each message.
+  (`{ playerId, screen, tokens, refilledAt, limited }`), written after each message.
   The arithmetic is a pure function beside `state.ts`, tested with an
   injected clock.
 - The client treats `RATE_LIMITED` like any other refusal: its message
@@ -827,11 +866,23 @@ phone P ◀───── state ────── socket.send ◀────�
    then by the reducer.
 2. If the reducer accepts it, the room's state is replaced and saved.
 3. `publish` loops over the sockets. For each seated socket it calls
-   `projectView(state, playerId, connected, now)` and sends the result on that
-   socket. There is no broadcast.
+   `projectView(state, playerId, connected, now, live)` and sends the result on
+   that socket. `live` is read from the sockets too: `bigScreen` (an admitted
+   big screen's socket is open) and `screenRequests` (the waiting big screens,
+   shown to the host only). Every admitted big screen's socket gets the one
+   result of `projectWatchView(state, connected, now)`, built once per publish.
+   A waiting big screen gets nothing.
 
-`projectView` is the only code allowed to turn room state into something sent
-to a client. What it does per viewer:
+`projectView` and `projectWatchView` are the only code allowed to turn room
+state into something sent to a client. The watch view is the only view sent
+to more than one socket, which is safe because it carries nothing private:
+`PhaseView` is split into `PublicPhaseView`, which both views build, and the
+private fields only `GameView` adds (`youConfirmed`, `yourVote`, `onTeam`,
+`yourCard`, `playedIds`, `assassinId`, `candidateIds`). The watch view never
+carries `you`, knowledge, Lady answers, a token, `screenRequests` or
+`playedIds` (timer on or off), and its assassination phase is the bare
+`{ name: "assassination" }` ([ADR 0016](adr/0016-group-play.md)). What
+`projectView` does per viewer:
 
 | Data                     | What the viewer gets                                                                                                                                                                                   |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -864,7 +915,7 @@ Defined in `src/shared/protocol.ts`, validated by `src/shared/schemas.ts`.
 | --------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Browser to room | `{ id, event, payload }`              | A request. `id` is a number the browser picks.                                                 |
 | Room to browser | `{ type: "ack", id, result }`         | The answer to request `id`: `{ ok: true, data }` or `{ ok: false, error: { code, message } }`. |
-| Room to browser | `{ type: "state", view }`             | The full `RoomView` for this player.                                                           |
+| Room to browser | `{ type: "state", view }`             | The full `RoomView` for this player, or the public `WatchView` on an admitted big screen.      |
 | Room to browser | `{ type: "closed", reason }`          | The room is gone for this socket. No reconnect follows.                                        |
 | Both            | the text `ping`, answered with `pong` | Heartbeat.                                                                                     |
 
@@ -875,8 +926,8 @@ Defined in `src/shared/protocol.ts`, validated by `src/shared/schemas.ts`.
 | `createRoom`     | `{ name, avatar? }`                            | anyone           | Implemented (server function) |
 | `room:join`      | `{ name, avatar? }`                            | anyone           | Implemented                   |
 | `room:resume`    | `{ token }`                                    | seat holder      | Implemented                   |
-| `room:watch`     | `{ token? }`                                   | anyone, no seat  | Planned (Phase 6)             |
-| `screen:admit`   | `{ screenId, allow }`                          | host             | Planned (Phase 6)             |
+| `room:watch`     | `{ token? }`                                   | anyone, no seat  | Implemented (Phase 6)         |
+| `screen:admit`   | `{ screenId, allow }`                          | host, any stage  | Implemented (Phase 6)         |
 | `room:leave`     | none                                           | seated, lobby    | Implemented                   |
 | `lobby:ready`    | `{ ready }`                                    | seated, not host | Implemented                   |
 | `lobby:settings` | `{ optionalRoles, ladyOfTheLake, turnTimer? }` | host             | Implemented                   |
@@ -904,6 +955,47 @@ saved or sent. Every `SeatView` carries the seat's `avatar`.
 
 A request the room does not handle yet is answered with `NOT_ALLOWED`, so a
 newer client against an older room fails politely.
+
+### Big screens
+
+Phase 6 ([ADR 0016](adr/0016-group-play.md)). A big screen is a socket with no
+seat that shows the table to a room of players. The host admits it.
+
+- `room:watch { token? }` on a socket with no seat. With a token that matches a
+  `ScreenRecord`, the socket is attached at once, gets the watch view, and the
+  ack is `{ screenId, token, admitted: true }` (the same token). Otherwise the
+  room picks a screen id (two digits, 10 to 99, free among this room's waiting
+  and admitted screens, from the crypto random source) and a 256-bit secret,
+  keeps the id and the secret's hash in the socket's attachment only, and acks
+  `{ screenId, token: "CODE.secret", admitted: false }`. It sends that socket
+  nothing else, and the host's next view lists the id in
+  `you.screenRequests`. Nothing about a waiting screen is written to storage.
+- `screen:admit { screenId, allow }`, host only (`NOT_HOST` from another seat,
+  `NOT_IN_ROOM` from a socket with no seat), in any stage. `allow: true` on a
+  waiting screen stores `{ id, tokenHash, admittedAt }`, marks its socket
+  admitted and sends it the watch view; every seat's view then has
+  `bigScreen: true`. `allow: false` on a waiting or admitted screen removes any
+  record and closes every socket of that screen with `closed`, reason
+  `refused`. An id that is neither waiting nor admitted is `NOT_ALLOWED`.
+  Admitting a fifth record forgets the oldest admitted screen that is not
+  open; if all four are open it is `SCREENS_FULL`.
+- Only admitted screens count against `MAX_SCREENS` (4). A `room:watch`
+  whose token matches a stored record always resumes that screen, and a
+  screen has one live socket: the earlier socket with that token closes with
+  `closed`, reason `replaced`, and does not reconnect. At most
+  `MAX_SCREEN_REQUESTS` (4) screens wait at once; one more replaces the oldest
+  waiting screen, whose socket closes with 1013 `replaced` and asks again.
+- A big screen never acts: any other request from a screen socket is
+  `NOT_ALLOWED` (`screen:admit` is `NOT_IN_ROOM`), and a seated socket's
+  `room:watch` is `NOT_ALLOWED`.
+- Neither request counts as activity for the idle-lobby rule. A screen
+  socket closing republishes (a waiting id leaves the host's list, `bigScreen`
+  may turn false). A waiting screen arriving or leaving changes only the
+  host's view, so only the host's sockets are sent a new state. These host updates go at most once every `HOST_UPDATE_GAP_MS` (250 ms): a change inside the gap sets the room's alarm for the end of the gap, which sends the latest list. An admitted screen opening or closing gets its own watch view and changes the seats' views only when `bigScreen` flips; those updates share the same gap, and the alarm sends every seat the latest view. The room ending or expiring closes screen sockets like any
+  other.
+- An attached big screen holds the host hand-over and the empty-room clocks
+  while a game is in progress (see "A big screen holds the clocks" under
+  Host hand-over).
 
 ## Client
 
@@ -1052,12 +1144,39 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
 `wrangler preview` by hand.
 
 - **A merge to `main` deploys.** The owner merging is the approval. In
-  `.github/workflows/ci.yml`, after `check` and `e2e` pass:
+  `.github/workflows/ci.yml`, after `static`, `check` and `e2e` pass:
 
   ```
-  check ─┐
-  e2e ───┴─ deploy ── live-smoke ── cpu-check
+  static ─┬─ check ─┐
+          └─ e2e ───┴─ deploy ── live-smoke ── cpu-check
   ```
+
+  - `static` is the early gate: format, lint, structure lint, typecheck,
+    unit tests, a build and the route-tree diff, with no browser. `check`,
+    the `e2e` shards and, on a pull request, the `evidence` matrix all wait
+    for it, so a failing lint or unit test stops the run before the browser
+    jobs start: `e2e` and `evidence` are skipped and `check` fails at its
+    first step. `evidence` runs only on pull requests (`evidence-select` is
+    skipped on a push to `main`, and `evidence` with it). It also waits for
+    `evidence-select` and `ffmpeg`, which run beside `static`. Both usually
+    take seconds, but `evidence` starts when the last of the three finishes,
+    so a slow `ffmpeg` (a cache miss that downloads its packages, or a wait
+    for a runner) holds it past `static`.
+    Re-running a failed `static` also re-runs `check`, which depends on it,
+    and the jobs skipped behind it.
+  - `check` is the required merge check: the repository's `main` ruleset
+    requires the status check named `check`. It is the restart job: it
+    builds and runs `pnpm test:restart`. It is queued the moment `static`
+    finishes, together with the `e2e` and `evidence` jobs rather than behind
+    them, so a merge waits for `static` and the restart test only. It
+    runs with `if: always()`, because a job skipped by its `if` reports
+    success to a required check, and its first step fails unless `static`
+    succeeded. A pull request whose restart test fails, or whose `static`
+    failed, cannot merge. A restart failure is unlike a `static` failure:
+    only `check` fails, and `e2e` and `evidence` still run, so the evidence
+    comment is still published. `e2e` is not part of the required check, as
+    it was never required for merging. On `main`, `deploy` needs `static`,
+    `check` and every `e2e` shard.
 
   - `deploy` builds, then runs `wrangler deploy` through
     `scripts/cloudflare-retry.mjs`: when a request to the Cloudflare API
@@ -1083,9 +1202,34 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
 
 - **Browser tests run in four shards.** Every test draws the 3D table in
   software (the room needs WebGL, see the 3D gate), which is several times
-  slower on a 4-vCPU runner than on a laptop, so `e2e` splits the suite with
-  `--shard=N/4` into parallel jobs. `live-smoke` and `preview-smoke` run only
-  the `@smoke` tests.
+  slower on a 4-vCPU runner than on a laptop, so `e2e` splits the suite into
+  four parallel jobs with `pnpm test:e2e:shard N/4`. Playwright's own
+  `--shard` (with `fullyParallel`) walks the test groups in file order (a
+  test is its own group unless a `serial` suite keeps several together),
+  aiming at an equal test count per shard and putting each whole group in
+  the shard where it starts, so it balances counts, not time. On runs based
+  on `main` in December 2026 the three `scene-cost` tests (about seven
+  minutes between them) landed in one shard with `long-table` and
+  `realtime`, and that shard ran 12 to 13.6 minutes while the others took 5
+  to 9; where the boundary falls moves as tests are added (on one Phase 6
+  run the ten-seat test sat in the next shard). The script instead deals
+  whole test files, slowest first, to the shard with the least time so far,
+  from the median CI time of each file in `e2e/durations.json`, and runs
+  its shard by passing those files to Playwright as anchored path filters.
+  Whole files keep `serial` suites and shared `beforeAll` state together,
+  and no test is picked by its title. Before running, it lists what the
+  filters select and fails unless that is exactly the planned tests: none
+  missing, none extra, none twice, and not zero (unless `--allow-empty`),
+  listing with exactly the arguments it then runs with. It forwards only
+  options that cannot change the selection (`--reporter`, `--workers`,
+  `--trace`, `--output` as `--name=value`, and `--headed`, `--forbid-only`,
+  `--fail-on-flaky-tests`, `--quiet`) and refuses everything else, such as
+  `--shard`, `--grep`, `--shuffle`, `--repeat-each` or a file argument. A file missing from `durations.json`
+  counts as the median file. Refresh it with `pnpm e2e:durations <run id>...`
+  (a few recent CI runs whose `e2e` jobs passed) when files are added or get
+  slower; it refuses to write when the runs measured nothing. `--list`
+  prints the plan.
+  `live-smoke` and `preview-smoke` run only the `@smoke` tests.
 - **Every pull request from a branch in this repo gets a preview.**
   `.github/workflows/preview.yml` uploads a preview named `pr-<number>`,
   comments its address on the pull request, and `preview-smoke` runs the
@@ -1175,7 +1319,7 @@ step in `load`, or a deploy at a time when no rooms exist (rooms live at most
 | Engine (next run)   | Vitest (`src/server/game/*.test.ts`)              | Every phase transition and rule as table-driven cases. Seeded random full games that must always finish and never throw.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | View projection     | Vitest                                            | The knowledge matrix for every role. A leak test: for every viewer at every step of a seeded game, the serialized view contains no other player's role, no unrevealed vote and no quest card but their own.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Room object and app | Playwright (`e2e/*.e2e.ts`)                       | Separate browser contexts as separate phones, against the built Worker in Cloudflare's local runtime, with software WebGL. Now: create, join, presence, drop, return, kick and leave, a message flood refused with `RATE_LIMITED`, looks on `room:join` and `lobby:avatar`, that each browser is only ever sent its own view, the 3D gate, the flight from `/` into the room, the look picker (one `lobby:avatar` on close, the portrait shot, kept on reload and in the next room), five players readying up against Start, and the host-change notice. Next run: a full five-player game with a fixed seed (`AVALON_SEED`), at a phone viewport. |
-| Restart             | `pnpm test:restart` (`scripts/restart-check.mjs`) | A room and its seats survive the server process being stopped and started, with no page reload, and so do a guest's ready and look. A host hand-over pending at the restart still lands 60 seconds after the host left.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Restart             | `pnpm test:restart` (`scripts/restart-check.mjs`) | A room and its seats survive the server process being stopped and started, with no page reload, and so do a guest's ready and look. A host hand-over pending at the restart still lands 60 seconds after the host left. A big screen resumes from its token into a game in progress, and holds the away host's role.                                                                                                                                                                                                                                                                                                                               |
 | HTTP                | Bruno (`bruno/`)                                  | The health endpoint.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Design              | Playwright (`e2e/*.shots.ts`)                     | Screenshots of every screen (landing, gate notice, join form, lobby as host and guest, look picker) at 390px and 1440px, with no console errors and no sideways scrolling.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
@@ -1454,12 +1598,20 @@ player's own action and nothing of the table. The full spec, with the owner's
 decisions of 15 December 2026, is `docs/plans/08-phase-6-group-play.md`.
 Issues 212 and 213 are fixed first.
 
+Slice 6b (the server side) is built: see [Big screens](#big-screens) and
+[ADR 0016](adr/0016-group-play.md). Slice 6c (the two room rules that read
+"a big screen is attached") is built: see "A big screen holds the clocks"
+under Host hand-over. Slice 6f (the controller) is built:
+`src/components/room/game-layout.tsx` picks the layout from liveness and
+`src/components/controller/` draws it; see "The controller" in ADR 0016.
+
 - Admission: a room is still created on a phone. `room:watch` from a browser
   with no screen token puts its socket in a waiting state with no view. The
   host allows or refuses it with `screen:admit`. An admitted screen is a
   `ScreenRecord` in `RoomState.screens` (at most four) holding the hash of a
   screen token, so a laptop that sleeps or reloads resumes without asking
-  again. A waiting screen lives only in its socket's attachment.
+  again. A waiting screen lives only in its socket's attachment
+  (`{ playerId: null, screen: { id, tokenHash, admitted } }`).
 - View: a new `WatchView` (`stage: "watch"`) in `src/shared/views.ts`, built
   by a new `projectWatchView(state, connected, now)` next to `projectView`.
   It carries only public facts: players, settings, start blockers, quests,
@@ -1479,8 +1631,8 @@ Issues 212 and 213 are fixed first.
   `CLAUDE.md` to say: only the output of `projectView` and
   `projectWatchView` may be sent. Every seat's view gets `bigScreen`, true
   while an admitted screen socket is open, read from the live sockets.
-- Room rules: while a game is in progress and a big screen is attached, the
-  60 second host hand-over and the 10 minute empty-room rule do not run;
+- Room rules (built in 6c): while a game is in progress and a big screen is
+  attached, the 60 second host hand-over and the 10 minute empty-room rule do not run;
   each clock restarts from the moment that stops being true. The lobby,
   game over, the 30 minute idle rule and the 12 hour maximum are unchanged.
   `REVEAL_GRACE_MS` grows from 5 s to 8 s in every room, so the big screen's
@@ -1496,8 +1648,12 @@ Issues 212 and 213 are fixed first.
 - Phones: a controller layout for each phase while `bigScreen` is true, with
   no 3D scene, no reveal and no cues; today's table again if the big screen
   drops, or always with the per-phone "Show the table here" switch (for a
-  player who is not in the room). Every phone holds a screen wake lock
-  during a game, in every room.
+  player who is not in the room, saved under `avalon:table-here`). A reveal
+  that has started finishes on the layout it started in. During a reveal a
+  controller shows "Eyes on the big screen." for the same fixed hold as the
+  big screen (`BIG_SCREEN_REVEAL`, or the ending script's length), counted
+  from the view's arrival, then one line of result above its next step.
+  Every phone holds a screen wake lock during a game, in every room.
 - Tests: a leak test that the serialized watch view never contains a role
   before `game_over`, a vote before the reveal, any card, `playedIds` or
   `assassinId`; room-rule tests for admission and the two paused clocks; an

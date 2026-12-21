@@ -24,7 +24,7 @@ export const MAX_REJECTIONS = 5;
 
 export const TURN_TIMER_SECONDS = [30, 60, 90, 120] as const;
 export type TurnTimer = (typeof TURN_TIMER_SECONDS)[number] | null;
-export const REVEAL_GRACE_MS = 5000;
+export const REVEAL_GRACE_MS = 8000;
 
 export type QuestSizes = readonly [number, number, number, number, number];
 
@@ -67,6 +67,11 @@ export const ROOM_MAX_AGE_MS = 12 * 60 * 60_000;
 export const LOBBY_IDLE_TTL_MS = 30 * 60_000;
 
 export const HOST_AWAY_MS = 60_000;
+
+export const MAX_SCREENS = 4;
+export const MAX_SCREEN_REQUESTS = 4;
+export const HOST_UPDATE_GAP_MS = 250;
+export const SCREEN_ID_PATTERN = /^[1-9]\d$/;
 
 export const MESSAGE_BURST = 20;
 export const MESSAGE_REFILL_PER_S = 5;

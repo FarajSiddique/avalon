@@ -326,6 +326,23 @@ describe("runnersFor", () => {
     }
   });
 
+  test("a change to the shared frame helper runs every screenshot group that waits on frames", () => {
+    expect(selectGroups(["e2e/frames.ts"]).groups).toEqual([
+      "@landing",
+      "@room",
+      "@3b-vote",
+      "@4c-end",
+      "@4c-end-more",
+      "@4c-charm",
+      "@200-figures",
+      "@vale",
+      "@199-lighting",
+      "@203-combined",
+      "@203-combined-scene",
+      "@203-combined-motion",
+    ]);
+  });
+
   test("no group means no runner", () => {
     expect(runnersFor([])).toEqual([]);
   });

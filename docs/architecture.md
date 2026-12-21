@@ -392,7 +392,7 @@ What it does:
 | `create(code, name, avatar)` | Called by the `createRoom` server function | Claims the object for a new room and returns the host's seat token. Returns null if the code is taken.                                                              |
 | `fetch(request)`             | A browser opens `/api/socket/CODE`         | Accepts the WebSocket. If there is no room, says so and closes with code 4004.                                                                                      |
 | `webSocketMessage`           | A browser sends a request                  | Spends one token of the socket's message budget, validates the envelope and the payload, runs the handler, answers with an `ack` (`RATE_LIMITED` when over budget). |
-| `webSocketClose`             | A socket goes away                         | Tells everyone else, and notes the moment if the room is now empty or the host is now away.                                                                         |
+| `webSocketClose`             | A socket goes away                         | Tells everyone else, and notes the moment if the room is now empty or the host is now away (a seat closing, or the last big screen mid-game).                       |
 | `alarm`                      | Expiry, a hand-over or a turn may be due   | Deletes an expired room, hands the host role over, applies a turn timeout, or sets the next check.                                                                  |
 
 Pure logic stays out of this file. `state.ts` holds the rules (create, join,
@@ -605,7 +605,9 @@ interface PlayerRecord {
   "José"/"Jose" clash, while "Иван"/"Ivan", "シン"/"ジン" and
   "Ўладзімер"/"Уладзімер" do not. Names are shown as typed.
 - **Expiry.** A room with nobody connected for 10 minutes is deleted, and any
-  room is deleted after 12 hours. A room with no game in progress (the lobby,
+  room is deleted after 12 hours. While a game is in progress and a big
+  screen is attached, the 10 minute rule does not run (see "A big screen
+  holds the clocks" below). A room with no game in progress (the lobby,
   or a game that is over) is also deleted when no seated player has acted for
   30 minutes (`LOBBY_IDLE_TTL_MS`), even if a socket stays open, such as a
   background tab that keeps sending pings. `lastActivityAt` is set when the
@@ -740,6 +742,31 @@ Host hand-over (decided in issue 19):
   turn deadline, which counts as due at once once it has passed. A
   server restart drops every socket, so the host's clock starts and is
   cancelled when the host reconnects a few seconds later.
+
+A big screen holds the clocks (Phase 6, slice 6c, [ADR 0016](adr/0016-group-play.md)):
+
+- While a game is in progress (`game` is not null and its phase is not
+  `game_over`) and a big screen is attached (an admitted screen socket is
+  open now, read from the live sockets like `connected`), neither the
+  60 second hand-over clock nor the 10 minute empty-room clock runs.
+  `withPresence` keeps `hostAwaySince` and `emptySince` at null, so it never
+  hands over, and `nextDue` leaves both deadlines out. Both take
+  `screenAttached` as an argument.
+- When either stops being true (the last screen socket closes, the host
+  removes the screen, or a move or a timeout ends the game) and the host is
+  still away, the next `withPresence` sets `hostAwaySince` to that moment, so
+  the host gets a full 60 seconds from then. With no seat connected,
+  `emptySince` is set to that moment the same way.
+- The lobby and game over are unchanged, as are the 30 minute idle rule and
+  the 12 hour maximum.
+- So no path forgets it, every save in the room object goes through
+  `withPresence` with the live `screenAttached` (`present`, then `commit`,
+  or `refresh` where nothing else changed): a screen resuming or closing,
+  admission, a move, start, back to lobby, a seat joining or closing, and
+  the alarm (after any turn timeout). `scheduleAlarm` and the alarm's expiry
+  check pass `screenAttached` to `nextDue`.
+- A restart drops every socket. The first seat to resume starts the host's
+  clock; the screen resuming with its token stops it again.
 
 Message budget (decided in issue 20):
 
@@ -966,6 +993,9 @@ seat that shows the table to a room of players. The host admits it.
   may turn false). A waiting screen arriving or leaving changes only the
   host's view, so only the host's sockets are sent a new state. These host updates go at most once every `HOST_UPDATE_GAP_MS` (250 ms): a change inside the gap sets the room's alarm for the end of the gap, which sends the latest list. An admitted screen opening or closing gets its own watch view and changes the seats' views only when `bigScreen` flips; those updates share the same gap, and the alarm sends every seat the latest view. The room ending or expiring closes screen sockets like any
   other.
+- An attached big screen holds the host hand-over and the empty-room clocks
+  while a game is in progress (see "A big screen holds the clocks" under
+  Host hand-over).
 
 ## Client
 
@@ -1237,7 +1267,7 @@ step in `load`, or a deploy at a time when no rooms exist (rooms live at most
 | Engine (next run)   | Vitest (`src/server/game/*.test.ts`)              | Every phase transition and rule as table-driven cases. Seeded random full games that must always finish and never throw.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | View projection     | Vitest                                            | The knowledge matrix for every role. A leak test: for every viewer at every step of a seeded game, the serialized view contains no other player's role, no unrevealed vote and no quest card but their own.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Room object and app | Playwright (`e2e/*.e2e.ts`)                       | Separate browser contexts as separate phones, against the built Worker in Cloudflare's local runtime, with software WebGL. Now: create, join, presence, drop, return, kick and leave, a message flood refused with `RATE_LIMITED`, looks on `room:join` and `lobby:avatar`, that each browser is only ever sent its own view, the 3D gate, the flight from `/` into the room, the look picker (one `lobby:avatar` on close, the portrait shot, kept on reload and in the next room), five players readying up against Start, and the host-change notice. Next run: a full five-player game with a fixed seed (`AVALON_SEED`), at a phone viewport. |
-| Restart             | `pnpm test:restart` (`scripts/restart-check.mjs`) | A room and its seats survive the server process being stopped and started, with no page reload, and so do a guest's ready and look. A host hand-over pending at the restart still lands 60 seconds after the host left.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Restart             | `pnpm test:restart` (`scripts/restart-check.mjs`) | A room and its seats survive the server process being stopped and started, with no page reload, and so do a guest's ready and look. A host hand-over pending at the restart still lands 60 seconds after the host left. A big screen resumes from its token into a game in progress, and holds the away host's role.                                                                                                                                                                                                                                                                                                                               |
 | HTTP                | Bruno (`bruno/`)                                  | The health endpoint.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Design              | Playwright (`e2e/*.shots.ts`)                     | Screenshots of every screen (landing, gate notice, join form, lobby as host and guest, look picker) at 390px and 1440px, with no console errors and no sideways scrolling.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
@@ -1514,7 +1544,9 @@ decisions of 15 December 2026, is `docs/plans/08-phase-6-group-play.md`.
 Issues 212 and 213 are fixed first.
 
 Slice 6b (the server side) is built: see [Big screens](#big-screens) and
-[ADR 0016](adr/0016-group-play.md). Slice 6f (the controller) is built:
+[ADR 0016](adr/0016-group-play.md). Slice 6c (the two room rules that read
+"a big screen is attached") is built: see "A big screen holds the clocks"
+under Host hand-over. Slice 6f (the controller) is built:
 `src/components/room/game-layout.tsx` picks the layout from liveness and
 `src/components/controller/` draws it; see "The controller" in ADR 0016.
 
@@ -1544,8 +1576,8 @@ Slice 6b (the server side) is built: see [Big screens](#big-screens) and
   `CLAUDE.md` to say: only the output of `projectView` and
   `projectWatchView` may be sent. Every seat's view gets `bigScreen`, true
   while an admitted screen socket is open, read from the live sockets.
-- Room rules: while a game is in progress and a big screen is attached, the
-  60 second host hand-over and the 10 minute empty-room rule do not run;
+- Room rules (built in 6c): while a game is in progress and a big screen is
+  attached, the 60 second host hand-over and the 10 minute empty-room rule do not run;
   each clock restarts from the moment that stops being true. The lobby,
   game over, the 30 minute idle rule and the 12 hour maximum are unchanged.
   `REVEAL_GRACE_MS` grows from 5 s to 8 s in every room, so the big screen's

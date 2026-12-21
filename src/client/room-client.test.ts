@@ -111,6 +111,7 @@ function lobby(names: ReadonlyArray<string>): LobbyView {
   return {
     stage: "lobby",
     code,
+    bigScreen: false,
     players: names.map((name, index) => ({
       id: name,
       name,
@@ -120,7 +121,11 @@ function lobby(names: ReadonlyArray<string>): LobbyView {
       avatar: DEFAULT_AVATAR,
     })),
     settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
-    you: { id: names.at(-1) ?? "", isHost: names.length === 1 },
+    you: {
+      id: names.at(-1) ?? "",
+      isHost: names.length === 1,
+      screenRequests: [],
+    },
     startBlockers: [{ kind: "too_few_players", needed: 5 }],
   };
 }

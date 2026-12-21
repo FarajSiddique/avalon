@@ -302,3 +302,20 @@ export function IconClock(props: IconProps) {
     </Icon>
   );
 }
+
+export function IconScreen(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x={3} y={4.5} width={18} height={12} rx={2} />
+      <path d="M9 20.5h6M12 16.5v4" />
+    </Icon>
+  );
+}
+
+export function IconExpand(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+    </Icon>
+  );
+}

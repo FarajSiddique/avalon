@@ -8,7 +8,13 @@ import type {
   RoomEvent,
   RoomRequests,
 } from "@/shared/protocol";
-import type { GameSettings, RoomCode, RoomView } from "@/shared/views";
+import type {
+  GameSettings,
+  RoomCode,
+  RoomView,
+  ScreenId,
+  ServerView,
+} from "@/shared/views";
 import { RoomConnection } from "./connection";
 import { hostChangeNotice } from "@/shared/copy";
 import { createDevStore } from "./dev-store";
@@ -173,6 +179,11 @@ export class RoomClient {
     void this.send("lobby:start", null);
   };
 
+  readonly admitScreen = (
+    screenId: ScreenId,
+    allow: boolean,
+  ): Promise<boolean> => this.send("screen:admit", { screenId, allow });
+
   readonly reset = (): void => {
     void this.send("room:reset", null);
   };
@@ -224,7 +235,11 @@ export class RoomClient {
     });
   }
 
-  private readonly onState = (view: RoomView): void => {
+  private readonly onState = (view: ServerView): void => {
+    if (view.stage === "watch") {
+      return;
+    }
+
     if (this.store.getState().joining) {
       this.heldView = view;
 

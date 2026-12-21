@@ -24,7 +24,8 @@ function lobby(
     code: "ABCD",
     players: ids.map((id, index) => seat(id, index === 0)),
     settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
-    you: { id: you, isHost: you === ids[0] },
+    bigScreen: false,
+    you: { id: you, isHost: you === ids[0], screenRequests: [] },
     startBlockers: blocked ? [{ kind: "too_few_players", needed: 5 }] : [],
   };
 }
@@ -35,6 +36,7 @@ function game(from: LobbyView): GameView {
     code: from.code,
     players: from.players,
     settings: from.settings,
+    bigScreen: false,
     you: {
       ...from.you,
       role: "servant",

@@ -11,6 +11,7 @@ import {
   NAME_MAX_LENGTH,
   NAME_PATTERN,
   ROOM_CODE_PATTERN,
+  SCREEN_ID_PATTERN,
   TURN_TIMER_SECONDS,
   normalizeName,
   normalizeRoomCode,
@@ -23,7 +24,9 @@ import type {
   KickInput,
   ResumeInput,
   RoomRequests,
+  ScreenAdmitInput,
   SettingsInput,
+  WatchInput,
 } from "./protocol";
 import { OPTIONAL_ROLES } from "./roles";
 
@@ -67,6 +70,15 @@ export const avatarInputSchema = z.object({
 export const resumeSchema = z.object({
   token: z.string().min(1).max(200),
 }) satisfies z.ZodType<ResumeInput>;
+
+export const watchSchema = z.object({
+  token: z.string().min(1).max(200).optional(),
+}) satisfies z.ZodType<WatchInput>;
+
+export const screenAdmitSchema = z.object({
+  screenId: z.string().regex(SCREEN_ID_PATTERN),
+  allow: z.boolean(),
+}) satisfies z.ZodType<ScreenAdmitInput>;
 
 export const readySchema = z.object({
   ready: z.boolean(),

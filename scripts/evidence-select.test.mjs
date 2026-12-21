@@ -727,6 +727,7 @@ const LAYOUTS = [
 ];
 const LANDING_PAGE = "src/routes/_app/index.tsx";
 const ROOM_PAGE = "src/routes/_app/room.$code.tsx";
+const WATCH_PAGE = "src/routes/_app/room.$code_.watch.tsx";
 const BOTH_PAGES = [...LAYOUTS, LANDING_PAGE, ROOM_PAGE];
 const ROOM_ONLY = [...LAYOUTS, ROOM_PAGE];
 
@@ -735,6 +736,7 @@ const FILMS_LANDING = ["@landing", "@203-framing"];
 const PAGES_SHOWN = {
   "@landing": BOTH_PAGES,
   "@room": BOTH_PAGES,
+  "@6d-watch": [...BOTH_PAGES, WATCH_PAGE],
   "@3a-role": BOTH_PAGES,
   "@3b-vote": BOTH_PAGES,
   "@3c-quest": BOTH_PAGES,

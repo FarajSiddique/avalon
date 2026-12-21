@@ -37,6 +37,7 @@ pnpm lint:fix      # oxlint autofixes (blank lines, braces, ...), then run pnpm 
 pnpm typecheck     # wrangler types + tsc --noEmit
 pnpm test          # vitest
 pnpm test:e2e      # playwright against the production build (run pnpm build first)
+pnpm test:e2e:shard 1/4  # one CI shard, balanced by e2e/durations.json (--list prints the plan)
 pnpm test:restart  # proves a room survives a server restart (run pnpm build first)
 pnpm test:api      # bruno collection (server must be running on :3000)
 pnpm test:api:prod # bruno collection against https://avalononline.app

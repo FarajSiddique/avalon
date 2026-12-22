@@ -1643,8 +1643,8 @@ under Host hand-over. Slice 6f (the controller) is built:
   `REVEAL_GRACE_MS` grows from 5 s to 8 s in every room, so the big screen's
   reveal and its hold fit inside it and the engine never learns that a big
   screen exists.
-- Route: `/room/$code/watch`, reached from "Show a room on a big screen" on
-  the landing page. One "Start the big screen" press switches sound on,
+- Route: `/room/$code/watch`, reached from "Show on a big screen" on the
+  landing page, which shares the room code field with Join. One "Start the big screen" press switches sound on,
   takes a wake lock and sends `room:watch`. The lobby leads with the room
   code and a QR code of the join link. Desktop-first layout from the 1440px
   table, no game controls, reveals that advance by themselves on a fixed

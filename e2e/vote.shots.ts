@@ -220,6 +220,7 @@ for (const viewport of VIEWPORTS) {
       await still(lead, "17-reveal-approved");
 
       await releasePages();
+      await holdClock(watch);
       const history = watch.locator('[data-section="history"]');
       const summary = history.locator("button.sl-disclosure__summary");
 

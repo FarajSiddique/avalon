@@ -37,15 +37,22 @@ export function ControllerOver({
           <p className="text-ink-muted text-center text-sm leading-snug">
             Same seats. Everyone readies up again.
           </p>
-          {error ? (
-            <p role="alert" className="text-fail text-center text-base">
-              {error.message}
-            </p>
-          ) : null}
         </div>
       ) : (
         <EyesUp line={hostWaitLine(view)} />
       )}
+      {error ? (
+        <p role="alert" className="text-fail text-center text-base">
+          {error.message}
+        </p>
+      ) : null}
+      <button
+        type="button"
+        className="sl-btn sl-btn--ghost w-full"
+        onClick={client.leave}
+      >
+        Leave room
+      </button>
     </>
   );
 }

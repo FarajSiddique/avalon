@@ -1739,4 +1739,14 @@ Answered on 15 December 2026 (group play, `docs/plans/08-phase-6-group-play.md`)
 | Order                   | Issues 212 and 213, then Phase 6, then Phase 7, then the Phase 8 launch.                            |
 | First playtest          | Adds a laptop on the TV.                                                                            |
 
+Answered on 21 December 2026 (`docs/plans/09-bots.md`, `docs/plans/10-learn-to-play.md`):
+
+| Question                              | Answer                                                                                          |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Bot difficulty                        | One bot level, no setting.                                                                      |
+| A full table with bots                | A person who joins takes the newest bot's seat.                                                 |
+| A bot Assassin with a human Evil ally | The bot decides alone, after a 20 second pause.                                                 |
+| A timed-out card on a team of bots    | Accepted: if only one person was on the team, the table can tell they played Success.           |
+| Order                                 | The guide and role tips before the Phase 8 launch, bots after Phase 7, then the practice table. |
+
 Nothing is open.

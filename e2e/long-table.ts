@@ -2,7 +2,6 @@ import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { openSection } from "./lady-table";
 import {
-  passReveal,
   confirmAll,
   currentView,
   onStage,
@@ -29,18 +28,9 @@ export const NAME_SETS = [
 ] as const;
 
 async function dismissReveal(page: Page): Promise<void> {
-  for (let step = 0; step < 4; step += 1) {
-    if (
-      (await page
-        .locator("[data-vote-reveal], [data-quest-reveal]")
-        .count()) === 0
-    ) {
-      return;
-    }
-
-    await passReveal(page);
-    await page.waitForTimeout(300);
-  }
+  await expect(
+    page.locator("[data-vote-reveal], [data-quest-reveal]"),
+  ).toHaveCount(0, STAGE_TIMEOUT);
 }
 
 export async function walkLongTable(

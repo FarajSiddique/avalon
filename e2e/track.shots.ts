@@ -44,7 +44,6 @@ for (const viewport of VIEWPORTS) {
       };
 
       const goodHand = round(page).locator("[data-hand]");
-      const evilHand = round(evil.scene).locator("[data-hand]");
 
       const shown = async (card: string, at: number) => {
         await expect(page.locator(card)).toBeVisible(STAGE_TIMEOUT);
@@ -87,8 +86,7 @@ for (const viewport of VIEWPORTS) {
       await released("[data-vote-reveal]");
 
       await voteOn([good, evil, good2], "approve");
-      await evilHand.getByRole("button", { name: "Show my cards" }).click();
-      await evilHand.getByRole("button", { name: "Fail", exact: true }).click();
+      await act(evil, { type: "play_card", card: "fail" });
       await act(good, { type: "play_card", card: "success" });
       await holdClock(page);
       await act(good2, { type: "play_card", card: "success" });

@@ -559,6 +559,7 @@ interface RoomState {
   code: RoomCode; // 4 letters, see below
   hostId: PlayerId;
   players: PlayerRecord[]; // seat order
+  departed: DepartedSeat[]; // seats that left at game over: id, name and look, until room:reset
   settings: GameSettings;
   createdAt: number;
   emptySince: number | null; // when the last seated socket left
@@ -672,8 +673,8 @@ Ready (decided in issue 16):
 
 Kick, leave and rejoin (decided in issue 17):
 
-- Kick and leave exist only in the lobby. During a game both are refused
-  with `NOT_ALLOWED`.
+- Kick exists only in the lobby. Leave works in the lobby and at game over
+  (issue 268). During a game both are refused with `NOT_ALLOWED`.
 - The host can kick any other seat, connected or away, after a one-step
   confirm on the host's phone ("Remove Sam?"). Kicking an away seat is the
   main use: it clears a `disconnected` blocker for a phone that is not coming
@@ -709,6 +710,10 @@ Kick, leave and rejoin (decided in issue 17):
   there is no "pass host first" step.
 - If the last seat leaves, the room ends at once: its storage is deleted and
   anyone opening the link gets `not_found`. A room never sits with no seats.
+- A seat that leaves at game over loses its token like any other, but the
+  room keeps its id, name and look in `departed` until `room:reset`. The end
+  screen and the big screen therefore still show every seat of the finished
+  game, in the same order with its role, and show the one that left as away.
 - Kicks and leaves never change anyone else's ready (see Ready above).
 
 Host hand-over (decided in issue 19):
@@ -827,8 +832,8 @@ Settings and start blockers (decided in issue 18):
 - `room:reset` is host only (`NOT_HOST` otherwise) and only at game over.
   In the lobby or during a game it is refused with `NOT_ALLOWED`, so a host
   cannot abort a game that is going badly. A game that is stuck (someone
-  gone for good) is left with `room:leave` and a new room.
-- It keeps every seat (ids and seat secrets, so nobody joins again), names,
+  gone for good) cannot be ended early: the players open a new room.
+- It keeps every seat still in the room (ids and seat secrets, so nobody joins again), names,
   looks, seat order, the host and the settings. It clears every ready (see
   Ready above) and the game. Looks can be changed again, because the room is
   back in the lobby.
@@ -928,7 +933,7 @@ Defined in `src/shared/protocol.ts`, validated by `src/shared/schemas.ts`.
 | `room:resume`    | `{ token }`                                    | seat holder      | Implemented                   |
 | `room:watch`     | `{ token? }`                                   | anyone, no seat  | Implemented (Phase 6)         |
 | `screen:admit`   | `{ screenId, allow }`                          | host, any stage  | Implemented (Phase 6)         |
-| `room:leave`     | none                                           | seated, lobby    | Implemented                   |
+| `room:leave`     | none                                           | not mid-game     | Implemented                   |
 | `lobby:ready`    | `{ ready }`                                    | seated, not host | Implemented                   |
 | `lobby:settings` | `{ optionalRoles, ladyOfTheLake, turnTimer? }` | host             | Implemented                   |
 | `lobby:kick`     | `{ playerId }`                                 | host             | Implemented                   |

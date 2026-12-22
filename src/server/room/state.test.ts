@@ -395,6 +395,77 @@ describe("leave", () => {
   });
 });
 
+describe("leave at game over (issue 268)", () => {
+  it("takes a guest's seat and token but keeps their name and look for the end screen", () => {
+    const { t, over } = finished();
+    const bram = over.players.find((p) => p.id === t.id("Bram"));
+    const left = leaveRoom(over, t.id("Bram"), t.everyone);
+
+    expect(left?.players.map((p) => p.name)).toEqual([
+      "Wren",
+      "Ansel",
+      "Cora",
+      "Dov",
+    ]);
+    expect(left?.hostId).toBe(t.id("Wren"));
+    expect(left?.game).toBe(over.game);
+    expect(left?.departed).toEqual([
+      { id: bram?.id, name: "Bram", avatar: bram?.avatar },
+    ]);
+  });
+
+  it("hands a leaving host's role to the next connected seat, who can go back to the lobby", () => {
+    const { t, over } = finished();
+    const present = new Set([t.id("Wren"), t.id("Bram"), t.id("Cora")]);
+    const left = leaveRoom(over, t.id("Wren"), present);
+
+    if (!left) {
+      throw new Error("the room ended");
+    }
+
+    expect(left.hostId).toBe(t.id("Bram"));
+    const reset = resetRoom(left, t.id("Bram"));
+
+    expect(reset.game).toBeNull();
+    expect(reset.departed).toEqual([]);
+    expect(reset.players.map((p) => p.name)).toEqual([
+      "Ansel",
+      "Bram",
+      "Cora",
+      "Dov",
+    ]);
+  });
+
+  it("ends the room when the last seat leaves", () => {
+    const { t, over } = finished();
+    let state: RoomState | null = over;
+
+    for (const name of ["Wren", "Ansel", "Bram", "Cora", "Dov"]) {
+      expect(state).not.toBeNull();
+      state = state && leaveRoom(state, t.id(name), new Set());
+    }
+
+    expect(state).toBeNull();
+  });
+
+  it.each(["Wren", "Ansel"])(
+    "is refused for %s while the game is still on",
+    (name) => {
+      const t = readyTable();
+
+      expect(
+        errorCode(() => leaveRoom(startAs(t, "Wren"), t.id(name), t.everyone)),
+      ).toBe("NOT_ALLOWED");
+    },
+  );
+
+  it("keeps nothing about a seat that leaves the lobby", () => {
+    const { state, id } = lobby(["Wren", "Ansel"]);
+
+    expect(leaveRoom(state, id("Ansel"), new Set())?.departed).toEqual([]);
+  });
+});
+
 describe("next host", () => {
   const { state, id } = lobby(["A", "B", "C", "D"]);
 
@@ -727,6 +798,15 @@ describe("saved rooms (upgradeRoom)", () => {
     const upgraded = upgradeRoom(old as RoomState, 0);
 
     expect(upgraded).toEqual({ ...state, hostAwaySince: null });
+  });
+
+  it("loads a room saved before seats could leave at game over with nobody departed", () => {
+    const { state } = lobby(["A", "B"]);
+    const { departed: _, ...old } = state;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
+    const upgraded = upgradeRoom(old as RoomState, 0);
+
+    expect(upgraded).toEqual({ ...state, departed: [] });
   });
 
   it("returns a current room as it is", () => {

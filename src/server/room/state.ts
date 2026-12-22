@@ -39,6 +39,8 @@ export interface PlayerRecord {
   avatar: Avatar;
 }
 
+export type DepartedSeat = Pick<PlayerRecord, "id" | "name" | "avatar">;
+
 export interface ScreenRecord {
   id: ScreenId;
   tokenHash: string;
@@ -55,6 +57,7 @@ export interface RoomState {
   code: RoomCode;
   hostId: PlayerId;
   players: Array<PlayerRecord>;
+  departed: Array<DepartedSeat>;
   settings: GameSettings;
   createdAt: number;
   emptySince: number | null;
@@ -142,6 +145,7 @@ export function createRoom(
       code,
       hostId: player.id,
       players: [player],
+      departed: [],
       settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
       createdAt: now,
       emptySince: now,
@@ -322,6 +326,10 @@ export function upgradeRoom(stored: RoomState, now: number): RoomState {
 
   if (saved.lastActivityAt === undefined) {
     room = { ...room, lastActivityAt: now };
+  }
+
+  if (saved.departed === undefined) {
+    room = { ...room, departed: [] };
   }
 
   if (saved.screens === undefined) {
@@ -602,19 +610,31 @@ export function kickSeat(
   };
 }
 
+function withoutSeat(state: RoomState, leaver: PlayerRecord): RoomState {
+  const { id, name, avatar } = leaver;
+
+  return {
+    ...state,
+    players: state.players.filter((p) => p.id !== id),
+    departed: state.game
+      ? [...state.departed, { id, name, avatar }]
+      : state.departed,
+  };
+}
+
 export function leaveRoom(
   state: RoomState,
   playerId: PlayerId,
   connected: ReadonlySet<PlayerId>,
 ): RoomState | null {
-  requireLobby(state);
-  requireSeat(state, playerId);
+  if (gameInProgress(state)) {
+    throw new RoomError("NOT_ALLOWED", "You cannot leave during a game.");
+  }
+
+  const leaver = requireSeat(state, playerId);
 
   if (playerId !== state.hostId) {
-    return {
-      ...state,
-      players: state.players.filter((p) => p.id !== playerId),
-    };
+    return withoutSeat(state, leaver);
   }
 
   const hostId = pickNextHost(state.players, playerId, connected);
@@ -623,12 +643,7 @@ export function leaveRoom(
     return null;
   }
 
-  const handed = handOver(state, hostId);
-
-  return {
-    ...handed,
-    players: handed.players.filter((p) => p.id !== playerId),
-  };
+  return withoutSeat(handOver(state, hostId), leaver);
 }
 
 export function startBlockers(
@@ -718,6 +733,7 @@ export function resetRoom(state: RoomState, byId: PlayerId): RoomState {
   return {
     ...state,
     players: state.players.map((p) => ({ ...p, ready: false })),
+    departed: [],
     game: null,
   };
 }

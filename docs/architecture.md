@@ -1553,8 +1553,11 @@ What is left is the live CPU check, which runs after the merge (below).
 2. The leader and turn order are written out in words, for example "Kay
    leads. Next: Mira, then Bram". The Team list is the main way to pick a
    team.
-3. Reveals stay up until the next step. Skip affects only the phone that taps
-   it. A phone that arrives late or reconnects lands on the end state.
+3. Vote and quest results, and who the Lady examined, move on by themselves
+   after a few seconds (4 for a vote, 5.5 for a quest, 6 for the Lady). Only
+   the Lady's private answer waits for Continue. Skip affects only the phone
+   that taps it. A phone that arrives late or reconnects lands on the end
+   state.
 4. When the tab is hidden and it's the player's turn, the tab title changes,
    for example to "Your vote · Avalon". The existing cue and buzz also play if
    sound is on.

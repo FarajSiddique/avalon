@@ -11,6 +11,7 @@ export const RESULT_TIMELINE = {
   crown: 2350,
   landed: 2750,
   end: 2950,
+  rest: 5500,
 } as const;
 
 export function cardTurns(count: number): Array<number> {
@@ -34,7 +35,10 @@ export const REVEAL_TIMELINE = {
   pip: 1350,
   crown: 1650,
   end: 2300,
+  rest: 4000,
 } as const;
+
+export const LADY_LINE_REST = 6000;
 
 export const BIG_SCREEN_REVEAL = {
   vote: 6000,

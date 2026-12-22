@@ -17,6 +17,7 @@ import {
   cardTurns,
   endingFrame,
   endingScript,
+  LADY_LINE_REST,
   LATE_CUE,
   RESULT_TIMELINE,
   REVEAL_TIMELINE,
@@ -218,7 +219,11 @@ export type Before = Pick<
 >;
 
 type Opened =
-  | { kind: "vote"; record: ProposalRecord; timedOut: ReadonlyArray<PlayerId> }
+  | {
+      kind: "vote";
+      record: ProposalRecord;
+      timedOut: ReadonlyArray<PlayerId>;
+    }
   | {
       kind: "quest";
       index: number;
@@ -242,9 +247,15 @@ type Opened =
       draft: string;
     };
 
+interface Rest {
+  clock: Clock;
+  at: number;
+}
+
 export type Open = Opened & {
   before: Before;
   clock: Clock;
+  rest: Rest | null;
   skipped: boolean;
 };
 
@@ -257,6 +268,24 @@ export interface Held {
 }
 
 const QUIET = new RevealClock([], []);
+
+export const REST_AT: Record<Opened["kind"], number | null> = {
+  vote: REVEAL_TIMELINE.rest,
+  quest: RESULT_TIMELINE.rest,
+  lady: LADY_LINE_REST,
+  answer: null,
+  ending: null,
+};
+
+function rest(kind: Opened["kind"]): Rest | null {
+  const at = REST_AT[kind];
+
+  return at === null ? null : { clock: new RevealClock([at], []), at };
+}
+
+export function closed<H extends Pick<Held, "open" | "queue">>(held: H): H {
+  return { ...held, open: held.queue[0] ?? null, queue: held.queue.slice(1) };
+}
 
 function isLady(open: Open | null): boolean {
   return open?.kind === "answer" || open?.kind === "lady";
@@ -331,6 +360,7 @@ function answerIn(seen: GameView, view: GameView): Array<Open> {
           alignment: result.alignment,
           before: seen,
           clock: QUIET,
+          rest: null,
           skipped: false,
         },
       ]
@@ -348,6 +378,7 @@ function endingOpen(phase: GameOverPhase, view: GameView): Open {
     elapsed: clock.elapsed,
     before: view,
     clock,
+    rest: null,
     skipped: false,
   };
 }
@@ -376,6 +407,7 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
       timedOut: fresh.some((t) => t.kind === "quest"),
       before,
       clock: questClock(cards, turns, quest.status === "fail"),
+      rest: rest("quest"),
       skipped: false,
     });
   } else if (view.proposals.length > seen.proposals.length && record) {
@@ -385,6 +417,7 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
       timedOut: fresh.flatMap((t) => (t.kind === "vote" ? t.playerIds : [])),
       before,
       clock: voteClock(record.approved),
+      rest: rest("vote"),
       skipped: false,
     });
   }
@@ -401,6 +434,7 @@ function newsIn(seen: GameView, view: GameView): Array<Open> {
       draft: draftKey(view),
       before,
       clock: QUIET,
+      rest: rest("lady"),
       skipped: false,
     });
   }
@@ -419,6 +453,7 @@ interface RevealBase {
   after: Before;
   moving: boolean;
   skipped: boolean;
+  auto: boolean;
   skip: () => void;
   close: () => void;
 }
@@ -566,6 +601,18 @@ export function useTableReveal(
     setHeld(calm);
   }
 
+  const resting = current.open?.rest ?? null;
+  const rested = useSyncExternalStore(
+    resting ? resting.clock.subscribe : noSubscription,
+    resting ? resting.clock.read : () => -1,
+    () => -1,
+  );
+
+  if (resting && rested >= resting.at) {
+    current = closed(current);
+    setHeld(current);
+  }
+
   const { open, queue } = current;
   const reached = useSyncExternalStore(
     open && !open.skipped ? open.clock.subscribe : noSubscription,
@@ -579,15 +626,7 @@ export function useTableReveal(
       ),
     [],
   );
-  const close = useCallback(
-    () =>
-      setHeld((h) => ({
-        ...h,
-        open: h.queue[0] ?? null,
-        queue: h.queue.slice(1),
-      })),
-    [],
-  );
+  const close = useCallback(() => setHeld(closed), []);
   const playing =
     open?.kind === "ending" &&
     !open.skipped &&
@@ -615,6 +654,7 @@ export function useTableReveal(
           after: view,
           moving: false,
           skipped: false,
+          auto: false,
           skip: noop,
           close: noop,
           kind: "ending",
@@ -638,6 +678,7 @@ export function useTableReveal(
     after: queue[0]?.before ?? view,
     skipped: open.skipped,
     moving: false,
+    auto: open.rest !== null,
     skip,
     close,
   };

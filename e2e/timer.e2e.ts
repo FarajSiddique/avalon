@@ -210,13 +210,7 @@ test(
     ).toContainText(
       `${nameOf(leaderId)} ran out of time · counted as rejected`,
     );
-    const dismiss = leadNotice.getByRole("button", { name: "Continue" });
-    const dismissBox = await dismiss.boundingBox();
-
-    expect(dismissBox?.width).toBeGreaterThanOrEqual(44);
-    expect(dismissBox?.height).toBeGreaterThanOrEqual(44);
-    await dismiss.click();
-    await expect(leadNotice).toHaveCount(0);
+    await expect(leadNotice.getByRole("button")).toHaveCount(0);
 
     const afterLead = await currentView(next.held, code);
 
@@ -233,6 +227,9 @@ test(
     expect(proposed.result?.ok).toBe(true);
     await expect(watch.locator("main[data-step='team_vote']")).toBeVisible(
       STAGE_TIMEOUT,
+    );
+    await expect(leadPage.locator("[data-timeout-notice='lead']")).toHaveCount(
+      0,
     );
     await expect(
       watch.getByRole("timer").locator("[data-timer-label]"),
@@ -308,7 +305,10 @@ test(
     expect(played.view?.phase?.playedIds).toBeUndefined();
 
     for (const page of [watch, leadPage]) {
-      await page.getByRole("button", { name: "Continue" }).first().click();
+      await expect(page.locator("[data-vote-reveal]")).toHaveCount(
+        0,
+        STAGE_TIMEOUT,
+      );
       await expect(page.locator("[data-cards-played]")).toHaveText(
         "1 of 2 cards played",
       );
@@ -478,16 +478,7 @@ test(
       `Time ran out: the Lady chose ${target.id === watcher.id ? "you" : target.name} at random.`,
     );
 
-    await expect(async () => {
-      if (!(await randomLine.isVisible())) {
-        await watcherPage
-          .getByRole("button", { name: "Continue" })
-          .first()
-          .click({ timeout: 2000 });
-      }
-
-      await expect(randomLine).toBeVisible({ timeout: 1000 });
-    }).toPass(STAGE_TIMEOUT);
+    await expect(randomLine).toBeVisible(STAGE_TIMEOUT);
 
     const held = await currentView(holderPage, t.code);
 

@@ -28,21 +28,9 @@ export const NAME_SETS = [
 ] as const;
 
 async function dismissReveal(page: Page): Promise<void> {
-  for (let step = 0; step < 4; step += 1) {
-    if (
-      (await page
-        .locator("[data-vote-reveal], [data-quest-reveal]")
-        .count()) === 0
-    ) {
-      return;
-    }
-
-    await page
-      .getByRole("region", { name: "The round" })
-      .getByRole("button", { name: "Continue", exact: true })
-      .click(STAGE_TIMEOUT);
-    await page.waitForTimeout(300);
-  }
+  await expect(
+    page.locator("[data-vote-reveal], [data-quest-reveal]"),
+  ).toHaveCount(0, STAGE_TIMEOUT);
 }
 
 export async function walkLongTable(

@@ -570,10 +570,15 @@ for (const viewport of VIEWPORTS) {
         STAGE_TIMEOUT,
       );
       await onStage(late, "table");
+      await holdClock(late);
       await t.quests([[evil, g1]]);
       await t.phase("game_over");
 
-      await continueFrom(late, "[data-vote-reveal]");
+      await expect(late.locator("[data-vote-reveal]")).toBeVisible(
+        STAGE_TIMEOUT,
+      );
+      await late.clock.fastForward(5000);
+      await expect(late.locator("[data-vote-reveal]")).toHaveCount(0);
       await expect(late.locator("[data-quest-reveal]")).toBeVisible(
         STAGE_TIMEOUT,
       );
@@ -585,6 +590,7 @@ for (const viewport of VIEWPORTS) {
         .poll(() => t.guest.views.at(-1)?.stage, STAGE_TIMEOUT)
         .toBe("lobby");
       await expect(late.locator("[data-quest-reveal]")).toBeVisible();
+      await late.clock.resume();
       await continueFrom(late, "[data-quest-reveal]");
 
       const verdict = late.locator("[data-verdict]");

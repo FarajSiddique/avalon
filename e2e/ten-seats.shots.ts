@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { capturer } from "./game-capture";
 import {
+  passReveal,
   closePlayers,
   confirmAll,
   currentView,
@@ -160,12 +161,9 @@ test.describe("ten seats", { tag: "@3d-ten" }, () => {
     await expect(watch.locator("main[data-step='quest']")).toBeVisible(
       STAGE_TIMEOUT,
     );
-    const continueButton = watch
-      .getByRole("region", { name: "The round" })
-      .getByRole("button", { name: "Continue", exact: true });
 
     while ((await watch.locator("[data-vote-reveal]").count()) > 0) {
-      await continueButton.click();
+      await passReveal(watch);
       await watch.waitForTimeout(300);
     }
 

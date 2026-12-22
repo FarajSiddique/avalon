@@ -13,10 +13,16 @@ import {
   BIG_SCREEN_REVEAL,
   ENDING_BRANCH,
   ENDING_OPENING,
+  REVEAL_TIMELINE,
 } from "../src/components/table/timelines";
 import type { GameView } from "../src/shared/views";
 import { finishTransitions, mockedRoom } from "./mock-room";
-import { closePlayers, newPlayer, STAGE_TIMEOUT } from "./room-helpers";
+import {
+  closePlayers,
+  holdClock,
+  newPlayer,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
 
 test.afterEach(closePlayers);
 
@@ -362,27 +368,27 @@ for (const width of [390, 1440] as const) {
       });
 
       await page.getByRole("button", { name: "Approve", exact: true }).click();
+      await holdClock(page);
       room.send(tableViews.reveal);
       const result = page.locator("[data-vote-reveal='approved']");
-      const onward = page
-        .getByRole("region", { name: "The round" })
-        .getByRole("button", { name: "Continue", exact: true });
 
       await expect(result).toBeVisible(STAGE_TIMEOUT);
-      await expect(onward).toBeVisible(STAGE_TIMEOUT);
+      await page.clock.fastForward(REVEAL_TIMELINE.end);
       await shot(page, "attach-before", width);
       room.send(onScreen(tableViews.reveal));
-      await page.clock.fastForward(BIG_SCREEN_REVEAL.vote + 500);
       await expect(result).toBeVisible();
-      await expect(onward).toBeVisible();
       await expect(page.getByTestId("controller")).toHaveCount(0);
       await shot(page, "attach-result-stays", width);
-      await onward.click();
+      await page.clock.fastForward(REVEAL_TIMELINE.rest - REVEAL_TIMELINE.end);
+      await expect(result).toHaveCount(0);
+      await page.clock.fastForward(
+        BIG_SCREEN_REVEAL.vote - REVEAL_TIMELINE.rest,
+      );
       await expect(page.getByTestId("controller")).toHaveAttribute(
         "data-controller",
         "quest",
       );
-      await shot(page, "attach-after-continue", width);
+      await shot(page, "attach-after-result", width);
       const video = page.video();
 
       await page.context().close();

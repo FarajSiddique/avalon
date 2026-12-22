@@ -239,9 +239,21 @@ test("the leader picks, the table watches, the votes stay hidden, then all turn 
 
   await expect(card).toContainText(`Reject: ${seats[2]?.name ?? ""}`);
 
-  await watch.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(watch.locator("[data-vote-reveal]")).toHaveCount(0);
-  await expect(lead.locator("[data-vote-reveal]")).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: "Continue", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    watch
+      .getByRole("region", { name: "The round" })
+      .getByRole("button", { name: "Continue", exact: true }),
+  ).toHaveCount(0);
+
+  for (const seat of seats) {
+    await expect(seat.page.locator("[data-vote-reveal]")).toHaveCount(
+      0,
+      STAGE_TIMEOUT,
+    );
+  }
 
   const history = watch.locator('[data-section="history"]');
 
@@ -332,6 +344,7 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
 
   await holdClock(skipper.page);
   await holdClock(watcher.page);
+  await holdClock(reloader.page);
   const lastSeat = seats[4];
 
   if (!lastSeat) {
@@ -364,7 +377,7 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
     "Rejected 0 to 5.",
   );
   await expect(skipper.page.getByRole("button", { name: "Skip" })).toHaveCount(
-    0,
+    1,
   );
   await expect(skipper.page.locator("html")).toHaveAttribute(
     "data-sent",
@@ -384,6 +397,7 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
   await watcher.page.clock.resume();
 
   await expect(reloader.page.locator("[data-vote-reveal]")).toBeVisible();
+  await reloader.page.clock.resume();
   await reloader.page.reload();
   await expect(
     reloader.page.locator("main[data-step='team_building']"),

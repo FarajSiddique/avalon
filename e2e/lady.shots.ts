@@ -294,6 +294,8 @@ for (const viewport of VIEWPORTS) {
 
       const targetPage = await t.open(target, "lady");
 
+      await holdClock(goodPage);
+      await holdClock(targetPage);
       await examineOnPage(holderPage, target);
       await both(holderPage, "52-lady-answer-covered");
       await t.answer(holderPage, target);
@@ -307,6 +309,8 @@ for (const viewport of VIEWPORTS) {
         STAGE_TIMEOUT,
       );
       await both(targetPage, "56-lady-public-line-new-holder");
+      await goodPage.clock.resume();
+      await targetPage.clock.resume();
     });
 
     test("5c a Good answer, the holder away, the record and findings", async ({
@@ -374,11 +378,14 @@ for (const viewport of VIEWPORTS) {
       );
       await examineOnPage(thirdPage, thirdTarget);
       await finishAnswer(thirdPage);
-      await continueFrom(watcherPage, "[data-lady-line]");
-
       await expect
         .poll(async () => (await currentView(watcher.held, code))?.ladyLog)
         .toHaveLength(3);
+      await expect(watcherPage.locator("[data-lady-line]")).toHaveCount(
+        0,
+        STAGE_TIMEOUT,
+      );
+
       await openSection(watcherPage, /^The Lady.s record/);
       await expect(watcherPage.locator("[data-lady-record] li")).toHaveCount(3);
       await watcherPage.locator("[data-lady-record]").scrollIntoViewIfNeeded();

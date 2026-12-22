@@ -1,6 +1,9 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { screenKey } from "../src/client/screen-token";
-import { BIG_SCREEN_REVEAL } from "../src/components/table/timelines";
+import {
+  BIG_SCREEN_REVEAL,
+  REVEAL_TIMELINE,
+} from "../src/components/table/timelines";
 import {
   closePlayers,
   confirmAll,
@@ -280,7 +283,7 @@ test("one round on a big screen: the phones are controllers and no result shows 
   }
 });
 
-test("a vote result open on a phone stays until Continue when a big screen attaches", async ({
+test("a vote result open on a phone finishes its own rest when a big screen attaches", async ({
   browser,
 }) => {
   test.setTimeout(300_000);
@@ -332,13 +335,14 @@ test("a vote result open on a phone stays until Continue when a big screen attac
   await approve.click();
 
   const result = phone.locator("[data-vote-reveal='approved']");
-  const onward = phone
-    .getByRole("region", { name: "The round" })
-    .getByRole("button", { name: "Continue", exact: true });
+  const round = phone.getByRole("region", { name: "The round" });
 
   await expect(result).toBeVisible(STAGE_TIMEOUT);
-  await phone.clock.fastForward(3000);
-  await expect(onward).toBeVisible();
+  await phone.clock.fastForward(REVEAL_TIMELINE.end);
+  await expect(round.getByRole("button", { name: "Skip" })).toBeVisible();
+  await expect(
+    round.getByRole("button", { name: "Continue", exact: true }),
+  ).toHaveCount(0);
 
   const screen = await openBigScreen(browser, game.code, phone);
 
@@ -347,12 +351,12 @@ test("a vote result open on a phone stays until Continue when a big screen attac
     "quest",
     STAGE_TIMEOUT,
   );
-  await phone.clock.fastForward(BIG_SCREEN_REVEAL.vote + 500);
   await expect(result).toBeVisible();
-  await expect(onward).toBeVisible();
   await expect(controller(phone)).toHaveCount(0);
 
-  await onward.click();
+  await phone.clock.fastForward(REVEAL_TIMELINE.rest - REVEAL_TIMELINE.end);
+  await expect(result).toHaveCount(0);
+  await phone.clock.fastForward(BIG_SCREEN_REVEAL.vote - REVEAL_TIMELINE.rest);
   await expectController(phone, "quest");
 });
 

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openSection } from "./lady-table";
 import {
+  passReveal,
   closePlayers,
   confirmAll,
   currentView,
@@ -33,13 +34,11 @@ function foldBar(page: Page): Locator {
 }
 
 async function continueReveal(page: Page): Promise<void> {
-  const round = page.getByRole("region", { name: "The round" });
   const reveal = page.locator("[data-vote-reveal]");
 
   while ((await reveal.count()) > 0) {
-    await round
-      .getByRole("button", { name: "Continue", exact: true })
-      .click(STAGE_TIMEOUT);
+    await passReveal(page);
+
     await expect(reveal.or(foldBar(page)).first()).toBeVisible(STAGE_TIMEOUT);
   }
 }

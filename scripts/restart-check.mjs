@@ -89,16 +89,20 @@ async function tapToLobby(page) {
   const lobby = page.locator("[data-stage-host][data-stage='lobby']");
   const next = page
     .getByRole("button", { name: "Continue", exact: true })
+    .or(page.getByRole("button", { name: "Skip", exact: true }))
     .or(page.getByRole("button", { name: "Back to lobby" }));
 
-  for (let tap = 0; tap < 20; tap += 1) {
+  for (let tap = 0; tap < 40; tap += 1) {
     await lobby.or(next).first().waitFor({ timeout: 20_000 });
 
     if (await lobby.isVisible()) {
       return;
     }
 
-    await next.first().click();
+    await next
+      .first()
+      .click({ timeout: 5000 })
+      .catch(() => {});
   }
 
   check(false, "the page never reached the lobby after the reset");

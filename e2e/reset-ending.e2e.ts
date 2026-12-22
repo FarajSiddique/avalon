@@ -1,11 +1,11 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
-  continueFrom,
+  continueFromAll,
   questTableKeeping,
   round,
   type Phone,
 } from "./quest-table";
-import { closePlayers, STAGE_TIMEOUT } from "./room-helpers";
+import { closePlayers, holdClock, STAGE_TIMEOUT } from "./room-helpers";
 import { reconnect, socketSwitch } from "./socket-switch";
 
 test.afterEach(closePlayers);
@@ -37,17 +37,23 @@ async function lateOnLastResult(browser: Browser) {
 
   for (const [index, partners] of teams.entries()) {
     await voteOn([evil, ...partners], "approve");
+
+    if (index === teams.length - 1) {
+      await holdClock(late.scene);
+    }
+
     await act(evil, { type: "play_card", card: "fail" });
 
     for (const partner of partners) {
       await act(partner, { type: "play_card", card: "success" });
     }
 
-    for (const phone of phones) {
-      if (phone === host || index < 2) {
-        await continueFrom(phone.scene, "[data-quest-reveal]");
-      }
-    }
+    await continueFromAll(
+      phones.flatMap((phone) =>
+        phone === host || index < 2 ? [phone.scene] : [],
+      ),
+      "[data-quest-reveal]",
+    );
   }
 
   expect((await now()).phase?.name).toBe("game_over");
@@ -71,7 +77,11 @@ async function resetFrom(host: Phone, late: Phone): Promise<void> {
 }
 
 async function endsThenLobby(page: Page, seats: number): Promise<void> {
-  await continueFrom(page, "[data-quest-reveal]");
+  await page.clock.resume();
+  await expect(page.locator("[data-quest-reveal]")).toHaveCount(
+    0,
+    STAGE_TIMEOUT,
+  );
 
   const verdict = page.locator("[data-verdict]");
 

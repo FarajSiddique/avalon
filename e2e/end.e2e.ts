@@ -6,7 +6,7 @@ import {
   type EndingOutcome,
 } from "../src/components/table/table-fixtures";
 import {
-  continueFrom,
+  continueFromAll,
   expectTurnTitle,
   questTableKeeping,
   roleOf,
@@ -16,6 +16,7 @@ import {
 } from "./quest-table";
 import {
   closePlayers,
+  holdClock,
   newPlayer,
   sendRequest,
   STAGE_TIMEOUT,
@@ -125,15 +126,22 @@ test("the assassination, both endings and back to the lobby", async ({
     for (const [index, team] of teams.entries()) {
       await voteOn(team, "approve");
 
+      const lingering = phones.find((phone) => phone === keepOpen);
+
+      if (lingering && index === teams.length - 1) {
+        await holdClock(lingering.scene);
+      }
+
       for (const seat of team) {
         await act(seat, { type: "play_card", card: "success" });
       }
 
-      for (const phone of phones) {
-        if (phone !== keepOpen || index < teams.length - 1) {
-          await continueFrom(phone.scene, "[data-quest-reveal]");
-        }
-      }
+      await continueFromAll(
+        phones.flatMap((phone) =>
+          phone !== keepOpen || index < teams.length - 1 ? [phone.scene] : [],
+        ),
+        "[data-quest-reveal]",
+      );
     }
 
     expect((await now()).phase?.name).toBe("assassination");
@@ -381,6 +389,7 @@ test("the assassination, both endings and back to the lobby", async ({
     STAGE_TIMEOUT,
   );
   await expect(watcher.scene.locator("[data-quest-reveal]")).toHaveCount(0);
+  await watcher.scene.clock.resume();
 
   for (const phone of phones) {
     const verdict = phone.scene.locator("[data-verdict]");

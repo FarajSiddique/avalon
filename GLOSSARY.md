@@ -33,7 +33,7 @@ A seat with no open connection right now, for example a phone that went to sleep
 _Avoid_: Disconnected, offline, gone, left
 
 **Leave**:
-A seat giving itself up in the lobby. The seat is removed, unlike Away. A host who leaves passes host on at once. When the last seat leaves, the room ends.
+A seat giving itself up, in the lobby or at game over. The seat is removed, unlike Away; the finished game's end screen still shows it, as away, until Play again. A host who leaves passes host on at once. When the last seat leaves, the room ends.
 _Avoid_: Quit, disconnect
 
 **Kick**:

@@ -392,6 +392,43 @@ describe("a big screen and the room's clocks (Phase 6)", () => {
     expect(saved().hostAwaySince).toBe(endedAt);
     expect(storage.alarmAt).toBe(endedAt + HOST_AWAY_MS);
   });
+
+  it.each([
+    ["with a big screen attached", true],
+    ["with no big screen", false],
+  ])(
+    "at game over %s, moves the role off an away host after 60 s, and the new host resets (issue 268)",
+    async (_, screenAdmitted) => {
+      const last = lastMoveByAGuest(gameWithScreen());
+      const over = applyRoomAction(last.room, last.actor, last.action, heldAt);
+      const { room, storage, seats, saved } = heldRoom(over, screenAdmitted);
+
+      await room.alarm();
+      expect(saved().hostAwaySince).toBe(heldAt);
+      expect(storage.alarmAt).toBe(heldAt + HOST_AWAY_MS);
+
+      vi.setSystemTime(heldAt + HOST_AWAY_MS - 1);
+      await room.alarm();
+      expect(saved().hostId).toBe(over.hostId);
+
+      vi.setSystemTime(heldAt + HOST_AWAY_MS);
+      await room.alarm();
+      const { hostId } = saved();
+      const newHost = seats.find((s) => s.attachment.playerId === hostId);
+
+      if (!newHost) {
+        throw new Error("the role did not reach a connected seat");
+      }
+
+      await room.webSocketMessage(
+        asSocket(newHost),
+        JSON.stringify({ id: 1, event: "room:reset", payload: null }),
+      );
+
+      expect(saved().game).toBeNull();
+      expect(saved().hostId).toBe(hostId);
+    },
+  );
 });
 
 describe("the message budget of a room socket", () => {

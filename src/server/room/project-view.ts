@@ -52,6 +52,17 @@ function seatViews(
   }));
 }
 
+function departedViews(state: RoomState): Array<SeatView> {
+  return state.departed.map((seat) => ({
+    id: seat.id,
+    name: seat.name,
+    isHost: false,
+    connected: false,
+    ready: false,
+    avatar: { ...seat.avatar },
+  }));
+}
+
 function questViews(game: GameState): Array<QuestView> {
   const count = game.playerIds.length;
 
@@ -241,7 +252,7 @@ function gameSeats(
   game: GameState,
   connected: ReadonlySet<PlayerId>,
 ): Array<SeatView> {
-  const seats = seatViews(state, connected);
+  const seats = [...seatViews(state, connected), ...departedViews(state)];
 
   return game.playerIds.flatMap((id) => {
     const seat = seats.find((s) => s.id === id);

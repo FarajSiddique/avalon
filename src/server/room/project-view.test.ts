@@ -16,6 +16,7 @@ import {
 import {
   createRoom,
   joinRoom,
+  leaveRoom,
   setAvatar,
   setReady,
   setSettings,
@@ -571,6 +572,44 @@ describe("projectView (game)", () => {
       assassinTargetId: null,
     });
   });
+
+  it.each([0, 2])(
+    "keeps seat %i on everyone else's end screen after it leaves, shown as away (issue 268)",
+    (leaving) => {
+      const { state, ids } = inGame(BASIC, () => ({
+        phase: {
+          name: "game_over",
+          winner: "evil",
+          reason: "five_rejections",
+          assassinTargetId: null,
+        },
+      }));
+      const everyone = new Set(ids);
+      const leaver = at(ids, leaving);
+      const left = leaveRoom(state, leaver, everyone);
+
+      if (!left) {
+        throw new Error("the room ended");
+      }
+
+      const before = gameViewOf(state, at(ids, 1));
+      const after = projectView(left, at(ids, 1), everyone, NOW, NO_SCREENS);
+      const hostId = leaving === 0 ? at(ids, 1) : at(ids, 0);
+      const expected = before.players.map((p) => ({
+        ...p,
+        isHost: p.id === hostId,
+        connected: p.id !== leaver,
+      }));
+
+      expect(after).toEqual({
+        ...before,
+        players: expected,
+        you: { ...before.you, isHost: at(ids, 1) === hostId },
+      });
+      expect(projectWatchView(left, everyone, NOW).players).toEqual(expected);
+      expect(JSON.stringify(after)).not.toContain("tokenHash");
+    },
+  );
 
   it("refuses to build a view for someone with no seat in the game", () => {
     const { state } = inGame(BASIC, () => ({

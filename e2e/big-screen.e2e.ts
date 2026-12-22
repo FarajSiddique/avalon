@@ -84,8 +84,10 @@ test("the landing page offers a big screen and goes to its watch page", async ({
   const laptop = await newPlayer(browser, BIG);
 
   await openLanding(laptop.page);
-  const codeField = field(laptop.page, "Show a room on a big screen");
-  const show = laptop.page.getByRole("button", { name: "Show", exact: true });
+  const codeField = field(laptop.page, "Have a room code?");
+  const show = laptop.page.getByRole("button", {
+    name: "Show on a big screen",
+  });
 
   await show.click();
   await expect(
@@ -101,6 +103,24 @@ test("the landing page offers a big screen and goes to its watch page", async ({
   await expect(laptop.page.getByRole("heading", { level: 1 })).toContainText(
     code,
   );
+});
+
+test("Enter in the shared code field joins the room, not the big screen", async ({
+  browser,
+}) => {
+  const { code } = await phoneHost(browser);
+  const guest = await newPlayer(browser, PHONE);
+
+  await openLanding(guest.page);
+  const codeField = field(guest.page, "Have a room code?");
+
+  await codeField.fill(code);
+  await codeField.press("Enter");
+
+  await expect(
+    guest.page.getByRole("button", { name: "Join room" }),
+  ).toBeVisible();
+  await expect(guest.page).toHaveURL(new RegExp(`/room/${code}$`));
 });
 
 test("a big screen waits, is allowed by the host, shows the lobby and resumes without asking", async ({

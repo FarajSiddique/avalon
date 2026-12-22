@@ -7,6 +7,7 @@ import { SEAT_KEY_PREFIX } from "../src/client/storage-keys.ts";
 import { attachScreen, resumeScreen } from "./lib/big-screen.mjs";
 import {
   msUntilView,
+  must,
   openSeat,
   playToReset,
   viewWhere,
@@ -189,6 +190,23 @@ try {
     .waitFor({ timeout: 20_000 });
   console.log(`The guest is ready and wears a ${cloak} cloak.`);
 
+  const endedRoom = await createRoomAs("Isolde");
+  const endedTable = await seatTable(
+    base,
+    endedRoom.code,
+    endedRoom.token,
+    null,
+    ["Lamorak", "Dinadan", "Ragnell", "Owain"],
+  );
+  const [endedHost] = endedTable;
+
+  await must(endedHost.seat, "room:end", null);
+  await viewWhere(endedHost.seat, (view) => view.stage === "lobby");
+  closeAll(endedTable);
+  console.log(
+    `Room ${endedRoom.code}: five seats in a game that the host ended early.`,
+  );
+
   const screenRoom = await createRoomAs("Gwen");
   const screenTable = await seatTable(
     base,
@@ -340,6 +358,29 @@ try {
   closeAll(timed);
   console.log(
     `With the timer on, every quest view says ${questViews[0].phase.playedCount} of ${vote.team.length} played and names nobody. OK.`,
+  );
+
+  await resumeAll(base, endedRoom.code, endedTable);
+
+  for (const { seat, id } of endedTable) {
+    const view = await viewWhere(
+      seat,
+      (v) => v.players.filter((p) => p.connected).length === endedTable.length,
+    );
+
+    check(
+      view.stage === "lobby" &&
+        view.endedEarlyBy === endedHost.id &&
+        view.you.id === id &&
+        view.players.length === endedTable.length &&
+        view.players.every((p) => !p.ready),
+      `a room ended early came back as ${JSON.stringify(view)}`,
+    );
+  }
+
+  closeAll(endedTable);
+  console.log(
+    "@6g-check-7 The room whose game was ended early is still in the lobby, with all five seats and who ended it. OK.",
   );
 
   const screenHandOverMs = await screenHandOver;

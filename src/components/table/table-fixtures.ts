@@ -376,5 +376,6 @@ export function lobbyAfter(host = false): LobbyView {
       screenRequests: [],
     },
     startBlockers: [{ kind: "not_ready", playerIds: everyone }],
+    endedEarlyBy: null,
   };
 }

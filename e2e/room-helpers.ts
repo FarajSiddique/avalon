@@ -115,6 +115,7 @@ const sentViewSchema = z.object({
   startBlockers: z
     .array(z.object({ kind: z.string(), allowed: z.number().optional() }))
     .optional(),
+  endedEarlyBy: z.string().nullable().optional(),
   leaderId: z.string().optional(),
   rejections: z.number().optional(),
   questIndex: z.number().optional(),

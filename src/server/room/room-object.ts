@@ -42,6 +42,7 @@ import {
   admitScreen,
   applyRoomAction,
   createRoom,
+  endRoomGame,
   findSeat,
   hostUpdate,
   joinRoom,
@@ -438,6 +439,10 @@ export class RoomObject extends DurableObject<Env> {
           );
         case "room:reset":
           return await this.run(emptySchema, payload, () => this.reset(socket));
+        case "room:end":
+          return await this.run(emptySchema, payload, () =>
+            this.endGame(socket),
+          );
         default:
           return fail("NOT_ALLOWED", "That is not available yet.");
       }
@@ -564,6 +569,14 @@ export class RoomObject extends DurableObject<Env> {
     const playerId = this.requireSeated(socket);
 
     await this.commitIntent(resetRoom(await this.requireRoom(), playerId));
+
+    return null;
+  }
+
+  private async endGame(socket: WebSocket): Promise<null> {
+    const playerId = this.requireSeated(socket);
+
+    await this.commitIntent(endRoomGame(await this.requireRoom(), playerId));
 
     return null;
   }

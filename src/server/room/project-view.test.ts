@@ -15,6 +15,7 @@ import {
 } from "./project-view";
 import {
   createRoom,
+  endRoomGame,
   joinRoom,
   leaveRoom,
   setAvatar,
@@ -1327,9 +1328,39 @@ describe("projectWatchView (Phase 6)", () => {
       players: seatView.players,
       settings: seatView.settings,
       startBlockers: seatView.startBlockers,
+      endedEarlyBy: null,
       game: null,
     });
     expect(watchLeaks(view, null)).toEqual([]);
+  });
+
+  it("names who ended the last game early in every lobby view and the watch lobby view, also once they have left @6g-check-5", () => {
+    const { state, ids } = inGame(BASIC, () => ({
+      phase: { name: "assassination" },
+    }));
+    const connected = new Set(ids);
+    const host = at(ids, 0);
+    const ended = endRoomGame(state, host);
+    const left = leaveRoom(ended, host, connected);
+
+    if (!left) {
+      throw new Error("the room ended with its host");
+    }
+
+    for (const lobby of [ended, left]) {
+      const views = [
+        ...lobby.players.map((p) =>
+          projectView(lobby, p.id, connected, NOW, NO_SCREENS),
+        ),
+        projectWatchView(lobby, connected, NOW),
+      ];
+
+      expect(
+        views.map((view) => "endedEarlyBy" in view && view.endedEarlyBy),
+      ).toEqual(views.map(() => host));
+    }
+
+    expect(left.players).toHaveLength(4);
   });
 
   for (const timer of TIMERS) {

@@ -13,7 +13,7 @@ A player's place in a room, held by a seat token in their browser. There are no 
 _Avoid_: User, account, connection
 
 **Host**:
-The seat that controls the lobby: settings, kicks and Start, and Back to lobby after a game. Passes to another seat by a hand-over.
+The seat that controls the lobby: settings, kicks and Start, and End game during a game or Back to lobby after it. Passes to another seat by a hand-over.
 _Avoid_: Owner, admin, creator
 
 **Hand-over**:
@@ -21,11 +21,11 @@ The host role passing to another seat: at once when the host leaves, or when the
 _Avoid_: Transfer, promotion, migration
 
 **Lobby**:
-The room before a game starts (and again after play again), where seats gather, ready up and the host picks settings.
+The room before a game starts (and again after play again or end game), where seats gather, ready up and the host picks settings.
 _Avoid_: Waiting room
 
 **Ready**:
-A non-host seat's declaration that it is happy to start with the current table and settings. Only the seat itself changes it, except that play again clears it for everyone. The host has no ready: pressing Start is the host's ready.
+A non-host seat's declaration that it is happy to start with the current table and settings. Only the seat itself changes it, except that play again and end game clear it for everyone. The host has no ready: pressing Start is the host's ready.
 _Avoid_: Confirmed, set
 
 **Away**:
@@ -59,6 +59,10 @@ _Avoid_: Warning, soft blocker
 **Play again**:
 The host returning a finished game's room to the lobby (the Back to lobby button), only at game over. Seats, looks, host and settings stay, away seats included; every ready and the game are cleared.
 _Avoid_: Restart, new game
+
+**End game**:
+The host stopping a game before game over. Everyone goes back to the lobby with the same seats, looks, host and settings, nobody wins and roles stay secret. The lobby says who ended it until the next Start.
+_Avoid_: Abort, cancel, quit, reset
 
 **Look**:
 A seat's figure at the table: body, skin, cloak, headwear and emblem from fixed lists. Chosen in the lobby, public, fixed once the game starts. Two seats may share a look.

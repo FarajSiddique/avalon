@@ -21,6 +21,7 @@ function lobby(ids: ReadonlyArray<string>): WatchLobbyView {
     players: ids.map(seat),
     settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
     startBlockers: [],
+    endedEarlyBy: null,
     game: null,
   };
 }

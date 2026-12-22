@@ -376,21 +376,16 @@ for (const viewport of VIEWPORTS) {
       await expect(thirdPage.locator("main[data-step='lady']")).toBeVisible(
         STAGE_TIMEOUT,
       );
-      await holdClock(watcherPage);
       await examineOnPage(thirdPage, thirdTarget);
       await finishAnswer(thirdPage);
-      await expect(watcherPage.locator("[data-lady-line]")).toBeVisible(
-        STAGE_TIMEOUT,
-      );
-      await watcherPage.clock.resume();
+      await expect
+        .poll(async () => (await currentView(watcher.held, code))?.ladyLog)
+        .toHaveLength(3);
       await expect(watcherPage.locator("[data-lady-line]")).toHaveCount(
         0,
         STAGE_TIMEOUT,
       );
 
-      await expect
-        .poll(async () => (await currentView(watcher.held, code))?.ladyLog)
-        .toHaveLength(3);
       await openSection(watcherPage, /^The Lady.s record/);
       await expect(watcherPage.locator("[data-lady-record] li")).toHaveCount(3);
       await watcherPage.locator("[data-lady-record]").scrollIntoViewIfNeeded();

@@ -1,6 +1,6 @@
 # Learn to play: the guide, role tips and a practice table (21 December 2026)
 
-Status: proposal for the owner. Nothing here is built. The guide and the role tips stand alone. The practice table needs [Bots at the table](09-bots.md). Sources: `src/shared/roles.ts`, `src/shared/constants.ts`, `.claude/rules/game-rules.md`, `start-form.tsx`, `lobby-screen.tsx`, `role-peek.tsx`, `role-face.tsx`, ADR 0002 (secrecy).
+Status: build order decided with the owner on 21 December 2026. Nothing here is built. The guide and the role tips stand alone. The practice table needs [Bots at the table](09-bots.md). Sources: `src/shared/roles.ts`, `src/shared/constants.ts`, `.claude/rules/game-rules.md`, `start-form.tsx`, `lobby-screen.tsx`, `role-peek.tsx`, `role-face.tsx`, ADR 0002 (secrecy).
 
 The title avoids "Phase 10 spec" until the last slice, for the reason given in the bots spec.
 
@@ -18,14 +18,17 @@ Goal: someone who has never played can open a friend's link, understand the game
 
 There is no scripted walkthrough with fixed roles and moves. It would need a second, fake game flow to maintain, and a real game against bots teaches the same thing.
 
-## Decisions to confirm
+## Decisions
 
-| #   | Question                          | Recommendation                                                                                          |
+The owner decided the order on 21 December 2026: the guide and role tips before launch, then practice after bots. The guide and tips are small and need no server work.
+
+These three are this spec's own choices. The owner has not been asked about them separately, so check them when the build issues are written.
+
+| #   | Question                          | Choice                                                                                                  |
 | --- | --------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | 1   | Does practice start in the lobby? | Yes, with four bots seated and Start ready. One more tap, but no special path, and it teaches the lobby |
 | 2   | Can a learner pick their role?    | Not at first. It means rigging the deal, which must never be possible with friends at the table         |
 | 3   | Are role tips on in real games?   | Yes, for everyone, inside the held role card. Nobody else can tell who reads them                       |
-| 4   | When to build                     | The guide and tips before launch: they are small and need no server work. Practice after bots           |
 
 ## Part 1: the guide
 

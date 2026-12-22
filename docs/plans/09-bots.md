@@ -1,6 +1,6 @@
 # Bots at the table (21 December 2026)
 
-Status: proposal for the owner. Written against `main` at the commit this file was added on. Nothing here is built. Sources: `src/server/room/state.ts`, `room-object.ts`, `project-view.ts`, `src/server/game/engine.ts`, `random-play.ts`, `src/shared/views.ts`, ADR 0002 (secrecy), ADR 0003 (room object), ADR 0014 (turn timer), ADR 0016 (group play).
+Status: decided with the owner on 21 December 2026, ready to turn into build issues. Written against `main` at the commit this file was added on. Nothing here is built. Sources: `src/server/room/state.ts`, `room-object.ts`, `project-view.ts`, `src/server/game/engine.ts`, `random-play.ts`, `src/shared/views.ts`, ADR 0002 (secrecy), ADR 0003 (room object), ADR 0014 (turn timer), ADR 0016 (group play).
 
 The title does not say "Phase 9 spec" on purpose: `scripts/lib/spec-checks.mjs` fails CI for a phase spec whose checks have no tests yet. The last slice renames it to `# Phase 9 spec: bots at the table`, which switches the tracing on.
 
@@ -8,21 +8,19 @@ Goal: four friends can play a five-player game. The host fills empty seats with 
 
 **Bot**: a seat the server plays. It has a name, a look and a role, but no phone, no token and no host powers. _Avoid_: AI, computer, NPC. (Goes into `GLOSSARY.md` with slice 9a.)
 
-## Decisions to confirm
+## Owner decisions this spec follows (21 December 2026)
 
-Each has a recommendation, and the rest of the spec assumes it.
-
-| #   | Question                                                 | Recommendation                                                                                        |
-| --- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 1   | One bot, or difficulty levels?                           | **One bot, no setting.** See the next section                                                         |
-| 2   | A friend opens the link and the table is full, with bots | The newest bot gives up its seat. People always come before bots                                      |
-| 3   | A bot is the Assassin and its Evil ally is a person      | The bot decides alone, after a 20 second pause so the table can still talk. No engine change          |
-| 4   | Turn timer on, and one person is on a quest team of bots | Accept a small leak (see "One known leak")                                                            |
-| 5   | When to build                                            | After Phase 7. Before or after the Phase 8 launch is the owner's call; nothing in the launch needs it |
+| #   | Question                                                 | Answer                                                                                       |
+| --- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 1   | One bot, or difficulty levels?                           | One bot, no setting. The next section says why                                               |
+| 2   | A friend opens the link and the table is full, with bots | The newest bot gives up its seat. People always come before bots                             |
+| 3   | A bot is the Assassin and its Evil ally is a person      | The bot decides alone, after a 20 second pause so the table can still talk. No engine change |
+| 4   | Turn timer on, and one person is on a quest team of bots | Accept the small leak (see "One known leak")                                                 |
+| 5   | When to build                                            | The guide and role tips before launch, bots after Phase 7, then practice                     |
 
 ## One bot or difficulty levels
 
-**Recommendation: ship one competent bot with no difficulty setting.**
+**Decided: one competent bot with no difficulty setting.**
 
 Avalon is a team game with hidden teams, so "hard" has no clear meaning. A stronger bot is as likely to be your ally as your opponent, and you cannot tell which when you choose the setting. This was tested with a throwaway bot on the real engine, with each bot given only its own `projectView` output.
 
@@ -164,7 +162,7 @@ It lists every possible set of Evil seats (at most 210, for 10 players), drops t
 
 With the turn timer on, a quest timeout is public but never names anyone (ADR 0014). Bots never time out. So if one person is on a team of bots and the timer runs out, the table knows that person's card was the automatic Success.
 
-Recommendation: accept it. It takes a timer, a quest team with one person and that person letting the clock run out, and all it shows is their own Success. The alternative, bots that sometimes time out on purpose, slows every game to hide a rare case. If accepted, ADR 0014 gets a line saying so.
+Decided: accept it. It takes a timer, a quest team with one person and that person letting the clock run out, and all it shows is their own Success. The alternative, bots that sometimes time out on purpose, slows every game to hide a rare case. Slice 9c adds a line to ADR 0014 saying so.
 
 ## Screens
 

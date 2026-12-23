@@ -2,13 +2,14 @@ import { expect, test, type Page } from "@playwright/test";
 import { REVEAL_TIMELINE } from "../src/components/table/timelines";
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import {
-  passReveal,
   closePlayers,
   confirmAll,
   currentView,
   holdClock,
   holdSeat,
   openGamePage,
+  passReveal,
+  releaseClock,
   sendRequest,
   STAGE_TIMEOUT,
   startHeldGame,
@@ -95,7 +96,7 @@ for (const viewport of VIEWPORTS) {
       const releasePages = () =>
         Promise.all(
           pages.map(async (page) => {
-            await page.clock.resume();
+            await releaseClock(page);
             await expect(page.locator("[data-vote-reveal]")).toHaveCount(
               0,
               STAGE_TIMEOUT,

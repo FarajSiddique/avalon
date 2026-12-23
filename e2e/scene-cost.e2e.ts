@@ -7,6 +7,7 @@ import {
   holdClock,
   newPlayer,
   onStage,
+  releaseClock,
   STAGE_TIMEOUT,
 } from "./room-helpers";
 import {
@@ -228,7 +229,7 @@ for (const seats of [5, 7, 10]) {
         }
 
         await page.emulateMedia({ reducedMotion: "reduce" });
-        await page.clock.resume();
+        await releaseClock(page);
       }
     };
 

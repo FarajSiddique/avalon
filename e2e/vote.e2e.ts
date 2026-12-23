@@ -6,6 +6,7 @@ import {
   currentView,
   holdClock,
   openGamePage,
+  releaseClock,
   sendRequest,
   STAGE_TIMEOUT,
   startGame,
@@ -384,7 +385,7 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
     before ?? "0",
   );
   await skipper.page.emulateMedia({ reducedMotion: "reduce" });
-  await skipper.page.clock.resume();
+  await releaseClock(skipper.page);
 
   await expect(watchCard).toHaveAttribute("data-motion", "running");
   await expect(watchCard).toContainText("The votes turn over together.");
@@ -394,10 +395,10 @@ test("in full motion, Skip ends one phone's reveal, and a reload lands on its en
     "Rejected 0 to 5.The crown passes to",
   );
   await watcher.page.emulateMedia({ reducedMotion: "reduce" });
-  await watcher.page.clock.resume();
+  await releaseClock(watcher.page);
 
   await expect(reloader.page.locator("[data-vote-reveal]")).toBeVisible();
-  await reloader.page.clock.resume();
+  await releaseClock(reloader.page);
   await reloader.page.reload();
   await expect(
     reloader.page.locator("main[data-step='team_building']"),

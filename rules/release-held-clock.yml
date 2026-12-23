@@ -1,0 +1,10 @@
+id: release-held-clock
+language: TypeScript
+severity: error
+message: Call releaseClock(page) from e2e/room-helpers.ts. After clock.resume() the page still draws on Playwright's fake frames, and the 3D scene starves the next click or screenshot on CI.
+files:
+  - e2e/**/*.ts
+ignores:
+  - e2e/room-helpers.ts
+rule:
+  pattern: $PAGE.clock.resume()

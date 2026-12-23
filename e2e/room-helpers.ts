@@ -10,6 +10,15 @@ import { seatKey } from "../src/client/session";
 import { installRoomSocket } from "./room-socket";
 import { expectSceneBudget } from "./scene-budget";
 
+type Frames = Pick<Window, "requestAnimationFrame" | "cancelAnimationFrame">;
+
+declare global {
+  interface Window {
+    __pwClock?: { builtins: Frames };
+    heldFrames?: Frames;
+  }
+}
+
 export const players = (page: Page) => page.getByTestId("player");
 
 export const field = (page: Page, name: string) =>
@@ -636,7 +645,45 @@ export async function voteTeams(
   return view;
 }
 
+async function drawOnHeldFrames(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    if (window.heldFrames) {
+      Object.assign(window, window.heldFrames);
+    }
+  });
+}
+
+async function drawOnBrowserFrames(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const browser = window.__pwClock?.builtins;
+
+    if (!browser) {
+      throw new Error("releaseClock: this page has no Playwright clock");
+    }
+
+    const held = (window.heldFrames ??= {
+      requestAnimationFrame: window.requestAnimationFrame,
+      cancelAnimationFrame: window.cancelAnimationFrame,
+    });
+
+    window.requestAnimationFrame = (draw) =>
+      browser.requestAnimationFrame(() => draw(performance.now()));
+
+    window.cancelAnimationFrame = (id) => {
+      held.cancelAnimationFrame.call(window, id);
+      browser.cancelAnimationFrame(id);
+    };
+  });
+}
+
+export async function releaseClock(page: Page): Promise<void> {
+  await page.clock.resume();
+  await drawOnBrowserFrames(page);
+}
+
 export async function holdClock(page: Page): Promise<void> {
+  await drawOnHeldFrames(page);
+
   for (let attempt = 0; ; attempt += 1) {
     const now = await page.evaluate(() => Date.now());
 

@@ -16,20 +16,21 @@ import {
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import { ladyTable, openSection } from "./lady-table";
 import {
-  passReveal,
   closePlayers,
   confirmAll,
   createRoom,
   currentView,
+  type HeldPlayer,
   holdClock,
   joinRoom,
   newPlayer,
   onStage,
+  passReveal,
+  releaseClock,
   sendRequest,
+  type SentView,
   STAGE_TIMEOUT,
   startHeldGame,
-  type HeldPlayer,
-  type SentView,
 } from "./room-helpers";
 
 test.afterEach(closePlayers);
@@ -315,7 +316,7 @@ async function releaseView(page: Page): Promise<void> {
     forwarders.get(page)?.(held);
   }
 
-  await page.clock.resume();
+  await releaseClock(page);
 }
 
 async function endingPlayed(page: Page): Promise<void> {
@@ -494,7 +495,7 @@ async function hold(
 ): Promise<void> {
   for (const page of pages) {
     await expect(page.getByRole("timer")).toBeVisible();
-    await page.clock.resume();
+    await releaseClock(page);
   }
 
   const shown = await Promise.all(pages.map(shownSeconds));
@@ -840,7 +841,7 @@ for (const viewport of VIEWPORTS) {
       await pinnedShot(capture, watch, 42, "timer-lead-other");
 
       for (const page of [lead, watch]) {
-        await page.clock.resume();
+        await releaseClock(page);
       }
 
       await act(leader, { type: "propose_team", playerIds: team });
@@ -875,7 +876,7 @@ for (const viewport of VIEWPORTS) {
       }
 
       for (const page of [lead, mate, watch]) {
-        await page.clock.resume();
+        await releaseClock(page);
       }
 
       await act(absent, { type: "vote", vote: "approve" });
@@ -953,7 +954,7 @@ for (const viewport of VIEWPORTS) {
       ).toBeVisible();
       await expect(lead.locator("[data-tally]")).toBeVisible();
       await capture(lead, "timer-notice-vote");
-      await lead.clock.resume();
+      await releaseClock(lead);
 
       game.standIns.quest(await game.turnOn("quest", 0, seat(1)));
       await holdClock(watch);
@@ -980,7 +981,7 @@ for (const viewport of VIEWPORTS) {
           TIMEOUT_WAIT,
         );
       });
-      await watch.clock.resume();
+      await releaseClock(watch);
 
       await phase("team_building");
 

@@ -681,7 +681,10 @@ export async function releaseClock(page: Page): Promise<void> {
   await drawOnBrowserFrames(page);
 }
 
-export async function holdClock(page: Page, leadMs = 3000): Promise<void> {
+export async function holdClock(
+  page: Page,
+  { leadMs = 3000 }: { leadMs?: number } = {},
+): Promise<void> {
   await drawOnHeldFrames(page);
 
   for (let attempt = 0; ; attempt += 1) {

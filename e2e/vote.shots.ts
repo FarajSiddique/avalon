@@ -82,7 +82,7 @@ for (const viewport of VIEWPORTS) {
       const watch = await openGamePage(watcher, code);
       const pages = [watch, lead];
 
-      const holdPages = () => Promise.all(pages.map(holdClock));
+      const holdPages = () => Promise.all(pages.map((page) => holdClock(page)));
 
       const settlePages = async () => {
         for (const page of pages) {

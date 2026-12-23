@@ -303,7 +303,7 @@ function keepView(page: Page): void {
 
 async function pinView(page: Page): Promise<void> {
   keepView(page);
-  await holdClock(page, PAUSE_LEAD_MS);
+  await holdClock(page, { leadMs: PAUSE_LEAD_MS });
 }
 
 async function releaseView(page: Page): Promise<void> {
@@ -452,7 +452,7 @@ async function shownSeconds(page: Page): Promise<number> {
 
 async function pin(page: Page, seconds: number): Promise<void> {
   await expect(page.getByRole("timer")).toBeVisible();
-  await holdClock(page, PAUSE_LEAD_MS);
+  await holdClock(page, { leadMs: PAUSE_LEAD_MS });
   await page.clock.fastForward(250);
   const shown = await shownSeconds(page);
 
@@ -490,7 +490,7 @@ async function hold(
   }
 
   for (const page of pages) {
-    await holdClock(page, PAUSE_LEAD_MS);
+    await holdClock(page, { leadMs: PAUSE_LEAD_MS });
   }
 }
 

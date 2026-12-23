@@ -303,7 +303,7 @@ function keepView(page: Page): void {
 
 async function pinView(page: Page): Promise<void> {
   keepView(page);
-  await pauseSoon(page);
+  await holdClock(page, PAUSE_LEAD_MS);
 }
 
 async function releaseView(page: Page): Promise<void> {
@@ -450,25 +450,9 @@ async function shownSeconds(page: Page): Promise<number> {
   );
 }
 
-async function pauseSoon(page: Page): Promise<void> {
-  for (let attempt = 0; ; attempt += 1) {
-    const now = await page.evaluate(() => Date.now());
-
-    try {
-      await page.clock.pauseAt(now + PAUSE_LEAD_MS);
-
-      return;
-    } catch (error) {
-      if (attempt >= 3 || !String(error).includes("to the past")) {
-        throw error;
-      }
-    }
-  }
-}
-
 async function pin(page: Page, seconds: number): Promise<void> {
   await expect(page.getByRole("timer")).toBeVisible();
-  await pauseSoon(page);
+  await holdClock(page, PAUSE_LEAD_MS);
   await page.clock.fastForward(250);
   const shown = await shownSeconds(page);
 
@@ -506,7 +490,7 @@ async function hold(
   }
 
   for (const page of pages) {
-    await pauseSoon(page);
+    await holdClock(page, PAUSE_LEAD_MS);
   }
 }
 

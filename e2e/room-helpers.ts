@@ -648,7 +648,7 @@ export async function voteTeams(
 async function drawOnHeldFrames(page: Page): Promise<void> {
   await page.evaluate(() => {
     if (window.heldFrames) {
-      Object.assign(window, window.heldFrames);
+      window.requestAnimationFrame = window.heldFrames.requestAnimationFrame;
     }
   });
 }
@@ -681,14 +681,14 @@ export async function releaseClock(page: Page): Promise<void> {
   await drawOnBrowserFrames(page);
 }
 
-export async function holdClock(page: Page): Promise<void> {
+export async function holdClock(page: Page, leadMs = 3000): Promise<void> {
   await drawOnHeldFrames(page);
 
   for (let attempt = 0; ; attempt += 1) {
     const now = await page.evaluate(() => Date.now());
 
     try {
-      await page.clock.pauseAt(now + 3000);
+      await page.clock.pauseAt(now + leadMs);
 
       return;
     } catch (error) {

@@ -1,10 +1,13 @@
 id: release-held-clock
 language: TypeScript
 severity: error
-message: Call releaseClock(page) from e2e/room-helpers.ts. After clock.resume() the page still draws on Playwright's fake frames, and the 3D scene starves the next click or screenshot on CI.
+message: Call holdClock(page) and releaseClock(page) from e2e/room-helpers.ts. After a raw clock.resume() the page still draws on Playwright's fake frames, and the 3D scene starves the next click or screenshot on CI. After a raw clock.pauseAt() a released page keeps drawing.
 files:
   - e2e/**/*.ts
 ignores:
   - e2e/room-helpers.ts
+  - e2e/mock-room.ts
 rule:
-  pattern: $PAGE.clock.resume()
+  any:
+    - pattern: $PAGE.clock.resume()
+    - pattern: $PAGE.clock.pauseAt($$$ARGS)

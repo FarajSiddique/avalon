@@ -3,6 +3,7 @@ import {
   closePlayers,
   holdClock,
   holdSeat,
+  releaseClock,
   STAGE_TIMEOUT,
 } from "./room-helpers";
 import {
@@ -187,7 +188,7 @@ test("a five-player game to three quest results and the assassination", async ({
     "Quest failed.1 Fail card was played.Good 1, Evil 1",
   );
   await evilPage.emulateMedia({ reducedMotion: "reduce" });
-  await evilPage.clock.resume();
+  await releaseClock(evilPage);
 
   await expect(goodCard).toContainText("The cards turn over");
   await expect(goodCard.locator("[data-face='down']")).toHaveCount(3);
@@ -204,7 +205,7 @@ test("a five-player game to three quest results and the assassination", async ({
   await goodPage.clock.fastForward(1000);
   await expect(goodCard).toHaveAttribute("data-motion", "still");
   await goodPage.emulateMedia({ reducedMotion: "reduce" });
-  await goodPage.clock.resume();
+  await releaseClock(goodPage);
 
   await continueFromAll(
     phones.map((phone) => phone.scene),
@@ -227,7 +228,7 @@ test("a five-player game to three quest results and the assassination", async ({
 
   expect(goodLinks, "Wren's phone reconnected, so it shows no reveal").toBe(0);
   await expect(goodCard).toBeVisible();
-  await goodPage.clock.resume();
+  await releaseClock(goodPage);
   await expect(goodCard).toHaveCount(0, STAGE_TIMEOUT);
   const quests = goodPage.locator('[data-section="quests"]');
   const summary = quests.locator("button.sl-disclosure__summary");
@@ -287,7 +288,7 @@ test("a five-player game to three quest results and the assassination", async ({
       await expect(card.locator("[data-outcome]")).toHaveText(
         "Quest succeeded.No Fail cards were played.Good 3, Evil 1",
       );
-      await phone.scene.clock.resume();
+      await releaseClock(phone.scene);
       await continueFrom(phone.scene, "[data-quest-reveal]");
       await expect(
         phone.scene.locator("main[data-step='assassination']"),

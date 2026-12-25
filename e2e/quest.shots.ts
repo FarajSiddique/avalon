@@ -8,6 +8,7 @@ import {
   holdSeat,
   newPlayer,
   onStage,
+  releaseClock,
   STAGE_TIMEOUT,
 } from "./room-helpers";
 
@@ -69,7 +70,7 @@ for (const viewport of VIEWPORTS) {
           storageState: await phone.context.storageState(),
         });
 
-        await phone.scene.clock.resume();
+        await releaseClock(phone.scene);
         await phone.scene.close();
         await page.goto(`/room/${code}`);
         await onStage(page, "table");

@@ -5,7 +5,12 @@ import {
   round,
   type Phone,
 } from "./quest-table";
-import { closePlayers, holdClock, STAGE_TIMEOUT } from "./room-helpers";
+import {
+  closePlayers,
+  holdClock,
+  releaseClock,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
 import { reconnect, socketSwitch } from "./socket-switch";
 
 test.afterEach(closePlayers);
@@ -77,7 +82,7 @@ async function resetFrom(host: Phone, late: Phone): Promise<void> {
 }
 
 async function endsThenLobby(page: Page, seats: number): Promise<void> {
-  await page.clock.resume();
+  await releaseClock(page);
   await expect(page.locator("[data-quest-reveal]")).toHaveCount(
     0,
     STAGE_TIMEOUT,

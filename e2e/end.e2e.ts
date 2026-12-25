@@ -18,6 +18,7 @@ import {
   closePlayers,
   holdClock,
   newPlayer,
+  releaseClock,
   sendRequest,
   STAGE_TIMEOUT,
 } from "./room-helpers";
@@ -389,7 +390,7 @@ test("the assassination, both endings and back to the lobby", async ({
     STAGE_TIMEOUT,
   );
   await expect(watcher.scene.locator("[data-quest-reveal]")).toHaveCount(0);
-  await watcher.scene.clock.resume();
+  await releaseClock(watcher.scene);
 
   for (const phone of phones) {
     const verdict = phone.scene.locator("[data-verdict]");

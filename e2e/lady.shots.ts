@@ -22,6 +22,7 @@ import {
   currentView,
   holdClock,
   openGamePage,
+  releaseClock,
   STAGE_TIMEOUT,
 } from "./room-helpers";
 
@@ -275,7 +276,7 @@ for (const viewport of VIEWPORTS) {
           try {
             await page.mouse.up();
           } finally {
-            await page.clock.resume();
+            await releaseClock(page);
           }
         }
 
@@ -309,8 +310,8 @@ for (const viewport of VIEWPORTS) {
         STAGE_TIMEOUT,
       );
       await both(targetPage, "56-lady-public-line-new-holder");
-      await goodPage.clock.resume();
-      await targetPage.clock.resume();
+      await releaseClock(goodPage);
+      await releaseClock(targetPage);
     });
 
     test("5c a Good answer, the holder away, the record and findings", async ({

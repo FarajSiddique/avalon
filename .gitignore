@@ -25,3 +25,5 @@ npm-debug.log*
 
 /docs/evidence/
 /docs/design/screenshots/
+
+/.claude/settings.local.json

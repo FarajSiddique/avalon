@@ -103,6 +103,7 @@ export interface RoomRequests {
   "lobby:start": { input: null; output: null };
   "game:action": { input: GameAction; output: null };
   "room:reset": { input: null; output: null };
+  "room:end": { input: null; output: null };
 }
 
 export type RoomEvent = keyof RoomRequests;

@@ -18,6 +18,7 @@ import {
   RoomError,
   admitScreen,
   createRoom,
+  endRoomGame,
   findSeat,
   hostUpdate,
   joinRoom,
@@ -809,6 +810,15 @@ describe("saved rooms (upgradeRoom)", () => {
     expect(upgraded).toEqual({ ...state, departed: [] });
   });
 
+  it("loads a room saved before a game could be ended early with nobody named @6g-check-5", () => {
+    const { state } = lobby(["A", "B"]);
+    const { endedEarlyBy: _, ...old } = state;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stands in for what an older deploy stored
+    const upgraded = upgradeRoom(old as RoomState, 0);
+
+    expect(upgraded).toEqual({ ...state, endedEarlyBy: null });
+  });
+
   it("returns a current room as it is", () => {
     const { state } = lobby(["A", "B"]);
 
@@ -1260,6 +1270,121 @@ describe("back to lobby (room:reset)", () => {
     const { t, over } = finished();
 
     expect(errorCode(() => resetRoom(over, t.id("Ansel")))).toBe("NOT_HOST");
+  });
+});
+
+const RUNNING_PHASES = [
+  "role_reveal",
+  "team_building",
+  "team_vote",
+  "quest",
+  "lady",
+  "assassination",
+] as const;
+
+function roomAtPhase(name: (typeof RUNNING_PHASES)[number]) {
+  const { t, state } = admitted();
+  const started = startAs(
+    t,
+    "Wren",
+    setSettings(state, t.id("Wren"), {
+      optionalRoles: ["percival", "morgana"],
+      ladyOfTheLake: true,
+    }),
+  );
+
+  for (let seed = 1; seed < 50; seed += 1) {
+    const rng = seededRng(seed);
+    let room = started;
+
+    while (room.game && room.game.phase.name !== "game_over") {
+      if (room.game.phase.name === name) {
+        return { t, room };
+      }
+
+      const { actor, action } = legalMove(room.game, rng);
+
+      room = applyRoomAction(room, actor, action, NOW);
+    }
+  }
+
+  throw new Error(`no game reached ${name}`);
+}
+
+function readyAll(state: RoomState): RoomState {
+  return state.players
+    .filter((p) => p.id !== state.hostId)
+    .reduce((room, p) => setReady(room, p.id, true), state);
+}
+
+describe("ending a game early (room:end)", () => {
+  it.each(RUNNING_PHASES)(
+    "during %s, takes the same room back to the lobby with every seat not ready @6g-check-1",
+    (name) => {
+      const { t, room } = roomAtPhase(name);
+
+      expect(room.players.some((p) => p.ready)).toBe(true);
+      expect(room.screens).toHaveLength(1);
+      expect(endRoomGame(room, t.id("Wren"))).toEqual({
+        ...room,
+        players: room.players.map((p) => ({ ...p, ready: false })),
+        game: null,
+        endedEarlyBy: t.id("Wren"),
+      });
+    },
+  );
+
+  it.each(RUNNING_PHASES)(
+    "during %s, is refused for a guest (NOT_HOST) @6g-check-2",
+    (name) => {
+      const { t, room } = roomAtPhase(name);
+
+      expect(errorCode(() => endRoomGame(room, t.id("Ansel")))).toBe(
+        "NOT_HOST",
+      );
+    },
+  );
+
+  it("is refused in the lobby and at game over, even for the host (NOT_ALLOWED) @6g-check-3", () => {
+    const { t, lobbyBefore, over } = finished();
+
+    for (const room of [lobbyBefore, over]) {
+      expect(errorCode(() => endRoomGame(room, t.id("Wren")))).toBe(
+        "NOT_ALLOWED",
+      );
+    }
+  });
+
+  it.each(RUNNING_PHASES)(
+    "leaves room:reset refused during %s (NOT_ALLOWED) @6g-check-3",
+    (name) => {
+      const { t, room } = roomAtPhase(name);
+
+      expect(errorCode(() => resetRoom(room, t.id("Wren")))).toBe(
+        "NOT_ALLOWED",
+      );
+    },
+  );
+
+  it("names who ended it until the next Start, and a normal back to lobby names nobody @6g-check-5", () => {
+    const { t, room } = roomAtPhase("team_vote");
+    const ended = endRoomGame(room, t.id("Wren"));
+    const again = startAs(t, "Wren", readyAll(ended));
+
+    expect(ended.endedEarlyBy).toBe(t.id("Wren"));
+    expect(again.endedEarlyBy).toBeNull();
+    expect(resetRoom(playToEnd(again), t.id("Wren")).endedEarlyBy).toBeNull();
+  });
+
+  it("still names a host who has since left, and keeps nothing else about them (issue 268) @6g-check-5", () => {
+    const { t, room } = roomAtPhase("quest");
+    const wren = t.id("Wren");
+    const left = leaveRoom(endRoomGame(room, wren), wren, t.everyone);
+
+    expect(left?.endedEarlyBy).toBe(wren);
+    expect(left?.hostId).toBe(t.id("Ansel"));
+    expect(left?.players.map((p) => p.id)).not.toContain(wren);
+    expect(left?.departed).toEqual([]);
   });
 });
 

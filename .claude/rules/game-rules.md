@@ -60,6 +60,10 @@ lobby (no game state)
   → assassination          the Assassin names Merlin → game_over
 ```
 
+From any phase before `game_over` the host can end the game early (`room:end`):
+the room returns to the lobby, nobody wins and no role is shown (ADR 0017).
+At `game_over` the way back is `room:reset`.
+
 There are no separate "reveal" phases. A finished vote is a
 `ProposalRecord` in `proposals`; a finished quest is an entry in `quests`. Clients
 animate the reveal when those lists grow. The only server timer is the optional
@@ -132,7 +136,7 @@ table.
 - Everything else is a request on the room's WebSocket (`/api/socket/CODE`):
   `room:join`, `room:resume`, `room:watch`, `screen:admit`, `room:leave`,
   `lobby:ready`, `lobby:settings`, `lobby:kick`, `lobby:start`, `game:action`,
-  `room:reset`. Each is
+  `room:reset`, `room:end`. Each is
   `{ id, event, payload }` and is answered by one `{ type: "ack", id, result }`.
 - `game:action` carries a `GameAction`: `confirm_role`, `draft_team`,
   `propose_team`, `vote`, `play_card`, `lady_examine`, `assassinate`.

@@ -29,6 +29,7 @@ function lobby(host: string, viewer: string): LobbyView {
       screenRequests: [],
     },
     startBlockers: [],
+    endedEarlyBy: null,
   };
 }
 

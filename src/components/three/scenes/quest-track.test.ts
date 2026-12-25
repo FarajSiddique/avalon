@@ -6,37 +6,20 @@ import {
   type Object3D,
   Vector3,
 } from "three";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { basicMaterial, isMesh } from "../guards";
 import { Bin } from "../kit";
-import type { Palette } from "../palette";
+import { paletteFrom } from "../palette";
+import { stubCanvasGlobals } from "../test-canvas";
 import type { MoonState, TrackPlay } from "../types";
 import { QuestTrackView } from "./quest-track";
 import { TRACK_TOP } from "./quest-track-layout";
 
-function fakeCanvas() {
-  const ctx = new Proxy(
-    {},
-    {
-      get: (_, key) =>
-        key === "createImageData"
-          ? (w: number, h: number) => ({
-              data: new Uint8ClampedArray(w * h * 4),
-            })
-          : () => undefined,
-      set: () => true,
-    },
-  );
-
-  return { width: 0, height: 0, getContext: () => ctx };
-}
-
 beforeAll(() => {
-  vi.stubGlobal("document", { createElement: fakeCanvas });
+  stubCanvasGlobals();
 });
 
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in palette: every token reads as white
-const palette = new Proxy({}, { get: () => new Color(1, 1, 1) }) as Palette;
+const palette = paletteFrom(() => new Color(1, 1, 1));
 
 function track(states: ReadonlyArray<MoonState>, rejections = 0): TrackPlay {
   return {

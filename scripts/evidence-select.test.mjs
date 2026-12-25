@@ -123,6 +123,12 @@ describe("selectGroups", () => {
     ).toEqual([]);
   });
 
+  test("the canvas fixture used only by unit tests runs nothing", () => {
+    expect(
+      selectGroups(["src/components/three/test-canvas.ts"]).groups,
+    ).toEqual([]);
+  });
+
   test("the table's stylesheet runs every game group, the ten-seat and long-name groups and the timer groups", () => {
     expect(
       selectGroups(["src/components/table/table-stage.css"]).groups,

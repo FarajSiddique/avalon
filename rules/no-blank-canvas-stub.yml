@@ -1,0 +1,12 @@
+id: no-blank-canvas-stub
+language: TypeScript
+severity: error
+message: Stub a canvas with stubCanvasGlobals from @/components/three/test-canvas.
+files:
+  - src/components/three/**/*.ts
+ignores:
+  - src/components/three/test-canvas.ts
+rule:
+  any:
+    - pattern: 'key === "createImageData"'
+    - pattern: "new Proxy(this, { get: () => () => undefined })"

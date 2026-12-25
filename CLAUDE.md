@@ -5,22 +5,9 @@ Hidden loyalty, Good vs Evil across five quests. Players are mostly remote, on a
 voice or video call, each on their own device (often a phone), so the app is mobile
 first. Medieval, night-time look.
 
-The full design is in `docs/architecture.md`. Read it before changing structure.
-
-## Stack
-
-| Layer      | Technology                                                                 |
-| ---------- | -------------------------------------------------------------------------- |
-| App        | One TanStack Start app: React 19, TypeScript strict, Vite                  |
-| Styling    | Tailwind CSS v4 and Starlit Vale's tokens on `:root` (`src/styles/`)       |
-| Hosting    | One Cloudflare Worker (`src/server.ts`, `wrangler.jsonc`)                  |
-| Real-time  | Plain WebSockets to one Durable Object per room (`src/server/room`)        |
-| Game logic | A plain typed reducer in `src/server/game` (no XState)                     |
-| State      | In each room's Durable Object storage. No other database                   |
-| Client     | Zustand vanilla stores read with `useSyncExternalStore`. No TanStack Query |
-| Validation | zod, in `src/shared/schemas.ts`                                            |
-| Lint       | oxlint with `@cloudflare/oxlint-config`, type-aware (`oxlint.config.ts`)   |
-| Tests      | Vitest (pure logic), Playwright (browser flows on the built Worker), Bruno |
+The stack, the folder layout and the reasons behind them are in
+`docs/architecture.md`. Read it before changing structure, and before adding a
+library: XState, TanStack Query, shadcn/ui and a second database were each ruled out.
 
 TanStack Start reached 1.0 in October 2026 and Cloudflare's tooling moves fast.
 Both are newer than most training data: check the current docs (Context7 or the
@@ -56,27 +43,6 @@ typechecks. Never edit it by hand: after adding, moving or removing a route, run
 Agents never run `pnpm run deploy`, `wrangler deploy` or `wrangler preview` by
 hand. A merge to `main` deploys, and every pull request gets a preview, through
 the GitHub workflows (see Deployment in `docs/architecture.md`).
-
-## Layout
-
-```
-wrangler.jsonc     The Worker and its ROOM Durable Object binding
-src/server.ts      Worker entry: /api/socket/CODE goes to the room object, the rest to TanStack Start
-src/routes/        File-based routes. _app/ (layout for / and /room/$code), /api/health
-src/components/    ui, art, three, stage (browser-only scene), then one folder per screen area (landing, room, ...)
-src/styles/        app.css (entry), tokens.css, fonts.css, components.css (sl-*), motion.css
-src/functions/     Server functions (createRoom)
-src/shared/        Types, constants, protocol, validators. Imported by both sides
-src/server/        Room object, room rules, view projection, game engine. Worker only
-src/client/        Browser helpers: connection, seat token, room store hook, hold-to-reveal, sound
-e2e/               Playwright: *.e2e.ts behaviour, *.shots.ts screenshots
-scripts/           contrast.mjs, restart-check.mjs
-bruno/             Bruno collection
-docs/              architecture.md, design-system.md, plans
-```
-
-In `src/routes`, files and folders that start with `-` are not routes (components,
-styles). A folder's layout is its `route.tsx`.
 
 ## Rules that must not be broken
 
@@ -115,25 +81,18 @@ its memory. In `src/server/room/room-object.ts`:
 Zustand store), do element set-up in a ref callback that returns a clean-up, and
 react to the user in event handlers. See "Effects" in `docs/architecture.md`.
 
-**Import boundaries** (enforced by oxlint):
-
-- Browser code (`src/routes` except `src/routes/api`, `src/components`,
-  `src/client`) must not import `src/server` or `cloudflare:*`. It reaches the server
-  only through the room WebSocket (`src/client/connection.ts`) and server functions
-  (`src/functions`).
-- `src/shared` imports only other `src/shared` files, plus zod in `schemas.ts`.
-  Keep `protocol.ts` free of runtime dependencies so zod stays out of the browser.
+**Import boundaries** are enforced by oxlint, except one: keep
+`src/shared/protocol.ts` free of runtime dependencies, so zod stays out of the
+browser. See "Import rules" in `docs/architecture.md`.
 
 ## Conventions
 
 Folders, names, exports, tests and pull requests: `.claude/rules/code-standards.md`.
+Colours, fonts, touch targets, contrast and hiding secret information on screen:
+`.claude/rules/design-system.md`.
 Run `pnpm check` before pushing; a pre-commit hook checks format and lint on
 staged files.
 
-- TypeScript strict, no `any`. Prettier on every file you touch (`pnpm format`).
-- Blank lines between statements come from oxlint, not Prettier (Prettier keeps
-  them but never adds them): before `return`, after `const`/`let` groups, and
-  around multi-line blocks. `pnpm lint:fix` adds them.
 - **No comments** (oxlint plus `pnpm comments:check`). Say it in code: names,
   types, tests. A non-obvious decision goes in `docs/adr/`, a known hack in a
   GitHub issue. Only tool directives stay, and an `oxlint-disable-next-line`
@@ -147,19 +106,9 @@ staged files.
   (state plus recent history). To check state, run `pnpm dev`, then
   `pnpm stores /some/path` (add `--history` for every change), or read the
   registry from Playwright with `page.evaluate`. Production builds list nothing.
-- Colours, fonts and radii come from the tokens in `src/styles/tokens.css` (`bg-canvas`,
-  `text-ink`, `border-line`, `font-display`, ...). No raw colour values in
-  components.
 - Links use the router's typed `Link` (`to="/room/$code"` with `params`).
 - Forms read their fields at submit time and keep submit buttons disabled until
   `useHydrated()` is true, so input typed before the page is interactive is not lost.
-- Secret information on screen uses `useHoldToReveal` (hidden until pressed).
-  One exception (ADR 0002): the Evil players a player genuinely knows stay
-  marked in red on their own table tags and team-pick list.
-- Never signal meaning with colour alone: Good and Evil, Approve and Reject,
-  Success and Fail each need a shape or icon and a text label.
-- Touch targets are at least 44 by 44 px. Check layouts at 390px and 1440px.
-- Fonts are self-hosted with Fontsource packages. No font CDN.
 - In browser tests, the address changes before the new screen is drawn. Wait for an
   element of the new screen, not for the URL.
 

@@ -14,9 +14,8 @@ Rules marked (oxlint) fail `pnpm lint`. The rest are checked in review.
   `src/components/<area>/` is `ui` (primitives), `art` (large drawings,
   browser-only), `three` (the three.js Star Table scene, loaded on demand in
   the browser only), `stage` (the shared stage that hosts it), then one
-  folder per screen area (`landing`, `room`, and later `lobby`, `role`,
-  `table`). `src/client` is browser-only code that draws
-  nothing. `src/server/room` and `src/server/game` run only in the Worker.
+  folder per screen area (`landing`, `lobby`, `table`, ...). `src/client` is
+  browser-only code that draws nothing. `src/server/room` and `src/server/game` run only in the Worker.
   `src/shared` is pure. `src/functions` holds server functions. `src/styles`
   holds `app.css` (the entry), `fonts.css`, `tokens.css`, `components.css`
   and `motion.css`.

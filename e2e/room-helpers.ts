@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import { z } from "zod";
 import { seatKey } from "../src/client/session";
+import { drawFrames } from "./frames";
 import { installRoomSocket } from "./room-socket";
 import { expectSceneBudget } from "./scene-budget";
 
@@ -657,10 +658,5 @@ export async function resize(
   viewport: { width: number; height: number },
 ): Promise<void> {
   await page.setViewportSize(viewport);
-  await page.evaluate(
-    () =>
-      new Promise<void>((drawn) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => drawn()));
-      }),
-  );
+  await drawFrames(page, 2);
 }

@@ -7,6 +7,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
+import { holdFrames } from "./frames";
 import { pickLook } from "./look-helpers";
 import { SCENE_SETTINGS_KEY } from "../src/client/storage-keys";
 import {
@@ -73,36 +74,12 @@ async function stillCanvas(canvas: Locator): Promise<Buffer> {
   return last;
 }
 
-async function holdOnScreen(page: Page, millis: number): Promise<void> {
-  await page.evaluate(
-    (hold) =>
-      new Promise<void>((done) => {
-        let start: number | null = null;
-        let drawn = 0;
-
-        const tick = (now: number) => {
-          start ??= now;
-          drawn += 1;
-
-          if (drawn >= 2 && now - start >= hold) {
-            done();
-          } else {
-            requestAnimationFrame(tick);
-          }
-        };
-
-        requestAnimationFrame(tick);
-      }),
-    millis,
-  );
-}
-
 async function resize(
   page: Page,
   viewport: { width: number; height: number },
 ): Promise<void> {
   await page.setViewportSize(viewport);
-  await holdOnScreen(page, 0);
+  await holdFrames(page, 0);
 }
 
 async function keepVideo(page: Page): Promise<void> {
@@ -528,7 +505,7 @@ for (const viewport of VIEWPORTS) {
                 "portrait",
               );
               await settled(host);
-              await holdOnScreen(host, SWAY_HOLD);
+              await holdFrames(host, SWAY_HOLD);
               await capture(host, `203-sway-${sway}-portrait`);
               await picker(host).getByRole("button", { name: "Done" }).click();
               await expect(picker(host)).toHaveCount(0);
@@ -541,7 +518,7 @@ for (const viewport of VIEWPORTS) {
 
         for (const sway of [2, 1]) {
           await swaying(page, sway, "table");
-          await holdOnScreen(page, SWAY_HOLD);
+          await holdFrames(page, SWAY_HOLD);
           await capture(page, `203-sway-${sway}-table`);
         }
 

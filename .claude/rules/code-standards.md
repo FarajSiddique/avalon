@@ -34,7 +34,8 @@ Rules marked (oxlint) fail `pnpm lint`. The rest are checked in review.
   `closePlayers` in `afterEach` (oxlint: `browser.newContext` is an error in
   `e2e/*.e2e.ts`). Move a held clock with `clock.fastForward`, never
   `clock.runFor`, which draws every frame (oxlint: `e2e/no-clock-run-for`).
-  Wait for the ack, frame, observer read or element. A promise that only
+  Wait for the ack, the frame (`drawFrames` or `holdFrames` from `e2e/frames.ts`;
+  ast-grep: `no-inlined-frame-wait`), the observer read or the element. A promise that only
   resolves on a timer fails lint (oxlint: `e2e/no-timer-promise`);
   `page.waitForTimeout` is the same guess but is not linted yet, so add none.
 - **Spec checks have tests.** A phase spec in `docs/plans` (`# Phase 5c spec: ...`)

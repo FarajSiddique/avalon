@@ -9,6 +9,7 @@ import {
 } from "@playwright/test";
 import { z } from "zod";
 import type { RoomView } from "../src/shared/views";
+import { drawFrames } from "./frames";
 import { capturer, frameCapturer, VIEWPORTS } from "./game-capture";
 import {
   continueFrom,
@@ -134,42 +135,11 @@ async function over(page: Page, reason: string): Promise<void> {
 
   await expect(verdict).toHaveAttribute("data-reason", reason, STAGE_TIMEOUT);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.evaluate(
-    () =>
-      new Promise<void>((done) => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            done();
-          });
-        });
-      }),
-  );
+  await drawFrames(page, 2);
   await expect(verdict).toHaveAttribute("data-motion", "still", STAGE_TIMEOUT);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(page.locator("[data-roles] [data-side]")).toHaveCount(2);
   await expect(page.locator("[data-tag] [data-role]")).toHaveCount(5);
-}
-
-async function drawFrames(page: Page, count: number): Promise<void> {
-  await page.evaluate(
-    (frames) =>
-      new Promise<void>((done) => {
-        let drawn = 0;
-
-        const tick = () => {
-          drawn += 1;
-
-          if (drawn >= frames) {
-            done();
-          } else {
-            requestAnimationFrame(tick);
-          }
-        };
-
-        requestAnimationFrame(tick);
-      }),
-    count,
-  );
 }
 
 async function endTable(browser: Browser, viewport: Viewport) {
@@ -868,24 +838,7 @@ async function filmEnding(
   await expect(
     round(page).getByRole("button", { name: "Back to lobby" }),
   ).toBeVisible({ timeout: 30_000 });
-  await page.evaluate(
-    () =>
-      new Promise<void>((done) => {
-        let drawn = 0;
-
-        const tick = () => {
-          drawn += 1;
-
-          if (drawn >= 90) {
-            done();
-          } else {
-            requestAnimationFrame(tick);
-          }
-        };
-
-        requestAnimationFrame(tick);
-      }),
-  );
+  await drawFrames(page, 90);
 
   const video = page.video();
 

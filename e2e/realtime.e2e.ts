@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
 import { seatKey } from "../src/client/session";
+import { drawFrames } from "./frames";
 import { holdJoinAnswer } from "./hold-join";
 import {
   closePlayers,
@@ -232,15 +233,6 @@ test("a guest readies up, and the host cannot", async ({ browser }) => {
   ]);
 });
 
-function drawn(page: Page) {
-  return page.evaluate(
-    () =>
-      new Promise<void>((done) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => done()));
-      }),
-  );
-}
-
 test("a joining player is shown the lobby only once their seat is saved", async ({
   browser,
 }) => {
@@ -255,7 +247,7 @@ test("a joining player is shown the lobby only once their seat is saved", async 
   await guest.getByRole("button", { name: "Join room" }).click();
   await expect(players(host)).toHaveCount(2);
   await held.stateSent;
-  await drawn(guest);
+  await drawFrames(guest, 2);
 
   expect(await players(guest).count()).toBe(0);
   expect(await storedSeat(guest, code)).toBeNull();

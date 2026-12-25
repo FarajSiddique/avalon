@@ -41,6 +41,12 @@ const PHONE = {
   reducedMotion: "reduce",
 } as const;
 
+function phoneOrDesk(width: 390 | 1440) {
+  return width === 390
+    ? PHONE
+    : ({ viewport: { width, height: 900 }, reducedMotion: "reduce" } as const);
+}
+
 const ENDING_MS = ENDING_OPENING.strike + ENDING_BRANCH.end;
 
 function onScreen(view: GameView): GameView {
@@ -276,29 +282,6 @@ test.describe("controller 390", { tag: "@6f-controller" }, () => {
     await shot(other.page, "assassination-others");
   });
 
-  for (const host of [true, false]) {
-    test(`game over, ${host ? "host" : "not the host"}`, async ({
-      browser,
-    }) => {
-      const { page } = await newPlayer(browser, PHONE);
-      const room = await mockedRoom(page, onScreen(assassinationView(host)), {
-        clock: "frozen",
-        scene: false,
-      });
-
-      room.send(onScreen(endingView("miss", host)));
-      await expect(page.getByTestId("controller")).toHaveAttribute(
-        "data-holding",
-        "ending",
-      );
-      await page.clock.fastForward(ENDING_MS);
-      await expect(page.locator("[data-result-line='good']")).toHaveText(
-        "Good wins",
-      );
-      await shot(page, host ? "game-over-host" : "game-over-others");
-    });
-  }
-
   test("the table-here switch, on the table", async ({ browser }) => {
     const { page } = await newPlayer(browser, PHONE);
 
@@ -354,14 +337,37 @@ test.describe("controller round 390", { tag: "@6f-controller" }, () => {
 });
 
 for (const width of [390, 1440] as const) {
+  test.describe(`controller over ${width}`, { tag: "@6f-controller" }, () => {
+    for (const host of [true, false]) {
+      test(`game over, ${host ? "host" : "not the host"}`, async ({
+        browser,
+      }) => {
+        const { page } = await newPlayer(browser, phoneOrDesk(width));
+        const room = await mockedRoom(page, onScreen(assassinationView(host)), {
+          clock: "frozen",
+          scene: false,
+        });
+
+        room.send(onScreen(endingView("miss", host)));
+        await expect(page.getByTestId("controller")).toHaveAttribute(
+          "data-holding",
+          "ending",
+        );
+        await page.clock.fastForward(ENDING_MS);
+        await expect(page.locator("[data-result-line='good']")).toHaveText(
+          "Good wins",
+        );
+        await expect(
+          page.getByRole("button", { name: "Leave room" }),
+        ).toBeVisible();
+        await shot(page, host ? "game-over-host" : "game-over-others", width);
+      });
+    }
+  });
+
   test.describe(`controller attach ${width}`, { tag: "@6f-controller" }, () => {
     test("result stays", async ({ browser }) => {
-      const { page } = await newPlayer(
-        browser,
-        width === 390
-          ? PHONE
-          : { viewport: { width, height: 900 }, reducedMotion: "reduce" },
-      );
+      const { page } = await newPlayer(browser, phoneOrDesk(width));
       const room = await mockedRoom(page, tableViews.vote, {
         clock: true,
         scene: false,

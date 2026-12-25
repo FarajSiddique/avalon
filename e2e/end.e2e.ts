@@ -683,6 +683,35 @@ for (const [way, skip] of Object.entries(SKIPS)) {
   });
 }
 
+test("Escape closes an open Sound panel first and skips the ending on the next press", async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser, {
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "no-preference",
+  });
+
+  await startEnding(page, "miss", true);
+
+  const shell = round(page);
+  const skipButton = shell.getByRole("button", { name: "Skip" });
+  const sound = page.getByRole("button", { name: "Sound", exact: true });
+
+  await expect(skipButton).toBeVisible(STAGE_TIMEOUT);
+  await sound.focus();
+  await page.keyboard.press("Enter");
+  await expect(sound).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(sound).toHaveAttribute("aria-expanded", "false");
+  await expect(sound).toBeFocused();
+  await expect(skipButton).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    shell.getByRole("button", { name: "Back to lobby" }),
+  ).toBeVisible();
+  await expect(skipButton).toHaveCount(0);
+});
+
 test("a phone still playing finishes its ending before it flies to the lobby", async ({
   browser,
 }) => {

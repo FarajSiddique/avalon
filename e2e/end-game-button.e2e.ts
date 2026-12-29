@@ -1,4 +1,10 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import {
   lobbyAfter,
   roleViews,
@@ -23,7 +29,7 @@ import {
   onScreen,
   tenSeats,
 } from "./end-game-views";
-import { openSection } from "./lady-table";
+import { endRow, menu, menuButton, openMenu } from "./game-menu";
 import { mockedRoom } from "./mock-room";
 import {
   closePlayers,
@@ -44,8 +50,6 @@ const DESK = { width: 1440, height: 900 };
 const NAMES = ["Wren", "Ansel", "Bram", "Cora", "Dov"];
 const ENDING_MS = ENDING_OPENING.strike + ENDING_BRANCH.end;
 
-const endButton = (page: Page) =>
-  page.locator("main").getByRole("button", { name: "End game" });
 const sheet = (page: Page) =>
   page.getByRole("dialog", { name: "End this game?" });
 const keepPlaying = (page: Page) =>
@@ -63,7 +67,9 @@ async function phone(browser: Browser, viewport = PHONE): Promise<Page> {
 }
 
 async function openConfirm(page: Page): Promise<void> {
-  await endButton(page).click();
+  await openMenu(page);
+  await endRow(page).click();
+  await expect(menu(page)).toHaveCount(0);
   await expect(sheet(page)).toBeVisible();
   await expect(keepPlaying(page)).toBeFocused();
 }
@@ -75,129 +81,138 @@ const SURFACES: ReadonlyArray<{ name: string; view: GameView }> = [
   { name: "controller role reveal", view: onScreen(roleViews.merlin) },
 ];
 
+async function expectTarget(target: Locator): Promise<void> {
+  await expect(target).toBeInViewport({ ratio: 1 });
+  const box = await target.boundingBox();
+
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+}
+
 for (const { name, view } of SURFACES) {
   test(
-    `the host has a 44px End game button on the ${name} and a guest has none`,
-    { tag: "@6g-check-9" },
+    `on the ${name} End game is only in the host's menu, and a guest's menu names the host instead`,
+    { tag: ["@6g-check-9", "@6g-check-10"] },
     async ({ browser }) => {
       const page = await phone(browser);
       const room = await mockedRoom(page, view);
 
       for (const viewport of [PHONE, DESK]) {
         await page.setViewportSize(viewport);
-        await endButton(page).scrollIntoViewIfNeeded();
-        await expect(endButton(page)).toBeInViewport({ ratio: 1 });
-        const box = await endButton(page).boundingBox();
-
-        expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
-        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+        await expectTarget(menuButton(page));
+        await expect(page.getByText("End game", { exact: true })).toHaveCount(
+          0,
+        );
+        await openMenu(page);
+        await expectTarget(endRow(page));
+        await page.keyboard.press("Escape");
+        await expect(menu(page)).toHaveCount(0);
+        await expect(menuButton(page)).toBeFocused();
       }
 
       room.send(asGuest(view));
 
       for (const viewport of [PHONE, DESK]) {
         await page.setViewportSize(viewport);
-        await expect(endButton(page)).toHaveCount(0);
+        await openMenu(page);
+        await expect(
+          menu(page).getByText("Only the host, Wren, can end the game."),
+        ).toBeInViewport({ ratio: 1 });
+        await expect(endRow(page)).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(menu(page)).toHaveCount(0);
       }
     },
-  );
-}
-
-async function edgeShade(page: Page): Promise<number> {
-  const box = await page.locator(".sl-scroll-edge").boundingBox();
-
-  if (!box) {
-    throw new Error("No scroll area");
-  }
-
-  const image = await page.screenshot({
-    clip: { x: box.x + 4, y: box.y + box.height - 40, width: 4, height: 40 },
-  });
-
-  return page.evaluate(
-    async (source) => {
-      const picture = new Image();
-
-      picture.src = source;
-      await picture.decode();
-      const canvas = document.createElement("canvas");
-
-      canvas.width = picture.width;
-      canvas.height = picture.height;
-      const context = canvas.getContext("2d");
-
-      if (!context) {
-        throw new Error("No canvas");
-      }
-
-      context.drawImage(picture, 0, 0);
-      const light = (y: number) =>
-        [...context.getImageData(1, y, 1, 1).data]
-          .slice(0, 3)
-          .reduce((sum, part) => sum + part, 0);
-
-      return light(4) - light(picture.height - 2);
-    },
-    `data:image/png;base64,${image.toString("base64")}`,
   );
 }
 
 test(
-  "the list's bottom edge is shaded until the scroll reaches End game",
+  "the menu closes on its button, a press outside and Escape",
   { tag: "@6g-check-10" },
   async ({ browser }) => {
     const page = await phone(browser);
 
     await mockedRoom(page, tableViews.propose);
-    await expect(page.locator("[data-panel-fold='open']")).toBeVisible();
-    await openSection(page, /^Quests/);
-    await expect(endButton(page)).not.toBeInViewport();
-    await expect.poll(() => edgeShade(page)).toBeGreaterThan(12);
 
-    await page.locator(".sl-scroll-edge").hover();
-    await page.mouse.wheel(0, 4000);
-    await expect(endButton(page)).toBeInViewport({ ratio: 1 });
-    await expect.poll(() => edgeShade(page)).toBeLessThan(4);
-
-    await page.locator(".sl-scroll-edge").evaluate((list) => {
-      list.scrollTop = 0;
-    });
-    await expect(endButton(page)).not.toBeInViewport();
-    await page.getByRole("button", { name: /^Quests/ }).click();
-    await page.locator("[data-panel-fold]").click();
-    await expect(page.locator("[data-panel-fold='folded']")).toBeVisible();
-    await expect(endButton(page)).toBeInViewport({ ratio: 1 });
-
-    await page.setViewportSize(DESK);
-    await page.locator(".sl-scroll-edge").evaluate((list) => {
-      list.scrollTop = 0;
-    });
-    await expect(endButton(page)).toBeInViewport({ ratio: 1 });
-  },
-);
-
-test(
-  "a ten-seat leader on a short desktop sees End game and can still reach every pick",
-  { tag: "@6g-check-10" },
-  async ({ browser }) => {
-    const page = await phone(browser, { width: 1440, height: 768 });
-
-    await mockedRoom(page, tenSeats(tableViews.propose));
-    const picks = page.locator("[data-step-panel] button.sl-team-row");
-
-    await expect(picks).toHaveCount(10);
-
-    for (const height of [900, 768, 640]) {
-      await page.setViewportSize({ width: 1440, height });
-      await expect(endButton(page)).toBeInViewport({ ratio: 1 });
-      await picks.last().scrollIntoViewIfNeeded();
-      await expect(picks.last()).toBeInViewport({ ratio: 1 });
-      await expect(endButton(page)).toBeInViewport({ ratio: 1 });
+    for (const leave of [
+      () => menu(page).getByRole("button", { name: "Close menu" }).click(),
+      () => page.mouse.click(195, 60),
+      () => page.keyboard.press("Escape"),
+    ]) {
+      await openMenu(page);
+      await leave();
+      await expect(menu(page)).toHaveCount(0);
+      await expect(menuButton(page)).toBeFocused();
     }
-
-    await openConfirm(page);
   },
 );
+
+test("the menu sets the sound on a table, and a controller's menu has no sound but has the table switch", async ({
+  browser,
+}) => {
+  const page = await phone(browser);
+  const room = await mockedRoom(page, tableViews.propose);
+  const soundSwitch = menu(page).getByRole("switch", { name: "Sound" });
+  const tableHere = menu(page).getByRole("switch", {
+    name: "Show the table here",
+  });
+
+  await expect(page.locator(".sl-soundtoggle")).toBeHidden();
+  await openMenu(page);
+  await expect(tableHere).toHaveCount(0);
+  await expect(soundSwitch).toHaveAttribute("aria-checked", "false");
+  await soundSwitch.click();
+  await expect(soundSwitch).toHaveAttribute("aria-checked", "true");
+  await menu(page).getByRole("slider", { name: "Volume" }).fill("35");
+  await expect(menu(page).getByText("35%")).toBeVisible();
+
+  room.send(onScreen(tableViews.propose));
+  await expect(page.getByTestId("controller")).toBeVisible();
+  await expect(menu(page)).toBeVisible();
+  await expect(soundSwitch).toHaveCount(0);
+  await tableHere.click();
+  await expect(page.getByTestId("controller")).toHaveCount(0);
+  await expect(tableHere).toHaveAttribute("aria-checked", "true");
+  await expect(soundSwitch).toHaveCount(1);
+});
+
+test("the menu copies the room link", async ({ browser }) => {
+  const { context, page } = await newPlayer(browser, {
+    viewport: DESK,
+    deviceScaleFactor: 1,
+  });
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await mockedRoom(page, tableViews.propose);
+  await openMenu(page);
+  await menu(page).getByRole("button", { name: "Copy link" }).click();
+  await expect(
+    menu(page).getByRole("button", { name: "Copied" }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    page.url(),
+  );
+});
+
+test("a ten-seat leader on a short desktop can reach every pick and still sees the quests", async ({
+  browser,
+}) => {
+  const page = await phone(browser, { width: 1440, height: 768 });
+
+  await mockedRoom(page, tenSeats(tableViews.propose));
+  const picks = page.locator("[data-step-panel] button.sl-team-row");
+
+  await expect(picks).toHaveCount(10);
+
+  for (const height of [900, 768, 640]) {
+    await page.setViewportSize({ width: 1440, height });
+    await picks.last().scrollIntoViewIfNeeded();
+    await expect(picks.last()).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: /^Quests/ })).toBeInViewport({
+      ratio: 1,
+    });
+  }
+});
 
 test(
   "the confirm has the agreed words, and three ways out that send nothing",
@@ -223,7 +238,7 @@ test(
       ]);
       await leave();
       await expect(sheet(page)).toHaveCount(0);
-      await expect(endButton(page)).toBeFocused();
+      await expect(menuButton(page)).toBeFocused();
     }
 
     expect(ends(room.requests())).toEqual([]);
@@ -304,8 +319,9 @@ test(
 
     room.send(newHost(tableViews.vote));
     await expect(sheet(page)).toHaveCount(0);
-    await expect(endButton(page)).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
+    await openMenu(page);
+    await expect(endRow(page)).toHaveCount(0);
     expect(ends(room.requests())).toEqual([]);
   },
 );
@@ -328,8 +344,9 @@ test(
       STAGE_TIMEOUT,
     );
     await expect(sheet(page)).toHaveCount(0);
-    await expect(endButton(page)).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
+    await openMenu(page);
+    await expect(endRow(page)).toHaveCount(0);
   },
 );
 
@@ -345,7 +362,6 @@ test(
     await expect(page.locator("[data-vote-reveal]")).toBeAttached();
     await page.clock.fastForward(REVEAL_TIMELINE.end);
     await expect(sheet(page)).toBeVisible();
-    await expect(page.locator("[data-end-game]")).toHaveCount(1);
 
     for (let i = 0; i < 40 && (await sheet(page).count()) > 0; i += 1) {
       await expect(page.locator("[data-verdict]")).toHaveCount(0);
@@ -354,8 +370,33 @@ test(
 
     await expect(sheet(page)).toHaveCount(0);
     await expect(page.locator("[data-vote-reveal]")).toHaveCount(0);
-    await expect(endButton(page)).toHaveCount(0);
     await expect(page.locator("main[data-step='game_over']")).toBeVisible();
+    await openMenu(page);
+    await expect(endRow(page)).toHaveCount(0);
+  },
+);
+
+test(
+  "when the last vote ends the game, an open menu keeps End game until the ending shows",
+  { tag: "@6g-check-15" },
+  async ({ browser }) => {
+    const page = await phone(browser);
+    const room = await mockedRoom(page, beforeLastVote, { clock: "frozen" });
+
+    await openMenu(page);
+    room.send(lastVoteEnds);
+    await expect(page.locator("[data-vote-reveal]")).toBeAttached();
+    await page.clock.fastForward(REVEAL_TIMELINE.end);
+    await expect(endRow(page)).toBeVisible();
+
+    for (let i = 0; i < 40 && (await endRow(page).count()) > 0; i += 1) {
+      await expect(page.locator("[data-verdict]")).toHaveCount(0);
+      await page.clock.fastForward(500);
+    }
+
+    await expect(endRow(page)).toHaveCount(0);
+    await expect(menu(page)).toBeVisible();
+    await expect(page.locator("main[data-step='game_over']")).toBeAttached();
   },
 );
 
@@ -375,13 +416,13 @@ test(
     await expect(controller).toHaveAttribute("data-holding", /./);
     await page.clock.fastForward(BIG_SCREEN_REVEAL.vote - 500);
     await expect(sheet(page)).toBeVisible();
-    await expect(page.locator("[data-end-game]")).toHaveCount(1);
     await expect(page.locator("[data-result-line]")).toHaveCount(0);
 
     await page.clock.fastForward(500 + ENDING_MS);
     await expect(page.locator("[data-result-line='evil']")).toBeVisible();
     await expect(sheet(page)).toHaveCount(0);
-    await expect(endButton(page)).toHaveCount(0);
+    await openMenu(page);
+    await expect(endRow(page)).toHaveCount(0);
   },
 );
 
@@ -407,7 +448,6 @@ test(
     await expect(guest.getByRole("heading", { name: "Your role" })).toBeVisible(
       STAGE_TIMEOUT,
     );
-    await expect(endButton(guest)).toHaveCount(0);
     await openConfirm(host);
     await confirmEnd(host).click();
 
@@ -522,7 +562,9 @@ test(
     await table.confirm(seats);
     await expectStep(screen, "team_building");
     await expect(anyEnd).toHaveCount(0);
-    await expect(endButton(guest)).toHaveCount(0);
+    await expect(menuButton(screen)).toHaveCount(0);
+    await openMenu(guest);
+    await expect(endRow(guest)).toHaveCount(0);
 
     await openConfirm(host);
     await confirmEnd(host).click();
@@ -585,7 +627,6 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
 
       await keepPlaying(page).click();
       room.send(asGuest(tableViews.propose));
-      await expect(endButton(page)).toHaveCount(0);
       room.send(endedForGuest);
       await expect(notice(page)).toBeVisible();
       await expect

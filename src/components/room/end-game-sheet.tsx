@@ -2,7 +2,7 @@ import { useCallback, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { EndOutcome } from "@/client/early-end";
 import { IconCross, IconDoor } from "@/components/ui/icons";
-import { focusAfterEndGame } from "./end-game-focus";
+import { focusAfterMenu } from "./game-menu-focus";
 
 type Step = "asking" | "sending" | "failed";
 
@@ -30,7 +30,7 @@ export function EndGameSheet({
 
     return () => {
       dialog.close();
-      queueMicrotask(focusAfterEndGame);
+      queueMicrotask(focusAfterMenu);
     };
   }, []);
 

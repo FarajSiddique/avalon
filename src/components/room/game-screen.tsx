@@ -15,7 +15,6 @@ export function GameScreen({
   error,
   reveal,
   onward,
-  onEndGame,
 }: {
   view: GameView;
   link: number;
@@ -23,7 +22,6 @@ export function GameScreen({
   error: ProtocolError | null;
   reveal: Reveal | null;
   onward?: () => void;
-  onEndGame?: () => void;
 }) {
   const { phase } = view;
   const finalLead = useFinalLead(view);
@@ -37,13 +35,7 @@ export function GameScreen({
   switch (phase.name) {
     case "role_reveal":
       return (
-        <RoleScreen
-          view={view}
-          phase={phase}
-          client={client}
-          link={link}
-          onEndGame={onEndGame}
-        />
+        <RoleScreen view={view} phase={phase} client={client} link={link} />
       );
     case "team_building":
     case "team_vote":
@@ -55,7 +47,6 @@ export function GameScreen({
           client={client}
           reveal={reveal?.kind === "ending" ? null : reveal}
           link={link}
-          onEndGame={onEndGame}
         />
       );
     case "lady":
@@ -71,7 +62,6 @@ export function GameScreen({
           finalLead={finalLead}
           onward={onward}
           link={link}
-          onEndGame={onEndGame}
         />
       );
   }

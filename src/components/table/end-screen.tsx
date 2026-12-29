@@ -142,7 +142,6 @@ export function EndScreen({
   finalLead = null,
   onward,
   link,
-  onEndGame,
 }: {
   view: GameView;
   phase: EndPhase;
@@ -152,7 +151,6 @@ export function EndScreen({
   finalLead?: FinalLead | null;
   onward?: () => void;
   link: number;
-  onEndGame?: () => void;
 }) {
   const players = useTablePlayers(view);
   const ending = reveal?.kind === "ending" ? reveal : null;
@@ -613,7 +611,6 @@ export function EndScreen({
 
   return (
     <TableShell
-      onEndGame={onEndGame}
       step={card ? `${phase.name}:reveal` : phase.name}
       heading={{
         eyebrow: shown.eyebrow,

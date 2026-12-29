@@ -4,13 +4,13 @@ function focusIsLost(): boolean {
   );
 }
 
-export function focusAfterEndGame(): void {
+export function focusAfterMenu(): void {
   if (!focusIsLost()) {
     return;
   }
 
   document
-    .querySelector<HTMLElement>("[data-end-game]")
+    .querySelector<HTMLElement>("[data-game-menu]")
     ?.focus({ preventScroll: true });
 
   if (!focusIsLost()) {

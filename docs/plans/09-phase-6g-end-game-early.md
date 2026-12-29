@@ -1,13 +1,13 @@
 # Phase 6g spec: the host ends a game early
 
-**Status:** decided by the owner on 21 December 2026. The server part is issue 279, the client part issue 280.
+**Status:** decided by the owner on 21 December 2026. Section 1 was replaced on 29 December 2026: the button moved into a game menu. The server part is issue 279, the client part issue 280.
 **Issue:** #269. The checks trace to tests by the tags `@6g-check-N`.
 **Prototype:** [Notion: End a game early](https://app.notion.com/p/43e5237bb57d8184b153c42d0f32bb8d). Press "Play it", or find the button and then switch "Who is looking".
 **Code read:** at `a59d6e8`: `state.ts` (`resetRoom`, `withPresence`, `clocksHeld`), `room-screen.tsx`, `table-shell.tsx`, `role-screen.tsx`, `controller-screen.tsx`, `lobby-actions.tsx`, `watch-lobby.tsx`, `screen-request-sheet.tsx`, `host-notice.tsx`, `room-client.ts`, `copy.ts`.
 
 ## In one line
 
-The host gets a quiet "End game" button. After a confirm, every seat goes back to the lobby of the same room, nobody wins, and no role is shown.
+The host gets an "End game" row in the game menu. After a confirm, every seat goes back to the lobby of the same room, nobody wins, and no role is shown.
 
 ## `room:reset` does not do this
 
@@ -18,22 +18,28 @@ The host gets a quiet "End game" button. After a confirm, every seat goes back t
 
 ## 1. Where the control lives
 
-A centred `sl-plain` button, "End game", with a new door-and-arrow icon. It is the twin of the lobby's "Leave room". Host only, at least 44px high, `aria-haspopup="dialog"`.
+In a **game menu**, opened by one "Menu" button that every player has on every game screen. "End game" is the menu's last row, under a solid divider, with the door-and-arrow icon and the line "Takes everyone back to the lobby". Host only, at least 44px high, `aria-haspopup="dialog"`.
 
-| Option                                 | Out of the way of turn buttons | Always in view on a phone | Clear of press-and-hold | Pick |
-| -------------------------------------- | ------------------------------ | ------------------------- | ----------------------- | ---- |
-| A. Last row of the round sheet         | ✓                              | —                         | ✓                       | ✓    |
-| B. Under the title, beside "Your role" | ✓                              | ✓                         | —                       | —    |
+The first build put a button on each screen. It sat between the round's history and the turn action, looked like the disabled buttons beside it, and was in the host's face all game for something used rarely. The owner replaced it on 29 December 2026.
 
-| Screen                                 | 390px                                                                                                                                                         | 1440px                                                                                                                 |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Table                                  | Last row of the sheet's scroll area, after "Show the table here", with a divider above. In view when the turn panel is hidden; a short scroll when it is open | Same row, stuck to the bottom of the scroll area (`lg:sticky lg:bottom-0`, solid `--surface`), so it is always in view |
-| Role screen                            | Last row of the bottom panel, under the status line, divider above                                                                                            | Same                                                                                                                   |
-| Controller (phone beside a big screen) | Last row of the footer, under the "Show the table here" switch, divider above                                                                                 | Same                                                                                                                   |
+| Part            | 390px                                                | 1440px                                                                                         |
+| --------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| The Menu button | 44px round icon button, top right                    | "Menu" pill beside the round panel. On a controller, the icon button at the column's top right |
+| The menu        | A bottom sheet with a light scrim, so the turn shows | A small panel under the button, with no scrim                                                  |
 
-- **Findable:** at 390px with the turn panel open, the list happens to cut cleanly after "Vote history", so nothing says there is more. Shade the bottom edge of the scroll area while there is more below. CSS can do this alone (`background-attachment: local` over `scroll`); no effect is needed.
-- **When it shows:** from role reveal through assassination, including during vote and quest reveals. It goes when the ending takes the screen, where the host already has "Back to lobby".
-- **Secrecy trap:** hide the button on the ending the host is being _shown_, not on the raw view reaching `game_over`. If it vanished with the raw view, the host would learn the game was over before the last cards turned.
+| Row                                               | Who sees it                                                    |
+| ------------------------------------------------- | -------------------------------------------------------------- |
+| Room code, with Copy link (Share link on a phone) | Everyone                                                       |
+| Sound: the switch and the volume                  | Everyone, except on a controller, which is always quiet        |
+| Show the table here                               | Anyone, while a big screen is attached or the switch is on     |
+| End game                                          | The host                                                       |
+| "Only the host, Wren, can end the game."          | Everyone else. Players cannot leave a game that is still going |
+
+- The menu replaces the floating Sound pill during a game. The pill stays on the landing page, in the lobby and on the big screen.
+- The menu stays open when the phase changes. Escape, a press outside and its close button shut it, and focus goes back to Menu. Escape does not also skip a reveal.
+- **Not red:** red already means Evil and Fail.
+- **When the row shows:** from role reveal through assassination, including during vote and quest reveals. It goes when the ending takes the screen, where the host already has "Back to lobby". The line for other players goes at the same moment.
+- **Secrecy trap:** hide the row on the ending the host is being _shown_, not on the raw view reaching `game_over`. If it vanished with the raw view, the host would learn the game was over before the last cards turned.
 
 ## 2. The confirm
 
@@ -48,7 +54,7 @@ The `ScreenRequestSheet` pattern: a bottom sheet on phones, centred from 640px. 
 | Second button while sending      | Ending… (both disabled)                                                                                         |
 | If it could not be sent or saved | Couldn't end the game. Check your connection and try again.                                                     |
 
-- Escape and a tap on the backdrop mean "Keep playing", except while sending. Focus goes back to "End game", or to the main heading if that button is no longer there.
+- Escape and a tap on the backdrop mean "Keep playing", except while sending. Focus goes back to Menu, or to the main heading once the game is gone.
 - The game and its turn timer carry on behind the sheet. The words never change with the host's role or the score.
 - The failure line is a `role="alert"` with an icon. The sheet stays open and both buttons come back.
 - The sheet closes by itself, with no error, if the ending takes the screen, the host role moves, or the server says the game is already over.
@@ -107,8 +113,8 @@ This needs one small public field on the room and both lobby views, `endedEarlyB
 6. (server) With a turn timer running, an early end removes the deadline and no timeout fires later. The lobby's idle clock starts from the early end.
 7. (server) After a server restart, a room that was ended early is still in the lobby with its line (`restart-check.mjs`).
 8. (server) With no big screen, a host who is Away for 60 seconds is replaced, the new host can end the game, and the old host is refused.
-9. (client) At 390px and 1440px the host sees "End game" on the table, the role screen and the controller, at least 44 by 44 px. No guest and no big screen ever has it.
-10. (client) At 390px with the turn panel open, the list shows a shaded bottom edge while there is more below, and scrolling reaches "End game". With the panel hidden, and at 1440px, it is in view without scrolling.
+9. (client) At 390px and 1440px, on the table, the role screen and the controller, "End game" is in the host's menu and nowhere on the screen itself. No guest and no big screen ever has it; a guest's menu names the host instead.
+10. (client) The Menu button and the "End game" row are in view without scrolling and at least 44 by 44 px at both widths. The close button, a press outside and Escape each shut the menu and return focus to Menu.
 11. (client) "End game" opens the confirm with the exact words above and focus on "Keep playing". "Keep playing", Escape and the backdrop each close it, send nothing, and return focus.
 12. (client) Confirming sends one request even on a double tap, shows "Ending…" with both buttons disabled, then the lobby with "You ended the last game early." and no notice.
 13. (client) If the request fails, the sheet stays open with the failure line announced, and a second try works.

@@ -85,6 +85,7 @@ export const GROUPS = {
     "e2e/frames.ts",
     "e2e/endgame.shots.ts",
     "e2e/end-game-views.ts",
+    "e2e/game-menu.ts",
     "src/components/table/table-shell.tsx",
     "src/components/controller/controller-screen.tsx",
     "src/components/watch/watch-lobby.tsx",

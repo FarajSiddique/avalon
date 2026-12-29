@@ -7,6 +7,8 @@ import { ControllerScreen } from "@/components/controller/controller-screen";
 import { useControllerHold } from "@/components/controller/use-controller-hold";
 import { useTableReveal } from "@/components/table/use-table-reveal";
 import { EndGameSheet } from "./end-game-sheet";
+import { GameMenuButton } from "./game-menu-button";
+import { GameMenuSheet } from "./game-menu-sheet";
 import { GameScreen } from "./game-screen";
 
 interface Shown {
@@ -32,9 +34,10 @@ export function GameLayout({
   const wanted = isController(view, here);
   const [shown, setShown] = useState<Shown>({ controller: wanted, here });
   const reveal = useTableReveal(view, link, shown.controller);
-  const [confirming, setConfirming] = useState(false);
-  const openConfirm = useCallback(() => setConfirming(true), []);
-  const closeConfirm = useCallback(() => setConfirming(false), []);
+  const [open, setOpen] = useState<"menu" | "confirm" | null>(null);
+  const openMenu = useCallback(() => setOpen("menu"), []);
+  const openConfirm = useCallback(() => setOpen("confirm"), []);
+  const close = useCallback(() => setOpen(null), []);
   const revealing =
     reveal !== null && (reveal.kind !== "ending" || reveal.moving);
   let { controller } = shown;
@@ -54,11 +57,9 @@ export function GameLayout({
     (controller ? !held.holding : reveal?.kind === "ending");
   const endable = view.you.isHost && !endingShown;
 
-  if (confirming && !endable) {
-    setConfirming(false);
+  if (open === "confirm" && !endable) {
+    setOpen(null);
   }
-
-  const onEndGame = endable ? openConfirm : undefined;
 
   return (
     <>
@@ -68,7 +69,6 @@ export function GameLayout({
           client={client}
           held={held}
           error={error}
-          onEndGame={onEndGame}
         />
       ) : (
         <GameScreen
@@ -78,11 +78,24 @@ export function GameLayout({
           error={error}
           reveal={reveal}
           onward={onward}
-          onEndGame={onEndGame}
         />
       )}
-      {confirming && endable ? (
-        <EndGameSheet onEnd={client.end} onClose={closeConfirm} />
+      <GameMenuButton
+        open={open === "menu"}
+        controller={controller}
+        onPress={openMenu}
+      />
+      {open === "menu" ? (
+        <GameMenuSheet
+          view={view}
+          controller={controller}
+          endingShown={endingShown}
+          onEndGame={endable ? openConfirm : undefined}
+          onClose={close}
+        />
+      ) : null}
+      {open === "confirm" && endable ? (
+        <EndGameSheet onEnd={client.end} onClose={close} />
       ) : null}
     </>
   );

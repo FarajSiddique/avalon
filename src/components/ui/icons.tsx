@@ -320,6 +320,14 @@ export function IconExpand(props: IconProps) {
   );
 }
 
+export function IconMenu(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4.5 7h15M4.5 12h15M4.5 17h15" strokeWidth={2.2} />
+    </Icon>
+  );
+}
+
 export function IconDoor(props: IconProps) {
   return (
     <Icon {...props}>

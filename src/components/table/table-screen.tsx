@@ -268,14 +268,12 @@ export function TableScreen({
   client,
   reveal,
   link,
-  onEndGame,
 }: {
   view: GameView;
   phase: TablePhase;
   client: RoomClient;
   reveal: TableReveal | null;
   link: number;
-  onEndGame?: () => void;
 }) {
   const card =
     reveal?.kind === "vote" || reveal?.kind === "quest" ? reveal : null;
@@ -601,7 +599,7 @@ export function TableScreen({
   const stepPanel = (
     <>
       {leadCard}
-      <h2 className="font-display text-xl leading-tight font-medium">
+      <h2 className="font-display text-xl leading-tight font-medium max-lg:sr-only">
         <CutText view={view} text={words.title} />
       </h2>
       <p className="mt-0.5 text-base leading-snug">
@@ -674,7 +672,6 @@ export function TableScreen({
 
   return (
     <TableShell
-      onEndGame={onEndGame}
       step={phase.name}
       heading={{
         eyebrow: `Quest ${view.questIndex + 1} · ${STEP_LABELS[phase.name]}`,

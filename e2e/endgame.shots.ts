@@ -10,6 +10,7 @@ import {
   onScreen,
 } from "./end-game-views";
 import { holdFrames } from "./frames";
+import { endRow, menu, openMenu } from "./game-menu";
 import { finishTransitions, mockedRoom } from "./mock-room";
 import {
   closePlayers,
@@ -39,8 +40,6 @@ type Width = 390 | 1440;
 
 const sizeOf = (width: Width) => ({ width, height: width === 390 ? 844 : 900 });
 
-const endButton = (page: Page) =>
-  page.locator("main").getByRole("button", { name: "End game" });
 const sheet = (page: Page) =>
   page.getByRole("dialog", { name: "End this game?" });
 
@@ -82,7 +81,7 @@ async function saveVideo(page: Page, name: string, width: Width) {
 
 for (const width of [390, 1440] as const) {
   test.describe(`endgame ${width}`, { tag: "@room" }, () => {
-    test("the button on the table, and the confirm", async ({ browser }) => {
+    test("the table, the menu and the confirm", async ({ browser }) => {
       const page = await open(browser, width);
       const room = await mockedRoom(page, tableViews.propose, {
         hold: "room:end",
@@ -92,16 +91,9 @@ for (const width of [390, 1440] as const) {
         STAGE_TIMEOUT,
       );
       await shot(page, "table", width);
-      await endButton(page).scrollIntoViewIfNeeded();
-      await shot(page, "table-scrolled", width);
-
-      if (width === 390) {
-        await page.locator("[data-panel-fold]").click();
-        await expect(page.locator("[data-panel-fold='folded']")).toBeVisible();
-        await shot(page, "table-panel-hidden", width);
-      }
-
-      await endButton(page).click();
+      await openMenu(page);
+      await shot(page, "table-menu", width);
+      await endRow(page).click();
       await expect(sheet(page)).toBeVisible();
       await shot(page, "confirm", width);
       await sheet(page).getByRole("button", { name: "End game" }).click();
@@ -118,20 +110,31 @@ for (const width of [390, 1440] as const) {
       await shot(page, "lobby-host", width);
     });
 
-    test("the button on the role screen", async ({ browser }) => {
+    test("the menu for a guest", async ({ browser }) => {
+      const page = await open(browser, width);
+
+      await mockedRoom(page, asGuest(tableViews.propose));
+      await openMenu(page);
+      await menu(page).getByRole("switch", { name: "Sound" }).click();
+      await shot(page, "guest-menu", width);
+    });
+
+    test("the menu on the role screen", async ({ browser }) => {
       const page = await open(browser, width);
 
       await mockedRoom(page, roleViews.merlin);
-      await expect(endButton(page)).toBeInViewport();
       await shot(page, "rolescreen", width);
+      await openMenu(page);
+      await shot(page, "rolescreen-menu", width);
     });
 
-    test("the button on the controller", async ({ browser }) => {
+    test("the menu on the controller", async ({ browser }) => {
       const page = await open(browser, width);
 
       await mockedRoom(page, onScreen(tableViews.vote), { scene: false });
-      await endButton(page).scrollIntoViewIfNeeded();
       await shot(page, "controller", width);
+      await openMenu(page);
+      await shot(page, "controller-menu", width);
     });
 
     test("a guest's lobby after the early end", async ({ browser }) => {
@@ -208,14 +211,17 @@ for (const width of [390, 1440] as const) {
         );
       }
 
-      await endButton(host).scrollIntoViewIfNeeded();
-      await endButton(host).click();
+      await holdFrames(host, READ_MS);
+      await openMenu(host);
+      await holdFrames(host, READ_MS);
+      await endRow(host).click();
       await expect(sheet(host)).toBeVisible();
       await holdFrames(host, READ_MS);
       await sheet(host).getByRole("button", { name: "Keep playing" }).click();
       await expect(sheet(host)).toHaveCount(0);
       await holdFrames(host, READ_MS);
-      await endButton(host).click();
+      await openMenu(host);
+      await endRow(host).click();
       await expect(sheet(host)).toBeVisible();
       await holdFrames(host, READ_MS);
       await sheet(host).getByRole("button", { name: "End game" }).click();

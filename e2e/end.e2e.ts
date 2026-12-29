@@ -5,6 +5,7 @@ import {
   lobbyAfter,
   type EndingOutcome,
 } from "../src/components/table/table-fixtures";
+import { menu, menuButton } from "./game-menu";
 import {
   continueFromAll,
   expectTurnTitle,
@@ -687,7 +688,7 @@ for (const [way, skip] of Object.entries(SKIPS)) {
   });
 }
 
-test("Escape closes an open Sound panel first and skips the ending on the next press", async ({
+test("Escape closes an open menu first and skips the ending on the next press", async ({
   browser,
 }) => {
   const { page } = await newPlayer(browser, {
@@ -699,15 +700,14 @@ test("Escape closes an open Sound panel first and skips the ending on the next p
 
   const shell = round(page);
   const skipButton = shell.getByRole("button", { name: "Skip" });
-  const sound = page.getByRole("button", { name: "Sound", exact: true });
 
   await expect(skipButton).toBeVisible(STAGE_TIMEOUT);
-  await sound.focus();
+  await menuButton(page).focus();
   await page.keyboard.press("Enter");
-  await expect(sound).toHaveAttribute("aria-expanded", "true");
+  await expect(menu(page)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(sound).toHaveAttribute("aria-expanded", "false");
-  await expect(sound).toBeFocused();
+  await expect(menu(page)).toHaveCount(0);
+  await expect(menuButton(page)).toBeFocused();
   await expect(skipButton).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(

@@ -6,7 +6,6 @@ import { useTurnTitle } from "@/client/use-turn-title";
 import type { ProtocolError } from "@/shared/protocol";
 import type { GameView } from "@/shared/views";
 import { RolePeek } from "@/components/role/role-peek";
-import { EndGameButton } from "@/components/room/end-game-button";
 import { CutText } from "@/components/table/cut-text";
 import { turnTitle } from "@/components/table/game-words";
 import { countdownTitle } from "@/components/table/timer-words";
@@ -21,7 +20,6 @@ import { ControllerTeam } from "./controller-team";
 import { ControllerVote } from "./controller-vote";
 import { stepEyebrow } from "./controller-words";
 import { EyesUp } from "./eyes-up";
-import { TableHereSwitch } from "./table-here-switch";
 import type { Held } from "./use-controller-hold";
 
 function PhaseAction({
@@ -65,13 +63,11 @@ export function ControllerScreen({
   client,
   held,
   error,
-  onEndGame,
 }: {
   view: GameView;
   client: RoomClient;
   held: Held;
   error: ProtocolError | null;
-  onEndGame?: () => void;
 }) {
   useQuiet(true);
   const remaining = useTurnClock(view.turn);
@@ -114,7 +110,7 @@ export function ControllerScreen({
       data-controller={view.phase.name}
       data-holding={held.holding ? (held.reveal ?? "") : undefined}
     >
-      <header className="flex items-end justify-between gap-4">
+      <header className="flex items-end justify-between gap-4 pr-14">
         <div className="min-w-0">
           <p className="sl-eyebrow">Room code</p>
           <p className="sl-code sl-code--compact" data-controller-code="">
@@ -141,14 +137,8 @@ export function ControllerScreen({
         {action}
       </section>
 
-      <footer className="sl-panel flex flex-col gap-2 px-3 pt-3 pb-1">
-        <div className="flex">
-          <RolePeek view={view} />
-        </div>
-        <TableHereSwitch />
-        {onEndGame ? (
-          <EndGameButton onPress={onEndGame} className="py-2" />
-        ) : null}
+      <footer className="flex">
+        <RolePeek view={view} />
       </footer>
     </main>
   );

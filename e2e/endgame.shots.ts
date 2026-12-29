@@ -212,8 +212,10 @@ for (const width of [390, 1440] as const) {
       }
 
       await holdFrames(host, READ_MS);
-      await openMenu(host);
+      await Promise.all([openMenu(host), openMenu(guest)]);
       await holdFrames(host, READ_MS);
+      await guest.keyboard.press("Escape");
+      await expect(menu(guest)).toHaveCount(0);
       await endRow(host).click();
       await expect(sheet(host)).toBeVisible();
       await holdFrames(host, READ_MS);

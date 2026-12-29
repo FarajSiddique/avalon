@@ -19,6 +19,11 @@ const SHORT_PHONE = {
   reducedMotion: "reduce",
 } as const;
 
+const SMALL_PHONE = {
+  viewport: { width: 320, height: 568 },
+  reducedMotion: "reduce",
+} as const;
+
 const MERLIN_TEAM_TIP =
   "Steer the table away from Evil, but don't be right every time.";
 const TWO_FAILS = "This quest needs two Fails. Yours alone won't sink it.";
@@ -67,6 +72,43 @@ const longest: GameView = {
     },
   },
 };
+
+const longestLady: GameView = {
+  ...longest,
+  settings: { ...longest.settings, ladyOfTheLake: true },
+  you: { ...longest.you, role: "minion" },
+  ladyHolderId: longest.you.id,
+  phase: {
+    name: "lady",
+    holderId: longest.you.id,
+    eligibleIds: [PLAYER_IDS.ansel, PLAYER_IDS.tobias],
+  },
+};
+
+const longestMerlin: GameView = {
+  ...longestLady,
+  settings: { ...longestLady.settings, optionalRoles: ["morgana", "oberon"] },
+  you: {
+    ...longestLady.you,
+    role: "merlin",
+    alignment: "good",
+    knowledge: {
+      kind: "merlin",
+      evilIds: [
+        PLAYER_IDS.kay,
+        PLAYER_IDS.bram,
+        PLAYER_IDS.mira,
+        PLAYER_IDS.tobias,
+      ],
+    },
+  },
+};
+
+const LONGEST = [
+  { card: "team", view: longest },
+  { card: "Minion's Lady", view: longestLady },
+  { card: "Merlin's Lady", view: longestMerlin },
+] as const;
 
 const SCREENS = [
   { name: "table", bigScreen: false },
@@ -169,27 +211,34 @@ for (const { name, bigScreen } of SCREENS) {
     await page.mouse.up();
   });
 
-  for (const phone of [PHONE, SHORT_PHONE]) {
-    test(`the longest card fits on the ${name} at ${phone.viewport.width}`, async ({
-      browser,
-    }) => {
-      const { page } = await newPlayer(browser, phone);
+  for (const { card, view } of LONGEST) {
+    const phones = bigScreen
+      ? [PHONE, SHORT_PHONE, SMALL_PHONE]
+      : [PHONE, SHORT_PHONE];
 
-      await mockedRoom(page, { ...longest, bigScreen }, { scene: false });
-      await hold(page);
+    for (const phone of phones) {
+      test(`the longest ${card} card fits on the ${name} at ${phone.viewport.width}`, async ({
+        browser,
+      }) => {
+        const { page } = await newPlayer(browser, phone);
 
-      const cut = await page
-        .locator("[data-role-peek-card] > div")
-        .evaluate((card) => card.scrollHeight - card.clientHeight);
+        await mockedRoom(page, { ...view, bigScreen }, { scene: false });
+        await hold(page);
 
-      expect(cut).toBeLessThanOrEqual(0);
-      await expect(page.locator("[data-role-tip]")).toBeInViewport({
-        ratio: 1,
+        const panel = page.locator("[data-role-peek-card] > div");
+        const cut = await panel.evaluate(
+          (node) => node.scrollHeight - node.clientHeight,
+        );
+
+        expect(cut).toBeLessThanOrEqual(0);
+        await expect(page.locator("[data-role-tip]")).toBeInViewport({
+          ratio: 1,
+        });
+        await expect(page.getByText("Let go to hide it again.")).toBeInViewport(
+          { ratio: 1 },
+        );
+        await page.mouse.up();
       });
-      await expect(page.getByText("Let go to hide it again.")).toBeInViewport({
-        ratio: 1,
-      });
-      await page.mouse.up();
-    });
+    }
   }
 }

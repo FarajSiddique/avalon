@@ -80,7 +80,7 @@ export function RolePeek({ view }: { view: GameView }) {
       {revealed && host && anchor
         ? createPortal(
             <div
-              className={`pointer-events-none fixed z-50 flex justify-start ${
+              className={`pointer-events-none fixed z-50 flex justify-start [container:role-card/size] ${
                 anchor.above ? "items-end" : "items-start"
               }`}
               style={{
@@ -93,7 +93,7 @@ export function RolePeek({ view }: { view: GameView }) {
             >
               <div
                 id={id}
-                className="sl-panel sl-rise border-accent-strong bg-well flex max-h-full w-full max-w-[22rem] flex-col items-center overflow-hidden px-4 py-3 text-center"
+                className="sl-panel sl-rise border-accent-strong bg-well card-tiny:px-3 card-tiny:py-2 flex max-h-full w-full max-w-[22rem] flex-col items-center overflow-hidden px-4 py-3 text-center"
                 style={{ boxShadow: "var(--glow-star)" }}
               >
                 <RoleFace view={view} compact />

@@ -1,7 +1,7 @@
 import { useCallback, useId } from "react";
 import { useTableHere } from "@/client/table-here";
 import { TableHereSwitch } from "@/components/controller/table-here-switch";
-import { IconCross, IconDoor } from "@/components/ui/icons";
+import { IconBook, IconCross, IconDoor } from "@/components/ui/icons";
 import type { GameView } from "@/shared/views";
 import { focusAfterMenu, keepFocusIn } from "./game-menu-focus";
 import { MenuSoundRow } from "./menu-sound-row";
@@ -12,12 +12,14 @@ export function GameMenuSheet({
   view,
   controller,
   endingShown,
+  onRules,
   onEndGame,
   onClose,
 }: {
   view: GameView;
   controller: boolean;
   endingShown: boolean;
+  onRules: () => void;
   onEndGame?: () => void;
   onClose: () => void;
 }) {
@@ -85,6 +87,17 @@ export function GameMenuSheet({
             <TableHereSwitch />
           </div>
         ) : null}
+        <div className="sl-menu__row py-0">
+          <button
+            type="button"
+            className="sl-menu__action flex-none font-bold"
+            aria-haspopup="dialog"
+            onClick={onRules}
+          >
+            <IconBook size={22} className="text-ink-muted" />
+            Rules
+          </button>
+        </div>
         {onEndGame ? (
           <div className="sl-menu__last">
             <button

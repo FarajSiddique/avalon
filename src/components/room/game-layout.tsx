@@ -5,8 +5,11 @@ import type { ProtocolError } from "@/shared/protocol";
 import type { GameView } from "@/shared/views";
 import { ControllerScreen } from "@/components/controller/controller-screen";
 import { useControllerHold } from "@/components/controller/use-controller-hold";
+import { guideRoom } from "@/components/guide/guide-room";
+import { GuideSheet } from "@/components/guide/guide-sheet";
 import { useTableReveal } from "@/components/table/use-table-reveal";
 import { EndGameSheet } from "./end-game-sheet";
+import { focusAfterMenu } from "./game-menu-focus";
 import { GameMenuButton } from "./game-menu-button";
 import { GameMenuSheet } from "./game-menu-sheet";
 import { GameScreen } from "./game-screen";
@@ -34,8 +37,9 @@ export function GameLayout({
   const wanted = isController(view, here);
   const [shown, setShown] = useState<Shown>({ controller: wanted, here });
   const reveal = useTableReveal(view, link, shown.controller);
-  const [open, setOpen] = useState<"menu" | "confirm" | null>(null);
+  const [open, setOpen] = useState<"menu" | "guide" | "confirm" | null>(null);
   const openMenu = useCallback(() => setOpen("menu"), []);
+  const openGuide = useCallback(() => setOpen("guide"), []);
   const openConfirm = useCallback(() => setOpen("confirm"), []);
   const close = useCallback(() => setOpen(null), []);
   const revealing =
@@ -100,8 +104,16 @@ export function GameLayout({
           view={view}
           controller={controller}
           endingShown={endingShown}
+          onRules={openGuide}
           onEndGame={endable ? openConfirm : undefined}
           onClose={close}
+        />
+      ) : null}
+      {open === "guide" ? (
+        <GuideSheet
+          room={guideRoom(view)}
+          onClose={close}
+          afterClose={focusAfterMenu}
         />
       ) : null}
       {open === "confirm" && endable ? (

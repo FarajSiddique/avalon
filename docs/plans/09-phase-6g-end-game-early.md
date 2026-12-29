@@ -27,13 +27,14 @@ The first build put a button on each screen. It sat between the round's history 
 | The Menu button | 44px round icon button, top right                    | "Menu" pill beside the round panel. On a controller, the icon button at the column's top right |
 | The menu        | A bottom sheet with a light scrim, so the turn shows | A small panel under the button, with no scrim                                                  |
 
-| Row                                               | Who sees it                                                    |
-| ------------------------------------------------- | -------------------------------------------------------------- |
-| Room code, with Copy link (Share link on a phone) | Everyone                                                       |
-| Sound: the switch and the volume                  | Everyone, except on a controller, which is always quiet        |
-| Show the table here                               | Anyone, while a big screen is attached or the switch is on     |
-| End game                                          | The host                                                       |
-| "Only the host, Wren, can end the game."          | Everyone else. Players cannot leave a game that is still going |
+| Row                                                           | Who sees it                                                    |
+| ------------------------------------------------------------- | -------------------------------------------------------------- |
+| Room code, with Copy link (Share link on a phone)             | Everyone                                                       |
+| Sound: the switch and the volume                              | Everyone, except on a controller, which is always quiet        |
+| Show the table here                                           | Anyone, while a big screen is attached or the switch is on     |
+| Rules: opens the guide ([Learn to play](10-learn-to-play.md)) | Everyone                                                       |
+| End game                                                      | The host                                                       |
+| "Only the host, Wren, can end the game."                      | Everyone else. Players cannot leave a game that is still going |
 
 - The menu replaces the floating Sound pill during a game. The pill stays on the landing page, in the lobby and on the big screen.
 - The menu stays open when the phase changes. Escape, a press outside and its close button shut it, and focus goes back to Menu. Escape does not also skip a reveal.

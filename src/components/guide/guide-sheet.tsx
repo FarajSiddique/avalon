@@ -5,23 +5,34 @@ import type { GuideRoom } from "./guide-room";
 export function GuideSheet({
   room,
   onClose,
+  afterClose,
 }: {
   room: GuideRoom;
   onClose: () => void;
+  afterClose?: () => void;
 }) {
   const titleId = useId();
 
-  const show = useCallback((dialog: HTMLDialogElement | null) => {
-    if (!dialog) {
-      return;
-    }
+  const show = useCallback(
+    (dialog: HTMLDialogElement | null) => {
+      if (!dialog) {
+        return;
+      }
 
-    if (!dialog.open) {
-      dialog.showModal();
-    }
+      if (!dialog.open) {
+        dialog.showModal();
+      }
 
-    return () => dialog.close();
-  }, []);
+      return () => {
+        dialog.close();
+
+        if (afterClose) {
+          queueMicrotask(afterClose);
+        }
+      };
+    },
+    [afterClose],
+  );
 
   return (
     <dialog

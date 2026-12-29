@@ -57,7 +57,7 @@ The `ScreenRequestSheet` pattern: a bottom sheet on phones, centred from 640px. 
 - Escape and a tap on the backdrop mean "Keep playing", except while sending. Focus goes back to Menu, or to the main heading once the game is gone.
 - The game and its turn timer carry on behind the sheet. The words never change with the host's role or the score.
 - The failure line is a `role="alert"` with an icon. The sheet stays open and both buttons come back.
-- The sheet closes by itself, with no error, if the ending takes the screen or the host role moves. If the server refuses because the game is already over, the sheet stays on "Ending…" until the ending takes the screen: closing sooner would give the result away. Any other refusal is a failure, with the line above.
+- The sheet closes by itself, with no error, if the ending takes the screen or the host role moves. If the server refuses because the game is already over, the sheet stays on "Ending…" until the ending takes the screen: closing sooner would give the result away. Any other refusal is a failure, with the line above, and that line stays if the game then ends behind it.
 - Not picked: press and hold for one second. The game uses that for secret moves, and two buttons work the same for thumb, keyboard and screen reader.
 
 ## 3. What everyone else sees

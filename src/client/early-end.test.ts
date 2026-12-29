@@ -1,14 +1,28 @@
 import { describe, expect, it } from "vitest";
 import {
+  endingView,
   lobbyAfter,
   PLAYER_IDS,
   tableViews,
 } from "@/components/table/table-fixtures";
 import type { WatchLobbyView } from "@/shared/views";
-import { earlyEndLine, earlyEndNotice } from "./early-end";
+import { earlyEndLine, earlyEndNotice, endOutcome } from "./early-end";
 
 const game = tableViews.vote;
 const ended = { ...lobbyAfter(), endedEarlyBy: PLAYER_IDS.wren };
+
+describe("endOutcome", () => {
+  const refused = {
+    ok: false,
+    error: { code: "NOT_ALLOWED", message: "No." },
+  } as const;
+
+  it("is a failure only while the game is still running", () => {
+    expect(endOutcome({ ok: true, data: null }, game)).toBe("over");
+    expect(endOutcome(refused, game)).toBe("failed");
+    expect(endOutcome(refused, endingView("hit"))).toBe("over");
+  });
+});
 
 describe("earlyEndNotice", () => {
   it("names the player who ended the game to the others", () => {

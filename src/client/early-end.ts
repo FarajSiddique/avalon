@@ -1,4 +1,16 @@
+import type { Result } from "@/shared/protocol";
 import type { LobbyView, RoomView, WatchLobbyView } from "@/shared/views";
+
+export type EndOutcome = "over" | "failed";
+
+export function endOutcome(
+  result: Result<null>,
+  view: RoomView | null,
+): EndOutcome {
+  const over = view?.stage === "game" && view.phase.name === "game_over";
+
+  return result.ok || over ? "over" : "failed";
+}
 
 export function earlyEndNotice(
   before: RoomView | null,

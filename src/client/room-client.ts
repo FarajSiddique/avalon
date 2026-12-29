@@ -18,7 +18,7 @@ import type {
 import { RoomConnection } from "./connection";
 import { hostChangeNotice } from "@/shared/copy";
 import { createDevStore } from "./dev-store";
-import { earlyEndNotice } from "./early-end";
+import { earlyEndNotice, endOutcome, type EndOutcome } from "./early-end";
 import {
   clearToken,
   loadToken,
@@ -196,8 +196,11 @@ export class RoomClient {
     void this.send("room:reset", null);
   };
 
-  readonly end = async (): Promise<boolean> =>
-    (await this.connection.request("room:end", null)).ok;
+  readonly end = async (): Promise<EndOutcome> => {
+    const result = await this.connection.request("room:end", null);
+
+    return endOutcome(result, this.getSnapshot().view);
+  };
 
   readonly act = (action: GameAction): Promise<boolean> =>
     this.send("game:action", action);

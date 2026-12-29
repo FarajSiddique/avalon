@@ -444,6 +444,39 @@ test(
 );
 
 test(
+  "a failure left open when the last vote ends the game does not change until the ending shows",
+  { tag: "@6g-check-15" },
+  async ({ browser }) => {
+    const page = await phone(browser);
+    const room = await mockedRoom(page, beforeLastVote, {
+      clock: "frozen",
+      hold: "room:end",
+    });
+
+    await openConfirm(page);
+    await confirmEnd(page).click();
+    await expect.poll(() => ends(room.requests()).length).toBe(1);
+    room.answer({ code: "RATE_LIMITED", message: "Too fast." });
+    await expect(sheet(page).getByRole("alert")).toBeVisible();
+
+    room.send(lastVoteEnds);
+    await expect(page.locator("[data-vote-reveal]")).toBeAttached();
+    await page.clock.fastForward(REVEAL_TIMELINE.end);
+    await expect(sheet(page).getByRole("alert")).toBeVisible();
+    await expect(confirmEnd(page)).toBeEnabled();
+    await expect(keepPlaying(page)).toBeEnabled();
+
+    for (let i = 0; i < 40 && (await sheet(page).count()) > 0; i += 1) {
+      await expect(page.locator("[data-verdict]")).toHaveCount(0);
+      await page.clock.fastForward(500);
+    }
+
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(page.locator("main[data-step='game_over']")).toBeVisible();
+  },
+);
+
+test(
   "when the last vote ends the game, an open menu keeps End game until the ending shows",
   { tag: "@6g-check-15" },
   async ({ browser }) => {

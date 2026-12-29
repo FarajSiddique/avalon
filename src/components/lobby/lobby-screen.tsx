@@ -13,6 +13,8 @@ import {
 } from "@/components/stage/stage-context";
 import type { TablePlayer } from "@/components/three/types";
 import { IconArrowRight } from "@/components/ui/icons";
+import { guideRoom } from "@/components/guide/guide-room";
+import { GuideSheet } from "@/components/guide/guide-sheet";
 import { ConnectionStatus } from "@/components/room/connection-status";
 import { OPTIONAL_ROLES, type OptionalRole } from "@/shared/roles";
 import { avatarKey, type Avatar } from "@/shared/avatar";
@@ -20,6 +22,7 @@ import type { ProtocolError } from "@/shared/protocol";
 import type { LobbyView } from "@/shared/views";
 import { BigScreenHint } from "./big-screen-hint";
 import { Disclosure } from "./disclosure";
+import { GuideRow } from "./guide-row";
 import { HostSettings } from "./host-settings";
 import { LobbyActions } from "./lobby-actions";
 import { LookPicker } from "./look-picker";
@@ -129,6 +132,7 @@ export function LobbyScreen({
 
   useStagePlayers(players);
 
+  const [reading, setReading] = useState(false);
   const wide = useWide();
   const [chosen, setChosen] = useState<Partial<Record<Section, boolean>>>({});
   const open: Record<Section, boolean> = {
@@ -250,6 +254,7 @@ export function LobbyScreen({
               </button>
             </h2>
           </div>
+          <GuideRow onOpen={() => setReading(true)} />
           <Disclosure
             name="settings"
             title={isHost ? "Host settings" : "Game settings"}
@@ -285,6 +290,9 @@ export function LobbyScreen({
 
       {draft ? (
         <LookPicker value={draft} onChange={setDraft} onClose={closePicker} />
+      ) : null}
+      {reading ? (
+        <GuideSheet room={guideRoom(view)} onClose={() => setReading(false)} />
       ) : null}
     </main>
   );

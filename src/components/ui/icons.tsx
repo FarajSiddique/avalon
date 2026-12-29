@@ -265,6 +265,14 @@ export function IconMirror(props: IconProps) {
   );
 }
 
+export function IconBook(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 6.4C9.8 4.8 6.6 4.4 3.2 4.8v13.4c3.4-.4 6.6 0 8.8 1.6 2.2-1.6 5.4-2 8.8-1.6V4.8c-3.4-.4-6.6 0-8.8 1.6zM12 6.4v13.4" />
+    </Icon>
+  );
+}
+
 export function IconEye(props: IconProps) {
   return (
     <Icon {...props}>

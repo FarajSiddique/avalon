@@ -168,6 +168,17 @@ for (const viewport of VIEWPORTS) {
       expect(errors, "console errors").toEqual([]);
     });
 
+    test("02-how-to-play", { tag: "@landing" }, async ({ page }) => {
+      const errors = watchErrors(page);
+
+      await page.goto("/how-to-play");
+      await expect(
+        page.getByRole("heading", { level: 1, name: "How to play" }),
+      ).toBeVisible();
+      await capture(page, "02-how-to-play", viewport.width);
+      expect(errors, "console errors").toEqual([]);
+    });
+
     test("02-landing-no-webgl", { tag: "@landing" }, async ({ page }) => {
       await withoutWebGL(page);
       await page.goto("/");
@@ -228,6 +239,13 @@ for (const viewport of VIEWPORTS) {
       await expect(players.nth(1)).toHaveAttribute("data-connected", "true");
       await capture(page, "04-room-two-players", viewport.width);
       await capture(guest, "07-lobby-guest", viewport.width);
+
+      await guest.getByRole("button", { name: "How to play" }).click();
+      await expect(
+        guest.getByRole("dialog", { name: "How to play" }),
+      ).toBeVisible();
+      await capture(guest, "07-lobby-guide-sheet", viewport.width);
+      await guest.keyboard.press("Escape");
 
       await guest.getByRole("button", { name: /^Your look/ }).click();
       await expect(guest.locator("[data-stage-host]")).toHaveAttribute(

@@ -9,6 +9,7 @@ import {
   asGuest,
   onScreen,
 } from "./end-game-views";
+import { holdFrames } from "./frames";
 import { finishTransitions, mockedRoom } from "./mock-room";
 import {
   closePlayers,
@@ -31,6 +32,8 @@ const OUT = path.join(
   "screenshots",
   "endgame",
 );
+
+const READ_MS = 1500;
 
 type Width = 390 | 1440;
 
@@ -199,14 +202,22 @@ for (const width of [390, 1440] as const) {
         openGamePage(ansel, game.code),
       ]);
 
+      for (const page of [host, guest]) {
+        await expect(page.locator("[data-stage-host] canvas")).toBeVisible(
+          STAGE_TIMEOUT,
+        );
+      }
+
       await endButton(host).scrollIntoViewIfNeeded();
       await endButton(host).click();
       await expect(sheet(host)).toBeVisible();
-      await finishTransitions(host);
+      await holdFrames(host, READ_MS);
       await sheet(host).getByRole("button", { name: "Keep playing" }).click();
       await expect(sheet(host)).toHaveCount(0);
+      await holdFrames(host, READ_MS);
       await endButton(host).click();
       await expect(sheet(host)).toBeVisible();
+      await holdFrames(host, READ_MS);
       await sheet(host).getByRole("button", { name: "End game" }).click();
       await expect(host.locator("[data-ended-early]")).toBeVisible(
         STAGE_TIMEOUT,

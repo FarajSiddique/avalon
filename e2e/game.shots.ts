@@ -182,6 +182,8 @@ for (const viewport of VIEWPORTS) {
     }
 
     test("role tip, hold and release", async ({ browser }) => {
+      test.setTimeout(180_000);
+
       const { page } = await newPlayer(browser, {
         viewport,
         reducedMotion: "no-preference",

@@ -24,6 +24,11 @@ const SMALL_PHONE = {
   reducedMotion: "reduce",
 } as const;
 
+const SIDEWAYS_PHONE = {
+  viewport: { width: 667, height: 375 },
+  reducedMotion: "reduce",
+} as const;
+
 const MERLIN_TEAM_TIP =
   "Steer the table away from Evil, but don't be right every time.";
 const TWO_FAILS = "This quest needs two Fails. Yours alone won't sink it.";
@@ -213,8 +218,8 @@ for (const { name, bigScreen } of SCREENS) {
 
   for (const { card, view } of LONGEST) {
     const phones = bigScreen
-      ? [PHONE, SHORT_PHONE, SMALL_PHONE]
-      : [PHONE, SHORT_PHONE];
+      ? [PHONE, SHORT_PHONE, SMALL_PHONE, SIDEWAYS_PHONE]
+      : [PHONE, SHORT_PHONE, SIDEWAYS_PHONE];
 
     for (const phone of phones) {
       test(`the longest ${card} card fits on the ${name} at ${phone.viewport.width}`, async ({

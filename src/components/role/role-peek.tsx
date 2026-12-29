@@ -10,11 +10,12 @@ interface Anchor {
   top: number;
   bottom: number;
   left: number;
-  above: boolean;
+  align: "items-start" | "items-center" | "items-end";
 }
 
 const GAP = 8;
 const GUTTER = 16;
+const ROOMY = 320;
 
 function anchorBeside(node: HTMLElement | null): Anchor | null {
   if (!node) {
@@ -25,10 +26,25 @@ function anchorBeside(node: HTMLElement | null): Anchor | null {
 
   const left = Math.max(GUTTER, rect.left);
   const under = window.innerHeight - rect.bottom;
+  const beside = window.innerWidth - rect.right - GAP - GUTTER;
+
+  if (Math.max(rect.top, under) < ROOMY && beside >= ROOMY) {
+    return {
+      top: GAP,
+      bottom: GAP,
+      left: rect.right + GAP,
+      align: "items-center",
+    };
+  }
 
   return rect.top > under
-    ? { top: GAP, bottom: under + rect.height + GAP, left, above: true }
-    : { top: rect.bottom + GAP, bottom: GUTTER, left, above: false };
+    ? {
+        top: GAP,
+        bottom: under + rect.height + GAP,
+        left,
+        align: "items-end",
+      }
+    : { top: rect.bottom + GAP, bottom: GUTTER, left, align: "items-start" };
 }
 
 export function RolePeek({ view }: { view: GameView }) {
@@ -80,9 +96,7 @@ export function RolePeek({ view }: { view: GameView }) {
       {revealed && host && anchor
         ? createPortal(
             <div
-              className={`pointer-events-none fixed z-50 flex justify-start [container:role-card/size] ${
-                anchor.above ? "items-end" : "items-start"
-              }`}
+              className={`pointer-events-none fixed z-50 flex justify-start [container:role-card/size] ${anchor.align}`}
               style={{
                 top: anchor.top,
                 left: anchor.left,

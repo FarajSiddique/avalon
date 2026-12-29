@@ -8,6 +8,7 @@ import {
   ENDING_OPENING,
 } from "../src/components/table/timelines";
 import { PONG, SOCKET_PATH } from "../src/shared/protocol";
+import { drawFrames } from "./frames";
 import { closePlayers, holdSeat, STAGE_TIMEOUT } from "./room-helpers";
 import { expectSceneBudget } from "./scene-budget";
 import { expectStep, watchGameTable, watchRoot } from "./watch-game-table";
@@ -31,28 +32,6 @@ const SCREENS = [
 const SETTLE_FRAMES = 60;
 const QUICK_FRAMES = 8;
 const LEAD_TIMEOUT = { timeout: 120_000 };
-
-async function drawFrames(page: Page, count: number): Promise<void> {
-  await page.evaluate(
-    (frames) =>
-      new Promise<void>((done) => {
-        let drawn = 0;
-
-        const tick = () => {
-          drawn += 1;
-
-          if (drawn >= frames) {
-            done();
-          } else {
-            requestAnimationFrame(tick);
-          }
-        };
-
-        requestAnimationFrame(tick);
-      }),
-    count,
-  );
-}
 
 async function capture(
   page: Page,

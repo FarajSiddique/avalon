@@ -64,6 +64,10 @@ _Avoid_: Restart, new game
 The host stopping a game before game over. Everyone goes back to the lobby with the same seats, looks, host and settings, nobody wins and roles stay secret. The lobby says who ended it until the next Start.
 _Avoid_: Abort, cancel, quit, reset
 
+**Game menu**:
+What the Menu button opens during a game: the room link, sound, "Show the table here" and, for the host, End game.
+_Avoid_: Settings, options
+
 **Look**:
 A seat's figure at the table: body, skin, cloak, headwear and emblem from fixed lists. Chosen in the lobby, public, fixed once the game starts. Two seats may share a look.
 _Avoid_: Avatar (for the domain term; `Avatar` is only its type), skin, character

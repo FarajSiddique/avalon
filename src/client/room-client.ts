@@ -18,6 +18,7 @@ import type {
 import { RoomConnection } from "./connection";
 import { hostChangeNotice } from "@/shared/copy";
 import { createDevStore } from "./dev-store";
+import { earlyEndNotice, endOutcome, type EndOutcome } from "./early-end";
 import {
   clearToken,
   loadToken,
@@ -35,6 +36,12 @@ export type ActOutcome = "ok" | "refused" | "offline";
 
 export type RoomStatus = "connecting" | "needs_name" | "seated" | "closed";
 
+export interface RoomNotice {
+  kind: "host" | "ended";
+  text: string;
+  id: number;
+}
+
 export interface RoomSnapshot {
   status: RoomStatus;
   view: RoomView | null;
@@ -42,7 +49,7 @@ export interface RoomSnapshot {
   online: boolean;
   joining: boolean;
   closedReason: RoomClosedReason | null;
-  notice: { text: string; id: number } | null;
+  notice: RoomNotice | null;
   link: number;
 }
 
@@ -189,6 +196,12 @@ export class RoomClient {
     void this.send("room:reset", null);
   };
 
+  readonly end = async (): Promise<EndOutcome> => {
+    const result = await this.connection.request("room:end", null);
+
+    return endOutcome(result, this.getSnapshot().view);
+  };
+
   readonly act = (action: GameAction): Promise<boolean> =>
     this.send("game:action", action);
 
@@ -248,7 +261,9 @@ export class RoomClient {
     }
 
     const { view: before, notice, link } = this.store.getState();
-    const text = hostChangeNotice(before, view);
+    const relinked = link !== this.opened;
+    const ended = relinked ? null : earlyEndNotice(before, view);
+    const text = ended ?? hostChangeNotice(before, view);
     const tookSeat = takeNewSeat(this.code) || this.tookSeat;
 
     this.tookSeat = false;
@@ -256,7 +271,9 @@ export class RoomClient {
       status: "seated",
       view,
       error: null,
-      notice: text ? { text, id: (notice?.id ?? 0) + 1 } : notice,
+      notice: text
+        ? { kind: ended ? "ended" : "host", text, id: (notice?.id ?? 0) + 1 }
+        : notice,
       link: this.opened,
     });
 
@@ -265,7 +282,7 @@ export class RoomClient {
     }
 
     roomCues(before, view, {
-      relinked: link !== this.opened,
+      relinked,
       tookSeat,
     }).forEach(({ cue, index }) => play(cue, { index }));
   };

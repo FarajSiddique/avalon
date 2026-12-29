@@ -599,7 +599,7 @@ export function TableScreen({
   const stepPanel = (
     <>
       {leadCard}
-      <h2 className="font-display text-xl leading-tight font-medium">
+      <h2 className="font-display text-xl leading-tight font-medium max-lg:sr-only">
         <CutText view={view} text={words.title} />
       </h2>
       <p className="mt-0.5 text-base leading-snug">

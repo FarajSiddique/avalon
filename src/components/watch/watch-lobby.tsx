@@ -1,9 +1,11 @@
-import { IconCheck, IconRing } from "@/components/ui/icons";
+import { earlyEndLine } from "@/client/early-end";
+import { IconCheck, IconDoor, IconRing } from "@/components/ui/icons";
 import type { WatchLobbyView } from "@/shared/views";
 import { JoinQr } from "./join-qr";
 import { JOIN_HOST, joinLink, lobbyLines } from "./watch-words";
 
 export function WatchLobby({ view }: { view: WatchLobbyView }) {
+  const ended = earlyEndLine(view);
   const lines = lobbyLines(view);
   const ready = view.startBlockers.length === 0;
   const link = joinLink(window.location.origin, view.code);
@@ -47,6 +49,15 @@ export function WatchLobby({ view }: { view: WatchLobbyView }) {
 
       <div role="status" aria-live="polite" aria-label="Before the game starts">
         <ul className="flex flex-col gap-2">
+          {ended ? (
+            <li
+              className="sl-watch-status flex items-start gap-3 font-bold"
+              data-testid="watch-line"
+            >
+              <IconDoor size={28} className="text-accent mt-1" />
+              {ended}
+            </li>
+          ) : null}
           {lines.map((line) => (
             <li
               key={line}

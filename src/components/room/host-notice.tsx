@@ -1,12 +1,15 @@
-import { IconCrown } from "@/components/ui/icons";
+import type { RoomNotice } from "@/client/room-client";
+import { IconCrown, IconDoor } from "@/components/ui/icons";
 
 export function HostNotice({
   notice,
   onDone,
 }: {
-  notice: { text: string; id: number } | null;
+  notice: RoomNotice | null;
   onDone: () => void;
 }) {
+  const Icon = notice?.kind === "ended" ? IconDoor : IconCrown;
+
   return (
     <div
       role="status"
@@ -24,7 +27,7 @@ export function HostNotice({
             }
           }}
         >
-          <IconCrown size={18} className="text-accent flex-none" />
+          <Icon size={18} className="text-accent flex-none" />
           {notice.text}
         </p>
       ) : null}

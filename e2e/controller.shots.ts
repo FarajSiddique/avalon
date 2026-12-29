@@ -16,6 +16,7 @@ import {
   REVEAL_TIMELINE,
 } from "../src/components/table/timelines";
 import type { GameView } from "../src/shared/views";
+import { openMenu } from "./game-menu";
 import { finishTransitions, mockedRoom } from "./mock-room";
 import {
   closePlayers,
@@ -292,10 +293,10 @@ test.describe("controller 390", { tag: "@6f-controller" }, () => {
     await expect(page.locator("main[data-step='team_building']")).toBeVisible(
       STAGE_TIMEOUT,
     );
+    await openMenu(page);
     const toggle = page.getByRole("switch", { name: "Show the table here" });
 
     await expect(toggle).toHaveAttribute("aria-checked", "true");
-    await toggle.scrollIntoViewIfNeeded();
     await shot(page, "table-here-on");
   });
 });

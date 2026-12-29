@@ -18,6 +18,18 @@ async function settled(page: Page): Promise<void> {
   );
 }
 
+async function openSound(page: Page): Promise<() => Promise<void>> {
+  await page.getByRole("button", { name: "Sound", exact: true }).click();
+
+  return async () => {
+    await expect(page.locator(".sl-sound__panel")).toHaveCSS(
+      "transform",
+      "none",
+    );
+    await settled(page);
+  };
+}
+
 for (const viewport of [
   { width: 390, height: 844 },
   { width: 1440, height: 900 },
@@ -93,6 +105,7 @@ for (const viewport of [
       ).toBeInViewport({ ratio: 1 });
       await settled(page);
       await capture(page, "49-look-reopened-wizard");
+      await still(page, "50-look-sound-open", await openSound(page));
 
       const video = page.video();
 
@@ -102,5 +115,25 @@ for (const viewport of [
         renameSync(await video.path(), test.info().outputPath("video.webm"));
       }
     });
+
+    if (viewport.width === 390) {
+      test("the docked look sheet at 667x256 with sound open", async ({
+        browser,
+      }) => {
+        const docked = { width: 667, height: 256 };
+        const still = capturer(docked.width, false);
+        const { page } = await newPlayer(browser, {
+          viewport: docked,
+          deviceScaleFactor: 2,
+        });
+
+        await createRoom(page, "Wren");
+        await settled(page);
+        await page.getByRole("button", { name: /^Your look/ }).click();
+        await expect(picker(page)).toBeVisible();
+        await settled(page);
+        await still(page, "51-look-docked-sound-open", await openSound(page));
+      });
+    }
   });
 }

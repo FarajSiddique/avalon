@@ -1,8 +1,6 @@
 import { listNames } from "@/shared/copy";
-import { ROLES } from "@/shared/roles";
-import type { Role } from "@/shared/roles";
+import { ROLES, type Alignment, type Role } from "@/shared/roles";
 import type { GameView, PlayerId, WinReason } from "@/shared/views";
-import type { Alignment } from "@/shared/roles";
 
 type GameOver = Extract<GameView["phase"], { name: "game_over" }>;
 

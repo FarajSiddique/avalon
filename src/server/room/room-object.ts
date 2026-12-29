@@ -5,6 +5,7 @@ import {
   MAX_MESSAGE_LENGTH,
   PING,
   PONG,
+  type GameAction,
   type ProtocolError,
   type Result,
   type RoomClosedReason,
@@ -14,7 +15,6 @@ import {
   type WatchGrant,
 } from "@/shared/protocol";
 import type { Avatar } from "@/shared/avatar";
-import type { GameAction } from "@/shared/protocol";
 import {
   avatarInputSchema,
   clientMessageSchema,

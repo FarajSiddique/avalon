@@ -50,7 +50,6 @@ export const avatarSchema = z.object({
   emblem: z.enum(EMBLEMS),
 }) satisfies z.ZodType<Avatar>;
 
-// oxlint-disable-next-line unicorn/prefer-top-level-await -- zod's .catch, not a promise
 const optionalAvatarSchema = avatarSchema.optional().catch(undefined);
 
 export const createRoomSchema = z.object({

@@ -5,7 +5,7 @@
 @import "./motion.css";
 
 @custom-variant card-short {
-  @container role-card (max-height: 30rem) {
+  @container role-card (max-height: 33rem) {
     @slot;
   }
 }

@@ -7,6 +7,7 @@ import {
   type BrowserContext,
   type Page,
 } from "@playwright/test";
+import { drawFrames } from "./frames";
 import { NAMES } from "./game-capture";
 import {
   closePlayers,
@@ -49,28 +50,6 @@ const SCREENS = [
 ] as const;
 
 const SETTLE_FRAMES = 60;
-
-async function drawFrames(page: Page, count: number): Promise<void> {
-  await page.evaluate(
-    (frames) =>
-      new Promise<void>((done) => {
-        let drawn = 0;
-
-        const tick = () => {
-          drawn += 1;
-
-          if (drawn >= frames) {
-            done();
-          } else {
-            requestAnimationFrame(tick);
-          }
-        };
-
-        requestAnimationFrame(tick);
-      }),
-    count,
-  );
-}
 
 async function capture(page: Page, name: string, width: number) {
   const overflow = await page.evaluate(

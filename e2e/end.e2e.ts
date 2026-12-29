@@ -661,6 +661,7 @@ for (const [way, skip] of Object.entries(SKIPS)) {
 
     const shell = round(page);
     const lobby = shell.getByRole("button", { name: "Back to lobby" });
+    const leave = shell.getByRole("button", { name: "Leave room" });
     const skipButton = shell.getByRole("button", { name: "Skip" });
 
     await expect(skipButton).toBeVisible(STAGE_TIMEOUT);
@@ -668,6 +669,7 @@ for (const [way, skip] of Object.entries(SKIPS)) {
       "You name Tobias.",
     );
     await expect(lobby).toHaveCount(0);
+    await expect(leave).toHaveCount(0);
 
     const box = await skipButton.boundingBox();
 
@@ -675,6 +677,7 @@ for (const [way, skip] of Object.entries(SKIPS)) {
 
     await skip(page);
     await expect(lobby).toBeVisible();
+    await expect(leave).toBeVisible();
     await expect(page.locator("[data-verdict]")).toHaveAttribute(
       "data-verdict",
       "good",

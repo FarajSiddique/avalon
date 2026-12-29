@@ -92,6 +92,18 @@ function PrimaryButton({
   );
 }
 
+function LeaveButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="sl-btn sl-btn--ghost w-full"
+      onClick={onClick}
+    >
+      Leave room
+    </button>
+  );
+}
+
 function FinalLeadNotice({ view, lead }: { view: GameView; lead: FinalLead }) {
   const words = leadNotice(view, lead, MAX_REJECTIONS);
 
@@ -537,18 +549,13 @@ export function EndScreen({
           <p className="text-ink-muted text-center text-sm leading-snug">
             Same seats. Everyone readies up again.
           </p>
+          <LeaveButton onClick={client.leave} />
         </div>
       )
     ) : (
       <>
         <StatusLine live={false}>{waitLine}</StatusLine>
-        <button
-          type="button"
-          className="sl-btn sl-btn--ghost w-full"
-          onClick={client.leave}
-        >
-          Leave room
-        </button>
+        <LeaveButton onClick={client.leave} />
       </>
     );
 

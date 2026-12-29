@@ -40,7 +40,13 @@ export async function mockedRoom(
     clock = false,
     stats = false,
     scene = true,
-  }: { clock?: boolean | "frozen"; stats?: boolean; scene?: boolean } = {},
+    refuse,
+  }: {
+    clock?: boolean | "frozen";
+    stats?: boolean;
+    scene?: boolean;
+    refuse?: { event: string; message: string };
+  } = {},
 ): Promise<Mocked> {
   let send: ((view: RoomView) => void) | null = null;
 
@@ -80,6 +86,21 @@ export async function mockedRoom(
 
       const { id, event } = requestSchema.parse(JSON.parse(String(message)));
       const resume = event === "room:resume";
+
+      if (event === refuse?.event) {
+        socket.send(
+          JSON.stringify({
+            type: "ack",
+            id,
+            result: {
+              ok: false,
+              error: { code: "NOT_ALLOWED", message: refuse.message },
+            },
+          }),
+        );
+
+        return;
+      }
 
       socket.send(
         JSON.stringify({

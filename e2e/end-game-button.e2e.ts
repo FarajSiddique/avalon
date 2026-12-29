@@ -136,6 +136,7 @@ test(
     const closeButton = menu(page).getByRole("button", { name: "Close menu" });
 
     await mockedRoom(page, tableViews.propose);
+    await onStage(page, "table");
 
     for (const viewport of [PHONE, TABLET, DESK]) {
       await page.setViewportSize(viewport);
@@ -161,6 +162,7 @@ test("the menu sits on the bottom edge below 1024px and under its button from th
   const page = await phone(browser);
 
   await mockedRoom(page, tableViews.propose);
+  await onStage(page, "table");
   await openMenu(page);
 
   const bottomGap = () =>
@@ -473,6 +475,35 @@ test(
 
     await expect(sheet(page)).toHaveCount(0);
     await expect(page.locator("main[data-step='game_over']")).toBeVisible();
+  },
+);
+
+test(
+  "a refused confirm does not stay open over the next game",
+  { tag: "@6g-check-14" },
+  async ({ browser }) => {
+    const page = await phone(browser);
+    const room = await mockedRoom(page, beforeLastVote, {
+      clock: "frozen",
+      hold: "room:end",
+    });
+
+    await openConfirm(page);
+    room.send(lastVoteEnds);
+    await expect(page.locator("[data-vote-reveal]")).toBeAttached();
+    await confirmEnd(page).click();
+    await expect.poll(() => ends(room.requests()).length).toBe(1);
+    room.answer({ code: "NOT_ALLOWED", message: "There is no game to end." });
+    room.send(lobbyAfter(true));
+    await expect(
+      sheet(page).getByRole("button", { name: "Ending…" }),
+    ).toBeDisabled();
+
+    room.send(roleViews.merlin);
+    await expect(page.getByRole("heading", { name: "Your role" })).toBeVisible(
+      STAGE_TIMEOUT,
+    );
+    await expect(sheet(page)).toHaveCount(0);
   },
 );
 

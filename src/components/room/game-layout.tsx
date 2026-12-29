@@ -52,9 +52,19 @@ export function GameLayout({
     setShown({ controller, here });
   }
 
+  const over = view.phase.name === "game_over";
+  const [wasOver, setWasOver] = useState(over);
+
+  if (wasOver !== over) {
+    setWasOver(over);
+
+    if (wasOver) {
+      setOpen(null);
+    }
+  }
+
   const endingShown =
-    view.phase.name === "game_over" &&
-    (controller ? !held.holding : reveal?.kind === "ending");
+    over && (controller ? !held.holding : reveal?.kind === "ending");
   const endable = view.you.isHost && !endingShown;
 
   if (open === "confirm" && !endable) {

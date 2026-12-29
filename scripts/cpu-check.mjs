@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import {
+  CHECK_HEADER,
   judgePath,
   parseTailEvents,
   pathsToRemeasure,
@@ -10,6 +12,7 @@ import {
 } from "./lib/cpu-stats.mjs";
 
 const attachMs = 6000;
+const tag = randomUUID();
 const drainMs = 6000;
 
 const { values } = parseArgs({
@@ -73,7 +76,7 @@ function sleep(ms) {
 async function hit(path) {
   try {
     const response = await fetch(`${base}${path}`, {
-      headers: { "cache-control": "no-cache" },
+      headers: { "cache-control": "no-cache", [CHECK_HEADER]: tag },
     });
 
     await response.arrayBuffer();
@@ -97,7 +100,16 @@ let exited = false;
 
 const tail = spawn(
   "pnpm",
-  ["exec", "wrangler", "tail", worker, "--format", "json"],
+  [
+    "exec",
+    "wrangler",
+    "tail",
+    worker,
+    "--format",
+    "json",
+    "--header",
+    `${CHECK_HEADER}:${tag}`,
+  ],
   {
     env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
     stdio: ["ignore", "pipe", "pipe"],
@@ -197,7 +209,7 @@ for (let round = 1; round <= rounds && pending.length > 0; round += 1) {
   await hitEach(pending, requests);
   await sleep(drainMs);
 
-  const events = parseTailEvents(output.slice(from));
+  const events = parseTailEvents(output.slice(from), { tag });
   const rows = pending.map((path) => judgePath(path, events, limits));
 
   printRound(round, rows);

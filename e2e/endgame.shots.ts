@@ -182,7 +182,7 @@ for (const width of [390, 1440] as const) {
           reducedMotion: "no-preference",
           recordVideo: {
             dir: test.info().outputPath("videos"),
-            size: width === 390 ? sizeOf(width) : { width: 960, height: 600 },
+            size: width === 390 ? sizeOf(width) : { width: 800, height: 500 },
           },
         },
       );
@@ -194,8 +194,8 @@ for (const width of [390, 1440] as const) {
 
       await game.hostPage.close();
       await confirmAll(game.asTable());
-      const guest = await openGamePage(ansel, game.code);
       const host = await openGamePage(wren, game.code);
+      const guest = await openGamePage(ansel, game.code);
 
       await endButton(host).scrollIntoViewIfNeeded();
       await endButton(host).click();

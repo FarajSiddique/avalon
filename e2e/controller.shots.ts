@@ -195,6 +195,24 @@ test.describe("controller 390", { tag: "@6f-controller" }, () => {
     await shot(page, "waiting-for-leader");
   });
 
+  test("the role card held, with its tip", async ({ browser }) => {
+    const { page } = await newPlayer(browser, PHONE);
+
+    await mockedRoom(page, picking, { clock: "frozen", scene: false });
+    const peek = page.locator("button[data-role-peek]");
+    const box = await peek.boundingBox();
+
+    if (!box) {
+      throw new Error("No role button to hold");
+    }
+
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(page.locator("[data-role-tip]")).toBeVisible();
+    await shot(page, "role-tip-held");
+    await page.mouse.up();
+  });
+
   test("vote, locked, the hold, the result and the quest cards", async ({
     browser,
   }) => {

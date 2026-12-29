@@ -1,9 +1,19 @@
+import { mkdirSync, renameSync } from "node:fs";
+import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { capturer, NAMES, VIEWPORTS } from "./game-capture";
+import {
+  PLAYER_IDS,
+  roleViews,
+  tableViews,
+} from "../src/components/table/table-fixtures";
+import { holdFrames } from "./frames";
+import { capturer, NAMES, OUT, VIEWPORTS } from "./game-capture";
+import { mockedRoom } from "./mock-room";
 import {
   closePlayers,
   confirmAll,
   holdSeat,
+  newPlayer,
   onStage,
   openGamePage,
   rejectFiveTeams,
@@ -26,6 +36,18 @@ async function pressOn(page: Page, target: Locator): Promise<void> {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
 }
+
+const TIPS = [
+  { side: "good", view: tableViews.propose },
+  {
+    side: "evil",
+    view: {
+      ...tableViews.propose,
+      leaderId: PLAYER_IDS.tobias,
+      you: roleViews.assassin.you,
+    },
+  },
+] as const;
 
 const roleOf = (player: HeldPlayer) => player.views.at(-1)?.you.role;
 
@@ -136,6 +158,61 @@ for (const viewport of VIEWPORTS) {
       );
       await expect(page.locator("[data-roles] [data-side]")).toHaveCount(2);
       await capture(page, "08-game-over-five-rejections");
+    });
+
+    for (const { side, view } of TIPS) {
+      test(`role tip, ${side}`, async ({ browser }) => {
+        const { page } = await newPlayer(browser, {
+          viewport,
+          deviceScaleFactor: viewport.width < 600 ? 2 : 1,
+          reducedMotion: "reduce",
+        });
+        const still = capturer(viewport.width, true);
+        const card = page.locator("[data-role-peek-card]");
+
+        await mockedRoom(page, view, { clock: "frozen" });
+        await onStage(page, "table");
+        await still(page, `09-role-tip-${side}-rest`);
+        await pressOn(page, page.locator("main button[data-role-peek]"));
+        await expect(card.locator("[data-role-tip]")).toBeVisible();
+        await still(page, `10-role-tip-${side}-held`);
+        await page.mouse.up();
+        await expect(card).toHaveCount(0);
+      });
+    }
+
+    test("role tip, hold and release", async ({ browser }) => {
+      const { page } = await newPlayer(browser, {
+        viewport,
+        reducedMotion: "no-preference",
+        recordVideo: { dir: test.info().outputPath("raw"), size: viewport },
+      });
+      const card = page.locator("[data-role-peek-card]");
+
+      await mockedRoom(page, tableViews.propose);
+      await onStage(page, "table");
+      await holdFrames(page, 1000);
+
+      for (let times = 0; times < 2; times += 1) {
+        await pressOn(page, page.locator("main button[data-role-peek]"));
+        await expect(card.locator("[data-role-tip]")).toBeVisible();
+        await holdFrames(page, 1800);
+        await page.mouse.up();
+        await expect(card).toHaveCount(0);
+        await holdFrames(page, 800);
+      }
+
+      const video = page.video();
+
+      await page.context().close();
+
+      if (video) {
+        mkdirSync(OUT, { recursive: true });
+        renameSync(
+          await video.path(),
+          path.join(OUT, `11-role-tip-hold-${viewport.width}.webm`),
+        );
+      }
     });
   });
 }

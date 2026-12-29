@@ -15,6 +15,7 @@ import type { SeatMark } from "@/components/stage/stage-tags";
 import type { TablePlay } from "@/components/three/types";
 import { turnLine, turnTitle, waitingIds, waitingLine } from "./game-words";
 import { LockedNote } from "./locked-note";
+import { shownView } from "./shown-view";
 import { TableShell } from "./table-shell";
 import { TeamList } from "./team-list";
 import { useLeaderDraft, type LeaderDraft } from "./use-leader-draft";
@@ -683,6 +684,7 @@ export function TableScreen({
         ),
       }}
       view={view}
+      shown={shownView(view, reveal)}
       players={players}
       play={scene}
       marks={marks}

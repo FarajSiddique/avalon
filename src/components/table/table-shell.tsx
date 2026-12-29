@@ -209,6 +209,7 @@ export function TableShell({
   step,
   heading,
   view,
+  shown,
   players,
   play,
   marks,
@@ -231,6 +232,7 @@ export function TableShell({
   step: string;
   heading: ShellHeading;
   view: GameView;
+  shown: GameView;
   players: ReadonlyArray<TablePlayer>;
   play: TablePlay;
   marks: Readonly<Record<string, SeatMark>>;
@@ -422,7 +424,7 @@ export function TableShell({
             {heading.line}
           </p>
           <div className="flex-none">
-            <RolePeek view={view} />
+            <RolePeek view={shown} />
           </div>
         </div>
       </header>

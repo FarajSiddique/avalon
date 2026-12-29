@@ -6,6 +6,7 @@ import {
   constellationFor,
 } from "@/components/art/constellation";
 import { playerNames } from "@/components/lobby/names";
+import { roleTip } from "./role-tip";
 import { knownNames, nameSeparator } from "./known-names";
 
 interface KnowledgeText {
@@ -65,6 +66,7 @@ export function RoleFace({
   const role = ROLES[view.you.role];
   const { alignment } = view.you;
   const knowledge = describeKnowledge(view);
+  const tip = roleTip(view);
   const figure = constellationFor(view.you.role, alignment);
   const tone = alignment === "good" ? "var(--good)" : "var(--evil)";
 
@@ -139,6 +141,14 @@ export function RoleFace({
           {knowledge.note ?? role.knowledge}
         </span>
       </span>
+      {tip ? (
+        <span
+          className="text-ink mt-2 block text-base leading-snug font-bold"
+          data-role-tip=""
+        >
+          {tip}
+        </span>
+      ) : null}
     </>
   );
 }

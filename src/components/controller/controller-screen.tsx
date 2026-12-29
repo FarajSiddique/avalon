@@ -140,7 +140,7 @@ export function ControllerScreen({
 
       <footer className="sl-panel flex flex-col gap-2 px-3 pt-3 pb-1">
         <div className="flex">
-          <RolePeek view={view} />
+          <RolePeek view={held.shown} />
         </div>
         <TableHereSwitch />
       </footer>

@@ -27,6 +27,7 @@ export interface ControllerHold {
   seen: GameView;
   link: number;
   until: number;
+  before: GameView | null;
   reveal: HeldReveal | null;
   result: { line: ResultLine; step: string } | null;
   answer: LadyAnswer | null;
@@ -129,6 +130,7 @@ export function firstHold(view: GameView, link: number): ControllerHold {
     seen: view,
     link,
     until: 0,
+    before: null,
     reveal: null,
     result: null,
     answer: null,
@@ -158,6 +160,7 @@ export function controllerHold(
     seen: view,
     link,
     until: holds ? Math.max(hold.until, arrivedAt) + news.length : hold.until,
+    before: !holds || arrivedAt < hold.until ? hold.before : hold.seen,
     reveal: holds ? news.reveal : hold.reveal,
     result: news.line ? { line: news.line, step: stepKey(view) } : hold.result,
     answer,

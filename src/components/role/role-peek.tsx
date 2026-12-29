@@ -8,20 +8,27 @@ import { closeClouds, openClouds, useCardStars } from "./sky-card";
 
 interface Anchor {
   top: number;
+  bottom: number;
   left: number;
+  above: boolean;
 }
 
 const GAP = 8;
 const GUTTER = 16;
 
-function anchorBelow(node: HTMLElement | null): Anchor | null {
+function anchorBeside(node: HTMLElement | null): Anchor | null {
   if (!node) {
     return null;
   }
 
   const rect = node.getBoundingClientRect();
 
-  return { top: rect.bottom + GAP, left: Math.max(GUTTER, rect.left) };
+  const left = Math.max(GUTTER, rect.left);
+  const under = window.innerHeight - rect.bottom;
+
+  return rect.top > under
+    ? { top: GAP, bottom: under + rect.height + GAP, left, above: true }
+    : { top: rect.bottom + GAP, bottom: GUTTER, left, above: false };
 }
 
 export function RolePeek({ view }: { view: GameView }) {
@@ -29,7 +36,7 @@ export function RolePeek({ view }: { view: GameView }) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const hold = useHoldToReveal({
     onReveal: () => {
-      setAnchor(anchorBelow(buttonNode.current));
+      setAnchor(anchorBeside(buttonNode.current));
       openClouds();
     },
     onHide: closeClouds,
@@ -73,22 +80,24 @@ export function RolePeek({ view }: { view: GameView }) {
       {revealed && host && anchor
         ? createPortal(
             <div
-              className="pointer-events-none fixed z-50 flex items-start justify-start"
+              className={`pointer-events-none fixed z-50 flex justify-start ${
+                anchor.above ? "items-end" : "items-start"
+              }`}
               style={{
                 top: anchor.top,
                 left: anchor.left,
                 right: GUTTER,
-                bottom: GUTTER,
+                bottom: anchor.bottom,
               }}
               data-role-peek-card=""
             >
               <div
                 id={id}
-                className="sl-panel sl-rise border-accent-strong bg-well flex max-h-full w-full max-w-[22rem] flex-col items-center overflow-hidden px-4 pt-3.5 pb-4 text-center"
+                className="sl-panel sl-rise border-accent-strong bg-well flex max-h-full w-full max-w-[22rem] flex-col items-center overflow-hidden px-4 py-3 text-center"
                 style={{ boxShadow: "var(--glow-star)" }}
               >
                 <RoleFace view={view} compact />
-                <span className="text-ink-muted mt-3 block text-base leading-snug">
+                <span className="text-ink-muted mt-2 block text-base leading-snug">
                   Let go to hide it again.
                 </span>
               </div>

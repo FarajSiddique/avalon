@@ -42,6 +42,7 @@ import {
   trackKey,
 } from "./track-play";
 import { QuestRevealCard } from "./quest-reveal-card";
+import { shownView } from "./shown-view";
 import { TableShell } from "./table-shell";
 import { TimeoutNotice } from "./timeout-notice";
 import {
@@ -618,6 +619,7 @@ export function EndScreen({
         line: <span data-turn-line="">{shown.line}</span>,
       }}
       view={view}
+      shown={shownView(view, reveal)}
       players={players}
       play={scene}
       marks={marks}

@@ -25,6 +25,7 @@ import {
   newPlayer,
   onStage,
   openGamePage,
+  releaseClock,
   sendRequest,
   STAGE_TIMEOUT,
 } from "./room-helpers";
@@ -379,7 +380,7 @@ for (const viewport of VIEWPORTS) {
           try {
             await hit.mouse.up();
           } finally {
-            await hit.clock.resume();
+            await releaseClock(hit);
           }
         }
 
@@ -590,7 +591,7 @@ for (const viewport of VIEWPORTS) {
         .poll(() => t.guest.views.at(-1)?.stage, STAGE_TIMEOUT)
         .toBe("lobby");
       await expect(late.locator("[data-quest-reveal]")).toBeVisible();
-      await late.clock.resume();
+      await releaseClock(late);
       await continueFrom(late, "[data-quest-reveal]");
 
       const verdict = late.locator("[data-verdict]");
@@ -859,7 +860,7 @@ async function filmEnding(
   });
 
   await startEnding(page, outcome, true);
-  await page.clock.resume();
+  await releaseClock(page);
   await expect(page.locator("[data-verdict]")).toHaveAttribute(
     "data-verdict",
     outcome === "hit" ? "evil" : "good",

@@ -6,7 +6,12 @@ import {
   RESULT_TIMELINE,
 } from "../src/components/table/timelines";
 import { questTable, round } from "./quest-table";
-import { closePlayers, holdClock, STAGE_TIMEOUT } from "./room-helpers";
+import {
+  closePlayers,
+  holdClock,
+  releaseClock,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
 
 test.afterEach(closePlayers);
 
@@ -51,7 +56,7 @@ for (const viewport of VIEWPORTS) {
       };
 
       const released = async (card: string) => {
-        await page.clock.resume();
+        await releaseClock(page);
         await expect(page.locator(card)).toHaveCount(0, STAGE_TIMEOUT);
         await expect(evil.scene.locator(card)).toHaveCount(0, STAGE_TIMEOUT);
       };

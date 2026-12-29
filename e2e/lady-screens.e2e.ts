@@ -22,6 +22,7 @@ import {
   closePlayers,
   holdClock,
   openGamePage,
+  releaseClock,
   STAGE_TIMEOUT,
 } from "./room-helpers";
 
@@ -300,7 +301,7 @@ test(
     }
 
     await expectNoAnswer([goodPage, evilPage, targetPage]);
-    await targetPage.clock.resume();
+    await releaseClock(targetPage);
     await targetPage.close();
     await expect(goodPage.locator("[data-lady-line] button")).toHaveCount(0);
     await expectSamePages(goodPage, evilPage, masked);
@@ -321,7 +322,7 @@ test(
     });
 
     for (const page of [goodPage, evilPage]) {
-      await page.clock.resume();
+      await releaseClock(page);
       await expect(page.locator("[data-lady-line]")).toHaveCount(
         0,
         STAGE_TIMEOUT,

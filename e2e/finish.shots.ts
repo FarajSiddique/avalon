@@ -14,6 +14,7 @@ import {
   onStage,
   openLanding,
   players,
+  releaseClock,
   STAGE_TIMEOUT,
 } from "./room-helpers";
 
@@ -175,7 +176,7 @@ for (const viewport of VIEWPORTS) {
       );
       await page.clock.fastForward(REVEAL_TIMELINE.end);
       await capture(page, `93-finish-vote-${played}`);
-      await page.clock.resume();
+      await releaseClock(page);
       await expect(page.locator("[data-vote-reveal]")).toHaveCount(
         0,
         STAGE_TIMEOUT,

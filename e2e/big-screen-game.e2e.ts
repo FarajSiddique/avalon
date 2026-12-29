@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { BIG_SCREEN_REVEAL } from "../src/components/table/timelines";
-import { closePlayers, holdClock, STAGE_TIMEOUT } from "./room-helpers";
+import {
+  closePlayers,
+  holdClock,
+  releaseClock,
+  STAGE_TIMEOUT,
+} from "./room-helpers";
 import { cut, restore, socketSwitch } from "./socket-switch";
 import {
   expectStep,
@@ -54,7 +59,7 @@ async function holdsFor(
   await expect(root).toHaveAttribute("data-big-screen-reveal", kind);
   await page.clock.fastForward(500);
   await expect(root).not.toHaveAttribute("data-big-screen-reveal");
-  await page.clock.resume();
+  await releaseClock(page);
 }
 
 function line(page: Page, key: string) {

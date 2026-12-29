@@ -16,20 +16,21 @@ import {
 import { capturer, NAMES, VIEWPORTS } from "./game-capture";
 import { ladyTable, openSection } from "./lady-table";
 import {
-  passReveal,
   closePlayers,
   confirmAll,
   createRoom,
   currentView,
+  type HeldPlayer,
   holdClock,
   joinRoom,
   newPlayer,
   onStage,
+  passReveal,
+  releaseClock,
   sendRequest,
+  type SentView,
   STAGE_TIMEOUT,
   startHeldGame,
-  type HeldPlayer,
-  type SentView,
 } from "./room-helpers";
 
 test.afterEach(closePlayers);
@@ -302,7 +303,7 @@ function keepView(page: Page): void {
 
 async function pinView(page: Page): Promise<void> {
   keepView(page);
-  await pauseSoon(page);
+  await holdClock(page, { leadMs: PAUSE_LEAD_MS });
 }
 
 async function releaseView(page: Page): Promise<void> {
@@ -315,7 +316,7 @@ async function releaseView(page: Page): Promise<void> {
     forwarders.get(page)?.(held);
   }
 
-  await page.clock.resume();
+  await releaseClock(page);
 }
 
 async function endingPlayed(page: Page): Promise<void> {
@@ -449,25 +450,9 @@ async function shownSeconds(page: Page): Promise<number> {
   );
 }
 
-async function pauseSoon(page: Page): Promise<void> {
-  for (let attempt = 0; ; attempt += 1) {
-    const now = await page.evaluate(() => Date.now());
-
-    try {
-      await page.clock.pauseAt(now + PAUSE_LEAD_MS);
-
-      return;
-    } catch (error) {
-      if (attempt >= 3 || !String(error).includes("to the past")) {
-        throw error;
-      }
-    }
-  }
-}
-
 async function pin(page: Page, seconds: number): Promise<void> {
   await expect(page.getByRole("timer")).toBeVisible();
-  await pauseSoon(page);
+  await holdClock(page, { leadMs: PAUSE_LEAD_MS });
   await page.clock.fastForward(250);
   const shown = await shownSeconds(page);
 
@@ -494,7 +479,7 @@ async function hold(
 ): Promise<void> {
   for (const page of pages) {
     await expect(page.getByRole("timer")).toBeVisible();
-    await page.clock.resume();
+    await releaseClock(page);
   }
 
   const shown = await Promise.all(pages.map(shownSeconds));
@@ -505,7 +490,7 @@ async function hold(
   }
 
   for (const page of pages) {
-    await pauseSoon(page);
+    await holdClock(page, { leadMs: PAUSE_LEAD_MS });
   }
 }
 
@@ -840,7 +825,7 @@ for (const viewport of VIEWPORTS) {
       await pinnedShot(capture, watch, 42, "timer-lead-other");
 
       for (const page of [lead, watch]) {
-        await page.clock.resume();
+        await releaseClock(page);
       }
 
       await act(leader, { type: "propose_team", playerIds: team });
@@ -875,7 +860,7 @@ for (const viewport of VIEWPORTS) {
       }
 
       for (const page of [lead, mate, watch]) {
-        await page.clock.resume();
+        await releaseClock(page);
       }
 
       await act(absent, { type: "vote", vote: "approve" });
@@ -953,7 +938,7 @@ for (const viewport of VIEWPORTS) {
       ).toBeVisible();
       await expect(lead.locator("[data-tally]")).toBeVisible();
       await capture(lead, "timer-notice-vote");
-      await lead.clock.resume();
+      await releaseClock(lead);
 
       game.standIns.quest(await game.turnOn("quest", 0, seat(1)));
       await holdClock(watch);
@@ -980,7 +965,7 @@ for (const viewport of VIEWPORTS) {
           TIMEOUT_WAIT,
         );
       });
-      await watch.clock.resume();
+      await releaseClock(watch);
 
       await phase("team_building");
 

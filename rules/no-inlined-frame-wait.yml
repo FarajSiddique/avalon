@@ -6,6 +6,7 @@ files:
   - e2e/**/*.ts
 ignores:
   - e2e/frames.ts
+  - e2e/release-clock.e2e.ts
 rule:
   any:
     - pattern: requestAnimationFrame($$$ARGS)

@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { SCENE_SETTINGS_KEY } from "../src/client/storage-keys";
+import { drawFrames } from "./frames";
 import { VIEWPORTS } from "./game-capture";
 import { loseContext, restoreContext } from "./lose-context";
 import {
@@ -45,28 +46,6 @@ async function seed(page: Page): Promise<void> {
   ] as const);
 }
 
-async function frames(page: Page, count: number): Promise<void> {
-  await page.evaluate(
-    (total) =>
-      new Promise<void>((resolve) => {
-        let drawn = 0;
-
-        const step = () => {
-          drawn += 1;
-
-          if (drawn >= total) {
-            resolve();
-          } else {
-            requestAnimationFrame(step);
-          }
-        };
-
-        requestAnimationFrame(step);
-      }),
-    count,
-  );
-}
-
 async function recover(page: Page): Promise<void> {
   await loseContext(page);
   await expect(page.locator("[data-stage-recovery='lost']")).toBeVisible(
@@ -89,7 +68,7 @@ for (const viewport of VIEWPORTS) {
 
   const capture = async (page: Page, name: string) => {
     await page.evaluate(() => document.fonts.ready);
-    await frames(page, 30);
+    await drawFrames(page, 30);
     mkdirSync(OUT, { recursive: true });
     await page.screenshot({
       path: path.join(OUT, `${name}-${width}.jpg`),
@@ -144,14 +123,14 @@ for (const viewport of VIEWPORTS) {
       );
       await page.goto("/");
       await onStage(page, "hero");
-      await frames(page, 45);
+      await drawFrames(page, 45);
       await createRoom(page, "Wren");
-      await frames(page, 45);
+      await drawFrames(page, 45);
       await page.reload();
       await onStage(page, "lobby");
-      await frames(page, 45);
+      await drawFrames(page, 45);
       await recover(page);
-      await frames(page, 45);
+      await drawFrames(page, 45);
       expect(await stored(page)).toBe(SEEDED);
     });
   });

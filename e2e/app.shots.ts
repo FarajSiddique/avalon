@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { drawFrames } from "./frames";
 import { holdJoinAnswer } from "./hold-join";
 import { pickLook } from "./look-helpers";
 import { SEAT_KEY_PREFIX } from "../src/client/storage-keys";
@@ -57,28 +58,6 @@ async function capture(
     quality: 82,
     fullPage,
   });
-}
-
-async function drawFrames(page: Page, count: number): Promise<void> {
-  await page.evaluate(
-    (frames) =>
-      new Promise<void>((done) => {
-        let drawn = 0;
-
-        const tick = () => {
-          drawn += 1;
-
-          if (drawn >= frames) {
-            done();
-          } else {
-            requestAnimationFrame(tick);
-          }
-        };
-
-        requestAnimationFrame(tick);
-      }),
-    count,
-  );
 }
 
 for (const viewport of VIEWPORTS) {

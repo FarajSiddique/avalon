@@ -53,6 +53,7 @@ const TIMER = [
 
 const ENDING = [
   "e2e/end.shots.ts",
+  "e2e/frames.ts",
   "e2e/mock-room.ts",
   "src/components/table/table-fixtures.ts",
   "e2e/quest-table.ts",
@@ -64,6 +65,7 @@ const ENDING = [
 
 const COMBINED = [
   "e2e/combined.shots.ts",
+  "e2e/frames.ts",
   "e2e/quest-table.ts",
   "e2e/lady-table.ts",
   "e2e/lose-context.ts",
@@ -74,11 +76,13 @@ const COMBINED = [
 export const GROUPS = {
   "@landing": [
     "e2e/app.shots.ts",
+    "e2e/frames.ts",
     "src/components/landing/**",
     "src/routes/_app/index.tsx",
   ],
   "@room": [
     "e2e/app.shots.ts",
+    "e2e/frames.ts",
     "src/components/lobby/**",
     "src/components/room/**",
     "src/routes/_app/room.$code.tsx",
@@ -115,6 +119,7 @@ export const GROUPS = {
   "@3b-vote": [
     "e2e/vote.shots.ts",
     "e2e/panel-fold.shots.ts",
+    "e2e/frames.ts",
     "e2e/game-capture.ts",
     ...TABLE,
     ...VOTE,
@@ -162,6 +167,7 @@ export const GROUPS = {
   ],
   "@200-figures": [
     "e2e/figures.shots.ts",
+    "e2e/frames.ts",
     "src/components/lobby/{lobby-screen,look-picker,avatar-maker,look-scroller,look-icon}.tsx",
     "src/components/lobby/{look-picker.css,look-parts.ts}",
     "e2e/look-helpers.ts",
@@ -172,7 +178,7 @@ export const GROUPS = {
     "src/components/lobby/{look-picker,avatar-maker,look-scroller,look-icon}.tsx",
     "src/components/lobby/{look-picker.css,look-parts.ts}",
   ],
-  "@vale": ["e2e/vale.shots.ts"],
+  "@vale": ["e2e/vale.shots.ts", "e2e/frames.ts"],
   "@stats": [
     "e2e/stats.shots.ts",
     "e2e/scene-stats.ts",
@@ -188,6 +194,7 @@ export const GROUPS = {
   ],
   "@199-lighting": [
     "e2e/lighting.shots.ts",
+    "e2e/frames.ts",
     "e2e/lose-context.ts",
     "src/components/three/scene-settings.ts",
   ],

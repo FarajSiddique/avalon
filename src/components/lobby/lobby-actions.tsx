@@ -1,6 +1,12 @@
 import { useState } from "react";
+import { earlyEndLine } from "@/client/early-end";
 import { play } from "@/client/sound";
-import { IconArrowRight, IconCheck, IconRing } from "@/components/ui/icons";
+import {
+  IconArrowRight,
+  IconCheck,
+  IconDoor,
+  IconRing,
+} from "@/components/ui/icons";
 import { startBlockerMessages } from "@/shared/copy";
 import type { ProtocolError } from "@/shared/protocol";
 import type { LobbyView } from "@/shared/views";
@@ -19,6 +25,7 @@ export function LobbyActions({
   onLeave: () => void;
 }) {
   const [leaving, setLeaving] = useState(false);
+  const ended = earlyEndLine(view);
   const reasons = startBlockerMessages(view);
   const canStart = reasons.length === 0;
   const isHost = view.you.isHost;
@@ -28,6 +35,15 @@ export function LobbyActions({
 
   return (
     <div className="border-line flex flex-col gap-2.5 border-t px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] lg:px-5 lg:pb-5">
+      {ended ? (
+        <p
+          className="border-line flex items-start gap-2 border-b border-dashed pb-2.5 text-base leading-snug font-bold wrap-anywhere"
+          data-ended-early=""
+        >
+          <IconDoor size={18} className="text-accent mt-0.5" />
+          {ended}
+        </p>
+      ) : null}
       <div role="status" aria-live="polite" aria-label="Before the game starts">
         {canStart ? (
           <p className="text-success sl-rise sl-seq flex items-center gap-2 text-base font-bold">

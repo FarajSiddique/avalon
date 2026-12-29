@@ -83,6 +83,12 @@ export const GROUPS = {
   "@room": [
     "e2e/app.shots.ts",
     "e2e/frames.ts",
+    "e2e/endgame.shots.ts",
+    "e2e/end-game-views.ts",
+    "e2e/game-menu.ts",
+    "src/components/table/table-shell.tsx",
+    "src/components/controller/controller-screen.tsx",
+    "src/components/watch/watch-lobby.tsx",
     "src/components/lobby/**",
     "src/components/room/**",
     "src/routes/_app/room.$code.tsx",

@@ -109,12 +109,12 @@ export function RoleScreen({
       />
 
       <header
-        className={`${shown} relative px-4 pt-4 lg:absolute lg:top-8 lg:left-8 lg:max-w-[30rem] lg:p-0`}
+        className={`${shown} relative px-4 pt-4 lg:absolute lg:top-8 lg:left-8 lg:max-w-[min(30rem,calc(100vw-38rem))] lg:p-0`}
         style={at(0)}
       >
         <div className="sl-over-scene">
-          <p className="sl-eyebrow pr-32 lg:pr-0">For your eyes only</p>
-          <h1 className="font-display mt-0.5 text-[1.75rem] leading-tight font-medium lg:text-5xl">
+          <p className="sl-eyebrow pr-14 lg:pr-0">For your eyes only</p>
+          <h1 className="font-display mt-0.5 pr-14 text-[1.75rem] leading-tight font-medium lg:pr-0 lg:text-5xl">
             Your role
           </h1>
           <p className="text-ink mt-3 flex items-start gap-2 text-base leading-snug lg:text-lg">

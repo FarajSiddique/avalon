@@ -7,31 +7,22 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
-import { cssVars } from "@/client/css-vars";
-import { useSoundToggle, VOLUME_STEP } from "@/client/sound";
-import { IconSound, IconSoundLow, IconSoundOff } from "./icons";
-
-const QUIET_BELOW = 40;
+import { useSoundToggle } from "@/client/sound";
+import { SoundControls } from "./sound-controls";
+import { soundLevel } from "./sound-level";
 
 function focusControl(event: MouseEvent<HTMLElement>) {
   event.currentTarget.focus({ preventScroll: true });
 }
 
 export function SoundToggle() {
-  const { enabled, volume, setVolume, toggle } = useSoundToggle();
+  const { heard, level, Icon } = soundLevel(useSoundToggle());
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const statusId = `${panelId}-status`;
   const trigger = useRef<HTMLButtonElement>(null);
   const mute = useRef<HTMLButtonElement>(null);
   const slider = useRef<HTMLInputElement>(null);
-  const heard = enabled && volume > 0;
-  const level = `${volume}%`;
-  const Icon = !heard
-    ? IconSoundOff
-    : volume < QUIET_BELOW
-      ? IconSoundLow
-      : IconSound;
 
   const closeWhileOpen = useCallback((node: HTMLDivElement) => {
     const onPress = (event: PointerEvent) => {
@@ -146,38 +137,7 @@ export function SoundToggle() {
             {heard ? level : "Muted"}
           </span>
         </div>
-        <div className="sl-sound__row">
-          <button
-            ref={mute}
-            type="button"
-            role="switch"
-            aria-checked={heard}
-            aria-label="Sound"
-            data-on={heard || undefined}
-            onClick={(event) => {
-              focusControl(event);
-              toggle();
-            }}
-            className="sl-sound__mute"
-          >
-            <Icon size={20} />
-          </button>
-          <input
-            ref={slider}
-            type="range"
-            min={0}
-            max={100}
-            step={VOLUME_STEP}
-            value={volume}
-            aria-label="Volume"
-            aria-valuetext={heard ? level : `${level}, muted`}
-            data-on={heard || undefined}
-            onChange={(event) => setVolume(Number(event.currentTarget.value))}
-            onClick={focusControl}
-            className="sl-sound__range"
-            style={cssVars({ "--fill": level })}
-          />
-        </div>
+        <SoundControls mute={mute} slider={slider} />
       </div>
     </div>
   );

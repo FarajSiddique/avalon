@@ -4,6 +4,7 @@ import {
   BIG_SCREEN_REVEAL,
   REVEAL_TIMELINE,
 } from "../src/components/table/timelines";
+import { openMenu } from "./game-menu";
 import {
   closePlayers,
   confirmAll,
@@ -384,7 +385,9 @@ test("closing the big screen returns every phone to the table, opening it again 
     await expectController(phone, "role_reveal");
   }
 
+  await openMenu(here);
   await here.getByRole("switch", { name: "Show the table here" }).click();
+  await here.keyboard.press("Escape");
   await expectTable(here);
   const token = await storedToken(first, game.code);
 

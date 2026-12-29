@@ -520,7 +520,7 @@ export type Reveal = TableReveal | EndingReveal;
 
 function keyedSkip(skip: () => void): (change: () => void) => () => void {
   const press = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !document.querySelector("dialog:modal")) {
       skip();
     }
   };

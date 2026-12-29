@@ -14,8 +14,6 @@ import type { GameView, ProposalRecord } from "@/shared/views";
 import { IconChevronDown } from "@/components/ui/icons";
 import { Disclosure } from "@/components/lobby/disclosure";
 import { RolePeek } from "@/components/role/role-peek";
-import { TableHereSwitch } from "@/components/controller/table-here-switch";
-import { useTableHere } from "@/client/table-here";
 import {
   usePickAt,
   useStage,
@@ -257,7 +255,6 @@ export function TableShell({
   fold?: { id: string; folded: boolean };
 }) {
   const stage = useStage();
-  const here = useTableHere();
   const focus = useRef<HTMLDivElement>(null);
 
   useStageSlot({ mode: "table", reveal: "whole", fade: 0 }, focus);
@@ -410,17 +407,17 @@ export function TableShell({
 
       <header
         ref={head}
-        className={`${inClass} relative z-20 px-4 pt-3 pb-2 lg:absolute lg:top-8 lg:left-8 lg:max-w-[30rem] lg:p-0`}
+        className={`${inClass} relative z-20 px-4 pt-3 pb-2 lg:absolute lg:top-8 lg:left-8 lg:max-w-[min(30rem,calc(100vw-38rem))] lg:p-0`}
         style={cssVars({ "--arrive-at": "0ms" })}
       >
         <div className="sl-over-scene min-w-0">
-          <p className="sl-eyebrow pr-28 lg:pr-0">{heading.eyebrow}</p>
-          <h1 className="font-display mt-0.5 pr-28 text-[1.625rem] leading-tight font-medium wrap-anywhere lg:pr-0 lg:text-5xl">
+          <p className="sl-eyebrow pr-14 lg:pr-0">{heading.eyebrow}</p>
+          <h1 className="font-display mt-0.5 pr-14 text-[1.625rem] leading-tight font-medium wrap-anywhere lg:pr-0 lg:text-5xl">
             <CutText view={view} text={heading.title} />
           </h1>
         </div>
         <div className="mt-1 flex flex-col items-start gap-2 lg:mt-2 lg:gap-4">
-          <p className="sl-over-scene text-ink line-clamp-2 min-w-0 pr-28 text-base leading-snug wrap-anywhere lg:line-clamp-none lg:pr-0 lg:text-lg lg:leading-relaxed">
+          <p className="sl-over-scene text-ink line-clamp-2 min-w-0 text-base leading-snug wrap-anywhere lg:line-clamp-none lg:text-lg lg:leading-relaxed">
             {heading.line}
           </p>
           <div className="flex-none">
@@ -453,11 +450,11 @@ export function TableShell({
             onClick={pressHandle}
           />
         </div>
-        <div className="sl-sheet__fade min-h-0 flex-1 overflow-y-auto px-4 lg:px-5 lg:pt-3">
+        <div className="sl-sheet__fade sl-scroll-edge min-h-0 flex-1 overflow-y-auto px-4 lg:min-h-32 lg:px-5 lg:pt-3">
           <Disclosure
             name="quests"
             title="Quests"
-            summary={questsSummary(quests ?? view)}
+            summary={open.quests ? "" : questsSummary(quests ?? view)}
             open={open.quests}
             onToggle={toggle("quests")}
           >
@@ -503,11 +500,6 @@ export function TableShell({
             >
               <LadyFindings view={view} />
             </Disclosure>
-          ) : null}
-          {view.bigScreen || here ? (
-            <div className="border-line border-t py-3">
-              <TableHereSwitch />
-            </div>
           ) : null}
         </div>
 

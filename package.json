@@ -48,7 +48,7 @@
   },
   "devDependencies": {
     "@ast-grep/cli": "^0.51.3",
-    "@cloudflare/oxlint-config": "0.1.0",
+    "@cloudflare/oxlint-config": "0.4.0",
     "@cloudflare/vite-plugin": "^1.26.0",
     "@playwright/test": "^1.65.1",
     "@stylistic/eslint-plugin": "6.0.1",
@@ -57,7 +57,7 @@
     "@types/react-dom": "^19.2.0",
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^6.0.1",
-    "oxlint": "1.94.0",
+    "oxlint": "1.99.0",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tsrs": "0.25.0-ts7.1.0-beta",

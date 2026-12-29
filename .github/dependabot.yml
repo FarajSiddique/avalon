@@ -9,8 +9,20 @@ updates:
     groups:
       tanstack:
         patterns: ["@tanstack/*"]
+      lint-tools:
+        patterns:
+          - "oxlint"
+          - "@cloudflare/oxlint-config"
+          - "@stylistic/eslint-plugin"
+          - "@ast-grep/cli"
+        update-types: [minor, patch]
       minor-and-patch:
         update-types: [minor, patch]
+        exclude-patterns:
+          - "oxlint"
+          - "@cloudflare/oxlint-config"
+          - "@stylistic/eslint-plugin"
+          - "@ast-grep/cli"
     ignore:
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]

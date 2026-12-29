@@ -454,7 +454,9 @@ export function TableShell({
             onClick={pressHandle}
           />
         </div>
-        <div className="sl-sheet__fade sl-scroll-edge min-h-0 flex-1 overflow-y-auto px-4 lg:scroll-pb-16 lg:px-5 lg:pt-3">
+        <div
+          className={`sl-sheet__fade sl-scroll-edge min-h-0 flex-1 overflow-y-auto px-4 lg:scroll-pb-16 lg:px-5 lg:pt-3 ${onEndGame ? "lg:min-h-32" : ""}`}
+        >
           <Disclosure
             name="quests"
             title="Quests"

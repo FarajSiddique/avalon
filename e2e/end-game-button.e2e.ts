@@ -21,6 +21,7 @@ import {
   lastVoteEnds,
   newHost,
   onScreen,
+  tenSeats,
 } from "./end-game-views";
 import { openSection } from "./lady-table";
 import { mockedRoom } from "./mock-room";
@@ -172,6 +173,29 @@ test(
       list.scrollTop = 0;
     });
     await expect(endButton(page)).toBeInViewport({ ratio: 1 });
+  },
+);
+
+test(
+  "a ten-seat leader on a short desktop sees End game and can still reach every pick",
+  { tag: "@6g-check-10" },
+  async ({ browser }) => {
+    const page = await phone(browser, { width: 1440, height: 768 });
+
+    await mockedRoom(page, tenSeats(tableViews.propose));
+    const picks = page.locator("[data-step-panel] button.sl-team-row");
+
+    await expect(picks).toHaveCount(10);
+
+    for (const height of [900, 768, 640]) {
+      await page.setViewportSize({ width: 1440, height });
+      await expect(endButton(page)).toBeInViewport({ ratio: 1 });
+      await picks.last().scrollIntoViewIfNeeded();
+      await expect(picks.last()).toBeInViewport({ ratio: 1 });
+      await expect(endButton(page)).toBeInViewport({ ratio: 1 });
+    }
+
+    await openConfirm(page);
   },
 );
 

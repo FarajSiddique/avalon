@@ -7,6 +7,7 @@ import {
   tableViews,
   voteReveal,
 } from "../src/components/table/table-fixtures";
+import { avatarFor } from "../src/shared/avatar";
 import type { GameView, LobbyView, ProposalRecord } from "../src/shared/views";
 
 export const onScreen = (view: GameView): GameView => ({
@@ -84,6 +85,21 @@ export const lastVoteEnds: GameView = {
     assassinTargetId: null,
   },
 };
+
+export const tenSeats = (view: GameView): GameView => ({
+  ...view,
+  players: [
+    ...view.players,
+    ...["Dov", "Edda", "Fenn"].map((name) => ({
+      id: `p-${name.toLowerCase()}`,
+      name,
+      isHost: false,
+      connected: true,
+      ready: true,
+      avatar: avatarFor(`p-${name.toLowerCase()}`),
+    })),
+  ],
+});
 
 export const beforeLastVote: GameView = { ...tableViews.vote, rejections: 4 };
 

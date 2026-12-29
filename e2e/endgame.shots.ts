@@ -194,8 +194,10 @@ for (const width of [390, 1440] as const) {
 
       await game.hostPage.close();
       await confirmAll(game.asTable());
-      const host = await openGamePage(wren, game.code);
-      const guest = await openGamePage(ansel, game.code);
+      const [host, guest] = await Promise.all([
+        openGamePage(wren, game.code),
+        openGamePage(ansel, game.code),
+      ]);
 
       await endButton(host).scrollIntoViewIfNeeded();
       await endButton(host).click();

@@ -35,6 +35,7 @@ import {
   closePlayers,
   currentView,
   newPlayer,
+  onStage,
   openGamePage,
   sendRequest,
   STAGE_TIMEOUT,
@@ -200,6 +201,7 @@ test("a ten-seat leader on a short desktop can reach every pick and still sees t
   const page = await phone(browser, { width: 1440, height: 768 });
 
   await mockedRoom(page, tenSeats(tableViews.propose));
+  await onStage(page, "table");
   const picks = page.locator("[data-step-panel] button.sl-team-row");
 
   await expect(picks).toHaveCount(10);

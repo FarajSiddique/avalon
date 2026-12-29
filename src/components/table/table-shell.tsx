@@ -14,6 +14,7 @@ import type { GameView, ProposalRecord } from "@/shared/views";
 import { IconChevronDown } from "@/components/ui/icons";
 import { Disclosure } from "@/components/lobby/disclosure";
 import { RolePeek } from "@/components/role/role-peek";
+import { EndGameButton } from "@/components/room/end-game-button";
 import { TableHereSwitch } from "@/components/controller/table-here-switch";
 import { useTableHere } from "@/client/table-here";
 import {
@@ -227,6 +228,7 @@ export function TableShell({
   timer,
   announce,
   fold,
+  onEndGame,
 }: {
   step: string;
   heading: ShellHeading;
@@ -253,6 +255,7 @@ export function TableShell({
   timer?: ReactNode;
   announce?: string;
   fold?: { id: string; folded: boolean };
+  onEndGame?: () => void;
 }) {
   const stage = useStage();
   const here = useTableHere();
@@ -451,7 +454,7 @@ export function TableShell({
             onClick={pressHandle}
           />
         </div>
-        <div className="sl-sheet__fade min-h-0 flex-1 overflow-y-auto px-4 lg:px-5 lg:pt-3">
+        <div className="sl-sheet__fade sl-scroll-edge min-h-0 flex-1 overflow-y-auto px-4 lg:scroll-pb-16 lg:px-5 lg:pt-3">
           <Disclosure
             name="quests"
             title="Quests"
@@ -506,6 +509,12 @@ export function TableShell({
             <div className="border-line border-t py-3">
               <TableHereSwitch />
             </div>
+          ) : null}
+          {onEndGame ? (
+            <EndGameButton
+              onPress={onEndGame}
+              className="lg:bg-surface py-3 lg:sticky lg:bottom-0 lg:z-10 lg:-mx-5 lg:py-1.5"
+            />
           ) : null}
         </div>
 

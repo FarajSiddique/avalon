@@ -319,3 +319,11 @@ export function IconExpand(props: IconProps) {
     </Icon>
   );
 }
+
+export function IconDoor(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M13.5 3.5H6A1.5 1.5 0 0 0 4.5 5v14A1.5 1.5 0 0 0 6 20.5h7.5M10 12h10.5M16.8 8.2l3.7 3.8-3.7 3.8" />
+    </Icon>
+  );
+}

@@ -107,9 +107,6 @@ This needs one small public field on the room and both lobby views, `endedEarlyB
 6. (server) With a turn timer running, an early end removes the deadline and no timeout fires later. The lobby's idle clock starts from the early end.
 7. (server) After a server restart, a room that was ended early is still in the lobby with its line (`restart-check.mjs`).
 8. (server) With no big screen, a host who is Away for 60 seconds is replaced, the new host can end the game, and the old host is refused.
-
-**Client checks, moved into the list above by issue 280 with their tests**
-
 9. (client) At 390px and 1440px the host sees "End game" on the table, the role screen and the controller, at least 44 by 44 px. No guest and no big screen ever has it.
 10. (client) At 390px with the turn panel open, the list shows a shaded bottom edge while there is more below, and scrolling reaches "End game". With the panel hidden, and at 1440px, it is in view without scrolling.
 11. (client) "End game" opens the confirm with the exact words above and focus on "Keep playing". "Keep playing", Escape and the backdrop each close it, send nothing, and return focus.

@@ -15,9 +15,13 @@ const CUE_LOG = "data-cue-log";
 
 const requestSchema = z.object({ id: z.number(), event: z.string() });
 
+type Answer = "ok" | { code: string; message: string };
+
 export interface Mocked {
   page: Page;
   send: (view: RoomView) => void;
+  requests: () => ReadonlyArray<string>;
+  answer: (answer: Answer) => void;
 }
 
 export interface Frame {
@@ -41,14 +45,18 @@ export async function mockedRoom(
     stats = false,
     scene = true,
     refuse,
+    hold,
   }: {
     clock?: boolean | "frozen";
     stats?: boolean;
     scene?: boolean;
     refuse?: { event: string; message: string };
+    hold?: string;
   } = {},
 ): Promise<Mocked> {
   let send: ((view: RoomView) => void) | null = null;
+  const requests: Array<string> = [];
+  const held: Array<(answer: Answer) => void> = [];
 
   await page.addInitScript(
     ({ key, token, log }) => {
@@ -86,6 +94,25 @@ export async function mockedRoom(
 
       const { id, event } = requestSchema.parse(JSON.parse(String(message)));
       const resume = event === "room:resume";
+
+      requests.push(event);
+
+      if (event === hold) {
+        held.push((answer) =>
+          socket.send(
+            JSON.stringify({
+              type: "ack",
+              id,
+              result:
+                answer === "ok"
+                  ? { ok: true, data: null }
+                  : { ok: false, error: answer },
+            }),
+          ),
+        );
+
+        return;
+      }
 
       if (event === refuse?.event) {
         socket.send(
@@ -149,7 +176,20 @@ export async function mockedRoom(
     }
   }
 
-  return { page, send: (view) => send?.(view) };
+  return {
+    page,
+    send: (view) => send?.(view),
+    requests: () => requests,
+    answer: (answer) => {
+      const reply = held.shift();
+
+      if (!reply) {
+        throw new Error("No request is waiting for an answer");
+      }
+
+      reply(answer);
+    },
+  };
 }
 
 function steadyStyles(markup: string): string {

@@ -178,6 +178,14 @@
     transition: opacity var(--dur-close) var(--ease-out);
   }
 
+  .sl-scroll-edge {
+    background:
+      linear-gradient(to top, var(--surface) 1.5rem, transparent) bottom / 100%
+        3rem no-repeat local,
+      linear-gradient(to top, var(--scrim), transparent) bottom / 100% 1.5rem
+        no-repeat scroll;
+  }
+
   .sl-sheet-peek {
     opacity: clamp(0, (var(--sheet-p, 0) - 0.55) * 2.5, 1);
     transition: opacity var(--dur-close) var(--ease-out);

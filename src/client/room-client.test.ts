@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  lobbyAfter,
+  PLAYER_IDS,
+  tableViews,
+} from "@/components/table/table-fixtures";
 import { DEFAULT_AVATAR } from "@/shared/avatar";
 import {
   CLOSE_ROOM_GONE,
@@ -7,7 +12,7 @@ import {
   type ClientMessage,
   type ServerMessage,
 } from "@/shared/protocol";
-import type { LobbyView } from "@/shared/views";
+import type { LobbyView, RoomView } from "@/shared/views";
 import { UNTIL_DROP_DEADLINE_MS } from "./connection";
 import { RoomClient } from "./room-client";
 import { seatKey } from "./session";
@@ -408,5 +413,96 @@ describe("RoomClient joining a room", () => {
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(FakeSocket.made).toHaveLength(2);
+  });
+
+  async function seatWith(view: RoomView): Promise<FakeSocket> {
+    const socket = lastSocket();
+
+    client.join("Ansel");
+    socket.deliver({
+      type: "ack",
+      id: joinId(socket),
+      result: { ok: true, data: { code, token: "seat-token" } },
+    });
+    socket.deliver({ type: "state", view });
+    await settle();
+
+    return socket;
+  }
+
+  const endedByWren: LobbyView = {
+    ...lobbyAfter(),
+    endedEarlyBy: PLAYER_IDS.wren,
+  };
+
+  it("ends the game with one request and keeps a failure out of the shared error", async () => {
+    const socket = await seatWith(tableViews.vote);
+    const outcome = client.end();
+    const asked = socket.sent.filter((message) => message.event === "room:end");
+
+    expect(asked).toEqual([
+      { id: expect.any(Number), event: "room:end", payload: null },
+    ]);
+
+    socket.deliver({
+      type: "ack",
+      id: asked[0]?.id ?? 0,
+      result: {
+        ok: false,
+        error: { code: "RATE_LIMITED", message: "Too fast." },
+      },
+    });
+
+    await expect(outcome).resolves.toBe("failed");
+    expect(client.getSnapshot().error).toBeNull();
+  });
+
+  it("tells a guest who ended the game, ahead of a new host in the same update", async () => {
+    const guestView = { ...tableViews.vote, you: { ...tableViews.vote.you } };
+
+    guestView.you.id = PLAYER_IDS.isolde;
+    guestView.you.isHost = false;
+    const socket = await seatWith(guestView);
+
+    socket.deliver({
+      type: "state",
+      view: {
+        ...endedByWren,
+        players: endedByWren.players.map((player) => ({
+          ...player,
+          isHost: player.id === PLAYER_IDS.ansel,
+        })),
+      },
+    });
+    await settle();
+
+    expect(client.getSnapshot().notice).toEqual({
+      kind: "ended",
+      text: "Wren ended the game",
+      id: 1,
+    });
+  });
+
+  it("gives no early-end notice to a player who was away when the game ended", async () => {
+    const socket = await seatWith(tableViews.vote);
+
+    socket.drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    const back = lastSocket();
+
+    expect(back).not.toBe(socket);
+    back.open();
+    const resume = back.sent.find((message) => message.event === "room:resume");
+
+    back.deliver({
+      type: "ack",
+      id: resume?.id ?? 0,
+      result: { ok: true, data: { code, token: "seat-token" } },
+    });
+    back.deliver({ type: "state", view: endedByWren });
+    await settle();
+
+    expect(client.getSnapshot().view?.stage).toBe("lobby");
+    expect(client.getSnapshot().notice).toBeNull();
   });
 });

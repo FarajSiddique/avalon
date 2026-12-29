@@ -6,6 +6,7 @@ import { useTurnTitle } from "@/client/use-turn-title";
 import type { ProtocolError } from "@/shared/protocol";
 import type { GameView } from "@/shared/views";
 import { RolePeek } from "@/components/role/role-peek";
+import { EndGameButton } from "@/components/room/end-game-button";
 import { CutText } from "@/components/table/cut-text";
 import { turnTitle } from "@/components/table/game-words";
 import { countdownTitle } from "@/components/table/timer-words";
@@ -64,11 +65,13 @@ export function ControllerScreen({
   client,
   held,
   error,
+  onEndGame,
 }: {
   view: GameView;
   client: RoomClient;
   held: Held;
   error: ProtocolError | null;
+  onEndGame?: () => void;
 }) {
   useQuiet(true);
   const remaining = useTurnClock(view.turn);
@@ -143,6 +146,9 @@ export function ControllerScreen({
           <RolePeek view={view} />
         </div>
         <TableHereSwitch />
+        {onEndGame ? (
+          <EndGameButton onPress={onEndGame} className="py-2" />
+        ) : null}
       </footer>
     </main>
   );

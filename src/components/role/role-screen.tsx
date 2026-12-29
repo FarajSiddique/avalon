@@ -18,6 +18,7 @@ import {
 } from "@/components/stage/stage-context";
 import { StageTags } from "@/components/stage/stage-tags";
 import { knownEvilIds } from "@/components/table/known-evil";
+import { EndGameButton } from "@/components/room/end-game-button";
 import { useArrived } from "@/components/stage/use-arrived";
 import {
   turnTitle,
@@ -49,11 +50,13 @@ export function RoleScreen({
   phase,
   client,
   link,
+  onEndGame,
 }: {
   view: GameView;
   phase: RoleReveal;
   client: RoomClient;
   link: number;
+  onEndGame?: () => void;
 }) {
   const focus = useRef<HTMLDivElement>(null);
 
@@ -191,6 +194,9 @@ export function RoleScreen({
               </>
             )}
           </p>
+          {onEndGame ? (
+            <EndGameButton onPress={onEndGame} className="pt-3" />
+          ) : null}
         </div>
       </section>
     </main>

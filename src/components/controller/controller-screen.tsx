@@ -20,7 +20,6 @@ import { ControllerTeam } from "./controller-team";
 import { ControllerVote } from "./controller-vote";
 import { stepEyebrow } from "./controller-words";
 import { EyesUp } from "./eyes-up";
-import { TableHereSwitch } from "./table-here-switch";
 import type { Held } from "./use-controller-hold";
 
 function PhaseAction({
@@ -111,7 +110,7 @@ export function ControllerScreen({
       data-controller={view.phase.name}
       data-holding={held.holding ? (held.reveal ?? "") : undefined}
     >
-      <header className="flex items-end justify-between gap-4">
+      <header className="flex items-end justify-between gap-4 pr-14">
         <div className="min-w-0">
           <p className="sl-eyebrow">Room code</p>
           <p className="sl-code sl-code--compact" data-controller-code="">
@@ -138,11 +137,8 @@ export function ControllerScreen({
         {action}
       </section>
 
-      <footer className="sl-panel flex flex-col gap-2 px-3 pt-3 pb-1">
-        <div className="flex">
-          <RolePeek view={view} />
-        </div>
-        <TableHereSwitch />
+      <footer className="flex">
+        <RolePeek view={view} />
       </footer>
     </main>
   );

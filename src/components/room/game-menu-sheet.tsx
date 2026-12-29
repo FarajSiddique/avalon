@@ -3,7 +3,7 @@ import { useTableHere } from "@/client/table-here";
 import { TableHereSwitch } from "@/components/controller/table-here-switch";
 import { IconCross, IconDoor } from "@/components/ui/icons";
 import type { GameView } from "@/shared/views";
-import { focusAfterMenu } from "./game-menu-focus";
+import { focusAfterMenu, keepFocusIn } from "./game-menu-focus";
 import { MenuSoundRow } from "./menu-sound-row";
 import { RoomLinkRow } from "./room-link-row";
 import "./game-menu.css";
@@ -34,7 +34,10 @@ export function GameMenuSheet({
       dialog.showModal();
     }
 
+    const release = keepFocusIn(dialog);
+
     return () => {
+      release();
       dialog.close();
       queueMicrotask(focusAfterMenu);
     };
@@ -46,11 +49,6 @@ export function GameMenuSheet({
       className="sl-sheet sl-menu"
       aria-label="Menu"
       data-over={controller ? "controller" : "table"}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-        }
-      }}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
@@ -67,8 +65,8 @@ export function GameMenuSheet({
       }}
     >
       <div className="sl-panel sl-sheet__panel sl-menu__panel">
-        <div className="flex items-center justify-between lg:hidden">
-          <h2 className="font-display text-[1.625rem] leading-tight font-medium">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-[1.625rem] leading-tight font-medium lg:text-xl">
             Menu
           </h2>
           <button

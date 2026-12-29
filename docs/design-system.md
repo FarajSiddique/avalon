@@ -104,7 +104,7 @@ Blue dominant. All values live in `src/styles/tokens.css` on `:root`.
 
 ### Component tokens
 
-Defined after the semantic layer and built only from it or from primitives: `--panel-bg` (the surface at 92% opacity), `--panel-border`, `--panel-highlight`, `--panel-shadow`, `--scrim` (the night at 72%, behind a sheet), `--surface-raised`, `--glow-fire`, `--glow-star`, `--button-height` (52px), `--button-radius`, `--input-height` (54px), `--seat-size`, `--moon-size`, `--skycard-height`, `--ease-out`, `--ease-in`, `--ease-spring`, `--ease-travel`, `--dur-control` (250ms), `--dur-part` (560ms), `--dur-close` (280ms), and one `--art-*` token for every colour used in the illustrations. Seat, moon and card sizes are overridden once at 1024px.
+Defined after the semantic layer and built only from it or from primitives: `--panel-bg` (the surface at 92% opacity), `--panel-border`, `--panel-highlight`, `--panel-shadow`, `--scrim` (the night at 72%, behind a sheet), `--scrim-light` (the night at 45%, behind the game menu below 1024px), `--surface-raised`, `--glow-fire`, `--glow-star`, `--button-height` (52px), `--button-radius`, `--input-height` (54px), `--seat-size`, `--moon-size`, `--skycard-height`, `--ease-out`, `--ease-in`, `--ease-spring`, `--ease-travel`, `--dur-control` (250ms), `--dur-part` (560ms), `--dur-close` (280ms), and one `--art-*` token for every colour used in the illustrations. Seat, moon and card sizes are overridden once at 1024px.
 
 ### Contrast
 
@@ -601,7 +601,7 @@ after joining adds a Reload button.
     its moon, which lights or cracks when they land. Nothing loops; a direct
     load, reduced motion and the lite tier cut to the end state.
   - _Panels._ Quests and Vote history are collapsible, with a one-line state
-    when closed ("Good 1, Evil 1 · Quest 3 needs 3 · 1 of 5 rejected", "Last:
+    when closed ("Good 1, Evil 1 · 1 of 5 rejected", "Last:
     rejected 4 to 3"). On a phone both start closed; a wide screen opens
     Quests. The step panel and action bar are always in view.
   - _Camera._ Each step to the next is a 1.2s move (1.6s from the lobby to

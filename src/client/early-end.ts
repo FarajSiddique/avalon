@@ -1,20 +1,4 @@
-import type { ProtocolError, Result } from "@/shared/protocol";
 import type { LobbyView, RoomView, WatchLobbyView } from "@/shared/views";
-
-export type EndOutcome = "ended" | "already_over" | "failed";
-
-const ALREADY_OVER: ReadonlySet<ProtocolError["code"]> = new Set([
-  "NOT_ALLOWED",
-  "NOT_HOST",
-]);
-
-export function endOutcome(result: Result<null>): EndOutcome {
-  if (result.ok) {
-    return "ended";
-  }
-
-  return ALREADY_OVER.has(result.error.code) ? "already_over" : "failed";
-}
 
 export function earlyEndNotice(
   before: RoomView | null,

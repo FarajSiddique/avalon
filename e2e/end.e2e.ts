@@ -705,6 +705,10 @@ test("Escape closes an open menu first and skips the ending on the next press", 
   await menuButton(page).focus();
   await page.keyboard.press("Enter");
   await expect(menu(page)).toBeVisible();
+  await page.locator(":focus").evaluate((focused: HTMLElement) => {
+    focused.blur();
+  });
+  await expect(page.locator("body")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu(page)).toHaveCount(0);
   await expect(menuButton(page)).toBeFocused();

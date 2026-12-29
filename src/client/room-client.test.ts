@@ -453,7 +453,7 @@ describe("RoomClient joining a room", () => {
       },
     });
 
-    await expect(outcome).resolves.toBe("failed");
+    await expect(outcome).resolves.toBe(false);
     expect(client.getSnapshot().error).toBeNull();
   });
 

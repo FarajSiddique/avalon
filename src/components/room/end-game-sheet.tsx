@@ -1,23 +1,25 @@
 import { useCallback, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { EndOutcome } from "@/client/early-end";
 import { IconCross, IconDoor } from "@/components/ui/icons";
 import { focusAfterMenu } from "./game-menu-focus";
 
-type Step = "asking" | "sending" | "failed";
+type Step = "asking" | "sending" | "refused";
 
 export function EndGameSheet({
+  alreadyOver,
   onEnd,
   onClose,
 }: {
-  onEnd: () => Promise<EndOutcome>;
+  alreadyOver: boolean;
+  onEnd: () => Promise<boolean>;
   onClose: () => void;
 }) {
   const titleId = useId();
   const bodyId = useId();
   const end = useRef<HTMLButtonElement>(null);
   const [step, setStep] = useState<Step>("asking");
-  const sending = step === "sending";
+  const failed = step === "refused" && !alreadyOver;
+  const sending = step === "sending" || (step === "refused" && alreadyOver);
 
   const show = useCallback((dialog: HTMLDialogElement | null) => {
     if (!dialog) {
@@ -42,11 +44,9 @@ export function EndGameSheet({
 
   const endGame = () => {
     setStep("sending");
-    void onEnd().then((outcome) => {
-      if (outcome === "already_over") {
-        onClose();
-      } else if (outcome === "failed") {
-        flushSync(() => setStep("failed"));
+    void onEnd().then((ended) => {
+      if (!ended) {
+        flushSync(() => setStep("refused"));
         end.current?.focus();
       }
     });
@@ -93,7 +93,7 @@ export function EndGameSheet({
           Everyone goes back to the lobby and nobody wins. You keep the same
           room, seats and settings. Roles stay secret.
         </p>
-        {step === "failed" ? (
+        {failed ? (
           <p
             role="alert"
             className="text-fail mt-4 flex items-start gap-2 text-base leading-snug"

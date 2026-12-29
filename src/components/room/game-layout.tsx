@@ -95,7 +95,11 @@ export function GameLayout({
         />
       ) : null}
       {open === "confirm" && endable ? (
-        <EndGameSheet onEnd={client.end} onClose={close} />
+        <EndGameSheet
+          alreadyOver={view.phase.name === "game_over"}
+          onEnd={client.end}
+          onClose={close}
+        />
       ) : null}
     </>
   );

@@ -47,6 +47,7 @@ import { expectStep, recordSends, watchGameTable } from "./watch-game-table";
 test.afterEach(closePlayers);
 
 const PHONE = { width: 390, height: 844 };
+const TABLET = { width: 800, height: 1000 };
 const DESK = { width: 1440, height: 900 };
 const NAMES = ["Wren", "Ansel", "Bram", "Cora", "Dov"];
 const ENDING_MS = ENDING_OPENING.strike + ENDING_BRANCH.end;
@@ -132,21 +133,49 @@ test(
   { tag: "@6g-check-10" },
   async ({ browser }) => {
     const page = await phone(browser);
+    const closeButton = menu(page).getByRole("button", { name: "Close menu" });
 
     await mockedRoom(page, tableViews.propose);
 
-    for (const leave of [
-      () => menu(page).getByRole("button", { name: "Close menu" }).click(),
-      () => page.mouse.click(195, 60),
-      () => page.keyboard.press("Escape"),
-    ]) {
-      await openMenu(page);
-      await leave();
-      await expect(menu(page)).toHaveCount(0);
-      await expect(menuButton(page)).toBeFocused();
+    for (const viewport of [PHONE, TABLET, DESK]) {
+      await page.setViewportSize(viewport);
+
+      for (const leave of [
+        () => closeButton.click(),
+        () => page.mouse.click(195, 60),
+        () => page.keyboard.press("Escape"),
+      ]) {
+        await openMenu(page);
+        await expectTarget(closeButton);
+        await leave();
+        await expect(menu(page)).toHaveCount(0);
+        await expect(menuButton(page)).toBeFocused();
+      }
     }
   },
 );
+
+test("the menu sits on the bottom edge below 1024px and under its button from there", async ({
+  browser,
+}) => {
+  const page = await phone(browser);
+
+  await mockedRoom(page, tableViews.propose);
+  await openMenu(page);
+
+  const bottomGap = () =>
+    menu(page).evaluate((dialog) =>
+      Math.round(innerHeight - dialog.getBoundingClientRect().bottom),
+    );
+
+  for (const width of [390, 640, 1023]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(bottomGap).toBe(0);
+  }
+
+  await page.setViewportSize({ width: 1024, height: 844 });
+  await expect.poll(bottomGap).toBeGreaterThan(100);
+});
 
 test("the menu sets the sound on a table, and a controller's menu has no sound but has the table switch", async ({
   browser,
@@ -275,32 +304,37 @@ test(
   },
 );
 
-test(
-  "a failed request is announced in the open sheet and a second try works",
-  { tag: "@6g-check-13" },
-  async ({ browser }) => {
-    const page = await phone(browser);
-    const room = await mockedRoom(page, tableViews.propose, {
-      hold: "room:end",
-    });
+for (const refusal of [
+  { code: "RATE_LIMITED", message: "Too fast." },
+  { code: "NOT_ALLOWED", message: "Something went wrong." },
+] as const) {
+  test(
+    `a request that fails with ${refusal.code} is announced in the open sheet and a second try works`,
+    { tag: "@6g-check-13" },
+    async ({ browser }) => {
+      const page = await phone(browser);
+      const room = await mockedRoom(page, tableViews.propose, {
+        hold: "room:end",
+      });
 
-    await openConfirm(page);
-    await confirmEnd(page).click();
-    await expect.poll(() => ends(room.requests()).length).toBe(1);
-    room.answer({ code: "RATE_LIMITED", message: "Too fast." });
-    await expect(sheet(page).getByRole("alert")).toHaveText(
-      "Couldn't end the game. Check your connection and try again.",
-    );
-    await expect(keepPlaying(page)).toBeEnabled();
-    await expect(confirmEnd(page)).toBeFocused();
+      await openConfirm(page);
+      await confirmEnd(page).click();
+      await expect.poll(() => ends(room.requests()).length).toBe(1);
+      room.answer(refusal);
+      await expect(sheet(page).getByRole("alert")).toHaveText(
+        "Couldn't end the game. Check your connection and try again.",
+      );
+      await expect(keepPlaying(page)).toBeEnabled();
+      await expect(confirmEnd(page)).toBeFocused();
 
-    await confirmEnd(page).click();
-    await expect.poll(() => ends(room.requests()).length).toBe(2);
-    room.answer("ok");
-    room.send(endedByHost);
-    await expect(line(page)).toHaveText("You ended the last game early.");
-  },
-);
+      await confirmEnd(page).click();
+      await expect.poll(() => ends(room.requests()).length).toBe(2);
+      room.answer("ok");
+      room.send(endedByHost);
+      await expect(line(page)).toHaveText("You ended the last game early.");
+    },
+  );
+}
 
 test(
   "the confirm survives a phase change and closes when the host role moves",
@@ -379,6 +413,37 @@ test(
 );
 
 test(
+  "a confirm refused because the last vote ended the game keeps saying Ending until the ending shows",
+  { tag: "@6g-check-15" },
+  async ({ browser }) => {
+    const page = await phone(browser);
+    const room = await mockedRoom(page, beforeLastVote, {
+      clock: "frozen",
+      hold: "room:end",
+    });
+    const ending = sheet(page).getByRole("button", { name: "Ending…" });
+
+    await openConfirm(page);
+    room.send(lastVoteEnds);
+    await expect(page.locator("[data-vote-reveal]")).toBeAttached();
+    await confirmEnd(page).click();
+    await expect.poll(() => ends(room.requests()).length).toBe(1);
+    room.answer({ code: "NOT_ALLOWED", message: "There is no game to end." });
+    await page.clock.fastForward(REVEAL_TIMELINE.end);
+    await expect(ending).toBeDisabled();
+
+    for (let i = 0; i < 40 && (await sheet(page).count()) > 0; i += 1) {
+      await expect(page.locator("[data-verdict]")).toHaveCount(0);
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      await page.clock.fastForward(500);
+    }
+
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(page.locator("main[data-step='game_over']")).toBeVisible();
+  },
+);
+
+test(
   "when the last vote ends the game, an open menu keeps End game until the ending shows",
   { tag: "@6g-check-15" },
   async ({ browser }) => {
@@ -390,6 +455,7 @@ test(
     await expect(page.locator("[data-vote-reveal]")).toBeAttached();
     await page.clock.fastForward(REVEAL_TIMELINE.end);
     await expect(endRow(page)).toBeVisible();
+    await endRow(page).focus();
 
     for (let i = 0; i < 40 && (await endRow(page).count()) > 0; i += 1) {
       await expect(page.locator("[data-verdict]")).toHaveCount(0);
@@ -397,7 +463,9 @@ test(
     }
 
     await expect(endRow(page)).toHaveCount(0);
-    await expect(menu(page)).toBeVisible();
+    await expect(
+      menu(page).getByRole("button", { name: "Close menu" }),
+    ).toBeFocused();
     await expect(page.locator("main[data-step='game_over']")).toBeAttached();
   },
 );

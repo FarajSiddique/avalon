@@ -40,11 +40,17 @@
   }
 
   .sl-sheet.sl-menu::backdrop {
-    background: color-mix(in srgb, var(--starlit-night-950) 45%, transparent);
+    background: var(--scrim-light);
     backdrop-filter: none;
   }
 
+  .sl-sheet.sl-menu {
+    margin: auto auto 0;
+  }
+
   .sl-sheet .sl-menu__panel {
+    border-bottom-right-radius: 0;
+    border-bottom-left-radius: 0;
     background: var(--surface);
     padding: 0.875rem 1rem calc(1rem + env(safe-area-inset-bottom));
   }
@@ -124,6 +130,7 @@
     }
 
     .sl-sheet .sl-menu__panel {
+      border-radius: var(--corner-lg);
       padding: 0.625rem 1.125rem 0.75rem;
     }
   }

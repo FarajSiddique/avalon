@@ -4,6 +4,28 @@ function focusIsLost(): boolean {
   );
 }
 
+export function keepFocusIn(dialog: HTMLDialogElement): () => void {
+  let focused = document.activeElement;
+
+  const remember = () => {
+    focused = document.activeElement;
+  };
+
+  const watcher = new MutationObserver(() => {
+    if (focused && !focused.isConnected && focusIsLost()) {
+      dialog.querySelector("button")?.focus({ preventScroll: true });
+    }
+  });
+
+  dialog.addEventListener("focusin", remember);
+  watcher.observe(dialog, { childList: true, subtree: true });
+
+  return () => {
+    watcher.disconnect();
+    dialog.removeEventListener("focusin", remember);
+  };
+}
+
 export function focusAfterMenu(): void {
   if (!focusIsLost()) {
     return;

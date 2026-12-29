@@ -5,22 +5,10 @@ import {
   tableViews,
 } from "@/components/table/table-fixtures";
 import type { WatchLobbyView } from "@/shared/views";
-import { earlyEndLine, earlyEndNotice, endOutcome } from "./early-end";
+import { earlyEndLine, earlyEndNotice } from "./early-end";
 
 const game = tableViews.vote;
 const ended = { ...lobbyAfter(), endedEarlyBy: PLAYER_IDS.wren };
-
-const refused = (code: "NOT_ALLOWED" | "NOT_HOST" | "OFFLINE") =>
-  endOutcome({ ok: false, error: { code, message: "No." } });
-
-describe("endOutcome", () => {
-  it("tells an ended game from one that was already over and from a failure", () => {
-    expect(endOutcome({ ok: true, data: null })).toBe("ended");
-    expect(refused("NOT_ALLOWED")).toBe("already_over");
-    expect(refused("NOT_HOST")).toBe("already_over");
-    expect(refused("OFFLINE")).toBe("failed");
-  });
-});
 
 describe("earlyEndNotice", () => {
   it("names the player who ended the game to the others", () => {

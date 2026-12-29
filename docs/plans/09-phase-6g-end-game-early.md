@@ -22,7 +22,7 @@ In a **game menu**, opened by one "Menu" button that every player has on every g
 
 The first build put a button on each screen. It sat between the round's history and the turn action, looked like the disabled buttons beside it, and was in the host's face all game for something used rarely. The owner replaced it on 29 December 2026.
 
-| Part            | 390px                                                | 1440px                                                                                         |
+| Part            | Below 1024px                                         | From 1024px                                                                                    |
 | --------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | The Menu button | 44px round icon button, top right                    | "Menu" pill beside the round panel. On a controller, the icon button at the column's top right |
 | The menu        | A bottom sheet with a light scrim, so the turn shows | A small panel under the button, with no scrim                                                  |
@@ -57,7 +57,7 @@ The `ScreenRequestSheet` pattern: a bottom sheet on phones, centred from 640px. 
 - Escape and a tap on the backdrop mean "Keep playing", except while sending. Focus goes back to Menu, or to the main heading once the game is gone.
 - The game and its turn timer carry on behind the sheet. The words never change with the host's role or the score.
 - The failure line is a `role="alert"` with an icon. The sheet stays open and both buttons come back.
-- The sheet closes by itself, with no error, if the ending takes the screen, the host role moves, or the server says the game is already over.
+- The sheet closes by itself, with no error, if the ending takes the screen or the host role moves. If the server refuses because the game is already over, the sheet stays on "Ending…" until the ending takes the screen: closing sooner would give the result away. Any other refusal is a failure, with the line above.
 - Not picked: press and hold for one second. The game uses that for secret moves, and two buttons work the same for thumb, keyboard and screen reader.
 
 ## 3. What everyone else sees
@@ -117,9 +117,9 @@ This needs one small public field on the room and both lobby views, `endedEarlyB
 10. (client) The Menu button and the "End game" row are in view without scrolling and at least 44 by 44 px at both widths. The close button, a press outside and Escape each shut the menu and return focus to Menu.
 11. (client) "End game" opens the confirm with the exact words above and focus on "Keep playing". "Keep playing", Escape and the backdrop each close it, send nothing, and return focus.
 12. (client) Confirming sends one request even on a double tap, shows "Ending…" with both buttons disabled, then the lobby with "You ended the last game early." and no notice.
-13. (client) If the request fails, the sheet stays open with the failure line announced, and a second try works.
+13. (client) If the request fails, the sheet stays open with the failure line announced, and a second try works. If it was refused because the game is already over, check 15 applies instead.
 14. (client) The confirm stays open across an ordinary phase change. It closes without an error when the ending takes the screen or the host role moves.
-15. (client) When the last vote or card ends the game, "End game" and an open confirm stay until the ending is shown, so they give nothing away before the reveal.
+15. (client) When the last vote or card ends the game, "End game" and an open confirm, even one the server has refused, stay until the ending is shown, so they give nothing away before the reveal.
 16. (client) Another player lands in the lobby with the notice "Wren ended the game", then the line, which stays after the notice goes and disappears at the next Start.
 17. (client) A player who was Away comes back to the lobby with the line and no notice. If the named player has left, the line reads "The last game was ended early."
 18. (client) With a big screen attached, it returns to its join screen still admitted, with the early-end line first, and controllers show the lobby.

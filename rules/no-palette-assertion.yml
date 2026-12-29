@@ -1,0 +1,11 @@
+id: no-palette-assertion
+language: TypeScript
+severity: error
+message: Build a stand-in palette with paletteFrom from @/components/three/palette. Casting to Palette hides a missing token.
+rule:
+  kind: as_expression
+  all:
+    - has:
+        stopBy: end
+        kind: type_identifier
+        regex: ^Palette$

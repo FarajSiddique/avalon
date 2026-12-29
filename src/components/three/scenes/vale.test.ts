@@ -22,7 +22,8 @@ import {
   isStandardMaterial,
 } from "../guards";
 import { Bin } from "../kit";
-import type { Palette } from "../palette";
+import { paletteFrom } from "../palette";
+import { stubCanvasGlobals } from "../test-canvas";
 import { castle, mergeBackdrop, wavePennants } from "../props";
 import {
   CAMERA_CLEARANCE,
@@ -56,40 +57,9 @@ import {
   type ShotInput,
 } from "./table-shots";
 
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in palette: every token reads as one colour
-const palette = new Proxy(
-  {},
-  { get: () => new Color(0.5, 0.4, 0.3) },
-) as Palette;
+const palette = paletteFrom(() => new Color(0.5, 0.4, 0.3));
 
-const fakeContext = new Proxy(
-  {},
-  {
-    get: (_, key) =>
-      key === "createImageData"
-        ? (w: number, h: number) => ({
-            data: new Uint8ClampedArray(w * h * 4),
-          })
-        : () => undefined,
-    set: () => true,
-  },
-);
-
-vi.stubGlobal("document", {
-  createElement: () => ({
-    width: 0,
-    height: 0,
-    getContext: () => fakeContext,
-  }),
-});
-vi.stubGlobal(
-  "Path2D",
-  class {
-    constructor() {
-      return new Proxy(this, { get: () => () => undefined });
-    }
-  },
-);
+stubCanvasGlobals();
 
 afterAll(() => {
   vi.unstubAllGlobals();

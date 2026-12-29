@@ -14,46 +14,18 @@ import { BODIES, DEFAULT_AVATAR, type Avatar } from "@/shared/avatar";
 import { hop, dissolve, type FigureMotion } from "./avatar";
 import { isBasicMaterial, isMesh } from "./guards";
 import { Bin } from "./kit";
-import type { Palette } from "./palette";
+import { paletteFrom } from "./palette";
+import { stubCanvasGlobals } from "./test-canvas";
 import { defaults } from "./scene-settings";
 import { groundY, PLAY_RADIUS, vale } from "./scenes/vale";
 import { HEAD, SHADOW_SIZE, Seating, STAND } from "./seating";
 import type { TablePlayer } from "./types";
 
-function fakeCanvas() {
-  const ctx = new Proxy(
-    {},
-    {
-      get: (_, key) =>
-        key === "createImageData"
-          ? (w: number, h: number) => ({
-              data: new Uint8ClampedArray(w * h * 4),
-            })
-          : () => undefined,
-      set: () => true,
-    },
-  );
-
-  return { width: 0, height: 0, getContext: () => ctx };
-}
-
 beforeAll(() => {
-  vi.stubGlobal("document", { createElement: fakeCanvas });
-  vi.stubGlobal(
-    "Path2D",
-    class {
-      constructor() {
-        return new Proxy(this, { get: () => () => undefined });
-      }
-    },
-  );
+  stubCanvasGlobals();
 });
 
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in palette: every token reads as one colour
-const palette = new Proxy(
-  {},
-  { get: () => new Color(0.5, 0.4, 0.3) },
-) as Palette;
+const palette = paletteFrom(() => new Color(0.5, 0.4, 0.3));
 
 const ANGLES = Array.from({ length: 10 }, (_, i) => (i / 10) * Math.PI * 2);
 const SEAT_RINGS = [ANGLES, ANGLES.map((a) => a + Math.PI / ANGLES.length)];

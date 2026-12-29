@@ -14,7 +14,7 @@ import { BODIES, DEFAULT_AVATAR, type Avatar } from "@/shared/avatar";
 import { EmblemTextures, figure } from "../avatar";
 import { isMesh } from "../guards";
 import { Bin, frameCamera } from "../kit";
-import type { Palette } from "../palette";
+import { paletteFrom } from "../palette";
 import { defaults } from "../scene-settings";
 import { HEAD, poseSeated, STAND, type Standing } from "../seating";
 import type { Layout } from "../types";
@@ -34,11 +34,7 @@ class BlankEmblems extends EmblemTextures {
   }
 }
 
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in palette: every token reads as one colour
-const palette = new Proxy(
-  {},
-  { get: () => new Color(0.5, 0.4, 0.3) },
-) as Palette;
+const palette = paletteFrom(() => new Color(0.5, 0.4, 0.3));
 
 const SEATED_SCALE = HEAD / 2.15;
 const YOU_ANGLE = (7 / 10) * Math.PI * 2 + Math.PI / 10;

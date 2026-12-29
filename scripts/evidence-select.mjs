@@ -36,6 +36,7 @@ const RUNS_EVERYTHING = new Set([
   MAP_UNCOMPARED,
 ]);
 const UNIT_TEST = /\.test\.(ts|tsx|mjs)$/;
+const UNIT_FIXTURE = new Set(["src/components/three/test-canvas.ts"]);
 const WIDE = 1440;
 
 const escape = (text) => text.replaceAll(/[.+?^$()|[\]\\]/g, String.raw`\$&`);
@@ -144,7 +145,7 @@ export function selectGroups(
   let everything = null;
 
   for (const file of files) {
-    if (UNIT_TEST.test(file)) {
+    if (UNIT_TEST.test(file) || UNIT_FIXTURE.has(file)) {
       continue;
     }
 

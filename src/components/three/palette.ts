@@ -104,3 +104,17 @@ export function readPalette(el: Element): Palette {
 
   return out;
 }
+
+export function paletteFrom(colorOf: (token: ArtToken) => Color): Palette {
+  const out: Partial<Palette> = {};
+
+  for (const token of ART_TOKENS) {
+    out[token] = colorOf(token);
+  }
+
+  if (!isComplete(out)) {
+    throw new Error("The art palette is incomplete");
+  }
+
+  return out;
+}

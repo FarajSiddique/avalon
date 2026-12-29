@@ -27,6 +27,7 @@ function lobby(
     bigScreen: false,
     you: { id: you, isHost: you === ids[0], screenRequests: [] },
     startBlockers: blocked ? [{ kind: "too_few_players", needed: 5 }] : [],
+    endedEarlyBy: null,
   };
 }
 

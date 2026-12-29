@@ -367,6 +367,7 @@ export function projectView(
       screenRequests: screenRequestsFor(state, viewerId, live),
     },
     startBlockers: startBlockers(state, connected),
+    endedEarlyBy: state.endedEarlyBy,
   };
 
   return view;
@@ -386,6 +387,7 @@ export function projectWatchView(
       players: seatViews(state, connected),
       settings: settingsView(state.settings),
       startBlockers: startBlockers(state, connected),
+      endedEarlyBy: state.endedEarlyBy,
       game: null,
     };
   }

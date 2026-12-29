@@ -127,6 +127,7 @@ function lobby(names: ReadonlyArray<string>): LobbyView {
       screenRequests: [],
     },
     startBlockers: [{ kind: "too_few_players", needed: 5 }],
+    endedEarlyBy: null,
   };
 }
 

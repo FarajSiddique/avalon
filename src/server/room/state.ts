@@ -64,6 +64,7 @@ export interface RoomState {
   hostAwaySince: number | null;
   lastActivityAt: number;
   game: GameState | null;
+  endedEarlyBy: PlayerId | null;
   screens: Array<ScreenRecord>;
 }
 
@@ -152,6 +153,7 @@ export function createRoom(
       hostAwaySince: null,
       lastActivityAt: now,
       game: null,
+      endedEarlyBy: null,
       screens: [],
     },
     player,
@@ -330,6 +332,10 @@ export function upgradeRoom(stored: RoomState, now: number): RoomState {
 
   if (saved.departed === undefined) {
     room = { ...room, departed: [] };
+  }
+
+  if (saved.endedEarlyBy === undefined) {
+    room = { ...room, endedEarlyBy: null };
   }
 
   if (saved.screens === undefined) {
@@ -699,7 +705,7 @@ export function startRoomGame(
     rng,
   );
 
-  return { ...state, game };
+  return { ...state, game, endedEarlyBy: null };
 }
 
 export function applyRoomAction(
@@ -721,6 +727,15 @@ export function applyRoomAction(
   return { ...state, game: result.state };
 }
 
+function backToLobby(state: RoomState): RoomState {
+  return {
+    ...state,
+    players: state.players.map((p) => ({ ...p, ready: false })),
+    departed: [],
+    game: null,
+  };
+}
+
 export function resetRoom(state: RoomState, byId: PlayerId): RoomState {
   if (state.game?.phase.name !== "game_over") {
     throw new RoomError("NOT_ALLOWED", "Back to lobby is only at game over.");
@@ -730,12 +745,19 @@ export function resetRoom(state: RoomState, byId: PlayerId): RoomState {
     throw new RoomError("NOT_HOST", "Only the host can go back to the lobby.");
   }
 
-  return {
-    ...state,
-    players: state.players.map((p) => ({ ...p, ready: false })),
-    departed: [],
-    game: null,
-  };
+  return backToLobby(state);
+}
+
+export function endRoomGame(state: RoomState, byId: PlayerId): RoomState {
+  if (!gameInProgress(state)) {
+    throw new RoomError("NOT_ALLOWED", "There is no game to end.");
+  }
+
+  if (byId !== state.hostId) {
+    throw new RoomError("NOT_HOST", "Only the host can end the game.");
+  }
+
+  return { ...backToLobby(state), endedEarlyBy: byId };
 }
 
 const SCREENS_FULL = "This room has all the big screens it can take.";

@@ -567,6 +567,7 @@ interface RoomState {
   lastActivityAt: number; // last request from a seated player that changed the room
   game: GameState | null; // null means "in the lobby" (typed as null until the engine lands)
   screens: ScreenRecord[]; // admitted big screens, at most MAX_SCREENS (4)
+  endedEarlyBy: PlayerId | null; // who ended the last game early, until the next Start
 }
 
 interface ScreenRecord {
@@ -613,14 +614,14 @@ interface PlayerRecord {
   30 minutes (`LOBBY_IDLE_TTL_MS`), even if a socket stays open, such as a
   background tab that keeps sending pings. `lastActivityAt` is set when the
   room is created and whenever a seated player's request changes the room:
-  join, resume, leave, kick, ready, look, settings, start, a game action or
-  back to lobby (`recordActivity`, through `commitIntent` in the room
+  join, resume, leave, kick, ready, look, settings, start, a game action, ending a
+  game early or back to lobby (`recordActivity`, through `commitIntent` in the room
   object). Pings, `room:watch`, `screen:admit`, sockets closing and alarms do not count. Its
   sockets get `closed` with reason `expired`, and the page says the room has
   ended and offers a new one. The room's one alarm does all of this.
 - **Big screens** (Phase 6, [ADR 0016](adr/0016-group-play.md)). See
-  [Big screens](#big-screens). Screens survive `room:reset` and go with the
-  room.
+  [Big screens](#big-screens). Screens survive `room:reset` and `room:end`,
+  and go with the room.
 - **Storage.** One key per room in the room object's own storage. There is no
   other database. `upgradeRoom` (in `state.ts`) runs on every load and fills
   fields added after a room was saved, so older rooms load as they are.
@@ -665,7 +666,8 @@ Ready (decided in issue 16):
 - Messages are applied in the order the room receives them. If an un-ready
   arrives before Start, Start is refused with the current blockers; if Start
   arrives first, the game begins and the un-ready is refused.
-- `room:reset` (play again) sets every seat to not ready.
+- `room:reset` (play again) and `room:end` (end game) set every seat to not
+  ready.
 - On host hand-over the old host becomes an ordinary seat that is not ready.
   The new host's stored ready no longer matters.
 - Only the host's phone plays the `all-ready` sound when `startBlockers`
@@ -830,9 +832,9 @@ Settings and start blockers (decided in issue 18):
   Back to lobby (decided in issue 22, built in Phase 4):
 
 - `room:reset` is host only (`NOT_HOST` otherwise) and only at game over.
-  In the lobby or during a game it is refused with `NOT_ALLOWED`, so a host
-  cannot abort a game that is going badly. A game that is stuck (someone
-  gone for good) cannot be ended early: the players open a new room.
+  In the lobby or during a game it is refused with `NOT_ALLOWED`. Ending a
+  game that is still going is a separate request, `room:end` (see "End game"
+  below).
 - It keeps every seat still in the room (ids and seat secrets, so nobody joins again), names,
   looks, seat order, the host and the settings. It clears every ready (see
   Ready above) and the game. Looks can be changed again, because the room is
@@ -842,8 +844,28 @@ Settings and start blockers (decided in issue 18):
   kicked by the host as in any lobby (`disconnected` explains why Start is
   off).
 - Every phone moves to the lobby at once with the next view. The game over
-  reveal is gone for everyone; there is no "last game" recap. The table
-  talks it over before the host presses Back to lobby.
+  reveal is gone for everyone; there is no recap of a finished game. The
+  table talks it over before the host presses Back to lobby. After an early
+  end the lobby says only who ended the game.
+
+End game (issue 279, [ADR 0017](adr/0017-end-game-early.md)):
+
+- `room:end` is host only and works in every phase before game over. In the
+  lobby and at game over it is refused with `NOT_ALLOWED`; from a guest
+  mid-game it is `NOT_HOST`, and from a big screen `NOT_ALLOWED`. A refusal
+  changes nothing.
+- It returns the room to the lobby exactly as Back to lobby does: same code,
+  seats, order, host, settings and admitted big screens, every ready cleared
+  and the game gone, with its turn deadline. Nobody wins.
+- Roles stay secret. No view after an early end holds a role, an unrevealed
+  vote or a quest card.
+- `endedEarlyBy` holds the id of the host who ended it. Both lobby views
+  carry it until the next Start clears it; a normal Back to lobby leaves it
+  null. It stays when that player leaves the room or the host role moves, so
+  the id may match no seat.
+- A host who is gone is replaced after 60 seconds, and the new host can end
+  the game. With a big screen attached the hand-over is held (see "A big
+  screen holds the clocks" above), so the group closes the big screen first.
 
 Seat tokens:
 
@@ -941,6 +963,7 @@ Defined in `src/shared/protocol.ts`, validated by `src/shared/schemas.ts`.
 | `lobby:start`    | none                                           | host             | Implemented                   |
 | `game:action`    | `GameAction` (see below)                       | depends          | Implemented (see below)       |
 | `room:reset`     | none                                           | host, game over  | Implemented                   |
+| `room:end`       | none                                           | host, mid-game   | Implemented                   |
 
 `GameAction` is one of: `confirm_role`, `draft_team { playerIds }`,
 `propose_team { playerIds }`, `vote { vote }`, `play_card { card }`,
@@ -1324,7 +1347,7 @@ step in `load`, or a deploy at a time when no rooms exist (rooms live at most
 | Engine (next run)   | Vitest (`src/server/game/*.test.ts`)              | Every phase transition and rule as table-driven cases. Seeded random full games that must always finish and never throw.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | View projection     | Vitest                                            | The knowledge matrix for every role. A leak test: for every viewer at every step of a seeded game, the serialized view contains no other player's role, no unrevealed vote and no quest card but their own.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Room object and app | Playwright (`e2e/*.e2e.ts`)                       | Separate browser contexts as separate phones, against the built Worker in Cloudflare's local runtime, with software WebGL. Now: create, join, presence, drop, return, kick and leave, a message flood refused with `RATE_LIMITED`, looks on `room:join` and `lobby:avatar`, that each browser is only ever sent its own view, the 3D gate, the flight from `/` into the room, the look picker (one `lobby:avatar` on close, the portrait shot, kept on reload and in the next room), five players readying up against Start, and the host-change notice. Next run: a full five-player game with a fixed seed (`AVALON_SEED`), at a phone viewport. |
-| Restart             | `pnpm test:restart` (`scripts/restart-check.mjs`) | A room and its seats survive the server process being stopped and started, with no page reload, and so do a guest's ready and look. A host hand-over pending at the restart still lands 60 seconds after the host left. A big screen resumes from its token into a game in progress, and holds the away host's role.                                                                                                                                                                                                                                                                                                                               |
+| Restart             | `pnpm test:restart` (`scripts/restart-check.mjs`) | A room and its seats survive the server process being stopped and started, with no page reload, and so do a guest's ready and look. A host hand-over pending at the restart still lands 60 seconds after the host left. A big screen resumes from its token into a game in progress, and holds the away host's role. A room whose game was ended early is still in the lobby, with who ended it.                                                                                                                                                                                                                                                   |
 | HTTP                | Bruno (`bruno/`)                                  | The health endpoint.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Design              | Playwright (`e2e/*.shots.ts`)                     | Screenshots of every screen (landing, gate notice, join form, lobby as host and guest, look picker) at 390px and 1440px, with no console errors and no sideways scrolling.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
@@ -1717,12 +1740,12 @@ Answered on 22 November 2026:
 
 Answered on 24 November 2026:
 
-| Question                 | Answer                                                                                 |
-| ------------------------ | -------------------------------------------------------------------------------------- |
-| No 3D (issue 25)         | Hard gate on the landing and the room link, WebGL2 check, no flat version. See Client. |
-| Avatar picker (issue 21) | Lobby only, camera close on your seat, one `lobby:avatar` when the picker closes.      |
-| Back to lobby (issue 22) | Game over only; keeps seats, looks, host and settings; clears ready and the game.      |
-| Phase 1 slicing (23)     | Three pull requests: 1a server rules, 1b avatars, 1c the lobby screen.                 |
+| Question                 | Answer                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| No 3D (issue 25)         | Hard gate on the landing and the room link, WebGL2 check, no flat version. See Client.                                          |
+| Avatar picker (issue 21) | Lobby only, camera close on your seat, one `lobby:avatar` when the picker closes.                                               |
+| Back to lobby (issue 22) | Game over only; keeps seats, looks, host and settings; clears ready and the game. Ending a game early is `room:end` (ADR 0017). |
+| Phase 1 slicing (23)     | Three pull requests: 1a server rules, 1b avatars, 1c the lobby screen.                                                          |
 
 Answered on 15 December 2026 (group play, `docs/plans/08-phase-6-group-play.md`):
 

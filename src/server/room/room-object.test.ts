@@ -5,6 +5,7 @@ import {
   LOBBY_IDLE_TTL_MS,
   MESSAGE_BURST,
   ROOM_MAX_AGE_MS,
+  type TurnTimer,
 } from "@/shared/constants";
 import type { GameAction, ServerMessage } from "@/shared/protocol";
 import type { PlayerId, RoomView } from "@/shared/views";
@@ -16,6 +17,7 @@ import {
   createRoom,
   joinRoom,
   setReady,
+  setSettings,
   startRoomGame,
   withPresence,
   type RoomDeps,
@@ -184,7 +186,7 @@ function fakeSocket(attachment: FakeAttachment): FakeSocket {
   return socket;
 }
 
-function gameWithScreen(): RoomState {
+function gameWithScreen(turnTimer: TurnTimer = null): RoomState {
   let n = 0;
   const deps = {
     now: () => heldAt,
@@ -201,7 +203,12 @@ function gameWithScreen(): RoomState {
   }
 
   const everyone = new Set(state.players.map((p) => p.id));
-  const playing = startRoomGame(state, "p1", everyone, seededRng(1));
+  const timed = setSettings(state, "p1", {
+    optionalRoles: [],
+    ladyOfTheLake: false,
+    turnTimer,
+  });
+  const playing = startRoomGame(timed, "p1", everyone, seededRng(1));
 
   return {
     ...playing,
@@ -429,6 +436,195 @@ describe("a big screen and the room's clocks (Phase 6)", () => {
       expect(saved().hostId).toBe(hostId);
     },
   );
+});
+
+interface HeldRoom {
+  room: RoomObject;
+  sockets: Array<FakeSocket>;
+}
+
+function connectSeat({ sockets }: HeldRoom, playerId: PlayerId): FakeSocket {
+  const socket = fakeSocket({ playerId });
+
+  sockets.push(socket);
+
+  return socket;
+}
+
+function sentTo(socket: FakeSocket): Array<string> {
+  return socket.send.mock.calls.map(([frame]) => String(frame));
+}
+
+async function askEnd(
+  { room }: HeldRoom,
+  socket: FakeSocket,
+): Promise<string | undefined> {
+  await room.webSocketMessage(
+    asSocket(socket),
+    JSON.stringify({ id: 9, event: "room:end", payload: null }),
+  );
+
+  return sentTo(socket).findLast((frame) => frame.includes('"type":"ack"'));
+}
+
+function midGame(name: "team_vote" | "quest" | "assassination"): RoomState {
+  for (let seed = 1; seed < 50; seed += 1) {
+    const rng = seededRng(seed);
+    let room = gameWithScreen();
+
+    while (room.game && room.game.phase.name !== "game_over") {
+      const { phase } = room.game;
+      const begun =
+        (phase.name === "team_vote" && Object.keys(phase.votes).length > 0) ||
+        (phase.name === "quest" && Object.keys(phase.cards).length > 0) ||
+        phase.name === "assassination";
+
+      if (phase.name === name && begun) {
+        return room;
+      }
+
+      const { actor, action } = legalMove(room.game, rng);
+
+      room = applyRoomAction(room, actor, action, heldAt);
+    }
+  }
+
+  throw new Error(`no game reached ${name}`);
+}
+
+const ENDED = JSON.stringify({
+  type: "ack",
+  id: 9,
+  result: { ok: true, data: null },
+});
+const SECRET_WORDS =
+  /merlin|percival|servant|assassin|minion|mordred|morgana|oberon|"good"|"evil"|approve|reject|success|"fail"|"votes?"|"cards?"|"role"|"knowledge"|"proposals"|"quests"/;
+
+describe("ending a game early (room:end)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("WebSocketRequestResponsePair", class {});
+    vi.useFakeTimers({ now: heldAt, toFake: ["Date"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("is refused for a guest and a big screen, and the game carries on unchanged @6g-check-2", async () => {
+    const stored = midGame("team_vote");
+    const held = heldRoom(stored, true);
+    const [guest] = held.seats;
+
+    if (!guest) {
+      throw new Error("no guest socket");
+    }
+
+    connectSeat(held, stored.hostId);
+
+    expect(await askEnd(held, guest)).toContain('"code":"NOT_HOST"');
+    expect(await askEnd(held, held.screen)).toContain('"code":"NOT_ALLOWED"');
+    expect(held.saved()).toEqual(stored);
+  });
+
+  it("is refused in the lobby and at game over, and changes nothing @6g-check-3", async () => {
+    const last = lastMoveByAGuest(gameWithScreen());
+    const over = applyRoomAction(last.room, last.actor, last.action, heldAt);
+
+    for (const stored of [{ ...over, game: null }, over]) {
+      const held = heldRoom(stored, true);
+      const host = connectSeat(held, stored.hostId);
+
+      expect(await askEnd(held, host)).toContain('"code":"NOT_ALLOWED"');
+      expect(held.saved()).toEqual(stored);
+    }
+  });
+
+  it.each(["team_vote", "quest", "assassination"] as const)(
+    "during %s, sends every seat and big screen the lobby with no role, vote or card in it @6g-check-4",
+    async (name) => {
+      const stored = midGame(name);
+      const held = heldRoom(stored, true);
+      const host = connectSeat(held, stored.hostId);
+
+      expect(JSON.stringify(stored.game)).toMatch(SECRET_WORDS);
+      expect(await askEnd(held, host)).toBe(ENDED);
+      expect(held.sockets).toHaveLength(6);
+
+      for (const socket of held.sockets) {
+        const frames = sentTo(socket);
+
+        expect(frames.join("\n")).toContain(
+          `"endedEarlyBy":"${stored.hostId}"`,
+        );
+        expect(frames.join("\n")).not.toMatch(SECRET_WORDS);
+      }
+    },
+  );
+
+  it("drops a running turn deadline, and counts the idle lobby from the early end @6g-check-6", async () => {
+    let stored = gameWithScreen(30);
+
+    for (const { id } of stored.players) {
+      stored = applyRoomAction(stored, id, { type: "confirm_role" }, heldAt);
+    }
+
+    const held = heldRoom(stored, true);
+    const host = connectSeat(held, stored.hostId);
+    const turnEndsAt = heldAt + 30_000;
+
+    await held.room.alarm();
+    expect(held.storage.alarmAt).toBe(turnEndsAt);
+
+    const endedAt = heldAt + 10_000;
+
+    vi.setSystemTime(endedAt);
+    expect(await askEnd(held, host)).toBe(ENDED);
+    const ended = held.saved();
+
+    expect(ended.game).toBeNull();
+    expect(held.storage.alarmAt).toBe(endedAt + LOBBY_IDLE_TTL_MS);
+
+    vi.setSystemTime(turnEndsAt);
+    await held.room.alarm();
+    expect(held.saved()).toEqual(ended);
+
+    vi.setSystemTime(endedAt + LOBBY_IDLE_TTL_MS - 1);
+    await held.room.alarm();
+    expect(held.storage.saved).toEqual(ended);
+
+    vi.setSystemTime(endedAt + LOBBY_IDLE_TTL_MS);
+    await held.room.alarm();
+    expect(held.storage.saved).toBeNull();
+  });
+
+  it("with no big screen, moves to the host who replaced one away for 60 s, and refuses the old host @6g-check-8", async () => {
+    const stored = midGame("quest");
+    const held = heldRoom(stored, false);
+
+    await held.room.alarm();
+    expect(held.storage.alarmAt).toBe(heldAt + HOST_AWAY_MS);
+
+    vi.setSystemTime(heldAt + HOST_AWAY_MS);
+    await held.room.alarm();
+    const { hostId } = held.saved();
+    const newHost = held.seats.find((s) => s.attachment.playerId === hostId);
+
+    if (!newHost) {
+      throw new Error("the role did not reach a connected seat");
+    }
+
+    const oldHost = connectSeat(held, stored.hostId);
+
+    expect(await askEnd(held, oldHost)).toContain('"code":"NOT_HOST"');
+    expect(held.saved().game).toEqual(stored.game);
+    expect(await askEnd(held, newHost)).toBe(ENDED);
+    expect(held.saved()).toMatchObject({
+      game: null,
+      hostId,
+      endedEarlyBy: hostId,
+    });
+  });
 });
 
 describe("the message budget of a room socket", () => {

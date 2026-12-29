@@ -18,6 +18,7 @@ const lobby: WatchLobbyView = {
   players: [],
   settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
   startBlockers: [],
+  endedEarlyBy: null,
   game: null,
 };
 
@@ -89,6 +90,7 @@ describe("the watch state", () => {
       bigScreen: false,
       you: { id: "p1", isHost: true, screenRequests: [] },
       startBlockers: [],
+      endedEarlyBy: null,
     };
 
     expect(afterState(waiting, seat)).toBe(waiting);

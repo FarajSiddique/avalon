@@ -25,6 +25,7 @@ const lobby: WatchLobbyView = {
   players: [seat("a", "Wren", { isHost: true }), seat("b", "Ansel")],
   settings: { optionalRoles: [], ladyOfTheLake: false, turnTimer: null },
   startBlockers: [],
+  endedEarlyBy: null,
   game: null,
 };
 

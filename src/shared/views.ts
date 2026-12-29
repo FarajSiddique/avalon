@@ -35,6 +35,7 @@ export interface LobbyView {
   bigScreen: boolean;
   you: { id: PlayerId; isHost: boolean; screenRequests: Array<ScreenId> };
   startBlockers: Array<StartBlocker>;
+  endedEarlyBy: PlayerId | null;
 }
 
 export type Knowledge =
@@ -160,6 +161,7 @@ interface WatchBase {
 
 export interface WatchLobbyView extends WatchBase {
   startBlockers: Array<StartBlocker>;
+  endedEarlyBy: PlayerId | null;
   game: null;
 }
 

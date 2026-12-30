@@ -85,9 +85,19 @@ export const GROUPS = {
   "@room": [
     "e2e/app.shots.ts",
     "e2e/frames.ts",
+    "src/components/lobby/**",
+    "src/components/guide/**",
+    "src/components/room/**",
+    "src/routes/_app/room.$code.tsx",
+  ],
+  "@end-game": [
     "e2e/endgame.shots.ts",
     "e2e/end-game-views.ts",
+    "e2e/frames.ts",
     "e2e/game-menu.ts",
+    "e2e/mock-room.ts",
+    "e2e/watch-game-table.ts",
+    "src/components/table/table-fixtures.ts",
     "src/components/table/table-shell.tsx",
     "src/components/controller/controller-screen.tsx",
     "src/components/watch/watch-lobby.tsx",
@@ -252,7 +262,14 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
 ];
 
 export const SHARED_RUNNERS = {
-  scenes: ["@3d-ten", "@vale", "@stats", "@8-recovery", "@6f-controller"],
+  scenes: [
+    "@3d-ten",
+    "@vale",
+    "@stats",
+    "@8-recovery",
+    "@6f-controller",
+    "@end-game",
+  ],
   "6d-watch": ["@6d-watch"],
   "6e-watch-game": ["@6e-watch-game"],
 } satisfies Record<string, ReadonlyArray<keyof typeof GROUPS>>;

@@ -684,6 +684,7 @@ describe("runnersFor", () => {
     expect(selectGroups(["e2e/frames.ts"]).groups).toEqual([
       "@landing",
       "@room",
+      "@end-game",
       "@3b-vote",
       "@4c-end",
       "@4c-end-more",
@@ -778,6 +779,7 @@ const FILMS_LANDING = ["@landing", "@203-framing"];
 const PAGES_SHOWN = {
   "@landing": BOTH_PAGES,
   "@room": BOTH_PAGES,
+  "@end-game": [...BOTH_PAGES, WATCH_PAGE],
   "@6d-watch": [...BOTH_PAGES, WATCH_PAGE],
   "@6e-watch-game": [...BOTH_PAGES, WATCH_PAGE],
   "@6f-controller": [...BOTH_PAGES, WATCH_PAGE],

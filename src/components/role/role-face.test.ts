@@ -44,7 +44,10 @@ describe("Percival's held card", () => {
     ({ phase }) => {
       const card = percivalCard(phase, ["percival"], [ids.mira]);
 
-      expect(card).toContain("You know who Merlin is.");
+      expect(card).toContain("You see Merlin&#x27;s true face.");
+      expect(card.split("You know who Merlin is.").length).toBeLessThanOrEqual(
+        2,
+      );
       expect(card).toContain("This is Merlin");
       expect(card).toContain("Mira");
       expect(card).toContain(

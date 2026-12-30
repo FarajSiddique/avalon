@@ -68,7 +68,7 @@ function describeKnowledge(view: GameView): KnowledgeText {
 function describeRole(view: GameView): string {
   return view.you.role === "percival" &&
     !view.settings.optionalRoles.includes("morgana")
-    ? "You know who Merlin is."
+    ? "You see Merlin's true face."
     : ROLES[view.you.role].summary;
 }
 

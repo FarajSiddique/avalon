@@ -215,7 +215,13 @@ export class EndingClock implements Clock {
 
 export type Before = Pick<
   GameView,
-  "rejections" | "proposals" | "quests" | "questIndex" | "score" | "leaderId"
+  | "rejections"
+  | "proposals"
+  | "quests"
+  | "questIndex"
+  | "score"
+  | "leaderId"
+  | "phase"
 >;
 
 type Opened =

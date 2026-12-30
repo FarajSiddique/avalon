@@ -138,7 +138,7 @@ export function ControllerScreen({
       </section>
 
       <footer className="flex">
-        <RolePeek view={view} />
+        <RolePeek view={held.shown} />
       </footer>
     </main>
   );

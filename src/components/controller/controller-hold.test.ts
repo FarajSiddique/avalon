@@ -212,6 +212,30 @@ describe("the controller's reveal hold", () => {
     );
   });
 
+  it("remembers the view from before the hold, and keeps it through a queued reveal", () => {
+    const first = held(vote, approved);
+    const second = controllerHold(first, tableViews.result, 1, ARRIVED + 1000);
+    const later = controllerHold(
+      first,
+      tableViews.result,
+      1,
+      first.until + 1000,
+    );
+
+    expect(firstHold(vote, 1).before).toBeNull();
+    expect(first.before).toBe(vote);
+    expect(second.before).toBe(vote);
+    expect(later.before).toBe(approved);
+  });
+
+  it("keeps the view from before the hold when an update without news arrives", () => {
+    const first = held(vote, approved);
+
+    expect(
+      controllerHold(first, tableViews.quest, 1, ARRIVED + 1000).before,
+    ).toBe(vote);
+  });
+
   it("drops the result line when the next step starts", () => {
     const hold = held(vote, approved);
     const next: GameView = {

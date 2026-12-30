@@ -216,6 +216,7 @@ test("the menu copies the room link", async ({ browser }) => {
 
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await mockedRoom(page, tableViews.propose);
+  await onStage(page, "table");
   await openMenu(page);
   await menu(page).getByRole("button", { name: "Copy link" }).click();
   await expect(

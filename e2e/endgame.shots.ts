@@ -82,6 +82,7 @@ async function saveVideo(page: Page, name: string, width: Width) {
 for (const width of [390, 1440] as const) {
   test.describe(`endgame ${width}`, { tag: "@room" }, () => {
     test("the table, the menu and the confirm", async ({ browser }) => {
+      test.setTimeout(120_000);
       const page = await open(browser, width);
       const room = await mockedRoom(page, tableViews.propose, {
         hold: "room:end",

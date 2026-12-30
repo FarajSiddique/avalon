@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { STAGE_TIMEOUT } from "./room-helpers";
 
 export const menuButton = (page: Page) => page.locator("[data-game-menu]");
 
@@ -15,6 +16,6 @@ export const guide = (page: Page) =>
   page.getByRole("dialog", { name: "How to play" });
 
 export async function openMenu(page: Page): Promise<void> {
-  await menuButton(page).click();
+  await menuButton(page).click(STAGE_TIMEOUT);
   await expect(menu(page)).toBeVisible();
 }

@@ -383,4 +383,4 @@ jobs:
       - name: Wait until the live site serves the deployed version
         run: node scripts/wait-ready.mjs --url "$PRODUCTION_URL" --version "$VERSION"
       - name: CPU check against the live site
-        run: node scripts/cpu-check.mjs --url "$PRODUCTION_URL" --worker avalon --paths /,/room/ZZZZ
+        run: node scripts/cpu-check.mjs --url "$PRODUCTION_URL" --worker avalon --paths /,/room/ZZZZ,/how-to-play

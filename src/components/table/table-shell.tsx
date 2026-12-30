@@ -430,7 +430,7 @@ export function TableShell({
         aria-label="The round"
         aria-hidden={collapsed || undefined}
         inert={collapsed}
-        className={`sl-panel sl-sheet ${inClass} absolute inset-x-0 bottom-0 z-20 flex max-h-[72%] flex-col rounded-b-none border-b-0 lg:inset-x-auto lg:top-6 lg:right-6 lg:bottom-6 lg:max-h-none lg:w-[26rem] lg:rounded-b-[var(--corner-lg)] lg:border-b`}
+        className={`sl-panel sl-sheet ${inClass} absolute inset-x-0 bottom-0 z-20 flex max-h-[min(72%,max(100%-var(--head-h)-0.5rem,17rem))] flex-col rounded-b-none border-b-0 lg:inset-x-auto lg:top-6 lg:right-6 lg:bottom-6 lg:max-h-none lg:w-[26rem] lg:rounded-b-[var(--corner-lg)] lg:border-b`}
         style={cssVars({ "--arrive-at": "140ms" })}
       >
         <div

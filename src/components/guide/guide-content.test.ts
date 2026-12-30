@@ -178,6 +178,34 @@ describe("the guide fits the room (10a check 2)", () => {
     expect(lady).not.toContain("Turn timer");
     expect(timer).toContain("quest card gets 60 seconds.");
     expect(timer).not.toContain("Lady");
+
+    for (const copy of [lady, timer, text(render(null))]) {
+      expect(copy.includes("Turn timer")).toBe(
+        copy.includes(
+          "If the leader runs out of time, the lead passes on and it counts as a rejected team.",
+        ),
+      );
+    }
+  });
+
+  test("Percival is told he knows Merlin for certain only when Morgana is out", () => {
+    const certain =
+      "Morgana is not in this game, so you see only Merlin and know for certain.";
+    const alone = text(
+      render({
+        playerCount: 5,
+        settings: { ...PLAIN, optionalRoles: ["percival"] },
+      }),
+    );
+    const both = text(render({ playerCount: 7, settings }));
+
+    expect(alone).toContain(certain);
+    expect(alone).not.toContain(ROLES.percival.knowledge);
+
+    for (const copy of [both, text(render(null))]) {
+      expect(copy).toContain(ROLES.percival.knowledge);
+      expect(copy).not.toContain(certain);
+    }
   });
 
   test("a lobby still short of players shows every table size", () => {

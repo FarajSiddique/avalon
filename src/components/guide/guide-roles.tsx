@@ -1,7 +1,7 @@
 import { AlignmentTag } from "@/components/lobby/alignment-tag";
 import { ROLES } from "@/shared/roles";
 import type { GuideRoom } from "./guide-room";
-import { roleRows } from "./guide-words";
+import { knowledgeLine, roleRows } from "./guide-words";
 
 export function GuideRoles({
   as: Heading,
@@ -29,7 +29,7 @@ export function GuideRoles({
           </div>
           <p className="mt-1 text-base leading-snug">{ROLES[role].summary}</p>
           <p className="text-ink-muted mt-1 text-base leading-snug">
-            {ROLES[role].knowledge}
+            {knowledgeLine(role, room)}
           </p>
         </li>
       ))}

@@ -228,6 +228,72 @@ for (const { name, view } of SURFACES) {
   );
 }
 
+async function expectWholeMenu(page: Page, host: boolean, where: string) {
+  const targets = [
+    menu(page).getByRole("button", { name: "Close menu" }),
+    rulesRow(page),
+    ...(host ? [endRow(page)] : []),
+  ];
+
+  for (const target of targets) {
+    await expect(target, where).toBeInViewport({ ratio: 1 });
+    const box = await target.boundingBox();
+
+    expect(box?.height, where).toBeGreaterThanOrEqual(44);
+  }
+
+  expect(
+    await menu(page).evaluate(
+      (dialog) => dialog.scrollHeight - dialog.clientHeight,
+    ),
+    where,
+  ).toBeLessThanOrEqual(0);
+}
+
+const SMALL_WINDOWS = [
+  { width: 740, height: 360 },
+  { width: 667, height: 375 },
+  { width: 320, height: 568 },
+];
+
+for (const { name, view } of SURFACES) {
+  test(`on the ${name} the whole menu shows without scrolling in short and narrow windows`, async ({
+    browser,
+  }) => {
+    const { page } = await newPlayer(browser, { viewport: PHONE });
+    const room = await mockedRoom(page, view);
+    const tableHere = menu(page).getByRole("switch", {
+      name: "Show the table here",
+    });
+
+    for (const viewport of SMALL_WINDOWS) {
+      await page.setViewportSize(viewport);
+      const where = `${viewport.width}x${viewport.height}`;
+
+      for (const seat of [asGuest(view), view]) {
+        room.send(seat);
+        await openMenu(page);
+        await expectWholeMenu(page, seat.you.isHost, where);
+        await page.keyboard.press("Escape");
+        await expect(menu(page)).toHaveCount(0);
+      }
+
+      if (view.bigScreen) {
+        await openMenu(page);
+        await tableHere.click();
+        await expect(
+          menu(page).getByRole("switch", { name: "Sound" }),
+        ).toBeVisible();
+        await expectWholeMenu(page, true, `${where} with the table here`);
+        await tableHere.click();
+        await expect(page.getByTestId("controller")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(menu(page)).toHaveCount(0);
+      }
+    }
+  });
+}
+
 test("the guide reads the same for every seat and stays open when the phase changes", async ({
   browser,
 }) => {

@@ -9,7 +9,7 @@ import {
   isPlayerCount,
   type PlayerCount,
 } from "@/shared/constants";
-import { OPTIONAL_ROLES, type Role } from "@/shared/roles";
+import { OPTIONAL_ROLES, ROLES, type Role } from "@/shared/roles";
 import { evilRoleCount } from "@/shared/settings";
 import { longTimer } from "@/components/table/timer-words";
 import type { GuideRoom } from "./guide-room";
@@ -125,6 +125,17 @@ export function roleRows(room: GuideRoom | null): Array<RoleRow> {
   );
 }
 
+export function knowledgeLine(role: Role, room: GuideRoom | null): string {
+  const certain =
+    role === "percival" &&
+    room !== null &&
+    !room.settings.optionalRoles.includes("morgana");
+
+  return certain
+    ? "Morgana is not in this game, so you see only Merlin and know for certain."
+    : ROLES[role].knowledge;
+}
+
 const TIMER_CHOICES = `between ${TURN_TIMER_SECONDS[0]} and ${TURN_TIMER_SECONDS.at(-1)} seconds`;
 
 export function timerLine(room: GuideRoom | null): string | null {
@@ -138,8 +149,8 @@ export function timerLine(room: GuideRoom | null): string | null {
     ? "Each leader, vote, quest card and Lady's pick"
     : "Each leader, vote and quest card";
   const late = lady
-    ? "cards count as Success, the lead passes on, and the Lady examines someone at random."
-    : "cards count as Success, and the lead passes on.";
+    ? "votes count as Approve, cards count as Success, and the Lady examines someone at random."
+    : "votes count as Approve and cards count as Success.";
 
-  return `${steps} gets ${limit}. When time runs out, votes count as Approve, ${late}`;
+  return `${steps} gets ${limit}. When time runs out, ${late} If the leader runs out of time, the lead passes on and it counts as a rejected team.`;
 }

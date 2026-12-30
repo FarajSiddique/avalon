@@ -100,6 +100,27 @@
     outline-offset: -3px;
   }
 
+  @media (max-height: 30rem) {
+    .sl-sheet .sl-menu__panel {
+      padding-block: 0 calc(0.25rem + env(safe-area-inset-bottom));
+    }
+
+    .sl-menu__row {
+      min-height: 2.75rem;
+      padding-block: 0.125rem;
+    }
+
+    .sl-menu__last {
+      margin-top: 0;
+      padding-top: 0.25rem;
+    }
+
+    .sl-menu__action {
+      min-height: 2.75rem;
+      padding-block: 0.125rem;
+    }
+  }
+
   @media (min-width: 1024px) {
     .sl-menu-button[data-game-menu="table"] {
       top: 1.5rem;

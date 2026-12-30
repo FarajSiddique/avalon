@@ -40,6 +40,15 @@ function describeKnowledge(view: GameView): KnowledgeText {
           : null,
       };
     case "percival":
+      if (!inPlay.includes("morgana")) {
+        return {
+          title: "This is Merlin",
+          names: playerNames(view, knowledge.merlinCandidateIds),
+          nameTone: "var(--ink)",
+          note: "Morgana is not in this game, so you know for certain.",
+        };
+      }
+
       return {
         title: "One of these is Merlin",
         names: playerNames(view, knowledge.merlinCandidateIds),
@@ -54,6 +63,13 @@ function describeKnowledge(view: GameView): KnowledgeText {
         note: null,
       };
   }
+}
+
+function describeRole(view: GameView): string {
+  return view.you.role === "percival" &&
+    !view.settings.optionalRoles.includes("morgana")
+    ? "You know who Merlin is."
+    : ROLES[view.you.role].summary;
 }
 
 export function RoleFace({
@@ -106,7 +122,7 @@ export function RoleFace({
             : "text-ink mt-2 mb-3 block text-base leading-snug lg:mt-2.5 lg:text-[1.0625rem]"
         }
       >
-        {role.summary}
+        {describeRole(view)}
       </span>
       <span className="sl-knowledge card-tiny:mt-2 card-short:py-2 mt-auto">
         <span className="text-ink-muted block text-base font-bold">

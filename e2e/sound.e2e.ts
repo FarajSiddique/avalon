@@ -4,6 +4,7 @@ import {
   closePlayers,
   createRoom,
   newPlayer,
+  onStage,
   openLanding,
 } from "./room-helpers";
 
@@ -222,6 +223,7 @@ test("the volume slider sets how loud it is, makes no sound of its own, and is r
   expect(await cues()).toBe(before);
 
   await page.reload();
+  await onStage(page, "lobby");
   await sound.click();
   await expect(volume).toHaveValue("0");
   await expect(soundSwitch).toHaveAttribute("aria-checked", "false");

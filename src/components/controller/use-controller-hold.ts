@@ -1,6 +1,7 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { noop } from "@/client/no-subscription";
 import type { GameView } from "@/shared/views";
+import { viewAt } from "@/components/table/shown-view";
 import {
   controllerHold,
   firstHold,
@@ -27,6 +28,7 @@ function arrivedAt(view: GameView): number {
 
 export interface Held extends HeldStep {
   answer: LadyAnswer | null;
+  shown: GameView;
   dismissAnswer: () => void;
 }
 
@@ -83,5 +85,10 @@ export function useControllerHold(view: GameView, link: number): Held {
   );
   const step = stepShown(current, view, holding);
 
-  return { ...step, answer: current.answer, dismissAnswer };
+  return {
+    ...step,
+    answer: current.answer,
+    shown: viewAt(view, holding ? current.before : null),
+    dismissAnswer,
+  };
 }

@@ -4,6 +4,18 @@
 @import "./components.css";
 @import "./motion.css";
 
+@custom-variant card-short {
+  @container role-card (max-height: 33rem) {
+    @slot;
+  }
+}
+
+@custom-variant card-tiny {
+  @container role-card (max-height: 24rem) {
+    @slot;
+  }
+}
+
 @theme inline {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);

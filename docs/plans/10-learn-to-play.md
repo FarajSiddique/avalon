@@ -22,13 +22,13 @@ There is no scripted walkthrough with fixed roles and moves. It would need a sec
 
 The owner decided the order on 21 December 2026: the guide and role tips before launch, then practice after bots. The guide and tips are small and need no server work.
 
-These three are this spec's own choices. The owner has not been asked about them separately, so check them when the build issues are written.
+These three are this spec's own choices. The owner confirmed choice 3 on 29 December 2026. The owner has not been asked about the other two separately, so check them when the build issues are written.
 
-| #   | Question                          | Choice                                                                                                  |
-| --- | --------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| 1   | Does practice start in the lobby? | Yes, with four bots seated and Start ready. One more tap, but no special path, and it teaches the lobby |
-| 2   | Can a learner pick their role?    | Not at first. It means rigging the deal, which must never be possible with friends at the table         |
-| 3   | Are role tips on in real games?   | Yes, for everyone, inside the held role card. Nobody else can tell who reads them                       |
+| #   | Question                          | Choice                                                                                                                        |
+| --- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Does practice start in the lobby? | Yes, with four bots seated and Start ready. One more tap, but no special path, and it teaches the lobby                       |
+| 2   | Can a learner pick their role?    | Not at first. It means rigging the deal, which must never be possible with friends at the table                               |
+| 3   | Are role tips on in real games?   | Yes, for everyone, inside the held role card. Nobody else can tell who reads them. Confirmed by the owner on 29 December 2026 |
 
 ## Part 1: the guide
 

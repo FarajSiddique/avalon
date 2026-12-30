@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { expectSceneBudget } from "./scene-budget";
 
-const OUT = path.join(
+export const OUT = path.join(
   import.meta.dirname,
   "..",
   "docs",

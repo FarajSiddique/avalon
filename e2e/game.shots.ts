@@ -49,6 +49,21 @@ const TIPS = [
   },
 ] as const;
 
+const PERCIVALS = [
+  {
+    side: "with-morgana",
+    optionalRoles: ["percival", "morgana"],
+    merlinCandidateIds: [PLAYER_IDS.mira, PLAYER_IDS.kay],
+    title: "One of these is Merlin",
+  },
+  {
+    side: "without-morgana",
+    optionalRoles: ["percival"],
+    merlinCandidateIds: [PLAYER_IDS.mira],
+    title: "This is Merlin",
+  },
+] as const;
+
 const roleOf = (player: HeldPlayer) => player.views.at(-1)?.you.role;
 
 for (const viewport of VIEWPORTS) {
@@ -176,6 +191,46 @@ for (const viewport of VIEWPORTS) {
         await pressOn(page, page.locator("main button[data-role-peek]"));
         await expect(card.locator("[data-role-tip]")).toBeVisible();
         await still(page, `10-role-tip-${side}-held`);
+        await page.mouse.up();
+        await expect(card).toHaveCount(0);
+      });
+    }
+
+    for (const percival of PERCIVALS) {
+      test(`Percival's card, ${percival.side}`, async ({ browser }) => {
+        const { page } = await newPlayer(browser, {
+          viewport,
+          deviceScaleFactor: viewport.width < 600 ? 2 : 1,
+          reducedMotion: "reduce",
+        });
+        const still = capturer(viewport.width, true);
+        const card = page.locator("[data-role-peek-card]");
+        const base = tableViews.propose;
+
+        await mockedRoom(
+          page,
+          {
+            ...base,
+            settings: {
+              ...base.settings,
+              optionalRoles: [...percival.optionalRoles],
+            },
+            you: {
+              ...base.you,
+              role: "percival",
+              alignment: "good",
+              knowledge: {
+                kind: "percival",
+                merlinCandidateIds: [...percival.merlinCandidateIds],
+              },
+            },
+          },
+          { clock: "frozen" },
+        );
+        await onStage(page, "table");
+        await pressOn(page, page.locator("main button[data-role-peek]"));
+        await expect(card).toContainText(percival.title);
+        await still(page, `12-percival-${percival.side}-held`);
         await page.mouse.up();
         await expect(card).toHaveCount(0);
       });

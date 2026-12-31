@@ -35,6 +35,7 @@ export default defineConfig({
     {
       name: "screenshots",
       testMatch: /.*\.shots\.ts/,
+      timeout: 180_000 * slow,
       expect: { timeout: 30_000 * slow },
       use: {
         reducedMotion: "reduce",

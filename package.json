@@ -30,7 +30,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "pnpm format:check && pnpm lint && pnpm lint:structure && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e && pnpm test:restart",
-    "prepare": "git config core.hooksPath .githooks || true"
+    "prepare": "sh scripts/git-setup.sh || true"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.0",

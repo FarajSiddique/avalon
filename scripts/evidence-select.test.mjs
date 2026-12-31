@@ -569,6 +569,7 @@ describe("runnersFor", () => {
     expect(runners.map((r) => r.name)).toEqual([
       "pages",
       "scenes",
+      "end-game",
       "6d-watch",
       "6e-watch-game",
       "3a-role-390",

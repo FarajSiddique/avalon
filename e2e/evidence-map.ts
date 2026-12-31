@@ -262,14 +262,8 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
 ];
 
 export const SHARED_RUNNERS = {
-  scenes: [
-    "@3d-ten",
-    "@vale",
-    "@stats",
-    "@8-recovery",
-    "@6f-controller",
-    "@end-game",
-  ],
+  scenes: ["@3d-ten", "@vale", "@stats", "@8-recovery", "@6f-controller"],
+  "end-game": ["@end-game"],
   "6d-watch": ["@6d-watch"],
   "6e-watch-game": ["@6e-watch-game"],
 } satisfies Record<string, ReadonlyArray<keyof typeof GROUPS>>;

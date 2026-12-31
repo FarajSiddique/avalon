@@ -10,12 +10,13 @@ import {
   onScreen,
 } from "./end-game-views";
 import { holdFrames } from "./frames";
-import { endRow, menu, openMenu } from "./game-menu";
+import { endRow, guide, menu, openMenu, rulesRow } from "./game-menu";
 import { finishTransitions, mockedRoom } from "./mock-room";
 import {
   closePlayers,
   confirmAll,
   newPlayer,
+  onStage,
   openGamePage,
   sendRequest,
   STAGE_TIMEOUT,
@@ -80,7 +81,7 @@ async function saveVideo(page: Page, name: string, width: Width) {
 }
 
 for (const width of [390, 1440] as const) {
-  test.describe(`endgame ${width}`, { tag: "@room" }, () => {
+  test.describe(`endgame ${width}`, { tag: "@end-game" }, () => {
     test("the table, the menu and the confirm", async ({ browser }) => {
       test.setTimeout(120_000);
       const page = await open(browser, width);
@@ -136,6 +137,44 @@ for (const width of [390, 1440] as const) {
       await shot(page, "controller", width);
       await openMenu(page);
       await shot(page, "controller-menu", width);
+    });
+
+    test("the rules on the controller", async ({ browser }) => {
+      const page = await open(browser, width);
+
+      await mockedRoom(page, onScreen(tableViews.vote), { scene: false });
+      await openMenu(page);
+      await rulesRow(page).click();
+      await expect(guide(page)).toBeVisible();
+      await shot(page, "controller-rules", width);
+    });
+
+    test("the rules on the table", async ({ browser }) => {
+      test.setTimeout(300_000);
+      const { page } = await newPlayer(browser, {
+        viewport: sizeOf(width),
+        reducedMotion: "no-preference",
+        recordVideo: {
+          dir: test.info().outputPath("videos"),
+          size: width === 390 ? sizeOf(width) : { width: 800, height: 500 },
+        },
+      });
+
+      await mockedRoom(page, tableViews.propose);
+      await onStage(page, "table");
+      await holdFrames(page, READ_MS);
+      await openMenu(page);
+      await holdFrames(page, READ_MS);
+      await rulesRow(page).click();
+      await expect(guide(page)).toBeVisible();
+      await shot(page, "table-rules", width);
+      await page.mouse.move(width / 2, 450);
+      await page.mouse.wheel(0, 500);
+      await holdFrames(page, READ_MS);
+      await guide(page).getByRole("button", { name: "Close" }).click();
+      await expect(guide(page)).toHaveCount(0);
+      await holdFrames(page, READ_MS);
+      await saveVideo(page, "rules", width);
     });
 
     test("a guest's lobby after the early end", async ({ browser }) => {

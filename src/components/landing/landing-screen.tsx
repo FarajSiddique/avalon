@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { FanNote } from "@/components/landing/fan-note";
+import { GuideLink } from "@/components/landing/guide-link";
 import { LandingArt } from "@/components/landing/landing-art";
 import { useStage } from "@/components/stage/stage-context";
 import { TitleMark } from "@/components/ui/title-mark";
@@ -18,6 +19,7 @@ export function LandingScreen({ form }: { form: ReactNode }) {
           Knights and traitors share one fire, and five quests decide the realm.
           For 5 to 10 players, each on their own phone.
         </p>
+        <GuideLink />
       </header>
 
       <LandingArt className="-mt-6 block h-[19rem] w-full flex-none lg:absolute lg:inset-0 lg:mt-0 lg:h-full" />

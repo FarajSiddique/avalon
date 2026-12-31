@@ -37,7 +37,7 @@ These three are this spec's own choices. The owner confirmed choice 3 on 29 Dece
 - **`/how-to-play`**, a page of its own, so it can be linked in a group chat. Plain text and icons, rendered on the server and readable without WebGL. It must stay inside the 10 ms CPU budget, so it has no 3D and no large drawings.
 - **The landing page:** a "How to play" link under the title.
 - **The lobby:** a "How to play" row under "Your look", for host and guests. It opens the same guide in a sheet, so nobody leaves the room.
-- **During a game:** "Rules" at the end of the table's sheet, and at the bottom of the controller. Nothing is sent to the server, and nobody can see that someone opened it.
+- **During a game:** a "Rules" row in the game menu, for every player, on the table, the role screen and the controller. It sits directly above "End game", or above the line that names the host, and stays when the ending is shown. It closes the menu and opens the guide; closing the guide gives focus back to Menu. Nothing is sent to the server, and nobody can see that someone opened it.
 
 ### What it says
 

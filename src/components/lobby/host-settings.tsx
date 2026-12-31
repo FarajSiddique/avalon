@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
 import type { TurnTimer } from "@/shared/constants";
+import { LADY_LINE } from "./summaries";
 import { TurnTimerSetting } from "./turn-timer-setting";
 
 const ROLE_LINES: Record<OptionalRole, string> = {
@@ -20,9 +21,6 @@ const ROLE_LINES: Record<OptionalRole, string> = {
   mordred: "Stays hidden from Merlin.",
   oberon: "Evil, but unknown to the other Evil players.",
 };
-
-const LADY_LINE =
-  "After quests 2, 3 and 4, its holder learns one player's loyalty.";
 
 export function HostSettings({
   view,

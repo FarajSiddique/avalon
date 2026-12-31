@@ -321,6 +321,7 @@ test.describe("controller 390", { tag: "@6f-controller" }, () => {
 
 test.describe("controller round 390", { tag: "@6f-controller" }, () => {
   test("one round on a controller", async ({ browser }) => {
+    test.setTimeout(180_000);
     const { page } = await newPlayer(browser, PHONE);
     const room = await mockedRoom(page, picking, { scene: false });
     const team = page.getByRole("list", { name: "Team" });

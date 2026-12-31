@@ -3,6 +3,9 @@ import { ROLES } from "@/shared/roles";
 import type { LobbyView } from "@/shared/views";
 import { shortTimer } from "@/components/table/timer-words";
 
+export const LADY_LINE =
+  "After quests 2, 3 and 4, its holder learns one player's loyalty.";
+
 export function playersSummary(view: LobbyView): string {
   const ready = view.players.filter(
     (p) => !p.isHost && p.connected && p.ready,

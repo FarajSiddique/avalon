@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteRouteImport } from './routes/_app/route'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppHowToPlayRouteImport } from './routes/_app/how-to-play'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as AppRoomCodeRouteImport } from './routes/_app/room.$code'
 import { Route as AppRoomCodeWatchRouteImport } from './routes/_app/room.$code_.watch'
@@ -22,6 +23,11 @@ const AppRouteRoute = AppRouteRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppHowToPlayRoute = AppHowToPlayRouteImport.update({
+  id: '/how-to-play',
+  path: '/how-to-play',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
@@ -42,11 +48,13 @@ const AppRoomCodeWatchRoute = AppRoomCodeWatchRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/how-to-play': typeof AppHowToPlayRoute
   '/api/health': typeof ApiHealthRoute
   '/room/$code': typeof AppRoomCodeRoute
   '/room/$code/watch': typeof AppRoomCodeWatchRoute
 }
 export interface FileRoutesByTo {
+  '/how-to-play': typeof AppHowToPlayRoute
   '/api/health': typeof ApiHealthRoute
   '/': typeof AppIndexRoute
   '/room/$code': typeof AppRoomCodeRoute
@@ -55,6 +63,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteRouteWithChildren
+  '/_app/how-to-play': typeof AppHowToPlayRoute
   '/api/health': typeof ApiHealthRoute
   '/_app/': typeof AppIndexRoute
   '/_app/room/$code': typeof AppRoomCodeRoute
@@ -62,12 +71,14 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/health' | '/room/$code' | '/room/$code/watch'
+  fullPaths:
+    '/' | '/how-to-play' | '/api/health' | '/room/$code' | '/room/$code/watch'
   fileRoutesByTo: FileRoutesByTo
-  to: '/api/health' | '/' | '/room/$code' | '/room/$code/watch'
+  to: '/how-to-play' | '/api/health' | '/' | '/room/$code' | '/room/$code/watch'
   id:
     | '__root__'
     | '/_app'
+    | '/_app/how-to-play'
     | '/api/health'
     | '/_app/'
     | '/_app/room/$code'
@@ -95,6 +106,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/how-to-play': {
+      id: '/_app/how-to-play'
+      path: '/how-to-play'
+      fullPath: '/how-to-play'
+      preLoaderRoute: typeof AppHowToPlayRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/api/health': {
       id: '/api/health'
       path: '/api/health'
@@ -120,12 +138,14 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteRouteChildren {
+  AppHowToPlayRoute: typeof AppHowToPlayRoute
   AppIndexRoute: typeof AppIndexRoute
   AppRoomCodeRoute: typeof AppRoomCodeRoute
   AppRoomCodeWatchRoute: typeof AppRoomCodeWatchRoute
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
+  AppHowToPlayRoute: AppHowToPlayRoute,
   AppIndexRoute: AppIndexRoute,
   AppRoomCodeRoute: AppRoomCodeRoute,
   AppRoomCodeWatchRoute: AppRoomCodeWatchRoute,

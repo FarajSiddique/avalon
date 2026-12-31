@@ -65,7 +65,7 @@ The host stopping a game before game over. Everyone goes back to the lobby with 
 _Avoid_: Abort, cancel, quit, reset
 
 **Game menu**:
-What the Menu button opens during a game: the room link, sound, "Show the table here" and, for the host, End game.
+What the Menu button opens during a game: the room link, sound, "Show the table here", Rules and, for the host, End game.
 _Avoid_: Settings, options
 
 **Look**:

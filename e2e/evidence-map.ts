@@ -78,18 +78,31 @@ export const GROUPS = {
     "e2e/app.shots.ts",
     "e2e/frames.ts",
     "src/components/landing/**",
+    "src/components/guide/**",
     "src/routes/_app/index.tsx",
+    "src/routes/_app/how-to-play.tsx",
   ],
   "@room": [
     "e2e/app.shots.ts",
     "e2e/frames.ts",
+    "src/components/lobby/**",
+    "src/components/guide/**",
+    "src/components/room/**",
+    "src/routes/_app/room.$code.tsx",
+  ],
+  "@end-game": [
     "e2e/endgame.shots.ts",
     "e2e/end-game-views.ts",
+    "e2e/frames.ts",
     "e2e/game-menu.ts",
+    "e2e/mock-room.ts",
+    "e2e/watch-game-table.ts",
+    "src/components/table/table-fixtures.ts",
     "src/components/table/table-shell.tsx",
     "src/components/controller/controller-screen.tsx",
     "src/components/watch/watch-lobby.tsx",
     "src/components/lobby/**",
+    "src/components/guide/**",
     "src/components/room/**",
     "src/routes/_app/room.$code.tsx",
   ],
@@ -102,8 +115,10 @@ export const GROUPS = {
   "@6f-controller": [
     "e2e/controller.shots.ts",
     "e2e/mock-room.ts",
+    "e2e/game-menu.ts",
     "src/components/controller/**",
-    "src/components/room/game-layout.tsx",
+    "src/components/room/{game-layout,game-menu-sheet}.tsx",
+    "src/components/room/game-menu.css",
     "src/components/table/{table-shell,vote-choices,team-list,quest-hand-panel,lady-pick-list,lady-answer-card,candidate-list,hold-confirm-button}.tsx",
   ],
   "@6e-watch-game": [
@@ -247,7 +262,8 @@ export const GAME_GROUPS: ReadonlyArray<keyof typeof GROUPS> = [
 ];
 
 export const SHARED_RUNNERS = {
-  scenes: ["@3d-ten", "@vale", "@stats", "@8-recovery"],
+  scenes: ["@3d-ten", "@vale", "@stats", "@8-recovery", "@6f-controller"],
+  "end-game": ["@end-game"],
   "6d-watch": ["@6d-watch"],
   "6e-watch-game": ["@6e-watch-game"],
 } satisfies Record<string, ReadonlyArray<keyof typeof GROUPS>>;

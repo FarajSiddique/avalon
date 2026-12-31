@@ -1,6 +1,6 @@
 import { createServer } from "node:net";
 import { expect, test } from "vitest";
-import { needsTurn, takeTurn } from "./browser-turn.mjs";
+import { isFocused, needsTurn, takeTurn } from "./browser-turn.mjs";
 
 async function freePort() {
   const server = createServer();
@@ -77,4 +77,41 @@ test("a suite starts anyway when the wait is over or the port is not ours", asyn
   await takeTurn({ label: "late", port: otherPort, say });
   other.close();
   expect(said.at(-1)).toContain("another program uses port");
+});
+
+test.each([
+  [["--project=e2e", "end-game-button"], true],
+  [["--project", "e2e", "--workers", "2", "end-game-button"], true],
+  [["--workers", "2", "end-game-button"], true],
+  [["-gone round"], true],
+  [["--grep=one round"], true],
+  [["--", "end"], true],
+  [["--output", "review-results.e2e.ts"], false],
+  [["--output=review-results.e2e.ts"], false],
+  [["--grep-invert", "@smoke"], false],
+  [["-G", "@smoke"], false],
+  [["-j4", "--shuffle", "7", "-u", "all", "--headed", "-x"], false],
+  [["--project", "e2e", "screenshots"], false],
+])("%j is a focused run: %s", (args, focused) => {
+  expect(isFocused(args)).toBe(focused);
+});
+
+test("a program that hangs up without a word is asked a few times only", async () => {
+  let calls = 0;
+  const silent = createServer((socket) => {
+    calls += 1;
+    socket.on("error", () => {});
+    socket.end();
+  });
+  const port = await freePort();
+  const said = [];
+
+  await new Promise((resolve) => {
+    silent.listen(port, "127.0.0.1", resolve);
+  });
+  await takeTurn({ label: "late", port, say: (line) => said.push(line) });
+  silent.close();
+
+  expect(calls).toBe(5);
+  expect(said).toEqual([expect.stringContaining("another program uses port")]);
 });

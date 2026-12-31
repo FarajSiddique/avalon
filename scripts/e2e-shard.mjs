@@ -87,8 +87,10 @@ if (selected.length) {
   fail(`the files select other tests than planned:\n${selected.join("\n")}`);
 }
 
-const run = spawnSync("pnpm", [...playwright, ...runArgs], {
-  stdio: "inherit",
-});
+const run = spawnSync(
+  process.execPath,
+  ["scripts/browser-turn.mjs", "--whole-suite", "--project=e2e", ...runArgs],
+  { stdio: "inherit" },
+);
 
 process.exit(run.status ?? 1);

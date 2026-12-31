@@ -1228,6 +1228,13 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
   queue about a minute longer, so a merge in that window is more likely to be
   folded into the next one's run.
 
+- **Whole browser suites take turns on one computer.** Several copies of the
+  repo on one Mac slowed each other until clicks timed out, so
+  `pnpm test:e2e`, `pnpm test:e2e:shard`, `pnpm screenshots` and
+  `pnpm screenshots:changed` wait until no other whole suite runs there
+  (`scripts/browser-turn.mjs`). The turn is a local port, so it ends with the
+  process that holds it. After 45 minutes a waiting run starts anyway. CI and
+  runs of named files or `--grep` do not wait.
 - **Browser tests run in four shards.** Every test draws the 3D table in
   software (the room needs WebGL, see the 3D gate), which is several times
   slower on a 4-vCPU runner than on a laptop, so `e2e` splits the suite into

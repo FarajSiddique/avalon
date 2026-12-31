@@ -394,8 +394,14 @@ async function main(argv) {
 
   if (argv.includes("--run") && grep) {
     const run = spawnSync(
-      "pnpm",
-      ["exec", "playwright", "test", "--project=screenshots", "--grep", grep],
+      process.execPath,
+      [
+        "scripts/browser-turn.mjs",
+        "--whole-suite",
+        "--project=screenshots",
+        "--grep",
+        grep,
+      ],
       { stdio: "inherit" },
     );
 

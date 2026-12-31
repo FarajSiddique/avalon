@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,4 +70,26 @@ test("the pictures can still be fetched by name", () => {
   expect(run(clone, "git", "rev-parse", "FETCH_HEAD")).toBe(
     run(origin, "git", "rev-parse", "ci-evidence"),
   );
+});
+
+test("a copy inside another repo leaves that repo's settings alone", () => {
+  const nested = join(clone, "vendor", "avalon");
+  const settings = () => run(clone, "git", "config", "--local", "--list");
+  const before = settings();
+
+  mkdirSync(nested, { recursive: true });
+  run(nested, "sh", setup);
+
+  expect(settings()).toBe(before);
+});
+
+test("a linked worktree gets the rule", () => {
+  const worktree = join(dir, "worktree");
+
+  run(clone, "git", "worktree", "add", "-q", "--detach", worktree);
+  run(worktree, "sh", setup);
+  run(worktree, "git", "fetch", "-q");
+
+  expect(branches()).toContain("feature");
+  expect(branches()).not.toContain("ci-evidence");
 });

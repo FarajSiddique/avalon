@@ -312,12 +312,17 @@ export async function finishTransitions(page: Page): Promise<void> {
 
 async function staleInsets(page: Page): Promise<boolean> {
   return page.locator("main[data-step]").evaluate((main) => {
-    const head = main.querySelector("header");
-    const measured = main.style.getPropertyValue("--head-h");
+    const insets = {
+      "--head-h": main.querySelector("header"),
+      "--pinned-h": main.querySelector(".sl-sheet > :last-child"),
+      "--peek-h": main.querySelector("[data-sheet-peek]"),
+    };
 
-    return (
-      head !== null &&
-      measured !== `${Math.round(head.getBoundingClientRect().height)}px`
+    return Object.entries(insets).some(
+      ([name, panel]) =>
+        panel !== null &&
+        main.style.getPropertyValue(name) !==
+          `${Math.round(panel.getBoundingClientRect().height)}px`,
     );
   });
 }

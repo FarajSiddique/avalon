@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
   currentDurations,
@@ -60,10 +60,12 @@ function ciShards() {
     readText(".github/workflows/ci.yml"),
   );
   const measured = JSON.parse(readText("e2e/durations.json"));
-  const files = Object.keys(measured).map((file) => ({
-    id: `e2e:${file}`,
-    file,
-  }));
+  const files = readdirSync(new URL("../../e2e", import.meta.url), {
+    recursive: true,
+  })
+    .filter((file) => file.endsWith(".e2e.ts"))
+    .toSorted()
+    .map((file) => ({ id: `e2e:${file}`, file }));
 
   return planShards(files, measured, matrix[1].split(",").length);
 }

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
   currentDurations,
@@ -48,6 +48,27 @@ const durations = {
 };
 
 const tests = listedTests(report);
+
+const mostTestSecondsPerShard = 1000;
+
+function readText(path) {
+  return readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+}
+
+function ciShards() {
+  const matrix = /^ +shard: \[([\d, ]+)\]$/m.exec(
+    readText(".github/workflows/ci.yml"),
+  );
+  const measured = JSON.parse(readText("e2e/durations.json"));
+  const files = readdirSync(new URL("../../e2e", import.meta.url), {
+    recursive: true,
+  })
+    .filter((file) => file.endsWith(".e2e.ts"))
+    .toSorted()
+    .map((file) => ({ id: `e2e:${file}`, file }));
+
+  return planShards(files, measured, matrix[1].split(",").length);
+}
 
 function shardOf(shards, id) {
   return shards.findIndex((shard) => shard.tests.some((t) => t.id === id));
@@ -124,17 +145,7 @@ describe("planShards", () => {
   });
 
   test("the 10-seat scene cost and the timed vote games get their own CI shards", () => {
-    const measured = JSON.parse(
-      readFileSync(
-        new URL("../../e2e/durations.json", import.meta.url),
-        "utf8",
-      ),
-    );
-    const ciTests = Object.keys(measured).map((file) => ({
-      id: `e2e:${file}`,
-      file,
-    }));
-    const shards = planShards(ciTests, measured, 4);
+    const shards = ciShards();
     const shardOfFile = (file) =>
       shards.findIndex((shard) => shard.files.includes(file));
 
@@ -142,6 +153,12 @@ describe("planShards", () => {
     expect(shardOfFile("scene-cost.e2e.ts")).not.toBe(
       shardOfFile("vote.e2e.ts"),
     );
+  });
+
+  test("every CI shard has room before the job's 15 minute limit; add a shard when this fails", () => {
+    for (const shard of ciShards()) {
+      expect(shard.seconds).toBeLessThanOrEqual(mostTestSecondsPerShard);
+    }
   });
 
   test("one shard still runs files that are kept apart", () => {

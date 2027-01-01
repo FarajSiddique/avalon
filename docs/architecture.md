@@ -1235,10 +1235,13 @@ run only in GitHub Actions. Nobody runs `pnpm run deploy`, `wrangler deploy` or
   (`scripts/browser-turn.mjs`). The turn is a local port, so it ends with the
   process that holds it. After 45 minutes a waiting run starts anyway. CI and
   runs of named files or `--grep` do not wait.
-- **Browser tests run in four shards.** Every test draws the 3D table in
+- **Browser tests run in five shards.** Every test draws the 3D table in
   software (the room needs WebGL, see the 3D gate), which is several times
   slower on a 4-vCPU runner than on a laptop, so `e2e` splits the suite into
-  four parallel jobs with `pnpm test:e2e:shard N/4`. Playwright's own
+  five parallel jobs with `pnpm test:e2e:shard N/5`. A unit test fails when
+  the plan gives a job more than 1000 s of test time, which is the sign to
+  add a shard to the `e2e` matrix: two workers share a job, and 1170 s of
+  test time has taken a job up to 822 s of its 900 s limit. Playwright's own
   `--shard` (with `fullyParallel`) walks the test groups in file order (a
   test is its own group unless a `serial` suite keeps several together),
   aiming at an equal test count per shard and putting each whole group in

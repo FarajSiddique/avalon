@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openSection } from "./lady-table";
 import {
-  passReveal,
+  revealsClosed,
   closePlayers,
   confirmAll,
   currentView,
@@ -31,16 +31,6 @@ const PHONE = { width: 390, height: 844 };
 
 function foldBar(page: Page): Locator {
   return page.locator("[data-panel-fold]");
-}
-
-async function continueReveal(page: Page): Promise<void> {
-  const reveal = page.locator("[data-vote-reveal]");
-
-  while ((await reveal.count()) > 0) {
-    await passReveal(page);
-
-    await expect(reveal.or(foldBar(page)).first()).toBeVisible(STAGE_TIMEOUT);
-  }
 }
 
 async function expectFolded(page: Page, name: string): Promise<void> {
@@ -185,7 +175,7 @@ test("on a phone the turn panel folds under its timer bar, and opens on your tur
   await rejectTeam(players, byId, code);
   await expect(page.locator("[data-vote-reveal]")).toBeVisible(STAGE_TIMEOUT);
   await expect(bar).toHaveCount(0);
-  await continueReveal(page);
+  await revealsClosed(page);
 
   await expect(page.locator("main[data-step='team_building']")).toBeVisible(
     STAGE_TIMEOUT,
@@ -227,7 +217,7 @@ test("on a phone the turn panel folds under its timer bar, and opens on your tur
 
   await rejectTeam(players, byId, code, { player: watcher, page });
   await expect(page.locator("[data-vote-reveal]")).toBeVisible(STAGE_TIMEOUT);
-  await continueReveal(page);
+  await revealsClosed(page);
 
   await expect(
     page.getByRole("button", { name: "Propose this team" }),

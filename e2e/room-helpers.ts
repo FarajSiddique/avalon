@@ -27,22 +27,10 @@ export const field = (page: Page, name: string) =>
 
 export const STAGE_TIMEOUT = { timeout: 60_000 };
 
-export const CLOSES_ITSELF =
-  "[data-vote-reveal], [data-quest-reveal], [data-lady-line]";
-
-export async function passReveal(page: Page): Promise<void> {
-  const closing = page.locator(CLOSES_ITSELF);
-
-  if ((await closing.count()) > 0) {
-    await expect(closing).toHaveCount(0, STAGE_TIMEOUT);
-
-    return;
-  }
-
-  await page
-    .getByRole("region", { name: "The round" })
-    .getByRole("button", { name: "Continue", exact: true })
-    .click(STAGE_TIMEOUT);
+export async function revealsClosed(page: Page): Promise<void> {
+  await expect(
+    page.locator("[data-vote-reveal], [data-quest-reveal]"),
+  ).toHaveCount(0, STAGE_TIMEOUT);
 }
 
 export async function onStage(page: Page, phase?: string): Promise<void> {

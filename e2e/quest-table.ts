@@ -8,7 +8,6 @@ import {
 } from "@playwright/test";
 import { ROLES, type Role } from "../src/shared/roles";
 import {
-  passReveal,
   currentView,
   openGamePage,
   type HeldPlayer,
@@ -75,16 +74,31 @@ export function round(page: Page): Locator {
   return page.getByRole("region", { name: "The round" });
 }
 
-export async function continueFrom(page: Page, card: string): Promise<void> {
+const ASKS_TO_CONTINUE = "[data-lady-layer]";
+
+type ClosesItself =
+  "[data-vote-reveal]" | "[data-quest-reveal]" | "[data-lady-line]";
+
+type RevealCard = ClosesItself | typeof ASKS_TO_CONTINUE;
+
+export async function continueFrom(
+  page: Page,
+  card: RevealCard,
+): Promise<void> {
   await expect(page.locator(card)).toBeVisible(STAGE_TIMEOUT);
 
-  await passReveal(page);
+  if (card === ASKS_TO_CONTINUE) {
+    await round(page)
+      .getByRole("button", { name: "Continue", exact: true })
+      .click(STAGE_TIMEOUT);
+  }
+
   await expect(page.locator(card)).toHaveCount(0, STAGE_TIMEOUT);
 }
 
 export async function continueFromAll(
   pages: ReadonlyArray<Page>,
-  card: string,
+  card: RevealCard,
 ): Promise<void> {
   await Promise.all(pages.map((page) => continueFrom(page, card)));
 }

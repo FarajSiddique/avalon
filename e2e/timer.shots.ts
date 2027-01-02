@@ -25,7 +25,7 @@ import {
   joinRoom,
   newPlayer,
   onStage,
-  passReveal,
+  revealsClosed,
   releaseClock,
   sendRequest,
   type SentView,
@@ -643,27 +643,6 @@ async function timedGame(
   };
 }
 
-async function dismissRevealOn(page: Page): Promise<void> {
-  for (let step = 0; step < 4; step += 1) {
-    const reveal = page
-      .locator("[data-vote-reveal], [data-quest-reveal]")
-      .first();
-
-    if ((await reveal.count()) === 0) {
-      return;
-    }
-
-    const kind = await reveal.evaluate((element) =>
-      element.hasAttribute("data-vote-reveal")
-        ? "[data-vote-reveal]"
-        : "[data-quest-reveal]",
-    );
-
-    await passReveal(page);
-    await expect(page.locator(kind)).toHaveCount(0, STAGE_TIMEOUT);
-  }
-}
-
 for (const viewport of VIEWPORTS) {
   test.describe(`timer ${viewport.width}`, () => {
     test("lady", { tag: "@7-timer" }, async ({ browser }) => {
@@ -708,7 +687,7 @@ for (const viewport of VIEWPORTS) {
 
       for (const page of [holderPage, watcherPage]) {
         await expect(async () => {
-          await dismissRevealOn(page);
+          await revealsClosed(page);
           await expect(page.locator("main[data-step='lady']")).toBeVisible({
             timeout: 1000,
           });
@@ -747,7 +726,7 @@ for (const viewport of VIEWPORTS) {
 
       await expect(async () => {
         if (!(await line.isVisible())) {
-          await dismissRevealOn(watcherPage);
+          await revealsClosed(watcherPage);
         }
 
         await expect(line).toContainText("at random", { timeout: 1000 });
@@ -868,7 +847,7 @@ for (const viewport of VIEWPORTS) {
       await act(partner, { type: "play_card", card: "success" });
 
       for (const page of [mate, watch]) {
-        await dismissRevealOn(page);
+        await revealsClosed(page);
       }
 
       await expect(watch.locator("[data-cards-played]")).toHaveText(
@@ -930,7 +909,7 @@ for (const viewport of VIEWPORTS) {
       await act(partner, { type: "play_card", card: "success" });
 
       for (const page of [mate, watch]) {
-        await dismissRevealOn(page);
+        await revealsClosed(page);
       }
 
       await expect(
@@ -970,7 +949,7 @@ for (const viewport of VIEWPORTS) {
       await phase("team_building");
 
       for (const page of [mate, watch]) {
-        await dismissRevealOn(page);
+        await revealsClosed(page);
       }
 
       game.standIns.lead(
@@ -1224,7 +1203,7 @@ test.describe(`timer clips ${PHONE.width}`, { tag: "@7-timer" }, () => {
         await act(playerAt(1), { type: "play_card", card: "success" });
       },
       async (page, runOut) => {
-        await dismissRevealOn(page);
+        await revealsClosed(page);
         await runOut();
         await expect(page.locator("[data-timeout-notice='quest']")).toBeVisible(
           TIMEOUT_WAIT,

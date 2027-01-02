@@ -1,0 +1,20 @@
+id: no-loop-on-count
+language: TypeScript
+severity: error
+message: A card that closes itself can go between count() and the next step, and then that step waits for a card that never comes back. Wait for the end state once, with revealsClosed(page) from e2e/room-helpers.ts or expect(locator).toHaveCount(0).
+files:
+  - e2e/**/*.ts
+rule:
+  any:
+    - kind: while_statement
+    - kind: if_statement
+      inside:
+        stopBy: end
+        any:
+          - kind: for_statement
+          - kind: while_statement
+  has:
+    field: condition
+    has:
+      stopBy: end
+      pattern: $LOCATOR.count()

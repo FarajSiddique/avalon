@@ -8,7 +8,7 @@ import {
   holdClock,
   holdSeat,
   openGamePage,
-  passReveal,
+  revealsClosed,
   releaseClock,
   sendRequest,
   STAGE_TIMEOUT,
@@ -19,25 +19,6 @@ import {
 test.afterEach(closePlayers);
 
 test.describe.configure({ mode: "serial" });
-
-async function dismissReveal(page: Page): Promise<void> {
-  const card = page.locator("[data-vote-reveal]");
-  const heading = card.getByRole("heading");
-
-  while ((await card.count()) > 0) {
-    const was = await heading.textContent();
-    const left = await page.locator("[data-tally]").textContent();
-
-    await passReveal(page);
-    await expect
-      .poll(async () =>
-        (await card.count()) === 0
-          ? null
-          : `${await heading.textContent()}${await page.locator("[data-tally]").textContent()}`,
-      )
-      .not.toBe(`${was}${left}`);
-  }
-}
 
 for (const viewport of VIEWPORTS) {
   test.describe(`vote ${viewport.width}`, { tag: "@3b-vote" }, () => {
@@ -113,8 +94,8 @@ for (const viewport of VIEWPORTS) {
         ).toBeVisible(STAGE_TIMEOUT);
       }
 
-      await dismissReveal(lead);
-      await dismissReveal(watch);
+      await revealsClosed(lead);
+      await revealsClosed(watch);
       await expect(lead.locator("[data-team-list='pick']")).toBeVisible();
       await expect(lead.locator("[data-waiting]")).toHaveText("0 of 2 chosen");
       await capture(lead, "10-build-leader-none");

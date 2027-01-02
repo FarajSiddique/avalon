@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { capturer } from "./game-capture";
 import {
-  passReveal,
+  revealsClosed,
   closePlayers,
   confirmAll,
   currentView,
@@ -162,10 +162,7 @@ test.describe("ten seats", { tag: "@3d-ten" }, () => {
       STAGE_TIMEOUT,
     );
 
-    while ((await watch.locator("[data-vote-reveal]").count()) > 0) {
-      await passReveal(watch);
-      await watch.waitForTimeout(300);
-    }
+    await revealsClosed(watch);
 
     await expect(
       watch.getByRole("button", { name: "Show my cards" }),

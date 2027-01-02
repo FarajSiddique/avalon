@@ -1,10 +1,10 @@
 import { mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser } from "@playwright/test";
 import { holdFrames } from "./frames";
 import { capturer } from "./game-capture";
 import {
-  passReveal,
+  revealsClosed,
   closePlayers,
   confirmAll,
   currentView,
@@ -114,16 +114,6 @@ async function timedTable(
   return { code, players, seatAt, voteAll, propose };
 }
 
-async function continueReveal(page: Page): Promise<void> {
-  const reveal = page.locator("[data-vote-reveal]");
-  const bar = page.locator("[data-panel-fold]");
-
-  while ((await reveal.count()) > 0) {
-    await passReveal(page);
-    await expect(reveal.or(bar).first()).toBeVisible(STAGE_TIMEOUT);
-  }
-}
-
 test.describe("phone panel fold 390", { tag: "@3b-vote" }, () => {
   test("fold", async ({ browser }) => {
     test.setTimeout(480_000);
@@ -178,7 +168,7 @@ test.describe("phone panel fold 390", { tag: "@3b-vote" }, () => {
     await expect(watch.locator("[data-vote-reveal]")).toBeVisible(
       STAGE_TIMEOUT,
     );
-    await continueReveal(watch);
+    await revealsClosed(watch);
     const filmed = await browser.newContext({
       storageState: await watcher.context.storageState(),
       viewport: TALL_PHONE,
@@ -225,7 +215,7 @@ test.describe("phone panel fold 390", { tag: "@3b-vote" }, () => {
     await voteAll("reject");
     await expect(film.locator("[data-vote-reveal]")).toBeVisible(STAGE_TIMEOUT);
     await holdFrames(film, 1000);
-    await continueReveal(film);
+    await revealsClosed(film);
     await expect(
       film.getByRole("button", { name: "Propose this team" }),
     ).toBeVisible(STAGE_TIMEOUT);
